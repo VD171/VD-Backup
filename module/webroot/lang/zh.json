@@ -340,6 +340,7 @@
   "opt_sort_name": "名称",
   "opt_sort_pkg": "软件包",
   "opt_bk_any": "任意备份状态",
+  "ui_additional_filters": "更多筛选条件",
   "opt_bk_none": "未备份",
   "opt_bk_has": "已备份",
   "opt_bk_updated": "备份后已更新",

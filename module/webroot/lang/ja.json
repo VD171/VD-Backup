@@ -340,6 +340,7 @@
   "opt_sort_name": "名前",
   "opt_sort_pkg": "パッケージ",
   "opt_bk_any": "すべてのバックアップ状態",
+  "ui_additional_filters": "その他のフィルター",
   "opt_bk_none": "バックアップなし",
   "opt_bk_has": "バックアップ済み",
   "opt_bk_updated": "バックアップ後に更新",

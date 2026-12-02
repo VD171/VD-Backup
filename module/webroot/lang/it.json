@@ -340,6 +340,7 @@
   "opt_sort_name": "Nome",
   "opt_sort_pkg": "Pacchetto",
   "opt_bk_any": "Qualsiasi stato di backup",
+  "ui_additional_filters": "Filtri aggiuntivi",
   "opt_bk_none": "Senza backup",
   "opt_bk_has": "Con backup",
   "opt_bk_updated": "Aggiornata dopo il backup",

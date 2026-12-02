@@ -340,6 +340,7 @@
   "opt_sort_name": "الاسم",
   "opt_sort_pkg": "الحزمة",
   "opt_bk_any": "أي حالة نسخ احتياطي",
+  "ui_additional_filters": "فلاتر إضافية",
   "opt_bk_none": "غير منسوخ احتياطيًا",
   "opt_bk_has": "منسوخ احتياطيًا",
   "opt_bk_updated": "محدَّث منذ النسخ الاحتياطي",

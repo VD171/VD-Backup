@@ -340,6 +340,7 @@
   "opt_sort_name": "Nombre",
   "opt_sort_pkg": "Paquete",
   "opt_bk_any": "Cualquier estado de copia",
+  "ui_additional_filters": "Filtros adicionales",
   "opt_bk_none": "Sin copia de seguridad",
   "opt_bk_has": "Con copia de seguridad",
   "opt_bk_updated": "Actualizada desde la copia",

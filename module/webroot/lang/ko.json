@@ -340,6 +340,7 @@
   "opt_sort_name": "이름",
   "opt_sort_pkg": "패키지",
   "opt_bk_any": "모든 백업 상태",
+  "ui_additional_filters": "추가 필터",
   "opt_bk_none": "백업 안 됨",
   "opt_bk_has": "백업됨",
   "opt_bk_updated": "백업 후 업데이트됨",

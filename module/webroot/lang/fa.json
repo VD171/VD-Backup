@@ -340,6 +340,7 @@
   "opt_sort_name": "نام",
   "opt_sort_pkg": "بسته",
   "opt_bk_any": "هر وضعیت پشتیبان",
+  "ui_additional_filters": "فیلترهای اضافی",
   "opt_bk_none": "پشتیبان‌گیری نشده",
   "opt_bk_has": "پشتیبان‌گیری شده",
   "opt_bk_updated": "به‌روزرسانی‌شده پس از پشتیبان",

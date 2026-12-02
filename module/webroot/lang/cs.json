@@ -340,6 +340,7 @@
   "opt_sort_name": "Název",
   "opt_sort_pkg": "Balíček",
   "opt_bk_any": "Jakýkoli stav zálohy",
+  "ui_additional_filters": "Další filtry",
   "opt_bk_none": "Nezálohováno",
   "opt_bk_has": "Zálohováno",
   "opt_bk_updated": "Aktualizováno od zálohy",

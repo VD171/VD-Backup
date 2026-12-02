@@ -23,7 +23,7 @@
  * (var(--surface, fallback)); the fallbacks keep the widget correct standalone (demo).
  */
 :root {
-  --vdlu-accent: #38bdf8;
+  --vdlu-accent: var(--accent, #38bdf8);
   --vdlu-radius: 12px;
   --vdlu-radius-sm: 8px;
 }
@@ -116,7 +116,7 @@
   -webkit-tap-highlight-color: transparent; transition: transform 0.1s, background 0.12s;
 }
 .vdlu-btn:active { transform: scale(0.96); }
-.vdlu-btn.pri { background: var(--vdlu-accent); color: #05121b; border-color: var(--vdlu-accent); }
+.vdlu-btn.pri { background: var(--vdlu-accent); color: var(--accent-ink, #05121b); border-color: var(--vdlu-accent); }
 .vdlu-btn.ghost { background: transparent; }
 
 /* ---- "Updates" tab ----------------------------------------------------------------------------- */

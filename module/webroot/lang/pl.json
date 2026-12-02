@@ -340,6 +340,7 @@
   "opt_sort_name": "Nazwa",
   "opt_sort_pkg": "Pakiet",
   "opt_bk_any": "Dowolny stan kopii zapasowej",
+  "ui_additional_filters": "Dodatkowe filtry",
   "opt_bk_none": "Bez kopii zapasowej",
   "opt_bk_has": "Z kopią zapasową",
   "opt_bk_updated": "Zaktualizowano po kopii zapasowej",

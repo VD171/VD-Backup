@@ -340,6 +340,7 @@
   "opt_sort_name": "Name",
   "opt_sort_pkg": "Paket",
   "opt_bk_any": "Beliebiger Sicherungsstatus",
+  "ui_additional_filters": "Zusätzliche Filter",
   "opt_bk_none": "Nicht gesichert",
   "opt_bk_has": "Gesichert",
   "opt_bk_updated": "Seit Sicherung aktualisiert",

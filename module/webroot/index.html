@@ -74,14 +74,19 @@
           <option value="name" data-i18n="opt_sort_name">Name</option>
           <option value="package" data-i18n="opt_sort_pkg">Package</option>
         </select>
+        <button id="app-backuptag" class="btn go" hidden data-i18n="ui_backup_tag">Back up tag</button>
+      </div>
+      <details class="grp">
+        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5z"/></svg></span><span class="sh-t" data-i18n="ui_additional_filters">Additional filters</span></summary>
         <select id="app-backup-filter">
           <option value="any" data-i18n="opt_bk_any">Any backup state</option>
           <option value="none" data-i18n="opt_bk_none">Not backed up</option>
           <option value="has" data-i18n="opt_bk_has">Backed up</option>
           <option value="updated" data-i18n="opt_bk_updated">Updated since backup</option>
         </select>
-        <label class="inline-chk"><input type="checkbox" id="app-show-excluded"><span data-i18n="ui_show_excluded">Show excluded</span></label>
-        <button id="app-backuptag" class="btn go" hidden data-i18n="ui_backup_tag">Back up tag</button>
+      </details>
+      <div class="toolbar app-actions">
+        <button id="app-show-excluded" class="btn" type="button" aria-pressed="false" data-i18n="ui_show_excluded">Show excluded</button>
         <button id="app-select" class="btn" data-i18n="ui_select">Select</button>
       </div>
       <div id="app-tag-chips" class="tag-filter" hidden></div>

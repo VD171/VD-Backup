@@ -340,6 +340,7 @@
   "opt_sort_name": "Namn",
   "opt_sort_pkg": "Paket",
   "opt_bk_any": "Alla säkerhetskopieringstillstånd",
+  "ui_additional_filters": "Ytterligare filter",
   "opt_bk_none": "Inte säkerhetskopierad",
   "opt_bk_has": "Säkerhetskopierad",
   "opt_bk_updated": "Uppdaterad sedan säkerhetskopieringen",

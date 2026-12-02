@@ -340,6 +340,7 @@
   "opt_sort_name": "Ad",
   "opt_sort_pkg": "Paket",
   "opt_bk_any": "Herhangi bir yedek durumu",
+  "ui_additional_filters": "Ek filtreler",
   "opt_bk_none": "Yedeklenmedi",
   "opt_bk_has": "Yedeklendi",
   "opt_bk_updated": "Yedekten sonra güncellendi",

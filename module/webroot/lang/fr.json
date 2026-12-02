@@ -340,6 +340,7 @@
   "opt_sort_name": "Nom",
   "opt_sort_pkg": "Paquet",
   "opt_bk_any": "Tout état de sauvegarde",
+  "ui_additional_filters": "Filtres supplémentaires",
   "opt_bk_none": "Non sauvegardé",
   "opt_bk_has": "Sauvegardé",
   "opt_bk_updated": "Mis à jour depuis la sauvegarde",

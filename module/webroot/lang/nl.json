@@ -340,6 +340,7 @@
   "opt_sort_name": "Naam",
   "opt_sort_pkg": "Pakket",
   "opt_bk_any": "Elke back-upstatus",
+  "ui_additional_filters": "Extra filters",
   "opt_bk_none": "Geen back-up",
   "opt_bk_has": "Back-up gemaakt",
   "opt_bk_updated": "Bijgewerkt sinds back-up",

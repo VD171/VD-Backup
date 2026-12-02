@@ -340,6 +340,7 @@
   "opt_sort_name": "नाम",
   "opt_sort_pkg": "पैकेज",
   "opt_bk_any": "कोई भी बैकअप स्थिति",
+  "ui_additional_filters": "अतिरिक्त फ़िल्टर",
   "opt_bk_none": "बैकअप नहीं किया गया",
   "opt_bk_has": "बैकअप किया गया",
   "opt_bk_updated": "बैकअप के बाद अपडेट किया गया",

@@ -73,6 +73,18 @@ function errMsg(r) {
 function $(sel, root) { return (root || document).querySelector(sel); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
+function showLoading(container, message) {
+  if (!container) return;
+  container.innerHTML = "";
+  var tag = container.tagName === "UL" ? "li" : container.tagName === "PRE" ? "span" : "div";
+  var node = el(tag, "loading-state");
+  node.setAttribute("aria-live", "polite");
+  var spinner = el("span", "spinner");
+  spinner.setAttribute("aria-hidden", "true");
+  node.appendChild(spinner);
+  node.appendChild(el("span", null, message || I18N.t("ui_loading")));
+  container.appendChild(node);
+}
 
 // pill badge on the semantic status scale (ok/info/warn/err, or accent when none)
 function statusBadge(kind, text) { return el("span", "badge" + (kind ? " " + kind : ""), text); }
@@ -307,7 +319,7 @@ function visibleApps(filter, ignoreTag) {
     if (f === "system" && !a.system) return false;
     // apps excluded from auto/scheduled backups are hidden from the manual list too, unless
     // "show excluded" is on (so a one-off manual backup of an excluded app is still possible).
-    if (isBlocked(a.package) && !($("#app-show-excluded") && $("#app-show-excluded").checked)) return false;
+    if (isBlocked(a.package) && !($("#app-show-excluded") && $("#app-show-excluded").getAttribute("aria-pressed") === "true")) return false;
     if (!ignoreTag && tagFilters.length && !appTags(a.package).some(function (t) { return tagFilters.indexOf(t) >= 0; })) return false;
     var _bf = appBackupFilter();
     if (_bf !== "any") {
@@ -391,7 +403,7 @@ function setSelectMode(on) {
   renderApps($("#search").value);
 }
 function loadApps() {
-  $("#applist").innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  showLoading($("#applist"), I18N.t("apps_loading"));
   return helper("list-apps", { user: activeUser }).then(function (r) {
     APPS = (r && r.apps) ? r.apps : [];
     buildTagChips();
@@ -576,7 +588,7 @@ function flushBackupIcons() {
 function openBackupInfo(b) {
   var m = $("#info-modal"), body = $("#info-body");
   $("#info-title").textContent = b.label || b.package;
-  body.innerHTML = "<div class='muted'>" + I18N.t("apps_loading") + "</div>";
+  showLoading(body, I18N.t("ui_loading"));
   m.hidden = false;
   $("#info-close").onclick = function () { m.hidden = true; };
   $("#info-restore").onclick = function () { m.hidden = true; startRestore(b.ref, b.package, b.items, b.mode, b.dest); };
@@ -737,6 +749,8 @@ function fmtSize(n) {
   return (i === 0 ? n : n.toFixed(1)) + " " + u[i];
 }
 function loadBackups() {
+  $("#backups-empty").style.display = "none";
+  showLoading($("#backuplist"), I18N.t("ui_loading"));
   helper("list-backups").then(function (r) { renderBackups(r && r.backups ? r.backups : []); });
 }
 
@@ -815,7 +829,7 @@ function renderImports(from, list) {
 }
 function scanImports() {
   var from = $("#import-from").value;
-  $("#importlist").innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  showLoading($("#importlist"), I18N.t("ui_loading"));
   $("#import-empty").hidden = true;
   helper("import-scan", { from: from }).then(function (r) {
     renderImports(from, r && r.backups ? r.backups : []);
@@ -987,7 +1001,7 @@ function modalConfirmAction(body, title, actionFn) {
 function openAppBackups(pkg, label) {
   var m = $("#appbk-modal"), ul = $("#appbk-list");
   $("#appbk-title").textContent = label || pkg;
-  ul.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  showLoading(ul, I18N.t("ui_loading"));
   $("#appbk-empty").hidden = true;
   m.hidden = false;
   $("#appbk-close").onclick = function () { m.hidden = true; };
@@ -1033,11 +1047,13 @@ function renderDests(list) {
   fillDestSelect();
 }
 function loadDests() {
+  showLoading($("#destlist"), I18N.t("ui_loading"));
   helper("dests-list").then(function (r) { DESTS = (r && r.dests) ? r.dests : []; renderDests(DESTS); });
   loadRemotes();
   syncDestFields();
 }
 function loadRemotes() {
+  showLoading($("#remotelist"), I18N.t("ui_loading"));
   helper("remote-list").then(function (r) {
     REMOTES = (r && r.remotes) ? r.remotes : [];
     renderRemotes();
@@ -1332,7 +1348,7 @@ function loadVolumes() {
   });
 }
 function loadDir(path) {
-  var ul = $("#dir-list"); ul.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  var ul = $("#dir-list"); showLoading(ul, I18N.t("ui_loading"));
   helper("list-dirs", { path: path }).then(function (r) {
     if (!r || !r.ok) { ul.innerHTML = ""; $("#dir-path").textContent = errMsg(r); return; }
     _dirCur = r.path; $("#dir-path").textContent = r.path; ul.innerHTML = "";
@@ -1503,7 +1519,7 @@ function tgWhen(b, info) {
 }
 function openTelegramBackups() {
   var m = $("#tg-backups"), box = $("#tg-backups-list"), q = $("#tg-backups-search");
-  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
+  showLoading(box, I18N.t("ui_loading")); m.hidden = false;
   if (q) { q.hidden = true; q.value = ""; }
   $("#tg-backups-close").onclick = function () { m.hidden = true; };
   helper("telegram-check").then(function (c) {
@@ -1601,7 +1617,7 @@ function tgGroupCard(g, m) {
 // one back to local storage (the normal restore flow then handles it) or DELETE it from the remote.
 function openRcloneBackups() {
   var m = $("#rc-backups"), box = $("#rc-backups-list");
-  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
+  showLoading(box, I18N.t("ui_loading")); m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
   helper("dests-list").then(function (r) {
     var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive"; });
@@ -1971,6 +1987,8 @@ function filterJobPicker(q) {
 // (loadSchedule) after a save would reset the destination dropdown to its first option,
 // so the Destination the user just picked appeared to revert to "local".
 function refreshJobs() {
+  $("#jobs-empty").hidden = true;
+  showLoading($("#joblist"), I18N.t("ui_loading"));
   helper("schedule-list").then(function (r) { renderJobs(r && r.jobs ? r.jobs : []); });
 }
 function loadSchedule() {
@@ -2149,7 +2167,7 @@ function openInstallSource(pkg, label) {
   $("#is-sub").textContent = label || pkg;
   $("#is-tell").hidden = true;
   $("#is-clear").checked = true;
-  var cur = $("#is-current"); cur.textContent = I18N.t("apps_loading");
+  var cur = $("#is-current"); showLoading(cur, I18N.t("ui_loading"));
   m.hidden = false;
   helper("install-source-status", { package: pkg }).then(function (s) {
     if (!s || !s.ok) { cur.textContent = ""; return; }
@@ -2171,7 +2189,7 @@ function openInstallSource(pkg, label) {
 // --- bundled-binary provenance (supply-chain audit) ---------------------
 function openProvenance() {
   var m = $("#prov-modal"), body = $("#prov-body");
-  body.textContent = I18N.t("apps_loading");
+  showLoading(body, I18N.t("ui_loading"));
   m.hidden = false;
   $("#prov-close").onclick = function () { m.hidden = true; };
   helper("provenance").then(function (r) {
@@ -2186,13 +2204,7 @@ function openProvenance() {
 // list fills the screen and scrolls with the page; log-read stays fast now.
 function openLog() {
   var ul = $("#log-list"); if (!ul) return;
-  // Show a centered spinner synchronously so the panel appears instantly on tap;
-  // the (fast) log-read fetch runs after and replaces this with the entries.
-  ul.innerHTML = "";
-  var load = el("li", "log-loading");
-  load.appendChild(el("span", "spinner"));
-  load.appendChild(el("span", null, I18N.t("ui_loading")));
-  ul.appendChild(load);
+  showLoading(ul, I18N.t("ui_loading"));
   $("#log-empty").hidden = true;
   var res = $("#log-export-result"); if (res) { res.hidden = true; res.innerHTML = ""; }
   helper("log-read", { limit: 200 }).then(function (r) {
@@ -2482,7 +2494,7 @@ function reflectBlockInApps(pkg, on) {
   var list = $("#applist"); if (!list) return;
   var ic = list.querySelector('.app-ic[data-pkg="' + pkg + '"]');
   var row = ic && ic.closest(".row"); if (!row) return;
-  var showExcl = $("#app-show-excluded") && $("#app-show-excluded").checked;
+  var showExcl = $("#app-show-excluded") && $("#app-show-excluded").getAttribute("aria-pressed") === "true";
   row.style.display = (on && !showExcl) ? "none" : "";
 }
 // persist CFG; surface a failure instead of letting the in-memory toggle silently diverge from disk
@@ -2733,6 +2745,9 @@ function fillPresetSelect() {
 // --- special (system-wide) backups --------------------------------------
 var SPECIAL_CATS = [];
 function loadSpecial() {
+  showLoading($("#special-cats"), I18N.t("ui_loading"));
+  showLoading($("#special-list"), I18N.t("ui_loading"));
+  $("#special-empty").hidden = true;
   helper("special-categories", { user: activeUser }).then(function (r) {
     SPECIAL_CATS = (r && r.categories) ? r.categories : [];
     var box = $("#special-cats"); box.innerHTML = "";
@@ -2842,6 +2857,8 @@ function openSpecialRestore(bk) {
 // they have their own engine verb (path-list), same contract as list-backups.
 var PATH_BACKUPS = [];
 function loadPathBackups() {
+  $("#pathbk-empty").hidden = true;
+  showLoading($("#pathbk-list"), I18N.t("ui_loading"));
   helper("path-list", { user: activeUser | 0 }).then(function (out) {
     renderPathBackups(out && out.backups ? out.backups : []);
   }).catch(function () { renderPathBackups([]); });
@@ -2938,7 +2955,7 @@ function adbMkNode(e, parent) {
 }
 function adbShow() {
   var m = $("#adb-modal"); $("#adb-filter").value = ""; $("#adb-selinfo").textContent = "";
-  $("#adb-tree").innerHTML = "<div class='adb-busy'>" + I18N.t("ui_adb_loading") + "</div>";
+  showLoading($("#adb-tree"), I18N.t("ui_adb_loading"));
   $("#adb-total").checked = false; m.hidden = false;
 }
 function adbHide() { $("#adb-modal").hidden = true; ADB = null; }
@@ -3155,6 +3172,8 @@ function adbSubmit() {
   }
 }
 function loadAdbBackups() {
+  $("#adbbk-empty").hidden = true;
+  showLoading($("#adbbk-list"), I18N.t("ui_loading"));
   helper("adb-backups", {}).then(function (out) {
     renderAdbBackups(out && out.backups ? out.backups : []);
   }).catch(function () { renderAdbBackups([]); });
@@ -3182,9 +3201,21 @@ function renderAdbBackups(list) {
 // Empty = use the theme default. Presets + a free colour picker + a reset swatch.
 var ACCENTS = ["#38bdf8", "#22c55e", "#f43f5e", "#a855f7", "#f59e0b", "#14b8a6", "#e11d48", "#6366f1"];
 function getAccent() { try { return localStorage.getItem("vdb_accent") || ""; } catch (e) { return ""; } }
+function accentInk(color) {
+  var match = /^#?([0-9a-f]{6})$/i.exec(color || "");
+  if (!match) return "#04150e";
+  var hex = match[1], rgb = [0, 2, 4].map(function (i) { return parseInt(hex.slice(i, i + 2), 16) / 255; });
+  var luminance = rgb.map(function (v) {
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  var l = 0.2126 * luminance[0] + 0.7152 * luminance[1] + 0.0722 * luminance[2];
+  return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? "#04150e" : "#ffffff";
+}
 function applyAccent(c) {
   if (c) document.documentElement.style.setProperty("--accent", c);
   else document.documentElement.style.removeProperty("--accent");
+  var resolved = c || getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  document.documentElement.style.setProperty("--accent-ink", accentInk(resolved));
   try { if (c) localStorage.setItem("vdb_accent", c); else localStorage.removeItem("vdb_accent"); } catch (e) {}
 }
 function buildAccentSwatches() {
@@ -3241,14 +3272,14 @@ function applyDensity(scale) {
 }
 function updateDensityLabel(pct) { var e = $("#set-density-val"); if (e) e.textContent = Math.round(pct) + "%"; }
 
-// --- segmented controls (small 2-3 option selects) ----------------------
+// --- segmented controls (small option selects) --------------------------
 // Render an inline Material segmented button group for a <select>, keeping the
 // native element in the DOM (hidden) as the value source so every downstream
 // .value read/write and .onchange handler keeps working. A segment click sets the
 // select's value and dispatches "change"; syncSegments() reflects programmatic
 // value changes back onto the buttons.
 var SEGMENTED = ["#set-theme", "#set-mode", "#set-netpolicy", "#job-action", "#job-mode", "#import-from",
-                 "#app-filter", "#app-sort", "#d-type", "#job-cron", "#job-minbat"];
+                 "#app-filter", "#app-sort", "#app-backup-filter", "#d-type", "#job-cron", "#job-minbat"];
 function segmentize(sel) {
   if (!sel || sel._seg) return; sel._seg = true;
   var group = el("div", "segmented"); group.setAttribute("role", "radiogroup");
@@ -3352,7 +3383,10 @@ function boot() {
   $("#app-filter").onchange = function () { renderApps($("#search").value); };
   $("#app-sort").onchange = function () { renderApps($("#search").value); };
   if ($("#app-backup-filter")) $("#app-backup-filter").onchange = function () { renderApps($("#search").value); };
-  if ($("#app-show-excluded")) $("#app-show-excluded").onchange = function () { renderApps($("#search").value); };
+  if ($("#app-show-excluded")) $("#app-show-excluded").onclick = function () {
+    this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    renderApps($("#search").value);
+  };
   if ($("#app-backuptag")) $("#app-backuptag").onclick = startTagBackup;
   $("#app-select").onclick = function () { setSelectMode(!selectMode); };
   $("#app-selall").onclick = function () { visibleApps($("#search").value).forEach(function (a) { selected[a.package] = { package: a.package, label: a.label }; }); updateSelCount(); renderApps($("#search").value); };

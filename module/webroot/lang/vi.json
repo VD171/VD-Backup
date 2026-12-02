@@ -340,6 +340,7 @@
   "opt_sort_name": "Tên",
   "opt_sort_pkg": "Gói",
   "opt_bk_any": "Mọi trạng thái sao lưu",
+  "ui_additional_filters": "Bộ lọc bổ sung",
   "opt_bk_none": "Chưa sao lưu",
   "opt_bk_has": "Đã sao lưu",
   "opt_bk_updated": "Đã cập nhật kể từ lần sao lưu",

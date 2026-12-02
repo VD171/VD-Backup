@@ -345,6 +345,7 @@
   "opt_sort_name": "Name",
   "opt_sort_pkg": "Package",
   "opt_bk_any": "Any backup state",
+  "ui_additional_filters": "Additional filters",
   "opt_bk_none": "Not backed up",
   "opt_bk_has": "Backed up",
   "opt_bk_updated": "Updated since backup",

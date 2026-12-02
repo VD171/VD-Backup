@@ -340,6 +340,7 @@
   "opt_sort_name": "Nama",
   "opt_sort_pkg": "Paket",
   "opt_bk_any": "Status cadangan apa pun",
+  "ui_additional_filters": "Filter tambahan",
   "opt_bk_none": "Belum dicadangkan",
   "opt_bk_has": "Sudah dicadangkan",
   "opt_bk_updated": "Diperbarui sejak pencadangan",
