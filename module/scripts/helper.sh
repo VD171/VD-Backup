@@ -28,6 +28,23 @@
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
 STATE=/data/adb/vdbackup
+# opaque random staging (VD-Kit STANDARDS §27): dotted dir in /data/local/tmp hides from ls, a
+# dotless marker in the root-only registry lets boot-sweep reap what a -9 kill left behind.
+STAGEREG="$STATE/.staging"
+_stage_new() {
+  mkdir -p "$STAGEREG" 2>/dev/null
+  _tok="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "$((6 + RANDOM % 13))")"
+  [ -n "$_tok" ] || _tok="s$$x$(date +%s 2>/dev/null)"
+  : > "$STAGEREG/$_tok" 2>/dev/null
+  _sd="/data/local/tmp/.$_tok"
+  rm -rf "$_sd" 2>/dev/null; mkdir -p "$_sd"
+  printf '%s' "$_sd"
+}
+_stage_free() {
+  [ -n "$1" ] || return 0
+  rm -rf "$1" 2>/dev/null
+  rm -f "$STAGEREG/${1##*/.}" 2>/dev/null
+}
 valid_pkg() { case "$1" in ''|null|.*|*[!A-Za-z0-9._]*) return 1 ;; esac; }   # same rule as worker.sh
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
 # A backup sent to a local destination lives at that destination, not duplicated in the internal
@@ -467,6 +484,38 @@ sched_too_hot() {
   return 1
 }
 
+# the shared fleet mount module: VD-Backup and VD-Installer both mount system apps here, so
+# there is one neutral payload module to hide instead of two, and the same package is never
+# double-mounted by the two tools. Seed/mark/prune are the shared VD-Kit contract.
+SMMOD=/data/adb/modules/vdsysmount
+
+# write the fixed, fleet-shared module.prop if absent (byte-identical across the tools, so
+# whoever mounts first seeds it deterministically; no skip_mount needed).
+_sysmount_seed() {
+  [ -f "$SMMOD/module.prop" ] && return 0
+  mkdir -p "$SMMOD"
+  printf 'id=vdsysmount\nname=System app mounts\nversion=v1.0\nversionCode=1\nauthor=VD\ndescription=Systemless system-app mounts. Never changes the real /system partition.\n' > "$SMMOD/module.prop"
+}
+
+# record which tool mounted a package, OUTSIDE system/ (the module root is not overlaid onto
+# /system, so nothing leaks into the mounted app's folder). Lets each UI label and warn on a
+# same-package collision between the two tools.
+_sysmount_meta() {   # <sub> <pkg>
+  mkdir -p "$SMMOD/.vdmeta/$1" 2>/dev/null
+  printf 'by=vdbackup\nts=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$SMMOD/.vdmeta/$1/$2" 2>/dev/null
+}
+
+# the shared mount module is a dumb payload; when NO mounts remain (from either tool) remove
+# the empty module so no orphan lingers. Tool-agnostic: checks the tree, not who mounted.
+# returns 1 when it self-destructs, 0 when mounts remain or it was already absent.
+_sysmount_prune_if_empty() {
+  [ -d "$SMMOD" ] || return 0
+  for _spd in "$SMMOD"/system/app/* "$SMMOD"/system/priv-app/*; do [ -d "$_spd" ] && return 0; done
+  rm -rf "$SMMOD"
+  printf '{"ts":"%s","op":"sysmount-prune","removed":"vdsysmount"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LOGS/audit.jsonl" 2>/dev/null
+  return 1
+}
+
 verb="$1"; ARGS_B64="$2"
 JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"   # global default; some verbs still redefine it locally
 
@@ -498,6 +547,10 @@ case "$verb" in
       case "$_mo" in *[0-9]:*[0-9]) chown -R "$_mo" "$_bd" 2>/dev/null ;; esac
       restorecon -R "$_bd" 2>/dev/null
       chmod -R ug+rwX "$_bd" 2>/dev/null
+      # drop a .nomedia so the backups stay out of the MediaStore media collections
+      # (galleries, media pickers). It does not hide the folder from a generic files
+      # query; the user hides the folder itself with SUSFS.
+      [ -e "$_bd/.nomedia" ] || : > "$_bd/.nomedia" 2>/dev/null
       _n=$(( _n + 1 ))
     done
     ok "\"sanitized\":$_n" ;;
@@ -510,7 +563,8 @@ case "$verb" in
     # always has manifest.json, and the op-dir name is VDBackup's own <TS>_<VC> (never a user dir).
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     _sd="$("$JQ" -r '.staging_dir // empty' "$STATE/config.json" 2>/dev/null)"; case "$_sd" in /*) : ;; *) _sd=/data/local/tmp ;; esac
-    rm -rf "$_sd/.vdstage" /data/local/tmp/.vdstage 2>/dev/null
+    for _m in "$STAGEREG"/*; do [ -e "$_m" ] || continue; rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null; done
+    rm -rf /data/local/tmp/.sx7.* "$_sd/.sx7.stage" 2>/dev/null   # migration: drop any leftover fixed-name staging
     rm -f "$STATE/apply.busy" 2>/dev/null   # VDLU apply-busy: a -9'd op can leave this; clear at boot so the boot update is not wrongly deferred
     # A -9 kill during install/restore skips verifier_restore, leaving the device package
     # verifier disabled for good. A surviving snapshot means no clean restore ran; put the user's
@@ -1637,9 +1691,9 @@ EOF
     # optional + on-demand: only ever called when the user picks Google Drive.
     [ -f "$MODDIR/etc/companion.apk" ] || { err ERR_COMPANION "companion APK not bundled in this build"; exit 0; }
     # system_server cannot read /data/adb (adb_data_file); stage under /data/local/tmp
-    capk=/data/local/tmp/vdbackup-companion.apk; cp "$MODDIR/etc/companion.apk" "$capk"; chmod 644 "$capk"
-    if pm install -r "$capk" >/dev/null 2>&1; then rm -f "$capk"; ok '"installed":true,"hma":true'
-    else rm -f "$capk"; err ERR_COMPANION_INSTALL "could not install companion"; fi ;;
+    _cs="$(_stage_new)"; capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$capk"; chmod 644 "$capk"
+    if pm install -r "$capk" >/dev/null 2>&1; then _stage_free "$_cs"; ok '"installed":true,"hma":true'
+    else _stage_free "$_cs"; err ERR_COMPANION_INSTALL "could not install companion"; fi ;;
 
   list-dirs)
     # folder browser for the local-destination picker. Confined to shared storage
@@ -1668,7 +1722,34 @@ EOF
       [ "$first" = 1 ] || printf ','; first=0
       printf '"%s"' "$(jstr "$name")"
     done
-    printf ']}\n' ;;
+    printf ']'
+    # files too, only when asked (file-only and both pickers); the folder-only picker omits them
+    if [ "$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.files // false' 2>/dev/null)" = true ]; then
+      printf ',"files":['
+      first=1
+      for f in "$p"/*; do
+        [ -f "$f" ] || continue
+        name="$(basename "$f")"; case "$name" in .*) continue ;; esac
+        [ "$first" = 1 ] || printf ','; first=0
+        printf '"%s"' "$(jstr "$name")"
+      done
+      printf ']'
+    fi
+    printf '}\n' ;;
+
+  make-dir)
+    # create one sub-folder inside a storage path (the picker's New folder action),
+    # so a destination can be picked without ever typing a path. Same storage
+    # confinement as list-dirs; the name must be a single plain component.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    d="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.path // empty' 2>/dev/null)"
+    nm="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.name // empty' 2>/dev/null)"
+    case "$d" in /storage|/storage/*|/mnt/media_rw|/mnt/media_rw/*|/data/media/*) : ;; *) err ERR_BAD_PATH "outside storage"; exit 0 ;; esac
+    case "$d" in *..*) err ERR_BAD_PATH "invalid path"; exit 0 ;; esac
+    case "$nm" in ""|*/*|*..*|.*) err ERR_BAD_NAME "invalid name"; exit 0 ;; esac
+    [ -d "$d" ] || { err ERR_NO_DIR "no such folder"; exit 0; }
+    mkdir "$d/$nm" 2>/dev/null || { [ -d "$d/$nm" ] || { err ERR_MKDIR "could not create"; exit 0; }; }
+    printf '{"ok":true,"path":"%s"}\n' "$(jstr "$d/$nm")" ;;
 
   list-volumes)
     # storage volumes a local destination can live on: internal shared storage plus any
@@ -1698,8 +1779,15 @@ EOF
     nm=false; command -v nm >/dev/null 2>&1 && nm=true
     ksu=false; { [ -e /data/adb/ksud ] || [ -d /data/adb/ksu ]; } && ksu=true
     live=false; [ "$nm" = true ] && [ "$ksu" = true ] && live=true
-    "$JQ" -nc --argjson nomount "$nomount" --argjson nm "$nm" --argjson ksu "$ksu" --argjson live "$live" \
-      '{ok:true,nomount:$nomount,nm:$nm,ksu:$ksu,live_capable:$live}' ;;
+    # which mount metamodule handles /system (KSU modularized mounting into metamodules):
+    # NoMount mounts live, the others apply at next boot. Detected by known id, enabled only.
+    meta=""
+    for _mm in nomount hybrid_mount magic_mount magic_mount_rs meta-magic_mount-rs meta-hybrid_mount; do
+      _md="/data/adb/modules/$_mm"
+      [ -d "$_md" ] && [ ! -f "$_md/disable" ] && [ ! -f "$_md/remove" ] && { meta="$_mm"; break; }
+    done
+    "$JQ" -nc --argjson nomount "$nomount" --argjson nm "$nm" --argjson ksu "$ksu" --argjson live "$live" --arg meta "$meta" \
+      '{ok:true,nomount:$nomount,nm:$nm,ksu:$ksu,live_capable:$live,metamodule:$meta}' ;;
 
   install-source-status)
     # Read-only check: report an app's live install source and whether it is a tell (a
@@ -1724,7 +1812,7 @@ EOF
     orig="$(printf '%s' "$tag" | sed -n 's/.* installOriginator="\([^"]*\)".*/\1/p')"
     psrc="$(printf '%s' "$tag" | sed -n 's/.* packageSource="\([^"]*\)".*/\1/p')"
     mounted=false
-    { [ -e "/data/adb/modules/vdbackup_sysmount/system/app/$pkg" ] || [ -e "/data/adb/modules/vdbackup_sysmount/system/priv-app/$pkg" ]; } && mounted=true
+    { [ -e "$SMMOD/system/app/$pkg" ] || [ -e "$SMMOD/system/priv-app/$pkg" ]; } && mounted=true
     sys=false; pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | grep -qE '^/(system|product|system_ext|vendor)/' && sys=true
     tell=false
     if [ "$mounted" = true ] || [ "$sys" = true ]; then { [ -n "$inst" ] || [ -n "$init" ]; } && tell=true; fi
@@ -1746,16 +1834,20 @@ EOF
     base="$(pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | grep '/base\.apk$' | head -1)"
     [ -n "$base" ] || base="$(pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | head -1)"
     [ -n "$base" ] || { err ERR_NO_APK "app not installed or no apk path"; exit 0; }
-    MM=/data/adb/modules/vdbackup_sysmount
+    MM="$SMMOD"
+    # collision guard: if this package is already mounted (by either tool), report it so
+    # the UI can confirm before overwriting. .force bypasses it (the confirmed re-mount).
+    force="$(printf '%s' "$j" | "$JQ" -r '.force // false' 2>/dev/null)"
+    if [ "$force" != true ]; then
+      _ex="$(ls "$MM"/.vdmeta/*/"$pkg" 2>/dev/null | head -1)"
+      if [ -n "$_ex" ]; then
+        "$JQ" -nc --arg by "$(sed -n 's/^by=//p' "$_ex" 2>/dev/null | head -1)" --arg sub "$(basename "$(dirname "$_ex")")" \
+          '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
+      fi
+    fi
     dir="$MM/system/$sub/$pkg"
     mkdir -p "$dir"
-    if [ ! -f "$MM/module.prop" ]; then
-      ver="$(sed -n 's/^version=//p' "$MODDIR/module.prop")"; vc="$(sed -n 's/^versionCode=//p' "$MODDIR/module.prop")"
-      { printf 'id=vdbackup_sysmount\nname=VDBackup system-app mounts\n'
-        printf 'version=%s\nversionCode=%s\nauthor=VD171\n' "${ver:-v1.01}" "${vc:-101}"
-        printf 'description=System-app mounts created by VDBackup (systemless; never changes the /system partition).\n'; } > "$MM/module.prop"
-      : > "$MM/skip_mount" 2>/dev/null; rm -f "$MM/skip_mount"   # ensure it is NOT skip_mount
-    fi
+    _sysmount_seed; _sysmount_meta "$sub" "$pkg"
     cp -f "$base" "$dir/$pkg.apk" || { err ERR_SYSMOUNT "could not stage apk"; exit 0; }
     # splits alongside (best effort; most system apps are single-apk)
     pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | grep '/split_' | while IFS= read -r sp; do
@@ -1801,11 +1893,64 @@ EOF
     printf '{"ts":"%s","op":"sysmount-add","package":"%s","priv":%s,"live":%s,"privapp_perms":%s}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$pkg")" "$priv" "$live" "${_ppn:-0}" >> "$LOGS/audit.jsonl"
     "$JQ" -nc --arg pkg "$pkg" --arg sub "$sub" --argjson live "$live" --arg iso "$isopid" --argjson pp "${_ppn:-0}" \
-      '{ok:true,package:$pkg,location:("/system/"+$sub+"/"+$pkg),live:$live,reboot_needed:($live|not),install_source:"cleared",install_source_opid:$iso,privapp_perms:$pp}' ;;
+      '{ok:true,package:$pkg,location:("/system/"+$sub+"/"+$pkg),live:$live,reboot_needed:($live|not),install_source:"cleared",install_source_opid:$iso,privapp_perms:$pp,hide_hint:true}' ;;
+
+  sysmount-apk)
+    # mount a sideloaded APK FILE directly as a system app, without installing it first
+    # (no pm-install, no /data entry). A fresh mount carries no recorded install source, so
+    # it looks like a real system app by nature. A privileged (priv-app) raw apk is NOT
+    # auto-allowlisted: an uninstalled package cannot be dumpsys'd for its permissions, so
+    # install it then use sysmount-add if a privileged app needs its privileged perms.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    j="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
+    apk="$(printf '%s' "$j" | "$JQ" -r '.apk // empty' 2>/dev/null)"
+    priv="$(printf '%s' "$j" | "$JQ" -r '.priv // false' 2>/dev/null)"
+    pkg="$(printf '%s' "$j" | "$JQ" -r '.package // empty' 2>/dev/null)"
+    case "$apk" in ''|*..*) err ERR_NO_APK "no apk path"; exit 0 ;; esac
+    [ -f "$apk" ] || { err ERR_NO_APK "apk file not found"; exit 0; }
+    case "$apk" in *.apk|*.APK) : ;; *) err ERR_NO_APK "not an apk file"; exit 0 ;; esac
+    sub=app; [ "$priv" = true ] && sub=priv-app
+    # folder named by package when the caller knows it (consistent with sysmount-add), else
+    # the sanitized apk basename.
+    if [ -n "$pkg" ] && [ "$pkg" != null ] && valid_pkg "$pkg" 2>/dev/null; then folder="$pkg"
+    else folder="$(basename "$apk" | sed -e 's/\.[Aa][Pp][Kk]$//' -e 's/[^A-Za-z0-9._-]/_/g')"; [ -n "$folder" ] || folder="apk-$$"; fi
+    MM="$SMMOD"
+    force="$(printf '%s' "$j" | "$JQ" -r '.force // false' 2>/dev/null)"
+    if [ "$force" != true ]; then
+      _ex="$(ls "$MM"/.vdmeta/*/"$folder" 2>/dev/null | head -1)"
+      if [ -n "$_ex" ]; then
+        "$JQ" -nc --arg by "$(sed -n 's/^by=//p' "$_ex" 2>/dev/null | head -1)" --arg sub "$(basename "$(dirname "$_ex")")" \
+          '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
+      fi
+    fi
+    dir="$MM/system/$sub/$folder"
+    mkdir -p "$dir"
+    _sysmount_seed; _sysmount_meta "$sub" "$folder"
+    cp -f "$apk" "$dir/$folder.apk" || { err ERR_SYSMOUNT "could not stage apk"; exit 0; }
+    # split APKs alongside the base (a split app is broken without them)
+    printf '%s' "$j" | "$JQ" -r '.splits // [] | .[]' 2>/dev/null | while IFS= read -r _sp; do
+      [ -n "$_sp" ] && [ -f "$_sp" ] && cp -f "$_sp" "$dir/$(basename "$_sp")" 2>/dev/null
+    done
+    chmod 0755 "$MM" "$MM/system" "$MM/system/$sub" "$dir" 2>/dev/null
+    chmod 0644 "$dir"/*.apk 2>/dev/null
+    find "$MM" -exec chown 0:0 {} + 2>/dev/null; restorecon -R "$MM" 2>/dev/null
+    chcon -R u:object_r:system_file:s0 "$MM/system" 2>/dev/null
+    live=false
+    if command -v nm >/dev/null 2>&1 && { [ -e /data/adb/ksud ] || [ -d /data/adb/ksu ]; }; then
+      ok=1
+      for a in "$dir"/*.apk; do [ -f "$a" ] || continue
+        nm rule add "/system/$sub/$folder/$(basename "$a")" "$a" >/dev/null 2>&1 || ok=0
+      done
+      [ "$ok" = 1 ] && live=true
+    fi
+    printf '{"ts":"%s","op":"sysmount-apk","folder":"%s","sub":"%s","priv":%s,"live":%s}\n' \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$folder")" "$sub" "$priv" "$live" >> "$LOGS/audit.jsonl"
+    "$JQ" -nc --arg folder "$folder" --arg sub "$sub" --argjson live "$live" --argjson priv "$priv" \
+      '{ok:true,folder:$folder,location:("/system/"+$sub+"/"+$folder),live:$live,reboot_needed:($live|not),privapp_autogen:(if $priv then false else null end),hide_hint:true}' ;;
 
   sysmount-list)
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
-    MM=/data/adb/modules/vdbackup_sysmount
+    MM="$SMMOD"
     printf '{"ok":true,"mounts":['
     first=1
     for d in "$MM"/system/app/* "$MM"/system/priv-app/*; do
@@ -1820,16 +1965,130 @@ EOF
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     pkg="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.package // empty' 2>/dev/null)"
     valid_pkg "$pkg" || { err ERR_BAD_PKG "invalid package"; exit 0; }
-    MM=/data/adb/modules/vdbackup_sysmount
+    MM="$SMMOD"
     for sub in app priv-app; do
       d="$MM/system/$sub/$pkg"; [ -d "$d" ] || continue
       if command -v nm >/dev/null 2>&1; then
         for apk in "$d"/*.apk; do [ -f "$apk" ] && nm rule del "/system/$sub/$pkg/$(basename "$apk")" >/dev/null 2>&1; done
       fi
       rm -rf "$d"
+      rm -f "$MM/.vdmeta/$sub/$pkg" "$MM/system/etc/permissions/privapp-permissions-$pkg.xml" 2>/dev/null
     done
-    printf '{"ts":"%s","op":"sysmount-del","package":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$pkg")" >> "$LOGS/audit.jsonl"
-    ok "\"removed\":\"$(jstr "$pkg")\"" ;;
+    cr=false; _sysmount_prune_if_empty || cr=true
+    printf '{"ts":"%s","op":"sysmount-del","package":"%s","container_removed":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$pkg")" "$cr" >> "$LOGS/audit.jsonl"
+    ok "\"removed\":\"$(jstr "$pkg")\",\"container_removed\":$cr" ;;
+
+  sysmount-gc)
+    # self-heal: remove the sysmount container if no mounts remain (the user may have
+    # deleted the mounted apps by hand). Called at boot by service.sh and from the UI.
+    cr=false; _sysmount_prune_if_empty || cr=true
+    ok "\"container_removed\":$cr" ;;
+
+  sysrestore-sweep)
+    # boot hook: apply any deferred restore-as-system data now that PMS has scanned the
+    # system mount and the app has a uid + data dir. Each pending is applied once (a
+    # data-only restore) then removed; an app not scanned yet is left for the next boot.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    PR="$STATE/pending_sysrestore"
+    [ -d "$PR" ] || { ok '"applied":0'; exit 0; }
+    _n=0
+    for _pf in "$PR"/*.json; do
+      [ -e "$_pf" ] || continue
+      _pkg="$("$JQ" -r '.package // empty' "$_pf" 2>/dev/null)"
+      _ref="$("$JQ" -r '.ref // empty' "$_pf" 2>/dev/null)"
+      _pu="$("$JQ" -r '.user // 0' "$_pf" 2>/dev/null)"
+      { [ -n "$_pkg" ] && [ -n "$_ref" ] && [ -d "$_ref" ]; } || { rm -f "$_pf"; continue; }
+      pm path --user "${_pu:-0}" "$_pkg" >/dev/null 2>&1 || continue   # not scanned yet; keep for next boot
+      _opid="sysrestore-$(date +%s)-$$-$_n"
+      detach "$_opid" restore "$(printf '{"ref":"%s","user":%s,"data_only":true}' "$_ref" "${_pu:-0}" | base64 | tr -d '\n')"
+      rm -f "$_pf"; _n=$((_n+1))
+    done
+    ok "\"applied\":$_n" ;;
+
+  sysmount-migrate)
+    # one-time, idempotent: move mounts from the legacy per-tool module into the shared
+    # vdsysmount. On NoMount the transition is live (re-point the rules, then drop the old
+    # module); on an overlay metamodule it takes the next reboot (the new module is overlaid
+    # then, and the old one is tagged for removal so the same path is not double-mounted).
+    # The old module is never removed before the copy succeeds.
+    OLD=/data/adb/modules/vdbackup_sysmount
+    [ -d "$OLD" ] || { ok '"migrated":0'; exit 0; }
+    _sysmount_seed
+    n=0
+    for sub in app priv-app; do
+      [ -d "$OLD/system/$sub" ] || continue
+      mkdir -p "$SMMOD/system/$sub"
+      for d in "$OLD/system/$sub"/*; do
+        [ -d "$d" ] || continue
+        p="$(basename "$d")"
+        if [ ! -e "$SMMOD/system/$sub/$p" ]; then
+          cp -a "$d" "$SMMOD/system/$sub/$p" 2>/dev/null && { _sysmount_meta "$sub" "$p"; n=$((n+1)); }
+        fi
+      done
+    done
+    if [ -d "$OLD/system/etc/permissions" ]; then
+      mkdir -p "$SMMOD/system/etc/permissions"
+      cp -a "$OLD/system/etc/permissions/privapp-permissions-"*.xml "$SMMOD/system/etc/permissions/" 2>/dev/null
+    fi
+    find "$SMMOD" -exec chown 0:0 {} + 2>/dev/null; restorecon -R "$SMMOD" 2>/dev/null
+    chcon -R u:object_r:system_file:s0 "$SMMOD/system" 2>/dev/null
+    if command -v nm >/dev/null 2>&1 && { [ -e /data/adb/ksud ] || [ -d /data/adb/ksu ]; }; then
+      for sub in app priv-app; do for d in "$SMMOD/system/$sub"/*; do [ -d "$d" ] || continue
+        p="$(basename "$d")"
+        for apk in "$d"/*.apk; do [ -f "$apk" ] || continue
+          t="/system/$sub/$p/$(basename "$apk")"; nm rule del "$t" >/dev/null 2>&1; nm rule add "$t" "$apk" >/dev/null 2>&1
+        done
+      done; done
+      rm -rf "$OLD"
+    else
+      : > "$OLD/remove" 2>/dev/null
+    fi
+    printf '{"ts":"%s","op":"sysmount-migrate","migrated":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$n" >> "$LOGS/audit.jsonl"
+    ok "\"migrated\":$n" ;;
+
+  sysmount-verify)
+    # health of each system-app mount: live as a system app (pm sees a /system path),
+    # SELinux context = the system_file label PMS needs to scan it, and whether it is
+    # still waiting for a reboot. The install source (tell) is checked by install-source-status.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    want="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.package // empty' 2>/dev/null)"
+    MM="$SMMOD"
+    printf '{"ok":true,"verifies":['
+    first=1
+    for d in "$MM"/system/app/* "$MM"/system/priv-app/*; do
+      [ -d "$d" ] || continue
+      p="$(basename "$d")"; s="$(basename "$(dirname "$d")")"
+      [ -n "$want" ] && [ "$want" != "$p" ] && continue
+      ctx_ok=false; ls -Zd "$d" 2>/dev/null | grep -q 'system_file' && ctx_ok=true
+      mounted=false; pm path "$p" 2>/dev/null | grep -q "/system/$s/$p/" && mounted=true
+      rp=true; [ "$mounted" = true ] && rp=false
+      [ "$first" = 1 ] || printf ','; first=0
+      "$JQ" -nc --arg pkg "$p" --arg sub "$s" --argjson ctx "$ctx_ok" --argjson m "$mounted" --argjson rp "$rp" \
+        '{package:$pkg,sub:$sub,ctx_ok:$ctx,mounted_system:$m,reboot_pending:$rp,healthy:$ctx}'
+    done
+    printf ']}\n' ;;
+
+  hma-status)
+    # read-only: are the given packages configured to be hidden in HMA-OSS (the user's
+    # hide-apps tool)? A package counts as hidden if it is in a blacklist template's
+    # appList (isWhitelist=false) or in any per-target extraAppList of the live config.
+    # Never changes HMA-OSS: hiding stays the user's job (autonomy). Tolerant of an
+    # unknown config shape (yields an empty hidden set = reports not-hidden, never fails).
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    want="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -c '.packages // []' 2>/dev/null)"
+    [ -n "$want" ] || want='[]'
+    installed=false; pm path org.frknkrc44.hma_oss >/dev/null 2>&1 && installed=true
+    cfg="$(ls /data/misc/hide_my_applist_*/config.json 2>/dev/null | head -1)"
+    if [ "$installed" = true ] && [ -n "$cfg" ] && [ -r "$cfg" ]; then
+      "$JQ" -c --argjson want "$want" \
+        '([.templates[]?|select(.isWhitelist==false)|.appList[]?]+[.scope[]?.extraAppList[]?]) as $h
+         | {ok:true,hma_installed:true,config:true,results:($want|map({package:.,hidden:(. as $p|($h|index($p))!=null)}))}' \
+        "$cfg" 2>/dev/null \
+        || "$JQ" -nc --argjson want "$want" '{ok:true,hma_installed:true,config:false,results:($want|map({package:.,hidden:false}))}'
+    else
+      "$JQ" -nc --argjson inst "$installed" --argjson want "$want" \
+        '{ok:true,hma_installed:$inst,config:false,results:($want|map({package:.,hidden:false}))}'
+    fi ;;
 
   provenance)
     # supply-chain audit trail: the PROVENANCE.json built alongside the binaries

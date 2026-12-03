@@ -47,6 +47,13 @@ mkdir -p "$LOGS"
 # never races a running backup. The in-process EXIT trap covers every catchable failure/cancel.
 "$MODDIR/scripts/helper.sh" boot-sweep >/dev/null 2>&1
 
+# migrate any legacy per-tool mount module into the shared fleet module, then self-destruct
+# the mount container if it holds no mounts (the user may have deleted the mounted apps by
+# hand via the manager), so no empty orphan module lingers.
+"$MODDIR/scripts/helper.sh" sysmount-migrate >/dev/null 2>&1
+"$MODDIR/scripts/helper.sh" sysmount-gc >/dev/null 2>&1
+"$MODDIR/scripts/helper.sh" sysrestore-sweep >/dev/null 2>&1
+
 # honour the skip flag
 [ -f "$MODDIR/.scheduler.skip" ] && exit 0
 

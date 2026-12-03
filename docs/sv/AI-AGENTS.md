@@ -85,7 +85,8 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = metadatan är förseglad; `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` anger eller rensar en säkerhetskopias egna namn (`note`) och fria `tags`, lagras i en följefil som följer med säkerhetskopian, sökbar från `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` enhetens Android-användare (fleranvändare). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` underkataloger för en sökväg (mappväljare). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` underkataloger för en sökväg (fil-/mappväljaren); skicka `files:true` för att även lista filerna, för inmatningar som väljer en fil. |
+| `make-dir` | `{path, name}` | `{ok,path}` skapar en undermapp i en lagringssökväg (väljarens Ny mapp-åtgärd); begränsad till lagring, avvisar ett namn med snedstreck. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` fristående mapp-/filsäkerhetskopior. |
 | `provenance` | `{}` | granskningsmanifest för medföljande binärer (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` en säkerhetskopias fullständiga detaljer (version, installationskälla, tillstånd, datum, läge, storlek, objekt, behörighetsantal, enhet); för en krypterad säkerhetskopia returnerar den `encrypted:true` med endast fälten på stubbnivå (den fullständiga detaljen är förseglad och ses vid återställning, med lösenfrasen) |
@@ -107,7 +108,14 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` säkerhetskopiorna av /data/adb-filsystemet. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` en säkerhetskopias lagrade utförliga fillista, för återställningsträdets väljare. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | montera en installerad app som en systemapp (systemlös undermodul, live via NoMount annars nästa uppstart); `priv:true` serverar den från `/system/priv-app` och skriver dess privapp-permissions-tillåtlista automatiskt |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | montera en installerad app som en systemapp (systemlös undermodul, live via NoMount annars nästa uppstart); `priv:true` serverar den från `/system/priv-app` och skriver dess privapp-permissions-tillåtlista automatiskt. Returnerar `ERR_ALREADY_MOUNTED` (med `by` och `sub`) när paketet redan är monterat; skicka `force:true` för att ersätta det |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` hälsa för varje montering (alla, eller en): `ctx_ok` är SELinux-etiketten `system_file` som PMS behöver, `mounted_system` är om PMS redan serverar den från `/system`, `reboot_pending` är väntan på en omstart. Installationskällan (avslöjaren) kontrolleras av `install-source-status` |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` självläkning: ta bort monteringscontainern om inga monteringar återstår (t.ex. om användaren tog bort de monterade apparna för hand). Körs vid uppstart och är anropbar från UI:t |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` skrivskyddad: är de angivna paketen konfigurerade att döljas i HMA-OSS? Ett paket är `hidden` om det finns i en svartlistmalls `appList` eller någon per-mål `extraAppList` i den live konfigurationen. Ändrar aldrig HMA-OSS (döljandet förblir användarens jobb); används för att verifiera och tjata, inte för att agera |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` en gång, idempotent: flytta monteringar från den äldre per-verktygsmodulen till den delade flottmodulen `vdsysmount` (båda VD-modulerna monterar här). NoMount-övergångar sker live; en overlay-metamodul tar nästa omstart (den gamla modulen märks för borttagning). Körs vid uppstart |
+
+> Monteringar av systemappar bor i den delade flottmodulen `/data/adb/modules/vdsysmount` (en neutral nyttolastmodul som sås byte-identiskt av vilken VD-modul som än monterar först). Varje monterings härkomst hålls under `vdsysmount/.vdmeta/<sub>/<pkg>` (utanför det överlagrade `system/`-trädet), och modulen självförstörs så snart ingen montering återstår, från endera verktyget.
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | montera en sidladdad APK-fil direkt som en systemapp utan att installera den först (`splits` är en array av split-APK-sökvägar som monteras bredvid basen; `force:true` ersätter en befintlig montering, annars returnerar den `ERR_ALREADY_MOUNTED` med `by` och `sub`) (ingen pm-install, ingen /data-post); en ny montering registrerar ingen installationskälla, så den ser inbyggd ut; `priv:true` serverar den från `/system/priv-app` men auto-genererar INTE en privapp-permissions-tillåtlista (paketet installeras inte först); monteringsmappen namnges av `package` när det anges, annars APK-basnamnet. Returnerar `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` ber UI:t att föreslå att dölja den nya systemappen med HMA-OSS och dess monteringssökväg med SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` en apps live installationskälla och om den är en avslöjare (en systemapp som fortfarande bär en butiksinstallerare); skrivskyddad, samma för varje användare |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` ställ in eller rensa en installerad apps registrerade installationskälla (detached). `clear` får den att se ut som en systemapp, `store` ställer in installeraren och det initierande paketet till Play Store. Paketdatabasen säkerhetskopieras först; tillämpas efter en omstart |
 | `companion-status` / `companion-install` | `{}` | status för Google Drive-companion / installation på begäran |
@@ -196,8 +204,14 @@ molnöverföringar, **`transfer`** och **`mirror <item>`**.
 snapshot/mirror, `"password"` för en krypterad säkerhetskopia, `"ssaid"` (tillval), och
 installationskälle-alternativen `"spoof_installer"` (standard från config, sätter installeraren till
 Play Store vid installationstillfället) och `"deep_spoof": true` (avancerat tillval, förfalskar även det
-initierande paketet och paketkällan genom att redigera paketdatabasen, tillämpas efter en omstart).
-`import` tar `"from": "neo" | "databackup"` och, för en krypterad Neo-backup, `"password"`.
+initierande paketet och paketkällan genom att redigera paketdatabasen, tillämpas efter en omstart),
+`"as_system": true` (montera den säkerhetskopierade APK:en/APK:erna som en systemapp i stället för
+att installera dem; appen blir en systemapp vid nästa omstart, när en boot-hook tillämpar den
+säkerhetskopierade datan som en data-only-återställning; krypterad data skjuts inte upp och
+återställs för hand efter omstarten) och `"data_only": true` (återställer bara datan till en app
+som redan finns, används av den boot-hooken). `sysrestore-sweep` är själva den boot-hooken (körs
+från service.sh vid uppstart; tillämpar varje väntande återställning-som-system så snart appen har
+ett uid). `import` tar `"from": "neo" | "databackup"` och, för en krypterad Neo-backup, `"password"`.
 
 ### `schedule-set`-args
 

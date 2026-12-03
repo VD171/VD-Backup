@@ -411,6 +411,13 @@ Các tùy chọn khôi phục hữu ích:
   opt-in nâng cao **"giả mạo nguồn khởi tạo"** còn đi xa hơn và cũng làm cho gói khởi tạo và
   nguồn gói của ứng dụng trông như được cài từ Play, nó chỉnh sửa cơ sở dữ liệu gói của hệ
   thống (được sao lưu trước tiên) và có hiệu lực sau khi khởi động lại.
+- **Khôi phục làm ứng dụng hệ thống**: đối với một ứng dụng từng là ứng dụng hệ thống, hãy đánh dấu
+  **Khôi phục làm ứng dụng hệ thống** trên màn hình khôi phục. Thay vì cài nó vào `/data`, VDBackup gắn
+  APK đã sao lưu (và các split của nó) dưới `/system`, để hệ thống nhận ra nó là một ứng dụng hệ thống
+  thật ở **lần khởi động lại tiếp theo**, và dữ liệu của nó được áp dụng khi đó. Cần một lần khởi động
+  lại; dữ liệu của một bản sao lưu được mã hóa được khôi phục thủ công sau lần khởi động lại đó. Như với
+  bất kỳ ứng dụng nào được gắn làm hệ thống, hãy cân nhắc ẩn nó bằng HMA-OSS và đường dẫn gắn của nó
+  bằng SUSFS.
 
 **Khôi phục hàng loạt.** Tab **Bản sao lưu** có chế độ **Chọn**, giống như cách tab Apps có nó
 cho sao lưu hàng loạt. Bật **Chọn**, đánh dấu các bản sao lưu bạn muốn bằng các ô đánh dấu
@@ -428,7 +435,11 @@ tự động.
 quản lý root phục vụ nó từ `/system/app` (hoặc `/system/priv-app`), phân vùng `/system` thật không bao
 giờ bị chạm tới. Một ứng dụng có đặc quyền cũng được tự động ghi danh sách cho phép privapp-permissions
 của nó, nên các quyền đặc quyền của nó được cấp trên các ROM thực thi chúng. Với **NoMount** trên KernelSU nó áp dụng trực tiếp, nếu không thì nó áp dụng
-sau khi khởi động lại. Điều này không bao giờ phụ thuộc vào việc NoMount phải được cài.
+sau khi khởi động lại. Điều này không bao giờ phụ thuộc vào việc NoMount phải được cài. Danh sách
+**Mounted system apps** trên tab Bản sao lưu hiển thị mọi ứng dụng được gắn theo cách này, cho phép bạn
+gỡ gắn một ứng dụng, và kiểm tra xem mỗi ứng dụng có thực sự được ẩn trong **HMA-OSS** hay không. Sau khi
+gắn, VDBackup gợi ý ẩn ứng dụng bằng **HMA-OSS** và đường dẫn gắn của nó bằng **SUSFS**, để một ứng dụng
+hệ thống bạn đã thêm không làm lộ root.
 
 **Đặt hoặc xóa nguồn cài đặt của một ứng dụng đã cài.** Từ lịch sử sao lưu của một ứng dụng,
 **Nguồn cài đặt** mở một hộp thoại cho thấy những gì hệ thống hiện ghi nhận là đã cài ứng dụng đó, và

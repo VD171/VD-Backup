@@ -101,8 +101,9 @@ importar backups existentes do Neo-Backup e do Android-DataBackup para que você
   instalar/atualizar e uma lista de apps excluídos.
 - **Fonte de instalação:** apps restaurados reportam a Play Store como sua fonte de instalação por
   padrão (alternável), um opt-in avançado também forja o pacote iniciador e a fonte.
-- **Montagem como app de sistema:** monte um app instalado como app de sistema sem tocar na
-  partição `/system` real (sub-módulo de overlay sem sistema, ciente de NoMount).
+- **Montagem como app de sistema:** monte um app instalado, ou restaure um a partir de um backup, como app
+  de sistema sem tocar na partição `/system` real (sub-módulo de overlay sem sistema, ciente de NoMount),
+  com sugestão e verificação para escondê-lo com HMA-OSS e SUSFS.
 - **Em segundo plano:** backup/restore rodam destacados e sobrevivem ao fechamento da WebUI, com
   notificações de início/fim.
 - **Migrar para cá:** importa backups existentes do Neo-Backup e do Android-DataBackup,
@@ -189,7 +190,7 @@ arquivos que mudaram (blobs endereçados por conteúdo + um `manifest.json` assi
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: um depurador de métodos do dispositivo: lê cada item por todos os métodos que conseguem lê-lo e os compara lado a lado.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: um motor de autoatualização incremental e sem flash, embarcado em módulos KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: nosso repositório de módulos MMRL/WebUI-X (instale todos eles pelo seu gerenciador de root).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: um conjunto de dados de fingerprints build.prop de Pixel (fork de @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: um conjunto de dados de fingerprints build.prop de Pixel (fork de [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: use o Telegram como armazenamento de objetos a partir de uma pequena CLI em Go.
 
 ## Contatos

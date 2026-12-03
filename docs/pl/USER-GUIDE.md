@@ -420,6 +420,12 @@ Przydatne opcje przywracania:
   przełącznik **"sfałszuj źródło inicjujące"** idzie dalej i sprawia też, że pakiet inicjujący i
   źródło pakietu aplikacji wyglądają na zainstalowane z Play, edytuje on systemową bazę pakietów
   (wcześniej zarchiwizowaną) i wchodzi w życie po restarcie.
+- **Przywróć jako aplikację systemową**: dla aplikacji, która była aplikacją systemową, zaznacz **Przywróć
+  jako aplikację systemową** na ekranie przywracania. Zamiast instalować ją do `/data`, VDBackup montuje
+  zarchiwizowany APK (i jego splity) pod `/system`, więc system rozpoznaje ją jako prawdziwą aplikację
+  systemową przy **następnym restarcie**, i wtedy stosowane są jej dane. Potrzebny jest jeden restart; dane
+  z zaszyfrowanej kopii przywraca się ręcznie po tym restarcie. Jak przy każdej aplikacji zamontowanej jako
+  systemowa, rozważ ukrycie jej za pomocą **HMA-OSS**, a jej ścieżki montowania za pomocą **SUSFS**.
 
 **Przywracanie wsadowe.** Zakładka **Kopie** ma tryb **Wybierz**, tak samo jak zakładka Apps ma go
 do wsadowego tworzenia kopii. Włącz **Wybierz**, zaznacz polami wyboru kopie, które chcesz, i przywróć
@@ -436,7 +442,11 @@ automatycznie.
 system** przygotowuje APK aplikacji w podmodule overlay VDBackup, aby menedżer root serwował ją
 z `/system/app` (lub `/system/priv-app`), rzeczywista partycja `/system` nigdy nie jest
 naruszana. Uprzywilejowana aplikacja otrzymuje też automatycznie zapisaną swoją listę dozwolonych privapp-permissions, więc jej uprzywilejowane uprawnienia są przyznawane na ROM-ach, które je egzekwują. Z **NoMount** na KernelSU stosuje się na żywo, w przeciwnym razie stosuje się po
-restarcie. Nigdy nie zależy to od tego, czy NoMount jest zainstalowany.
+restarcie. Nigdy nie zależy to od tego, czy NoMount jest zainstalowany. Lista **Mounted system apps** na
+zakładce **Kopie** pokazuje każdą aplikację zamontowaną w ten sposób, pozwala jedną z nich zrobić
+**Unmount**, i sprawdza, czy każda jest faktycznie ukryta w HMA-OSS. Po zamontowaniu VDBackup sugeruje
+ukrycie aplikacji za pomocą **HMA-OSS**, a jej ścieżki montowania za pomocą **SUSFS**, aby dodana przez
+ciebie aplikacja systemowa nie ujawniała roota.
 
 **Ustaw lub wyczyść źródło instalacji zainstalowanej aplikacji.** Z historii kopii aplikacji
 **Źródło instalacji** otwiera okno dialogowe pokazujące, co system obecnie rejestruje jako

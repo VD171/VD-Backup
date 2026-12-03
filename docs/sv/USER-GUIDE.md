@@ -415,6 +415,12 @@ Användbara återställningsalternativ:
   **"förfalska den initierande källan"**, går längre och får även appens initierande paket och
   paketkälla att se Play-installerade ut, den redigerar systemets paketdatabas (säkerhetskopieras
   först) och träder i kraft efter en omstart.
+- **Återställ som en systemapp**: för en app som var en systemapp, kryssa för **Återställ som en
+  systemapp** på återställningsskärmen. I stället för att installera den till `/data` monterar VDBackup
+  den säkerhetskopierade APK:n (och dess splits) under `/system`, så att systemet känner igen den som en
+  riktig systemapp vid **nästa omstart**, och dess data tillämpas då. En omstart behövs; en krypterad
+  säkerhetskopias data återställs för hand efter den omstarten. Som med vilken app som helst som monteras
+  som system, överväg att dölja den med HMA-OSS och dess monteringssökväg med SUSFS.
 
 **Batchåterställning.** Fliken **Säkerhetskopior** har ett **Välj**-läge, på samma sätt som Apps-fliken har
 det för batchsäkerhetskopiering. Slå på **Välj**, kryssa för de säkerhetskopior du vill ha med deras
@@ -431,7 +437,10 @@ automatiskt.
 **Mount as system** appens APK i en VDBackup-overlay-undermodul så att root-hanteraren serverar den
 från `/system/app` (eller `/system/priv-app`), den riktiga `/system`-partitionen rörs aldrig. En privilegierad app får också sin privapp-permissions-tillåtlista skriven automatiskt, så att dess privilegierade behörigheter beviljas på ROM:ar som kräver dem. Med
 **NoMount** på KernelSU tillämpas det live, annars tillämpas det efter en omstart. Detta beror aldrig
-på att NoMount är installerat.
+på att NoMount är installerat. Listan **Mounted system apps** på fliken Säkerhetskopior visar varje app
+som monterats på detta sätt, låter dig avmontera en, och kontrollerar om var och en faktiskt är dold i
+**HMA-OSS**. Efter en montering föreslår VDBackup att du döljer appen med **HMA-OSS** och dess
+monteringssökväg med **SUSFS**, så att en systemapp du lagt till inte avslöjar root.
 
 **Ställ in eller rensa en installerad apps installationskälla.** Från en apps säkerhetskopiehistorik
 öppnar **Installationskälla** en dialog som visar vad systemet för närvarande registrerar som det som

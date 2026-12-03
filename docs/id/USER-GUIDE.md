@@ -395,6 +395,12 @@ Opsi restore yang berguna:
   penginisiasi"** melangkah lebih jauh dan juga membuat paket penginisiasi dan sumber paket aplikasi
   tampak terpasang-dari-Play, ia mengedit basis data paket sistem (dibackup terlebih dahulu) dan berlaku
   setelah reboot.
+- **Pulihkan sebagai aplikasi sistem**: untuk aplikasi yang dulunya aplikasi sistem, centang **Pulihkan
+  sebagai aplikasi sistem** di layar restore. Alih-alih menginstalnya ke `/data`, VDBackup memasang APK yang
+  dicadangkan (dan split-nya) di bawah `/system`, sehingga sistem mengenalinya sebagai aplikasi sistem asli
+  pada **reboot berikutnya**, dan datanya diterapkan saat itu. Satu reboot diperlukan; data backup yang
+  terenkripsi dipulihkan secara manual setelah reboot itu. Seperti aplikasi apa pun yang dipasang sebagai
+  sistem, pertimbangkan menyembunyikannya dengan **HMA-OSS** dan jalur pemasangannya dengan **SUSFS**.
 
 **Restore massal.** Tab **Cadangan** punya mode **Pilih**, sama seperti yang dimiliki tab **Aplikasi** untuk backup
 massal. Aktifkan **Pilih**, centang backup yang Anda inginkan dengan kotak centangnya, dan restore semuanya
@@ -409,7 +415,11 @@ berapa banyak backup yang disimpan per aplikasi (retensi) sehingga yang lama dip
 system** menempatkan APK aplikasi ke dalam sub-modul overlay VDBackup sehingga manajer root
 menyajikannya dari `/system/app` (atau `/system/priv-app`), partisi `/system` yang asli tidak pernah
 disentuh. Aplikasi berhak istimewa juga mendapatkan daftar izin privapp-permissions-nya ditulis secara otomatis, sehingga izin istimewanya diberikan pada ROM yang menegakkannya. Dengan **NoMount** pada KernelSU ia berlaku live, jika tidak, ia berlaku setelah reboot.
-Ini tidak pernah bergantung pada NoMount terpasang.
+Ini tidak pernah bergantung pada NoMount terpasang. Daftar **Mounted system apps** pada tab **Cadangan**
+menampilkan setiap aplikasi yang dipasang dengan cara ini, memungkinkan Anda **Unmount** salah satunya, dan
+memeriksa apakah masing-masing benar-benar disembunyikan di HMA-OSS. Setelah pemasangan, VDBackup menyarankan
+menyembunyikan aplikasi dengan **HMA-OSS** dan jalur pemasangannya dengan **SUSFS**, sehingga aplikasi sistem
+yang Anda tambahkan tidak mengungkap root.
 
 **Menyetel atau membersihkan sumber pemasangan aplikasi terpasang.** Dari riwayat backup sebuah
 aplikasi, **Sumber pemasangan** membuka dialog yang menampilkan apa yang saat ini dicatat sistem

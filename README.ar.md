@@ -102,8 +102,9 @@ Neo-Backup وAndroid-DataBackup الموجودة كي تنتقل إليها.
   التثبيت/التحديث وقائمة تطبيقات مستبعَدة.
 - **مصدر التثبيت:** تُبلِّغ التطبيقات المستعادة عن متجر Play كمصدر تثبيتها افتراضيًا (قابل
   للتبديل)؛ ويزيّف خيار متقدم باختيار صريح أيضًا الحزمة المُبادِرة والمصدر.
-- **تركيب تطبيق كتطبيق نظام:** تركيب تطبيق مثبّت كتطبيق نظام دون المساس بقسم `/system`
-  الحقيقي (وحدة فرعية تراكبية بلا نظام، تدرك NoMount).
+- **تركيب تطبيق كتطبيق نظام:** تركيب تطبيق مثبّت، أو استعادة تطبيق منسوخ احتياطيا، كتطبيق نظام
+  دون المساس بقسم `/system` الحقيقي (وحدة فرعية تراكبية بلا نظام، تدرك NoMount)، مع اقتراح
+  وفحص لإخفائه بـ HMA-OSS وSUSFS.
 - **الخلفية:** يعمل النسخ/الاستعادة منفصلًا ويبقى بعد إغلاق واجهة WebUI، مع إشعارات
   البدء/الانتهاء.
 - **الاستيراد:** يستورد نُسخ Neo-Backup وAndroid-DataBackup الموجودة،
@@ -175,7 +176,7 @@ Neo-Backup وAndroid-DataBackup الموجودة كي تنتقل إليها.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: مُنقِّح طرق الجهاز: يقرأ كل عنصر عبر كل طريقة قادرة على قراءته ويقارنها جنبًا إلى جنب.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: محرك تحديث ذاتي تزايدي بلا فلاش، مدمج في وحدات KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: مستودع وحداتنا على MMRL/WebUI-X (ثبّت كل هذه من مدير الجذر لديك).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: مجموعة بيانات من بصمات build.prop الخاصة بأجهزة Pixel (نسخة معدَّلة من @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: مجموعة بيانات من بصمات build.prop الخاصة بأجهزة Pixel (نسخة معدَّلة من [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: استخدم Telegram كمخزن كائنات عبر أداة سطر أوامر صغيرة بلغة Go.
 
 ## جهات الاتصال

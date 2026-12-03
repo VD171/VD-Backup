@@ -71,10 +71,31 @@ backups_dir() { printf '/data/media/%s/VDBackup' "${1:-0}"; }
 # Root-only staging for a backup that will not keep an internal copy (Telegram / non-internal local
 # dest): built here, cleaned after transfer, so data is never left world-readable on /sdcard (stealth).
 # Configurable via .staging_dir (default /data/local/tmp); absolute, no traversal, else the default.
+# Opaque random staging (never a fixed fleet-shared name, which is a learnable signature in
+# /data/local/tmp). Dotted dir hides from casual ls; a dotless marker in the root-only registry
+# lets boot-sweep reap an orphan a -9 kill left behind (the glob skips dotfiles, so the marker
+# must stay dotless). See VD-Kit STANDARDS §27.
+STAGEREG="$STATE/.staging"
+_stage_base() { _b="$(cfg .staging_dir)"; case "$_b" in /*) : ;; *) _b=/data/local/tmp ;; esac; case "$_b" in *..*) _b=/data/local/tmp ;; esac; printf '%s' "$_b"; }
+_stage_new() {
+  mkdir -p "$STAGEREG" 2>/dev/null
+  _tok="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "$((6 + RANDOM % 13))")"
+  [ -n "$_tok" ] || _tok="s$$x$(date +%s 2>/dev/null)"
+  : > "$STAGEREG/$_tok" 2>/dev/null
+  _sd="$(_stage_base)/.$_tok"
+  rm -rf "$_sd" 2>/dev/null; mkdir -p "$_sd"
+  printf '%s' "$_sd"
+}
+_stage_free() {
+  [ -n "$1" ] || return 0
+  rm -rf "$1" 2>/dev/null
+  rm -f "$STAGEREG/${1##*/.}" 2>/dev/null
+}
+# the remote-only build staging root is one random dir per op (cached so every call in the op
+# returns the same path); cleanup() frees it, boot-sweep reaps it if a -9 kill skipped cleanup.
 staging_root() {
-  _sr="$(cfg .staging_dir)"; case "$_sr" in /*) : ;; *) _sr=/data/local/tmp ;; esac
-  case "$_sr" in *..*) _sr=/data/local/tmp ;; esac
-  printf '%s/.vdstage' "$_sr"
+  [ -n "${_STAGEROOT:-}" ] || _STAGEROOT="$(_stage_new)"
+  printf '%s' "$_STAGEROOT"
 }
 # Whether this backup keeps NO local copy (its data lives only at the destination). The user's
 # .local_copy toggle governs it: true keeps a local copy always; otherwise a backup is remote-only on
@@ -307,6 +328,7 @@ relaunch_thawed() {
 cleanup() {
   _release_wakelock; verifier_restore; relaunch_thawed
   rm -f "$LOGS/$OPID.pid"; [ -n "$OPID" ] && rm -rf "$STATE/staging/"*"$OPID"* 2>/dev/null
+  [ -n "${_STAGEROOT:-}" ] && _stage_free "$_STAGEROOT"   # opaque remote-only build staging
   # VDLU apply-busy: our pid file is gone now; drop the marker only if no OTHER op is still live, so a
   # concurrent/auto backup keeps the updater deferred until the last one ends (a dead op's pid self-heals).
   _ab=0
@@ -886,9 +908,9 @@ companion_ensure() {
   [ -f "$MODDIR/etc/companion.apk" ] || return 1
   # system_server cannot read /data/adb (adb_data_file); stage the APK in a
   # location the installer can read, then install from there.
-  _capk=/data/local/tmp/vdbackup-companion.apk; cp "$MODDIR/etc/companion.apk" "$_capk"; chmod 644 "$_capk"
+  _cs="$(_stage_new)"; _capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$_capk"; chmod 644 "$_capk"
   fw pm install -r "$_capk" >/dev/null 2>&1
-  rm -f "$_capk"
+  _stage_free "$_cs"
   companion_installed
 }
 companion_resdir() {                        # echo an app-writable result dir (its own sandbox)
@@ -1350,6 +1372,8 @@ backup() {
   VN="$(sed -n 's/.*versionName=\([^ ]*\).*/\1/p' "$DUMPF" | head -1)"
   VC="$(sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' "$DUMPF" | head -1)"; VC="${VC:-0}"
   ISSYS=false; grep -q 'pkgFlags=\[.*SYSTEM' "$DUMPF" && ISSYS=true
+  # privileged (priv-app): restore-as-system mounts it under /system/priv-app, not /system/app
+  ISPRIV=false; grep -qE 'privateFlags=\[[^]]*PRIVILEGED|pkgFlags=\[[^]]*PRIVILEGED|codePath=/[^ ]*priv-app' "$DUMPF" && ISPRIV=true
   # install-source and enabled-state fidelity (both Neo-Backup and DataBackup keep these):
   # installerPackageName so a restored app keeps its store attribution; the per-user
   # enabled value so an app disabled before backup is disabled again on restore.
@@ -1602,7 +1626,7 @@ backup() {
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson epoch "$(date +%s)" \
     --arg fp "$FP" --argjson sdk "${SDK:-0}" --arg abi "$abi" --arg sel "${SEL:-unknown}" \
     --argjson user "$U" --arg pkg "$PKG" --arg label "$LABEL" --arg icon "$ICON_B64" --arg vn "${VN:-}" --argjson vc "${VC:-0}" \
-    --argjson issys "$ISSYS" --argjson apks "$APKS" --slurpfile items "$IFILE" \
+    --argjson issys "$ISSYS" --argjson ispriv "$ISPRIV" --argjson apks "$APKS" --slurpfile items "$IFILE" \
     --argjson perms "$PERMS_JSON" --argjson appops "$APPOPS_JSON" --argjson appops_uid "$APPOPS_UID_JSON" --arg ssaid "$SSAID" --arg netpolicy "$NETPOL" \
     --argjson doze "$DOZE" --argjson nl "$NLJSON" --argjson acc "$ACCJSON" \
     --arg installer "$INSTALLER" --argjson enabled "$ENABLED" \
@@ -1610,7 +1634,7 @@ backup() {
     '{format_version:1, producer:$producer, created_at:$created, created_epoch:$epoch, mode:"full",
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel, root:$root},
       user_id:$user,
-      package:{name:$pkg, label:$label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys,
+      package:{name:$pkg, label:$label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys, isPriv:$ispriv,
                installer:$installer, enabled:$enabled, apk:{files:$apks}},
       preserve:{selinux:true, uid_gid:true, xattr:true, caps:true, modes:true},
       permissions:{runtime:$perms, appops:$appops, appops_uid:$appops_uid, ssaid:$ssaid, netpolicy:$netpolicy,
@@ -1720,13 +1744,13 @@ do_restore_snapshot() {
   if [ -n "$SESSION" ]; then
     # pm (system_server) cannot read the restic staging under /data/adb (adb_data_file) under
     # strict SELinux; copy each APK to /data/local/tmp (shell_data_file), install-write, clean up.
-    _atmp="/data/local/tmp/vdb-rapk.$OPID"; rm -rf "$_atmp"; mkdir -p "$_atmp"
+    _atmp="$(_stage_new)"
     find "$ST/data/app" -name '*.apk' 2>/dev/null | while IFS= read -r apk; do
       _a="$_atmp/$(basename "$apk")"; cp "$apk" "$_a" 2>/dev/null \
         && fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$_a" >/dev/null 2>&1
     done
     fw pm install-commit "$SESSION" >/dev/null 2>&1
-    rm -rf "$_atmp"
+    _stage_free "$_atmp"
   fi
   install_ok restore-snapshot || { rm -rf "$ST"; return; }
   wait_datadir "/data/user/$U/$PKG"
@@ -1776,11 +1800,11 @@ do_restore_mirror() {
   verifier_off
   SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
   if [ -n "$SESSION" ] && [ -d "$SRC/apk" ]; then
-    TMP="/data/local/tmp/mapk-r.$OPID"; rm -rf "$TMP"; mkdir -p "$TMP"   # /data/local/tmp (shell_data_file): pm (system_server) cannot read /data/adb (adb_data_file) under strict SELinux
+    TMP="$(_stage_new)"   # /data/local/tmp (shell_data_file): pm (system_server) cannot read /data/adb (adb_data_file) under strict SELinux
     for af in "$SRC"/apk/*.zst; do [ -e "$af" ] || continue
       bn="$(basename "$af" .zst)"; "$ZSTD" -dqc "$af" > "$TMP/$bn"
       fw pm install-write "$SESSION" "${bn%.apk}" "$TMP/$bn" >/dev/null 2>&1; done
-    fw pm install-commit "$SESSION" >/dev/null 2>&1; rm -rf "$TMP"
+    fw pm install-commit "$SESSION" >/dev/null 2>&1; _stage_free "$TMP"
   fi
   install_ok restore-mirror || { [ "$DTYPE" = local ] || rm -rf "$SRC"; return; }
   wait_datadir "/data/user/$U/$PKG"
@@ -1817,6 +1841,7 @@ restore() {
   [ "$(jget "$ARGS" '.mode')" = snapshot ] && { do_restore_snapshot; return; }
   [ "$(jget "$ARGS" '.mode')" = mirror ]   && { do_restore_mirror;   return; }
   REF="$(jget "$ARGS" '.ref')"
+  ASSYS="$(jget "$ARGS" '.as_system')"; DATAONLY="$(jget "$ARGS" '.data_only')"
   [ -n "$REF" ] && [ -d "$REF" ] || { finish false ERR_NO_BACKUP; return; }
   M="$REF/manifest.json"
   [ -f "$M" ] || { finish false ERR_NO_MANIFEST; return; }
@@ -1938,9 +1963,49 @@ restore() {
 
   freeze "$PKG"
 
+  # restore as a system app: mount the backed-up APK(s) in /system (no pm-install, so PMS
+  # scans it as a real system app at next boot) and defer the data restore to that boot,
+  # when the app finally has a uid and data dir. Encrypted data is not deferred (the
+  # passphrase is not persisted): mount only, the user restores that data after the reboot.
+  if [ "$ASSYS" = true ]; then
+    prog 25 installing "$PKG"
+    [ "$APK_PRESENT" = true ] || { finish false ERR_INSTALL; return; }
+    _as="$(_stage_new)"; _asbase=""; _assplits=""
+    for af in "$REF"/base*.apk.zst* "$REF"/split_*.apk.zst*; do
+      [ -e "$af" ] || continue
+      outname="$(basename "$af" | sed 's/\.zst\(\.age\)\{0,1\}$//')"
+      if echo "$af" | grep -q '\.age$'; then
+        [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; _stage_free "$_as"; return; }
+        dec_age "$af" | "$ZSTD" -dqc > "$_as/$outname"
+      else "$ZSTD" -dqc "$af" > "$_as/$outname"; fi
+      case "$outname" in base*) _asbase="$_as/$outname" ;; *) _assplits="$_assplits $_as/$outname" ;; esac
+    done
+    [ -n "$_asbase" ] || { finish false ERR_INSTALL; _stage_free "$_as"; return; }
+    _spj="$(for s in $_assplits; do printf '%s\n' "$s"; done | "$JQ" -R -s 'split("\n")|map(select(length>0))')"
+    _ispriv="$("$JQ" -r '.package.isPriv // false' "$M" 2>/dev/null)"
+    _margs="$(printf '{"apk":"%s","splits":%s,"priv":%s,"package":"%s"}' "$_asbase" "$_spj" "$_ispriv" "$PKG" | base64 | tr -d '\n')"
+    _mres="$("$MODDIR/scripts/helper.sh" sysmount-apk "$_margs" 2>/dev/null)"
+    _stage_free "$_as"
+    if ! printf '%s' "$_mres" | grep -q '"ok":true'; then
+      _mc="$(printf '%s' "$_mres" | "$JQ" -r '.code // "ERR_SYSMOUNT"' 2>/dev/null)"
+      audit "restore-as-system mount failed $PKG: ${_mc:-ERR_SYSMOUNT}"; finish false "${_mc:-ERR_SYSMOUNT}"; return
+    fi
+    _enc="$("$JQ" -r '[.items[].encryption//"none"]|any(.!="none")' "$M" 2>/dev/null)"; _pd=false
+    if [ "$_enc" != true ]; then
+      mkdir -p "$STATE/pending_sysrestore"
+      "$JQ" -nc --arg ref "$REF" --argjson user "$U" --arg pkg "$PKG" '{ref:$ref,user:$user,package:$pkg}' > "$STATE/pending_sysrestore/$PKG.json"
+      _pd=true
+    fi
+    audit "restore-as-system mounted $PKG pending_data=$_pd"
+    "$JQ" -nc --arg opid "$OPID" --arg pkg "$PKG" --argjson pd "$_pd" \
+      '{opid:$opid,percent:100,phase:"finished",done:true,ok:true,code:"ERR_NONE",as_system:true,reboot_needed:true,pending_data:$pd,package:$pkg}' > "$PROG"
+    return
+  fi
+
+  if [ "$DATAONLY" != true ]; then
   # install APKs (decompress to /data/local/tmp, never leave raw behind)
   prog 25 installing "$PKG"
-  TMP=/data/local/tmp/vdb.$$; mkdir -p "$TMP"
+  TMP="$(_stage_new)"
   [ "${IN_BATCH:-0}" = 1 ] || verifier_off   # a batch turns it off once in the parent (see restore_batch)
   RINST="$("$JQ" -r '.package.installer // empty' "$M" 2>/dev/null)"
   SESSION=""; want_item apk && SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "$RINST") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
@@ -1949,7 +2014,7 @@ restore() {
       [ -e "$af" ] || continue
       outname="$(basename "$af" | sed 's/\.zst\(\.age\)\{0,1\}$//')"
       if echo "$af" | grep -q '\.age$'; then
-        [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; rm -rf "$TMP"; return; }
+        [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; _stage_free "$TMP"; return; }
         dec_age "$af" | "$ZSTD" -dqc > "$TMP/$outname"
       else
         "$ZSTD" -dqc "$af" > "$TMP/$outname"
@@ -1958,7 +2023,7 @@ restore() {
     done
     CMT="$(fw pm install-commit "$SESSION" 2>&1)"
   fi
-  rm -rf "$TMP"
+  _stage_free "$TMP"
 
   # verify the APK actually installed when it was part of this restore: a silent pm
   # failure (broken binder call, rejected session) must never be reported as success,
@@ -1969,6 +2034,7 @@ restore() {
       finish false ERR_INSTALL; return
     fi
   fi
+  fi   # end of the APK-install phase (skipped on a data-only boot-apply)
 
   # live owner of the freshly installed data dir (uid differs per device)
   wait_datadir "/data/user/$U/$PKG"
@@ -2106,7 +2172,7 @@ do_import_databackup() {
   prog 30 installing "$PKG"
   if [ -f "$REF/apk.tar.zst" ]; then
     archive_safe "$REF/apk.tar.zst" none || { audit "import-db unsafe apk archive $PKG"; finish false ERR_UNSAFE_ARCHIVE; return; }
-    TMP="/data/local/tmp/dbimp.$OPID"; rm -rf "$TMP"; mkdir -p "$TMP"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
+    TMP="$(_stage_new)"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
     "$ZSTD" -dqc "$REF/apk.tar.zst" | exec_ns "$TAR" $NAN -x -C "$TMP" 2>/dev/null
     verifier_off
     SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
@@ -2115,7 +2181,7 @@ do_import_databackup() {
         fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$apk" >/dev/null 2>&1; done
       fw pm install-commit "$SESSION" >/dev/null 2>&1
     fi
-    rm -rf "$TMP"
+    _stage_free "$TMP"
   fi
   install_ok import-db || return
   wait_datadir "/data/user/$U/$PKG"
@@ -2183,7 +2249,7 @@ do_import_neo() {
   freeze "$PKG"
   # install APKs if the backup carries them (data-only Neo backups have none)
   prog 30 installing "$PKG"
-  APKTMP="/data/local/tmp/neo-apk.$OPID"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
+  APKTMP="$(_stage_new)"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
   if ls "$REF"/base*.apk "$REF"/base*.apk.enc >/dev/null 2>&1; then
     verifier_off
     SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
@@ -2201,7 +2267,7 @@ do_import_neo() {
       fw pm install-commit "$SESSION" >/dev/null 2>&1
     fi
   fi
-  rm -rf "$APKTMP"
+  _stage_free "$APKTMP"
   install_ok import-neo || return
   wait_datadir "/data/user/$U/$PKG"
   LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"; LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"

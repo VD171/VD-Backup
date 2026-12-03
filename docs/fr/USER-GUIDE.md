@@ -403,6 +403,13 @@ Options de restauration utiles :
   **"forger la source d'origine"** va plus loin et fait aussi en sorte que le paquet et la source du paquet
   à l'origine de l'installation de l'app aient l'air installés depuis le Play Store, elle modifie la base de
   données système des paquets (sauvegardée d'abord) et prend effet après un redémarrage.
+- **Restaurer en tant qu'appli système**: pour une appli qui était une appli système, cochez
+  **Restaurer en tant qu'appli système** sur l'écran de restauration. Au lieu de l'installer dans
+  `/data`, VDBackup monte l'APK sauvegardé (et ses splits) sous `/system`, de sorte que le système la
+  reconnaisse comme une vraie appli système au **prochain redémarrage**, et ses données sont alors
+  appliquées. Un redémarrage est nécessaire ; les données d'une sauvegarde chiffrée se restaurent à la
+  main après ce redémarrage. Comme pour toute appli montée en système, pensez à la masquer avec
+  **HMA-OSS** et son chemin de montage avec **SUSFS**.
 
 **Restauration par lot.** L'onglet **Sauvegardes** dispose d'un mode **Sélectionner**, de la même manière que l'onglet
 **Applis** l'a pour la sauvegarde par lot. Activez **Sélectionner**, cochez les sauvegardes voulues avec leurs cases, et
@@ -419,7 +426,11 @@ pouvez aussi plafonner le nombre de sauvegardes à conserver par app (rétention
 system** prépare l'APK de l'app dans un sous-module d'overlay VDBackup afin que le gestionnaire root la serve
 depuis `/system/app` (ou `/system/priv-app`), la vraie partition `/system` n'est jamais touchée. Une app privilégiée obtient aussi sa liste d'autorisation privapp-permissions écrite automatiquement, de sorte que ses permissions privilégiées sont accordées sur les ROMs qui les imposent. Avec
 **NoMount** sur KernelSU, cela s'applique en direct, sinon cela s'applique après un redémarrage. Cela ne
-dépend jamais de l'installation de NoMount.
+dépend jamais de l'installation de NoMount. La liste **Applis système montées** dans l'onglet
+Sauvegardes affiche chaque appli montée de cette façon, vous laisse en **démonter** une et vérifie si
+chacune est réellement masquée dans HMA-OSS. Après un montage, VDBackup suggère de masquer l'appli
+avec **HMA-OSS** et son chemin de montage avec **SUSFS**, afin qu'une appli système que vous avez
+ajoutée ne révèle pas le root.
 
 **Définir ou effacer la source d'installation d'une app installée.** Depuis l'historique de sauvegardes d'une app, **Install source** ouvre une boîte de dialogue qui montre ce que le système enregistre actuellement comme ayant installé l'app, et vous avertit si l'app est un signe révélateur : une app système qui porte encore un installateur de store, ce qu'aucune vraie app système n'a. Vous pouvez **effacer** la source (pour qu'elle ait l'air d'une vraie app système) ou la **régler sur le Play Store** (pour qu'elle ait l'air installée depuis le store). La base de données des paquets est sauvegardée d'abord et le changement prend effet après un redémarrage. Effacer la source est la suite naturelle du montage d'une app en tant qu'app système.
 

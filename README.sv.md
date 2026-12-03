@@ -103,8 +103,9 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
   vid installation/uppdatering och en lista över uteslutna appar.
 - **Installationskälla:** återställda appar anger som standard Play Store som sin
   installationskälla (växlingsbart), ett avancerat tillval förfalskar även det initierande paketet och källan.
-- **Montering som systemapp:** montera en installerad app som en systemapp utan att röra den
-  riktiga `/system`-partitionen (systemlöst overlay-undermodul, NoMount-medvetet).
+- **Montering som systemapp:** montera en installerad app, eller återställ en säkerhetskopierad, som en
+  systemapp utan att röra den riktiga `/system`-partitionen (systemlöst overlay-undermodul, NoMount-medvetet),
+  med ett förslag och en kontroll för att dölja den med HMA-OSS och SUSFS.
 - **Bakgrund:** säkerhetskopiering/återställning körs frikopplat och överlever att WebUI
   stängs, med aviseringar vid start/slut.
 - **Migrera in:** importerar befintliga säkerhetskopior från Neo-Backup och
@@ -192,7 +193,7 @@ blockeras, den fullständiga `.zip`-filen förblir giltig som reservalternativ.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: en felsökare för enhetsmetoder: läser varje objekt genom varje metod som kan läsa det och jämför dem sida vid sida.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: en flashfri, inkrementell självuppdateringsmotor, inbäddad i KernelSU/APatch/Magisk-moduler.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: vårt MMRL/WebUI-X-modulförråd (installera alla dessa från din root-hanterare).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: en datamängd med Pixel-build.prop-fingerprints (fork av @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: en datamängd med Pixel-build.prop-fingerprints (fork av [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: använd Telegram som objektlagring från ett pyttelitet Go-CLI.
 
 ## Kontakter

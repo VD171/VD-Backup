@@ -26,6 +26,18 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.22
+
+New:
+
+- Restore an app as a system app. The restore dialog can now mount a backed-up APK under `/system` instead of installing it, so the app becomes a real system app at the next reboot and its data is applied then. The Backups tab also gains a **Mounted system apps** list that shows every app mounted as a system app, lets you unmount one, and checks whether each is actually hidden in HMA-OSS; mounting an app also suggests hiding it with HMA-OSS and its mount path with SUSFS.
+
+Improved:
+
+- The folder, file and destination pickers are now a real file browser: navigate your storage and pick a file or a folder (whichever the field expects), or create a new folder in place, instead of typing a path.
+
+- When an app is already mounted as a system app, mounting it again now asks for confirmation before it replaces the existing mount, instead of overwriting it silently.
+
 ## v1.21
 
 Fixes:

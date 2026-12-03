@@ -421,6 +421,12 @@ Useful restore options:
   toggle goes further and also makes the app's initiating package and package source look
   Play-installed, it edits the system package database (backed up first) and takes effect
   after a reboot.
+- **Restore as a system app**: for an app that was a system app, tick **Restore as a
+  system app** on the restore screen. Instead of installing it to `/data`, VDBackup mounts
+  the backed-up APK (and its splits) under `/system`, so the system recognizes it as a real
+  system app at the **next reboot**, and its data is applied then. One reboot is needed; an
+  encrypted backup's data is restored by hand after that reboot. As with any app mounted as
+  system, consider hiding it with **HMA-OSS** and its mount path with **SUSFS**.
 
 **Batch restore.** The **Backups** tab has a **Select** mode, the same way the Apps tab
 has it for batch backup. Turn **Select** on, tick the backups you want with their
@@ -438,7 +444,10 @@ serves it from `/system/app` (or `/system/priv-app`), the real `/system` partiti
 never touched. A privileged app also gets its privapp-permissions allowlist written
 automatically, so its privileged permissions are granted on ROMs that enforce them. With
 **NoMount** on KernelSU it applies live, otherwise it applies after a reboot. This never
-depends on NoMount being installed.
+depends on NoMount being installed. The **Mounted system apps** list on the Backups tab
+shows every app mounted this way, lets you **unmount** one, and checks whether each is
+actually hidden in HMA-OSS. After a mount, VDBackup suggests hiding the app with **HMA-OSS**
+and its mount path with **SUSFS**, so a system app you added does not reveal root.
 
 **Set or clear an installed app's install source.** From an app's backup history,
 **Install source** opens a dialog that shows what the system currently records as having

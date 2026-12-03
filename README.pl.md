@@ -102,8 +102,9 @@ importować istniejące kopie zapasowe Neo-Backup i Android-DataBackup, abyś m�
   przy instalacji/aktualizacji i lista wykluczonych aplikacji.
 - **Źródło instalacji:** przywrócone aplikacje domyślnie zgłaszają Sklep Play jako swoje źródło
   instalacji (przełączalne), zaawansowana opcja fałszuje też pakiet inicjujący i źródło.
-- **Montowanie jako aplikacja systemowa:** zamontuj zainstalowaną aplikację jako systemową bez naruszania
-  rzeczywistej partycji `/system` (bezsystemowy podmoduł overlay, świadomy NoMount).
+- **Montowanie jako aplikacja systemowa:** zamontuj zainstalowaną aplikację lub przywróć aplikację z kopii
+  zapasowej jako systemową bez naruszania rzeczywistej partycji `/system` (bezsystemowy podmoduł overlay,
+  świadomy NoMount), wraz z sugestią i sprawdzeniem jej ukrycia za pomocą HMA-OSS i SUSFS.
 - **W tle:** kopia zapasowa/przywracanie działają odłączone i przetrwają zamknięcie WebUI,
   z powiadomieniami o rozpoczęciu/zakończeniu.
 - **Migracja:** importuje istniejące kopie zapasowe Neo-Backup i Android-DataBackup,
@@ -192,7 +193,7 @@ cały `.zip`. Profil **wzmocniony**: podpis ed25519 jest obowiązkowy, a downgra
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: debugger metod urządzenia: odczytuje każdy element wszystkimi metodami, które mogą go odczytać, i porównuje je obok siebie.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: bezflashowy, przyrostowy silnik samoaktualizacji, wbudowany w moduły KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: nasze repozytorium modułów MMRL/WebUI-X (zainstaluj je wszystkie ze swojego menedżera roota).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: zbiór danych fingerprintów build.prop urządzeń Pixel (fork @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: zbiór danych fingerprintów build.prop urządzeń Pixel (fork [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: użyj Telegrama jako magazynu obiektów z małego CLI w Go.
 
 ## Kontakty

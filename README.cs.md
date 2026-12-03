@@ -103,8 +103,9 @@ importovat existující zálohy Neo-Backup a Android-DataBackup, abyste mohli p�
   záloha při instalaci/aktualizaci a seznam vyloučených aplikací.
 - **Zdroj instalace:** obnovené aplikace ve výchozím nastavení hlásí jako zdroj instalace
   Play Store (přepínatelné), pokročilá volitelná možnost také zfalšuje iniciující balíček a zdroj.
-- **Připojení jako systémová aplikace:** připojte nainstalovanou aplikaci jako systémovou, aniž
-  byste se dotkli skutečného oddílu `/system` (bezsystémový overlay podmodul, s ohledem na NoMount).
+- **Připojení jako systémová aplikace:** připojte nainstalovanou aplikaci, nebo obnovte zálohovanou,
+  jako systémovou, aniž byste se dotkli skutečného oddílu `/system` (bezsystémový overlay podmodul,
+  s ohledem na NoMount), s návrhem a kontrolou, aby byla skryta pomocí HMA-OSS a SUSFS.
 - **Na pozadí:** zálohování/obnova běží odpojeně a přežijí zavření WebUI, s oznámeními
   o začátku/dokončení.
 - **Migrace:** importuje existující zálohy Neo-Backup a Android-DataBackup, včetně těch
@@ -180,7 +181,7 @@ zůstává platný jako záloha.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: debugger metod zařízení: čte každou položku všemi metodami, které ji dokážou přečíst, a porovnává je vedle sebe.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: bezflashový, inkrementální engine pro samoaktualizaci, vestavěný do modulů KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: náš repozitář modulů MMRL/WebUI-X (nainstalujte je všechny ze svého správce rootu).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: datová sada otisků build.prop ze zařízení Pixel (fork od @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: datová sada otisků build.prop ze zařízení Pixel (fork od [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: použijte Telegram jako úložiště objektů z drobného Go CLI.
 
 ## Kontakty

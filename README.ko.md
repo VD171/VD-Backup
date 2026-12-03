@@ -100,8 +100,9 @@ VDBackup은 앱과 그 데이터를 백업하고 복원하는 root **WebUI 모�
   keep-N 정리, 옵트인 방식의 설치/업데이트 시 자동 백업 및 제외 앱 목록.
 - **설치 출처:** 복원된 앱은 기본적으로 Play Store를 설치 출처로 보고합니다(전환 가능). 고급
   옵트인은 초기 패키지와 출처까지 위조합니다.
-- **시스템 앱 마운트:** 실제 `/system` 파티션을 건드리지 않고 설치된 앱을 시스템 앱으로
-  마운트합니다(시스템리스 오버레이 서브모듈, NoMount 인식).
+- **시스템 앱 마운트:** 실제 `/system` 파티션을 건드리지 않고 설치된 앱을 시스템 앱으로 마운트하거나
+  백업된 앱을 복원합니다(시스템리스 오버레이 서브모듈, NoMount 인식). 또한 HMA-OSS와 SUSFS로 숨기도록
+  제안하고 확인합니다.
 - **백그라운드:** 백업/복원은 분리되어 실행되며 WebUI를 닫아도 계속되고, 시작/완료 알림을 보냅니다.
 - **마이그레이션 (가져오기):** 기존 Neo-Backup 및 Android-DataBackup 백업을, 암호로 암호화된
   것을 포함하여 가져옵니다.
@@ -181,7 +182,7 @@ VD Backup은 **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** �
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: 기기 메서드 디버거. 각 항목을 그것을 읽을 수 있는 모든 메서드로 읽어 나란히 비교합니다.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU/APatch/Magisk 모듈에 내장된, 플래시가 필요 없는 증분 자가 업데이트 엔진.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: 우리의 MMRL/WebUI-X 모듈 저장소 (이 모두를 루트 관리자에서 설치하세요).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop 핑거프린트 데이터셋 (@T3SL4 의 포크).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop 핑거프린트 데이터셋 ([@T3SL4](https://github.com/0x11DFE) 의 포크).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 작은 Go CLI 에서 Telegram 을 객체 저장소로 사용하세요.
 
 ## 연락처

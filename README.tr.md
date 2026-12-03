@@ -104,8 +104,9 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
 - **Kurulum kaynağı:** geri yüklenen uygulamalar varsayılan olarak kurulum kaynağı olarak
   Play Store'u bildirir (açılıp kapatılabilir), gelişmiş bir katılımlı seçenek ayrıca başlatan
   paketi ve kaynağı sahteler.
-- **Sistem uygulaması bağlama:** kurulu bir uygulamayı, gerçek `/system` bölümüne dokunmadan
-  bir sistem uygulaması olarak bağlayın (sistemsiz overlay alt-modülü, NoMount farkında).
+- **Sistem uygulaması bağlama:** kurulu bir uygulamayı veya yedeklenmiş bir uygulamayı, gerçek `/system`
+  bölümüne dokunmadan bir sistem uygulaması olarak bağlayın (sistemsiz overlay alt-modülü, NoMount farkında),
+  HMA-OSS ve SUSFS ile gizlemek için bir öneri ve denetimle.
 - **Arka plan:** yedekleme/geri yükleme ayrı çalışır ve WebUI kapatıldığında da devam eder,
   başlangıç/bitiş bildirimleriyle.
 - **İçe taşıma:** mevcut Neo-Backup ve Android-DataBackup yedeklerini, parolayla şifrelenenler
@@ -181,7 +182,7 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: bir cihaz yöntem hata ayıklayıcısı: her öğeyi, onu okuyabilen her yöntemle okur ve bunları yan yana karşılaştırır.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU/APatch/Magisk modüllerine gömülü, flash'sız, artımlı bir kendini güncelleme motoru.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: MMRL/WebUI-X modül depomuz (bunların hepsini root yöneticinizden yükleyin).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop parmak izlerinden oluşan bir veri kümesi (@T3SL4 fork'u).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop parmak izlerinden oluşan bir veri kümesi ([@T3SL4](https://github.com/0x11DFE) fork'u).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: Telegram'ı küçük bir Go CLI'sinden nesne deposu olarak kullanın.
 
 ## İletişim

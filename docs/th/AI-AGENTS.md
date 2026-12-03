@@ -84,7 +84,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = เมทาดาทาถูกผนึก; `locked` = เข้ารหัสและอุปกรณ์นี้อ่านแม้แต่ stub การแสดงรายการไม่ได้ เช่น backup จากอีกอุปกรณ์, มันยังกู้คืนได้ด้วย passphrase) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` ตั้งหรือล้างชื่อที่กำหนดเองของการสำรองข้อมูล (`note`) และ `tags` อิสระ จัดเก็บในไฟล์ประกอบที่เดินทางไปพร้อมกับการสำรองข้อมูล ค้นหาได้จาก `list-backups` |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` ผู้ใช้ Android ของอุปกรณ์ (หลายผู้ใช้). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` ไดเรกทอรีย่อยของพาธ (ตัวเลือกโฟลเดอร์). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` ไดเรกทอรีย่อยของพาธ (ตัวเลือกไฟล์/โฟลเดอร์); ส่ง `files:true` เพื่อแสดงรายการไฟล์ด้วย สำหรับอินพุตที่เลือกไฟล์. |
+| `make-dir` | `{path, name}` | `{ok,path}` สร้างโฟลเดอร์ย่อยในพาธที่จัดเก็บ (การกระทำ "โฟลเดอร์ใหม่" ของตัวเลือก); จำกัดอยู่ในที่จัดเก็บ ปฏิเสธชื่อที่มีเครื่องหมายทับ. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` การสำรองโฟลเดอร์/ไฟล์แบบเดี่ยว. |
 | `provenance` | `{}` | รายการตรวจสอบไบนารีที่มากับแอป (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` รายละเอียดครบของ backup หนึ่งชุด (เวอร์ชัน, แหล่งติดตั้ง, สถานะ, วันที่, mode, ขนาด, items, จำนวนสิทธิ์, อุปกรณ์); สำหรับ backup ที่เข้ารหัส มันคืนค่า `encrypted:true` พร้อมเฉพาะฟิลด์ระดับ stub เท่านั้น (รายละเอียดฉบับเต็มถูกผนึกไว้และเห็นได้ตอนกู้คืน ด้วย passphrase) |
@@ -106,7 +107,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` การสำรองระบบไฟล์ /data/adb |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` รายการไฟล์แบบละเอียดที่เก็บไว้ของการสำรอง สำหรับตัวเลือกต้นไม้กู้คืน |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | เมานต์แอปที่ติดตั้งให้เป็นแอประบบ (โมดูลย่อยแบบ systemless, มีผลทันทีผ่าน NoMount มิฉะนั้นเมื่อบูตครั้งถัดไป); `priv:true` เสิร์ฟมันจาก `/system/priv-app` และเขียนรายการอนุญาต privapp-permissions ของมันโดยอัตโนมัติ |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | เมานต์แอปที่ติดตั้งให้เป็นแอประบบ (โมดูลย่อยแบบ systemless, มีผลทันทีผ่าน NoMount มิฉะนั้นเมื่อบูตครั้งถัดไป); `priv:true` เสิร์ฟมันจาก `/system/priv-app` และเขียนรายการอนุญาต privapp-permissions ของมันโดยอัตโนมัติ คืนค่า `ERR_ALREADY_MOUNTED` (พร้อม `by` และ `sub`) เมื่อแพ็กเกจถูกเมานต์อยู่แล้ว; ส่ง `force:true` เพื่อแทนที่มัน |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` สุขภาพของการเมานต์แต่ละรายการ (ทั้งหมด หรือรายการเดียว): `ctx_ok` คือป้าย SELinux `system_file` ที่ PMS ต้องการ, `mounted_system` คือว่า PMS เสิร์ฟมันจาก `/system` แล้วหรือไม่, `reboot_pending` คือกำลังรอการรีบูต แหล่งติดตั้ง (ตัวบ่งชี้) ตรวจสอบโดย `install-source-status` |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` ซ่อมแซมตัวเอง: ลบคอนเทนเนอร์การเมานต์หากไม่มีการเมานต์เหลืออยู่ (เช่น ผู้ใช้ลบแอปที่เมานต์ไว้ด้วยมือ) ทำงานตอนบูตและเรียกจาก UI ได้ |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` อ่านอย่างเดียว: แพ็กเกจที่ให้มาถูกตั้งค่าให้ซ่อนใน HMA-OSS หรือไม่? แพ็กเกจจะเป็น `hidden` หากอยู่ใน `appList` ของเทมเพลตบัญชีดำ หรือ `extraAppList` ต่อเป้าหมายใด ๆ ของการตั้งค่าสด ไม่เคยเปลี่ยน HMA-OSS (การซ่อนยังคงเป็นงานของผู้ใช้); ใช้เพื่อยืนยันและเตือน ไม่ใช่เพื่อลงมือทำ |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` ครั้งเดียว, idempotent: ย้ายการเมานต์จากโมดูลต่อเครื่องมือแบบเดิมไปยังโมดูลฟลีตที่ใช้ร่วมกัน `vdsysmount` (ทั้งสองโมดูล VD เมานต์ที่นี่) การเปลี่ยนผ่าน NoMount มีผลทันที; เมตาโมดูลแบบโอเวอร์เลย์มีผลในการรีบูตครั้งถัดไป (โมดูลเก่าถูกทำเครื่องหมายให้ลบ) ทำงานตอนบูต |
+
+> การเมานต์แอประบบอยู่ในโมดูลฟลีตที่ใช้ร่วมกัน `/data/adb/modules/vdsysmount` (โมดูลเพย์โหลดที่เป็นกลาง หว่านแบบไบต์ต่อไบต์เหมือนกันโดยโมดูล VD ตัวใดก็ตามที่เมานต์ก่อน) ที่มาของการเมานต์แต่ละรายการเก็บไว้ใต้ `vdsysmount/.vdmeta/<sub>/<pkg>` (นอกต้นไม้ `system/` ที่ถูกโอเวอร์เลย์) และโมดูลจะทำลายตัวเองทันทีที่ไม่มีการเมานต์เหลืออยู่ จากเครื่องมือใดก็ตาม
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | เมานต์ไฟล์ APK ที่ไซด์โหลดโดยตรงเป็นแอประบบโดยไม่ต้องติดตั้งก่อน (`splits` คืออาร์เรย์ของพาธ split-APK ที่เมานต์ควบคู่กับฐาน; `force:true` แทนที่การเมานต์ที่มีอยู่ มิฉะนั้นจะคืนค่า `ERR_ALREADY_MOUNTED` พร้อม `by` และ `sub`) (ไม่มี pm-install, ไม่มีรายการใน /data); การเมานต์ใหม่ไม่บันทึกแหล่งติดตั้ง จึงดูเหมือนติดตั้งมาในเครื่อง; `priv:true` เสิร์ฟมันจาก `/system/priv-app` แต่ไม่สร้างรายการอนุญาต privapp-permissions โดยอัตโนมัติ (แพ็กเกจไม่ได้ถูกติดตั้งก่อน); โฟลเดอร์การเมานต์ตั้งชื่อตาม `package` เมื่อให้มา มิฉะนั้นตามชื่อฐานของ APK คืนค่า `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` ขอให้ UI แนะนำให้ซ่อนแอประบบใหม่ด้วย HMA-OSS และพาธการเมานต์ของมันด้วย SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` แหล่งติดตั้งสดของแอปและว่ามันเป็นตัวบ่งชี้ (tell) หรือไม่ (แอประบบที่ยังคงมีตัวติดตั้งจากสโตร์ติดอยู่); อ่านอย่างเดียว เหมือนกันสำหรับทุกผู้ใช้ |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` ตั้งค่าหรือล้างแหล่งติดตั้งที่บันทึกไว้ของแอปที่ติดตั้งไว้ (detached). `clear` ทำให้มันดูเหมือนแอประบบ, `store` ตั้งตัวติดตั้งและ package ตัวเริ่มต้นเป็น Play Store ฐานข้อมูล package ของระบบจะถูกสำรองไว้ก่อน; มีผลหลังรีบูต |
 | `companion-status` / `companion-install` | `{}` | สถานะ / การติดตั้งตามความต้องการของตัวเสริม Google Drive |
@@ -195,7 +203,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 `"password"` สำหรับ backup ที่เข้ารหัส, `"ssaid"` (opt-in) และตัวเลือกแหล่งติดตั้ง
 `"spoof_installer"` (ค่าเริ่มต้นจาก config, ตั้ง installer เป็น Play Store ตอนติดตั้ง) และ
 `"deep_spoof": true` (ขั้นสูงแบบ opt-in, ยังปลอมแปลง initiating package และ package source ด้วย
-การแก้ไขฐานข้อมูล package มีผลหลังรีบูต) ส่วน `import` รับ `"from": "neo" | "databackup"` และสำหรับ
+การแก้ไขฐานข้อมูล package มีผลหลังรีบูต), `"as_system": true` (เมานต์ APK จากการสำรองเป็นแอประบบแทนการติดตั้ง; แอปจะกลายเป็นแอประบบเมื่อรีบูตครั้งถัดไป เมื่อ boot hook นำข้อมูลที่สำรองไว้มาใช้เป็นการกู้คืนแบบเฉพาะข้อมูล (data-only); ข้อมูลที่เข้ารหัสจะไม่ถูกเลื่อนออกไปและต้องกู้คืนด้วยมือหลังรีบูต) และ `"data_only": true` (กู้คืนเฉพาะข้อมูลไปยังแอปที่มีอยู่แล้ว ใช้โดย boot hook นั้น) `sysrestore-sweep` คือ boot hook นั้นเอง (รันจาก service.sh ตอนบูต; ใช้การกู้คืน-เป็น-ระบบที่ค้างอยู่แต่ละรายการเมื่อแอปมี uid แล้ว) ส่วน `import` รับ `"from": "neo" | "databackup"` และสำหรับ
 Neo backup ที่เข้ารหัสไว้ จะรับ `"password"`
 
 ### อาร์กิวเมนต์ของ `schedule-set`

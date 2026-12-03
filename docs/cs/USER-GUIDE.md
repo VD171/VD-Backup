@@ -394,6 +394,12 @@ Užitečné volby obnovy:
   volitelný přepínač **"zfalšovat iniciující zdroj"** jde dál a také učiní iniciující balíček
   a zdroj balíčku aplikace vypadajícími jako instalované z Play, upravuje systémovou databázi
   balíčků (nejprve zálohovanou) a projeví se po restartu.
+- **Obnovit jako systémovou aplikaci**: u aplikace, která byla systémová, zaškrtněte na obrazovce
+  obnovy **Obnovit jako systémovou aplikaci**. Místo instalace do `/data` VDBackup připojí
+  zálohované APK (a jeho splity) pod `/system`, takže ji systém při **příštím restartu** rozpozná
+  jako skutečnou systémovou aplikaci a tehdy se použijí její data. Je potřeba jeden restart; data
+  šifrované zálohy se po tomto restartu obnoví ručně. Stejně jako u každé aplikace připojené jako
+  systémová zvažte její skrytí pomocí **HMA-OSS** a její přípojné cesty pomocí **SUSFS**.
 
 **Dávková obnova.** Karta **Zálohy** má režim **Vybrat**, stejně jako jej karta Apps má
 pro dávkové zálohování. Zapněte **Vybrat**, zaškrtněte zálohy, které chcete, pomocí jejich
@@ -409,7 +415,10 @@ také omezit, kolik záloh na aplikaci zachovat (retence), aby se staré automat
 system** připraví APK aplikace do overlay podmodulu VDBackup, aby jej správce root podával
 z `/system/app` (nebo `/system/priv-app`), skutečného oddílu `/system` se to nikdy nedotkne. Privilegovaná aplikace také automaticky dostane zapsán svůj seznam povolení privapp-permissions, takže její privilegovaná oprávnění jsou udělena na ROM, které je vynucují.
 S **NoMount** na KernelSU se to projeví živě, jinak se to projeví po restartu. Toto nikdy
-nezávisí na tom, zda je NoMount nainstalován.
+nezávisí na tom, zda je NoMount nainstalován. Seznam **Připojené systémové aplikace** na kartě Zálohy
+ukazuje každou takto připojenou aplikaci, umožňuje jednu **odpojit** a kontroluje, zda je každá
+skutečně skryta v HMA-OSS. Po připojení VDBackup navrhne skrýt aplikaci pomocí **HMA-OSS** a její
+přípojnou cestu pomocí **SUSFS**, aby systémová aplikace, kterou jste přidali, neprozradila root.
 
 **Nastavení nebo vymazání zdroje instalace nainstalované aplikace.** Z historie záloh aplikace **Install source** otevře dialog, který ukazuje, co systém aktuálně eviduje jako instalátora aplikace, a upozorní vás, pokud je aplikace prozrazujícím znakem: systémová aplikace, která stále nese instalátor obchodu, což žádná skutečná systémová aplikace nemá. Zdroj můžete **vymazat** (aby vypadala jako skutečná systémová aplikace) nebo jej **nastavit na Play Store** (aby vypadala nainstalovaná z obchodu). Databáze balíčků se nejprve zálohuje a změna se projeví po restartu. Vymazání zdroje je přirozeným pokračováním připojení aplikace jako systémové.
 

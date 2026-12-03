@@ -101,8 +101,9 @@ importare i backup esistenti di Neo-Backup e Android-DataBackup così da poter m
   elenco di app escluse.
 - **Origine di installazione:** le app ripristinate riportano il Play Store come origine di installazione per
   impostazione predefinita (commutabile), un'opzione avanzata opt-in forgia anche il pacchetto e l'origine iniziatori.
-- **Montaggio come app di sistema:** monta un'app installata come app di sistema senza toccare la
-  partizione `/system` reale (sottomodulo overlay systemless, compatibile con NoMount).
+- **Montaggio come app di sistema:** monta un'app installata, o ripristina una di cui è stato fatto il
+  backup, come app di sistema senza toccare la partizione `/system` reale (sottomodulo overlay systemless,
+  compatibile con NoMount), con un suggerimento e un controllo per nasconderla con HMA-OSS e SUSFS.
 - **In background:** backup/restore vengono eseguiti in modo scollegato e sopravvivono alla chiusura della WebUI, con
   notifiche di inizio/fine.
 - **Migrare qui:** importa i backup esistenti di Neo-Backup e Android-DataBackup,
@@ -178,7 +179,7 @@ l'intero `.zip`. Profilo **irrobustito**: la firma ed25519 è obbligatoria e i d
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: un debugger dei metodi del dispositivo: legge ogni elemento con tutti i metodi che possono leggerlo e li confronta fianco a fianco.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: un motore di autoaggiornamento incrementale e senza flash, integrato nei moduli KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: il nostro repository di moduli MMRL/WebUI-X (installali tutti dal tuo gestore di root).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un dataset di fingerprint build.prop di Pixel (fork di @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un dataset di fingerprint build.prop di Pixel (fork di [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: usa Telegram come object store da una piccola CLI in Go.
 
 ## Contatti

@@ -85,7 +85,8 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음, 예: 다른 기기에서 온 백업, 그래도 암호문으로 복원됩니다) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 백업의 사용자 지정 이름(`note`)과 자유 `tags`를 설정하거나 지웁니다. 백업과 함께 이동하는 사이드카에 저장되며 `list-backups`에서 검색할 수 있습니다. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 기기의 Android 사용자(멀티 유저). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` 경로의 하위 디렉터리(폴더 선택기). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 경로의 하위 디렉터리(파일/폴더 선택기); 파일을 선택하는 입력을 위해 `files:true`를 전달하면 파일도 함께 나열합니다. |
+| `make-dir` | `{path, name}` | `{ok,path}` 저장소 경로에 하위 폴더를 만듭니다(선택기의 새 폴더 동작); 저장소로 제한되며 슬래시가 포함된 이름은 거부합니다. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 독립 폴더/파일 백업. |
 | `provenance` | `{}` | 번들 바이너리 감사 매니페스트 (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 한 백업의 전체 세부 정보 (버전, 설치 출처, 상태, 날짜, 모드, 크기, 항목, 권한 개수, 기기); 암호화된 백업의 경우 스텁 수준 필드만 포함하여 `encrypted:true`를 반환합니다 (전체 세부 정보는 봉인되어 있으며 암호문과 함께 복원 시 확인됩니다) |
@@ -107,7 +108,14 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb 파일 시스템 백업. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` 백업의 저장된 상세 파일 목록, 복원 트리 선택기용. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | 설치된 앱을 시스템 앱으로 마운트 (시스템리스 서브모듈, NoMount로 라이브, 아니면 다음 부팅 시); `priv:true`는 `/system/priv-app`에서 제공하고 privapp-permissions 허용 목록을 자동으로 기록합니다 |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 설치된 앱을 시스템 앱으로 마운트 (시스템리스 서브모듈, NoMount로 라이브, 아니면 다음 부팅 시); `priv:true`는 `/system/priv-app`에서 제공하고 privapp-permissions 허용 목록을 자동으로 기록합니다. 패키지가 이미 마운트되어 있으면 `ERR_ALREADY_MOUNTED`(`by`와 `sub` 포함)를 반환합니다; `force:true`를 전달하면 교체합니다. |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 각 마운트의 상태 (전체 또는 하나): `ctx_ok`는 PMS가 필요로 하는 SELinux `system_file` 레이블, `mounted_system`은 PMS가 이미 `/system`에서 제공하는지 여부, `reboot_pending`은 재부팅 대기 중인지. 설치 출처(단서)는 `install-source-status`가 확인한다 |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` 자가 치유: 마운트가 남아 있지 않으면 마운트 컨테이너를 제거한다 (예: 사용자가 마운트된 앱을 수동으로 삭제한 경우). 부팅 시 실행되며 UI에서 호출할 수 있다 |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` 읽기 전용: 주어진 패키지가 HMA-OSS에서 숨겨지도록 구성되어 있는가? 패키지는 라이브 구성의 블랙리스트 템플릿 `appList`나 대상별 `extraAppList` 중 하나에 있으면 `hidden`이다. HMA-OSS를 절대 변경하지 않으며(숨기는 일은 사용자 몫으로 남는다); 작동시키기 위해서가 아니라 확인하고 상기시키기 위해 쓰인다 |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` 일회성, 멱등: 기존 도구별 모듈에서 공유 플릿 모듈 `vdsysmount`로 마운트를 옮긴다 (두 VD 모듈 모두 여기에 마운트한다). NoMount 전환은 라이브로 일어나며; 오버레이 메타모듈이 다음 재부팅에서 이어받는다 (기존 모듈은 제거 대상으로 태그된다). 부팅 시 실행된다 |
+
+> 시스템 앱 마운트는 공유 플릿 모듈 `/data/adb/modules/vdsysmount`에 존재한다 (먼저 마운트하는 VD 모듈이 바이트 단위로 동일하게 시드하는 중립 페이로드 모듈). 각 마운트의 출처는 `vdsysmount/.vdmeta/<sub>/<pkg>` 아래 (오버레이된 `system/` 트리 바깥) 에 보관되며, 어느 도구에서든 마운트가 하나도 남지 않으면 모듈은 스스로 파괴된다.
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 사이드로드한 APK 파일을 먼저 설치하지 않고 바로 시스템 앱으로 마운트한다 (`splits`는 base와 함께 마운트되는 split-APK 경로 배열; `force:true`는 기존 마운트를 교체하고, 그렇지 않으면 `by`와 `sub`를 포함해 `ERR_ALREADY_MOUNTED`를 반환한다) (pm-install 없음, /data 항목 없음); 새 마운트는 설치 출처를 기록하지 않으므로 기본 내장된 것처럼 보인다; `priv:true`는 `/system/priv-app`에서 제공하지만 privapp-permissions 허용 목록을 자동 생성하지는 않는다 (패키지가 먼저 설치되지 않음); 마운트 폴더는 `package`가 주어지면 그 이름으로, 아니면 APK basename으로 명명된다. `{ok,folder,location,live,reboot_needed,hide_hint}`를 반환한다; `hide_hint`는 새 시스템 앱을 HMA-OSS로, 그 마운트 경로를 SUSFS로 숨기도록 제안할 것을 UI에 요청한다 |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 앱의 실시간 설치 출처와 그것이 단서인지 여부(여전히 스토어 설치자를 지닌 시스템 앱); 읽기 전용이며 모든 사용자에게 동일 |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 설치된 앱의 기록된 설치 출처를 설정하거나 지웁니다 (detached). `clear`는 시스템 앱처럼 보이게 만들고, `store`는 installer와 초기 패키지를 Play Store로 설정합니다. 패키지 데이터베이스가 먼저 백업됩니다; 재부팅 후에 적용 |
 | `companion-status` / `companion-install` | `{}` | Google Drive 컴패니언 상태 / 온디맨드 설치 |
@@ -195,7 +203,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 디렉터리로 추출해 검증하며, 실제 앱은 건드리지 않음), snapshot/mirror를 위한 `"mode"`, 암호화된
 백업을 위한 `"password"`, `"ssaid"`(옵트인), 그리고 설치 출처 옵션인 `"spoof_installer"`(기본값은
 config에서, 설치 시점에 installer를 Play Store로 설정)와 `"deep_spoof": true`(고급 옵트인, 패키지
-데이터베이스를 편집해 초기 패키지와 패키지 출처까지 위조하며, 재부팅 후에 적용). `import`은
+데이터베이스를 편집해 초기 패키지와 패키지 출처까지 위조하며, 재부팅 후에 적용), `"as_system": true`(백업된 APK를 설치하는 대신 시스템 앱으로 마운트합니다; 앱은 다음 재부팅 시 시스템 앱이 되며, 그때 부팅 훅이 백업된 데이터를 data-only 복원으로 적용합니다; 암호화된 데이터는 지연되지 않고 재부팅 후에 수동으로 복원됩니다), 그리고 `"data_only": true`(이미 존재하는 앱에 데이터만 복원하며, 그 부팅 훅이 사용합니다). `sysrestore-sweep`은 바로 그 부팅 훅입니다(부팅 시 service.sh에서 실행되며, 앱이 uid를 얻으면 대기 중인 restore-as-system을 각각 적용합니다). `import`은
 `"from": "neo" | "databackup"`을 받고, 암호화된 Neo 백업의 경우 `"password"`를 받습니다.
 
 ### `schedule-set` 인자

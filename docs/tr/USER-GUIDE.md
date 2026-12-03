@@ -421,6 +421,13 @@ Yararlı geri yükleme seçenekleri:
   **"başlatan kaynağı sahtele"** geçişi daha ileri gider ve ayrıca uygulamanın başlatan
   paketini ve paket kaynağını Play'den kurulmuş gibi gösterir, sistem paket veritabanını
   düzenler (önce yedeklenir) ve yeniden başlatmadan sonra geçerli olur.
+- **Sistem uygulaması olarak geri yükle**: sistem uygulaması olan bir uygulama için, geri yükleme
+  ekranında **Sistem uygulaması olarak geri yükle**'yi işaretleyin. VDBackup onu `/data`'ya kurmak
+  yerine, yedeklenen APK'yı (ve splitlerini) `/system` altına bağlar, böylece sistem onu **sonraki
+  yeniden başlatmada** gerçek bir sistem uygulaması olarak tanır ve verisi o zaman uygulanır. Bir yeniden
+  başlatma gerekir; şifrelenmiş bir yedeğin verisi o yeniden başlatmadan sonra elle geri yüklenir. Sistem
+  olarak bağlanan herhangi bir uygulamada olduğu gibi, onu HMA-OSS ile ve bağlama yolunu SUSFS ile
+  gizlemeyi düşünün.
 
 **Toplu geri yükleme.** **Yedekler** sekmesinde, Apps sekmesinin toplu yedekleme için sahip
 olduğu gibi bir **Seç** modu bulunur. **Seç**'i açın, istediğiniz yedekleri onay
@@ -439,7 +446,10 @@ hazırlar, böylece root yöneticisi onu `/system/app`'ten (veya `/system/priv-a
 sunar, gerçek `/system` bölümüne asla dokunulmaz. Ayrıcalıklı bir uygulama ayrıca privapp-permissions izin listesini otomatik olarak
 yazar, böylece ayrıcalıklı izinleri, bunları zorunlu kılan ROM'larda verilir. KernelSU'da **NoMount** ile canlı
 olarak uygulanır, aksi takdirde yeniden başlatmadan sonra uygulanır. Bu asla NoMount'un
-kurulu olmasına bağlı değildir.
+kurulu olmasına bağlı değildir. Yedekler sekmesindeki **Mounted system apps** listesi bu şekilde
+bağlanan her uygulamayı gösterir, birini ayırmanıza izin verir ve her birinin **HMA-OSS**'ta gerçekten
+gizli olup olmadığını denetler. Bir bağlamadan sonra VDBackup, eklediğiniz bir sistem uygulamasının
+root'u açığa vurmaması için uygulamayı **HMA-OSS** ile ve bağlama yolunu **SUSFS** ile gizlemenizi önerir.
 
 **Kurulu bir uygulamanın kurulum kaynağını ayarlama veya temizleme.** Bir uygulamanın yedek
 geçmişinden, **Kurulum kaynağı**, sistemin şu anda uygulamayı kuran olarak neyi kaydettiğini gösteren

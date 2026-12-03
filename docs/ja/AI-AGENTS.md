@@ -87,7 +87,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない、例えば別のデバイスからのバックアップ, それでもパスフレーズで復元できます） |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` バックアップのカスタム名（`note`）と自由な `tags` を設定またはクリアします。バックアップと一緒に移動するサイドカーに保存され、`list-backups` から検索できます。 |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` デバイスの Android ユーザー（マルチユーザー）. |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` パスのサブディレクトリ（フォルダ選択）. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` パスのサブディレクトリ（ファイル/フォルダ選択）; `files:true` を渡すと、ファイルを選択する入力向けにファイルも一覧します。 |
+| `make-dir` | `{path, name}` | `{ok,path}` ストレージ内のパスにサブフォルダを作成します（選択ツールの「新しいフォルダ」操作）; ストレージに限定され、スラッシュを含む名前は拒否します。 |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 単体のフォルダ/ファイルのバックアップ. |
 | `provenance` | `{}` | 同梱バイナリの監査マニフェスト (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 1 つの backup の全詳細 (バージョン, インストール元, 状態, 日付, mode, サイズ, items, 権限数, デバイス); 暗号化されたバックアップでは `encrypted:true` とスタブレベルのフィールドだけを返します（完全な詳細は封印されており、パスフレーズを使った復元時に見られます） |
@@ -109,7 +110,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb ファイルシステムの backup 群。 |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` backup の保存された詳細なファイル一覧、復元ツリーの picker 用。 |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | インストール済みアプリをシステムアプリとしてマウント (systemless サブモジュール、NoMount でライブ、なければ次回ブート); `priv:true` は `/system/priv-app` から提供し, privapp-permissions の許可リストを自動的に書き込みます |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | インストール済みアプリをシステムアプリとしてマウント (systemless サブモジュール、NoMount でライブ、なければ次回ブート); `priv:true` は `/system/priv-app` から提供し, privapp-permissions の許可リストを自動的に書き込みます。パッケージが既にマウントされている場合は `ERR_ALREADY_MOUNTED` (`by` と `sub` 付き) を返します; `force:true` を渡すと置き換えます。 |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 各マウントの健全性（すべて、または1つ）: `ctx_ok` は PMS が必要とする SELinux の `system_file` ラベル、`mounted_system` は PMS が既に `/system` から提供しているか、`reboot_pending` はリブート待ちかどうか。インストール元（手がかり）は `install-source-status` が確認する |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` 自己修復: マウントが残っていなければマウントコンテナを削除する（例: ユーザーが手動でマウント済みアプリを削除した場合）。ブート時に実行され、UI からも呼び出せる |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` 読み取り専用: 指定したパッケージは HMA-OSS で隠すよう設定されているか? パッケージは、ライブ設定のブラックリストテンプレートの `appList`、またはターゲットごとの `extraAppList` のいずれかに含まれていれば `hidden`。HMA-OSS は決して変更しない（隠す作業はユーザーの役目のまま）; 操作するためではなく、確認して促すために使う |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` 一度きり、冪等: 従来のツールごとのモジュールから共有フリートモジュール `vdsysmount` へマウントを移動する（両方の VD モジュールがここにマウントする）。NoMount の遷移はライブ; オーバーレイのメタモジュールが次回のリブートで引き継ぐ（古いモジュールは削除対象としてタグ付けされる）。ブート時に実行される |
+
+> システムアプリのマウントは共有フリートモジュール `/data/adb/modules/vdsysmount` に存在する（最初にマウントする VD モジュールによってバイト単位で同一にシードされる中立なペイロードモジュール）。各マウントの出所は `vdsysmount/.vdmeta/<sub>/<pkg>`（オーバーレイされた `system/` ツリーの外）に保持され、どちらのツールからでもマウントが1つも残らなくなるとモジュールは自己破壊する。
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | サイドロードした APK ファイルを先にインストールせずに直接システムアプリとしてマウントする（`splits` は base と並べてマウントする split-APK パスの配列; `force:true` は既存のマウントを置き換え、そうでなければ `by` と `sub` を付けて `ERR_ALREADY_MOUNTED` を返す）（pm-install なし、/data エントリなし）; 新しいマウントはインストール元を記録しないため、プリインストール済みのように見える; `priv:true` は `/system/priv-app` から提供するが、privapp-permissions の許可リストは自動生成しない（パッケージは先にインストールされない）; マウントフォルダは `package` が指定されていればそれで、なければ APK の basename で命名される。`{ok,folder,location,live,reboot_needed,hide_hint}` を返す; `hide_hint` は、新しいシステムアプリを HMA-OSS で、そのマウントパスを SUSFS で隠すことを提案するよう UI に求める |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` アプリのライブなインストール元と, それが手がかり (tell) かどうか (ストアの installer をまだ保持しているシステムアプリ); 読み取り専用で, すべてのユーザーで同じ |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` インストール済みアプリの記録されたインストール元を設定またはクリアする (detached)。`clear` はシステムアプリのように見せ, `store` は installer と呼び出し元パッケージを Play ストアに設定します。先にパッケージデータベースが backup されます; リブート後に適用 |
 | `companion-status` / `companion-install` | `{}` | Google Drive コンパニオンの状態 / オンデマンドのインストール |
@@ -198,7 +206,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 用の `"mode"`、暗号化された backup 用の `"password"`、`"ssaid"` (opt-in)、そしてインストール元の
 オプション `"spoof_installer"` (デフォルトは config から。インストール時に installer を Play ストア
 に設定します) と `"deep_spoof": true` (高度なオプトイン。パッケージデータベースを編集して呼び出し元
-パッケージとパッケージソースも偽装し、リブート後に適用されます)。`import` は
+パッケージとパッケージソースも偽装し、リブート後に適用されます)、`"as_system": true` (バックアップした APK をインストールする代わりにシステムアプリとしてマウントします; アプリは次回のリブートでシステムアプリになり、そのときブートフックがバックアップしたデータを data-only の復元として適用します; 暗号化されたデータは延期されず、リブート後に手動で復元します)、そして `"data_only": true` (既に存在するアプリにデータのみを復元します。そのブートフックが使用します)。`sysrestore-sweep` はそのブートフック自体です (ブート時に service.sh から実行され、アプリが uid を得たら保留中の restore-as-system を順に適用します)。`import` は
 `"from": "neo" | "databackup"` を受け取り、暗号化された Neo backup の場合は `"password"` を
 受け取ります。
 

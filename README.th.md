@@ -101,8 +101,8 @@ Android-DataBackup**: การรวมสิ่งที่ทั้งสา�
   เปิดใช้เมื่อติดตั้ง/อัปเดต และรายการแอปที่ยกเว้น.
 - **แหล่งติดตั้ง:** แอปที่กู้คืนจะรายงาน Play Store เป็นแหล่งติดตั้งโดยค่าเริ่มต้น (สลับเปิด/ปิดได้);
   ตัวเลือกขั้นสูงแบบเลือกเปิดใช้ยังปลอมแปลง initiating package และ source ด้วย.
-- **การเมานต์แอประบบ:** เมานต์แอปที่ติดตั้งให้เป็นแอประบบโดยไม่แตะพาร์ทิชัน `/system` จริง
-  (โมดูลย่อย overlay แบบ systemless รับรู้ NoMount).
+- **การเมานต์แอประบบ:** เมานต์แอปที่ติดตั้ง หรือคืนค่าแอปที่สำรองไว้ ให้เป็นแอประบบโดยไม่แตะพาร์ทิชัน `/system` จริง
+  (โมดูลย่อย overlay แบบ systemless รับรู้ NoMount) พร้อมคำแนะนำและการตรวจสอบเพื่อซ่อนแอปด้วย HMA-OSS และ SUSFS.
 - **เบื้องหลัง:** การสำรอง/กู้คืนทำงานแบบแยกตัวและยังคงทำงานต่อแม้ปิด WebUI โดยมีการแจ้งเตือน
   ตอนเริ่มและตอนเสร็จ.
 - **ย้ายเข้า (นำเข้า):** นำเข้าการสำรองข้อมูลเดิมของ Neo-Backup และ Android-DataBackup รวมถึง
@@ -183,7 +183,7 @@ VD Backup มาพร้อมเอนจิน **[VDLiveUpdate](https://githu
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: ตัวดีบักเมธอดของอุปกรณ์: อ่านแต่ละรายการผ่านทุกเมธอดที่อ่านมันได้ แล้วนำมาเทียบกันเคียงข้าง.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: เอนจินอัปเดตตัวเองแบบเพิ่มทีละส่วนโดยไม่ต้องแฟลช ฝังอยู่ในโมดูล KernelSU/APatch/Magisk
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: ที่เก็บโมดูล MMRL/WebUI-X ของเรา (ติดตั้งทั้งหมดนี้จากตัวจัดการรูทของคุณ).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: ชุดข้อมูลของฟิงเกอร์พรินต์ build.prop ของ Pixel (ฟอร์กจาก @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: ชุดข้อมูลของฟิงเกอร์พรินต์ build.prop ของ Pixel (ฟอร์กจาก [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: ใช้ Telegram เป็นที่จัดเก็บอ็อบเจกต์จาก Go CLI ตัวเล็ก ๆ.
 
 ## ช่องทางติดต่อ

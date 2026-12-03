@@ -104,8 +104,10 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
 - **Installationsquelle:** wiederhergestellte Apps melden standardmäßig den Play Store als ihre
   Installationsquelle (umschaltbar), ein erweitertes Opt-in fälscht zusätzlich das initiierende
   Paket und die Quelle.
-- **System-App-Einhängung:** hänge eine installierte App als System-App ein, ohne die echte
-  `/system`-Partition anzufassen (systemloses Overlay-Submodul, NoMount-fähig).
+- **System-App-Einhängung:** hänge eine installierte App ein oder stelle eine gesicherte als
+  System-App wieder her, ohne die echte `/system`-Partition anzufassen (systemloses
+  Overlay-Submodul, NoMount-fähig), mit einem Vorschlag und einer Prüfung, sie mit HMA-OSS und
+  SUSFS zu verbergen.
 - **Im Hintergrund:** Backup/Restore laufen losgelöst und überleben das Schließen der WebUI, mit
   Start-/Ende-Benachrichtigungen.
 - **Hierher migrieren:** importiert vorhandene Backups von Neo-Backup und Android-DataBackup,
@@ -181,7 +183,7 @@ werden blockiert, das vollständige `.zip` bleibt als Rückfalloption gültig.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: ein Geräte-Methoden-Debugger: liest jedes Element über jede Methode, die es lesen kann, und vergleicht sie nebeneinander.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: eine flashlose, inkrementelle Selbstaktualisierungs-Engine, eingebettet in KernelSU/APatch/Magisk-Module.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: unser MMRL/WebUI-X-Modul-Repository (installiere all diese aus deinem Root-Manager).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: ein Datensatz von Pixel-build.prop-Fingerprints (Fork von @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: ein Datensatz von Pixel-build.prop-Fingerprints (Fork von [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: nutze Telegram als Objektspeicher über ein winziges Go-CLI.
 
 ## Kontakte

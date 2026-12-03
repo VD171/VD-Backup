@@ -418,6 +418,12 @@ Opções úteis de restauração:
   e opt-in **"forjar a fonte iniciadora"** vai além e também faz o pacote iniciador e a
   fonte do pacote do app parecerem instalados pela Play, ele edita o banco de pacotes do
   sistema (com backup antes) e entra em vigor após um reboot.
+- **Restaurar como app de sistema**: para um app que era um app de sistema, marque **Restaurar como app de
+  sistema** na tela de restauração. Em vez de instalá-lo em `/data`, o VDBackup monta o APK do backup (e
+  seus splits) sob `/system`, então o sistema o reconhece como um app de sistema real no **próximo reboot**,
+  e os dados dele são aplicados nessa hora. Um reboot é necessário; os dados de um backup criptografado são
+  restaurados à mão após esse reboot. Como em qualquer app montado como sistema, considere escondê-lo com
+  **HMA-OSS** e seu caminho de montagem com **SUSFS**.
 
 **Restauração em lote.** A aba **Backups** tem um modo **Selecionar**, do mesmo jeito que a aba
 Apps tem para o backup em lote. Ligue o **Selecionar**, marque os backups que você quer com suas
@@ -434,7 +440,11 @@ podados automaticamente.
 **Mount as system** prepara o APK do app num sub-módulo de overlay do VDBackup para que o
 gerenciador de root o sirva a partir de `/system/app` (ou `/system/priv-app`), a partição
 `/system` real nunca é tocada. Um app privilegiado também recebe sua allowlist de privapp-permissions escrita automaticamente, então suas permissões privilegiadas são concedidas em ROMs que as impõem. Com **NoMount** no KernelSU ele se aplica ao vivo, caso
-contrário ele se aplica após um reboot. Isto nunca depende de o NoMount estar instalado.
+contrário ele se aplica após um reboot. Isto nunca depende de o NoMount estar instalado. A lista
+**Mounted system apps** na aba **Backups** mostra cada app montado dessa forma, permite que você faça
+**Unmount** de um deles, e verifica se cada um está realmente escondido no HMA-OSS. Após uma montagem, o
+VDBackup sugere esconder o app com **HMA-OSS** e seu caminho de montagem com **SUSFS**, para que um app de
+sistema que você adicionou não revele o root.
 
 **Definir ou limpar a fonte de instalação de um app instalado.** A partir do histórico de backups
 de um app, **Origem da instalação** abre um diálogo que mostra o que o sistema registra atualmente

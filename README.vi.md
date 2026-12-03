@@ -103,8 +103,9 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   sao lưu opt-in khi cài đặt/cập nhật và một danh sách ứng dụng loại trừ.
 - **Nguồn cài đặt:** các ứng dụng đã khôi phục báo cáo Play Store là nguồn cài đặt của chúng
   theo mặc định (có thể bật/tắt), một tùy chọn opt-in nâng cao còn giả mạo cả gói khởi tạo và nguồn.
-- **Gắn ứng dụng hệ thống:** gắn một ứng dụng đã cài làm ứng dụng hệ thống mà không chạm vào
-  phân vùng `/system` thật (mô-đun con overlay không-hệ-thống, nhận biết NoMount).
+- **Gắn ứng dụng hệ thống:** gắn một ứng dụng đã cài, hoặc khôi phục một ứng dụng đã sao lưu, làm ứng dụng
+  hệ thống mà không chạm vào phân vùng `/system` thật (mô-đun con overlay không-hệ-thống, nhận biết NoMount),
+  kèm gợi ý và kiểm tra để ẩn nó bằng HMA-OSS và SUSFS.
 - **Nền:** sao lưu/khôi phục chạy tách rời và vẫn tiếp tục khi đóng WebUI, kèm thông báo khi bắt đầu
   và khi hoàn thành.
 - **Di chuyển vào (nhập):** nhập các bản sao lưu Neo-Backup và Android-DataBackup hiện có, kể cả
@@ -179,7 +180,7 @@ như một phương án dự phòng.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: một trình gỡ lỗi phương thức của thiết bị: đọc từng mục qua mọi phương thức có thể đọc nó và so sánh chúng cạnh nhau.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: một engine tự cập nhật tăng dần không cần flash, được nhúng vào các module KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: kho module MMRL/WebUI-X của chúng tôi (cài đặt tất cả những thứ này từ trình quản lý root của bạn).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: một tập dữ liệu các fingerprint build.prop của Pixel (bản fork của @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: một tập dữ liệu các fingerprint build.prop của Pixel (bản fork của [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: dùng Telegram làm kho lưu trữ đối tượng từ một Go CLI nhỏ gọn.
 
 ## Contacts

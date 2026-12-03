@@ -104,8 +104,9 @@ importer les sauvegardes existantes de Neo-Backup et d'Android-DataBackup pour q
   l'installation/mise à jour et une liste d'applis exclues.
 - **Source d'installation :** les applis restaurées indiquent le Play Store comme source
   d'installation par défaut (désactivable), une option avancée opt-in forge également le paquet et la source à l'origine de l'installation.
-- **Montage d'appli système :** montez une appli installée en tant qu'appli système sans toucher
-  à la vraie partition `/system` (sous-module d'overlay sans système, compatible NoMount).
+- **Montage d'appli système :** montez une appli installée, ou restaurez-en une sauvegardée, en tant
+  qu'appli système sans toucher à la vraie partition `/system` (sous-module d'overlay sans système,
+  compatible NoMount), avec une suggestion et une vérification pour la masquer avec HMA-OSS et SUSFS.
 - **En arrière-plan :** backup/restore s'exécutent détachés et survivent à la fermeture de la WebUI, avec
   des notifications de début/fin.
 - **Migrer vers ici :** importe les sauvegardes existantes de Neo-Backup et d'Android-DataBackup,
@@ -181,7 +182,7 @@ le `.zip`. Profil **durci**: la signature ed25519 est obligatoire et les rétrog
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: un débogueur de méthodes de l'appareil : il lit chaque élément par toutes les méthodes qui peuvent le lire et les compare côte à côte.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: un moteur d'auto-mise à jour incrémentale et sans flashage, intégré aux modules KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: notre dépôt de modules MMRL/WebUI-X (installez-les tous depuis votre gestionnaire root).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un jeu de données d'empreintes build.prop de Pixel (fork de @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un jeu de données d'empreintes build.prop de Pixel (fork de [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: utilisez Telegram comme magasin d'objets depuis une petite CLI en Go.
 
 ## Contacts

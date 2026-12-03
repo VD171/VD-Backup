@@ -121,9 +121,11 @@ jobs:
           pip install --quiet playwright
           python3 tools/screenshots/shoot.py
 
-      # Build the full variant set (addons + six zips + per-variant baselines/manifests/
-      # sha256 + update.json + update-mmrl.json) via the shared packager, so a release and
-      # a bin-refresh patch publish the SAME assets the KernelSU catalog and MMRL expect.
+      # Build the full variant set via the shared packager: the on-demand addons, the six zips
+      # (each seeded with a keyless vdlu/baseline.json by seed_baseline, so a fresh install is
+      # born current and its first VDLU self-update is an incremental diff, not a from:0
+      # re-download), the per-variant manifests/sha256, update.json and update-mmrl.json. A
+      # release and a bin-refresh patch publish the SAME assets the KernelSU catalog and MMRL expect.
       - name: Package release variants
         env:
           VER: ${{ steps.v.outputs.name }}

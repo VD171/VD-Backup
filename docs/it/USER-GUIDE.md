@@ -400,6 +400,12 @@ Opzioni di ripristino utili :
   opt-in **"forgia l'origine iniziatrice"** va oltre e fa sembrare installati dal Play Store anche il
   pacchetto e l'origine iniziatori dell'app, modifica il database dei pacchetti di sistema (prima ne esegue
   il backup) e ha effetto dopo un riavvio.
+- **Ripristina come app di sistema**: per un'app che era un'app di sistema, spunta **Ripristina come app
+  di sistema** nella schermata di ripristino. Invece di installarla su `/data`, VDBackup monta l'APK di cui
+  è stato fatto il backup (e i suoi split) sotto `/system`, così il sistema la riconosce come una vera app
+  di sistema al **riavvio successivo**, e i suoi dati vengono applicati allora. È necessario un riavvio; i
+  dati di un backup cifrato vengono ripristinati a mano dopo quel riavvio. Come per qualsiasi app montata
+  come sistema, valuta di nasconderla con **HMA-OSS** e il suo percorso di mount con **SUSFS**.
 
 **Ripristino in blocco.** La scheda **Backup** ha una modalità **Seleziona**, nello stesso modo in cui la scheda
 **App** ce l'ha per il backup in blocco. Attiva **Seleziona**, spunta i backup che vuoi con le loro caselle, e
@@ -415,7 +421,10 @@ limitare quanti backup mantenere per app (retention) così che quelli vecchi ven
 system** prepara l'APK dell'app in un sottomodulo overlay di VDBackup così che il gestore root lo
 serva da `/system/app` (o `/system/priv-app`), la partizione `/system` reale non viene mai toccata. Un'app privilegiata ottiene anche la scrittura automatica della sua allowlist privapp-permissions, così le sue autorizzazioni privilegiate vengono concesse sulle ROM che le impongono. Con
 **NoMount** su KernelSU si applica a caldo, altrimenti si applica dopo un riavvio. Questo non dipende mai
-dall'avere NoMount installato.
+dall'avere NoMount installato. L'elenco **Mounted system apps** nella scheda **Backup** mostra ogni app
+montata in questo modo, ti permette di fare **Unmount** di una di esse, e controlla se ciascuna è
+effettivamente nascosta in HMA-OSS. Dopo un mount, VDBackup suggerisce di nascondere l'app con **HMA-OSS** e
+il suo percorso di mount con **SUSFS**, così un'app di sistema che hai aggiunto non rivela il root.
 
 **Impostare o cancellare l'origine di installazione di un'app installata.** Dalla cronologia di
 backup di un'app, **Origine di installazione** apre una finestra di dialogo che mostra ciò che il

@@ -86,7 +86,8 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = the metadata is sealed; `locked` = encrypted and this device cannot read even the listing stub, e.g. a backup from another device, it still restores with the passphrase) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` set or clear a backup's custom name (`note`) and free `tags`, stored in a sidecar that travels with the backup, searchable from `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` the device's Android users (multi-user). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` sub-directories of a path (the folder picker). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sub-folders of a path (the file/folder picker); pass `files:true` to also list the files, for inputs that select a file. |
+| `make-dir` | `{path, name}` | `{ok,path}` create a sub-folder in a storage path (the picker's New folder action); confined to storage, rejects a name with a slash. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` standalone folder/file backups. |
 | `provenance` | `{}` | the bundled-binary audit manifest (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` one backup's full details (version, install source, state, date, mode, size, items, permission counts, device); for an encrypted backup it returns `encrypted:true` with the stub-level fields only (the full detail is sealed and seen on restore, with the passphrase) |
@@ -109,7 +110,14 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` the /data/adb filesystem backups. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` a backup's stored verbose file listing, for the restore tree picker. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | mount an installed app as a system app (systemless sub-module, live via NoMount else next boot); `priv:true` serves it from `/system/priv-app` and writes its privapp-permissions allowlist automatically |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | mount an installed app as a system app (systemless sub-module, live via NoMount else next boot); `priv:true` serves it from `/system/priv-app` and writes its privapp-permissions allowlist automatically. Returns `ERR_ALREADY_MOUNTED` (with `by` and `sub`) when the package is already mounted in the shared container; pass `force:true` to replace it. `sysmount-del` removes one mount and, when it was the last one, self-destructs the empty mount container (`container_removed:true`) |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` health of each mount (all, or one): `ctx_ok` is the SELinux `system_file` label PMS needs, `mounted_system` is whether PMS already serves it from `/system`, `reboot_pending` is waiting for a reboot. The install source (tell) is checked by `install-source-status` |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` self-heal: remove the mount container if no mounts remain (e.g. the user deleted the mounted apps by hand). Runs at boot and is UI-callable |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` read-only: are the given packages configured to be hidden in HMA-OSS? A package is `hidden` if it is in a blacklist template's `appList` or any per-target `extraAppList` of the live config. Never changes HMA-OSS (hiding stays the user's job); used to verify and nag, not to act |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` one-time, idempotent: move mounts from the legacy per-tool module into the shared fleet module `vdsysmount` (both VD modules mount here). NoMount transitions live; an overlay metamodule takes the next reboot (the old module is tagged for removal). Runs at boot |
+
+> System-app mounts live in the shared fleet module `/data/adb/modules/vdsysmount` (a neutral payload module seeded byte-identically by whichever VD module mounts first). Provenance of each mount is kept under `vdsysmount/.vdmeta/<sub>/<pkg>` (outside the overlaid `system/` tree), and the module self-destructs once no mount remains, from either tool.
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | mount a sideloaded APK file directly as a system app without installing it first (`splits` is an array of split-APK paths mounted alongside the base; `force:true` replaces an existing mount, else it returns `ERR_ALREADY_MOUNTED` with `by` and `sub`) (no pm-install, no /data entry); a fresh mount records no install source, so it looks built-in; `priv:true` serves it from `/system/priv-app` but does NOT auto-generate a privapp-permissions allowlist (the package is not installed first); the mount folder is named by `package` when given, else the APK basename. Returns `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` asks the UI to suggest hiding the new system app with HMA-OSS and its mount path with SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` an app's live install source and whether it is a tell (a system app still carrying a store installer); read-only, same for every user |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` set or clear an installed app's recorded install source (detached). `clear` makes it look like a system app, `store` sets the installer and initiating package to the Play Store. The package database is backed up first; applies after a reboot |
 | `companion-status` / `companion-install` | `{}` | Google Drive companion status / on-demand install |
@@ -199,7 +207,13 @@ snapshot/mirror, `"password"` for an encrypted backup, `"ssaid"` (opt-in), and t
 install-source options `"spoof_installer"` (default from config, sets the installer to the
 Play Store at install time) and `"deep_spoof": true` (advanced opt-in, also forges the
 initiating package and package source by editing the package database, applies after a
-reboot). `import` takes `"from": "neo" | "databackup"` and, for an encrypted Neo backup,
+reboot), `"as_system": true` (mount the backed-up APK(s) as a system app instead of
+installing them; the app becomes a system app at the next reboot, when a boot hook applies
+the backed-up data as a data-only restore; encrypted data is not deferred and is restored
+by hand after the reboot), and `"data_only": true` (restore only the data to an app that is
+already present, used by that boot hook). `sysrestore-sweep` is that boot hook itself (run
+from service.sh at boot; applies each pending restore-as-system once the app has a uid).
+`import` takes `"from": "neo" | "databackup"` and, for an encrypted Neo backup,
 `"password"`.
 
 ### `schedule-set` args

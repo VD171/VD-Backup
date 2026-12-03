@@ -103,8 +103,9 @@ Android-DataBackup のバックアップをインポートして移行するこ�
   除外アプリ一覧。
 - **インストール元:** 復元したアプリは、デフォルトでインストール元として Play ストアを報告します
   (切り替え可能)。高度なオプトインでは、呼び出し元パッケージとソースも偽装します。
-- **システムアプリのマウント:** 実際の `/system` パーティションに触れずに、インストール済みアプリを
-  システムアプリとしてマウントします (systemless なオーバーレイのサブモジュール、NoMount 対応)。
+- **システムアプリのマウント:** 実際の `/system` パーティションに触れずに、インストール済みアプリをマウントしたり、
+  バックアップしたアプリを復元したりしてシステムアプリにします (systemless なオーバーレイのサブモジュール、NoMount 対応)。
+  あわせて、HMA-OSS と SUSFS で隠すための提案と確認を行います。
 - **バックグラウンド:** バックアップ/復元はデタッチして実行され、WebUI を閉じても継続し、
   開始時と終了時に通知します。
 - **移行 (インポート):** 既存の Neo-Backup および Android-DataBackup のバックアップを、
@@ -178,7 +179,7 @@ VD Backup は **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** �
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: デバイスのメソッドを調べるデバッガー。各項目を、それを読み取れるあらゆるメソッドで読み取り、結果を並べて比較します。
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: フラッシュ不要の増分セルフアップデートエンジンで、KernelSU/APatch/Magisk モジュールに組み込まれます。
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: 私たちの MMRL/WebUI-X モジュールリポジトリ (これらすべてを root マネージャーからインストールできます)。
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel の build.prop フィンガープリントのデータセット (@T3SL4 のフォーク)。
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel の build.prop フィンガープリントのデータセット ([@T3SL4](https://github.com/0x11DFE) のフォーク)。
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 小さな Go CLI から Telegram をオブジェクトストアとして使います。
 
 ## 連絡先

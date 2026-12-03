@@ -421,7 +421,7 @@ function rebuildBackupIndex() {
 }
 // Load the backups list once (shared by the Backups tab and the Apps backup-state filter/badge),
 // so the Apps view can show backup status without a second query.
-function ensureBackups() { if (!backupsLoaded) { backupsLoaded = true; loadBackups(); loadSpecial(); } }
+function ensureBackups() { if (!backupsLoaded) { backupsLoaded = true; loadBackups(); loadSpecial(); loadSysmounts(); } }
 var SUSFS_DISMISSED = false;
 var bkSelectMode = false, bkSelected = {};   // ref -> {ref,package,items} while selecting
 var bkQuery = "";
@@ -772,18 +772,19 @@ function startRestore(ref, pkg, items, mode, dest) {
     overwriteAck: true,
     allowTest: true,
     allowSpoof: true,
+    allowAsSystem: true,
     items: items,
     titleKey: "restore",
     confirmKey: "restore",
     msg: I18N.t("confirm_restore", { name: pkg })
   }).then(function (res) {
     if (res == null) return;
-    var args = { ref: ref, ssaid: res.ssaid, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof };
+    var args = { ref: ref, ssaid: res.ssaid, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof, as_system: res.as_system };
     if (res.items) args.items = res.items;
     // A Mirror has no manifest and is not a <TS_VC> dir: the worker's restore() resolves it by
     // dest+package (do_restore_mirror), not by ref, so tell it the mode and pass those.
     if (mode === "mirror") { args.mode = "mirror"; args.package = pkg; args.dest = dest || "local"; }
-    var ctx = { restoreRef: ref, restorePkg: pkg, ssaid: res.ssaid, netpolicy: res.netpolicy, items: res.items, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof };
+    var ctx = { restoreRef: ref, restorePkg: pkg, ssaid: res.ssaid, netpolicy: res.netpolicy, items: res.items, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof, as_system: res.as_system };
     ctx.retry = function () { helper("restore", args).then(function (r) { if (r && r.opid) trackOp(r.opid, ctx); else modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); };
     ctx.retry();
   });
@@ -886,6 +887,10 @@ function openOpModal(o) {
     spoof.checked = (CFG.spoof_installer !== false); spoofRow.hidden = !o.allowSpoof;
     var deepRow = $("#pw-deep-row"), deep = $("#pw-deep");
     deep.checked = false; deepRow.hidden = !o.allowSpoof;   // advanced; always starts off (explicit choice)
+    // restore-as-system toggle: mount the backed-up APK as a system app (takes effect at
+    // next reboot; its data is applied then). Shown only where the flow allows it.
+    var assysRow = $("#pw-assys-row"), assys = $("#pw-assys");
+    assys.checked = !!o.asSystemDefault; assysRow.hidden = !o.allowAsSystem;
     // deep spoof only makes sense with the installer spoof on; follow it.
     spoof.onchange = function () { if (!spoof.checked) deep.checked = false; deep.disabled = !spoof.checked; };
     deep.disabled = !spoof.checked;
@@ -909,7 +914,7 @@ function openOpModal(o) {
       okBtn.disabled = false; ackRow.hidden = true; ackRow.classList.remove("needsack"); ack.onchange = null; itemsBox.hidden = true; itemsBox.innerHTML = ""; ssaidRow.hidden = false; appnetRow.hidden = false;
       ssaidAppsRow.hidden = true; ssaidAppsBox.innerHTML = "";   // reset per-app SSAID list so the next single flow is normal
       testRow.hidden = true; test.onchange = null; spoofRow.hidden = true; batchRow.hidden = true;
-      deepRow.hidden = true; deep.disabled = false; spoof.onchange = null;
+      deepRow.hidden = true; deep.disabled = false; spoof.onchange = null; assysRow.hidden = true;
       okBtn.onclick = null; $("#pw-cancel").onclick = null; input.onkeydown = null;
     }
     function submit() {
@@ -928,6 +933,7 @@ function openOpModal(o) {
       if (o.batchPassword && batchApply.checked && input.value) r.batch_password = input.value;   // one shared password tried on apps the default cannot open
       if (o.allowTest) r.test = test.checked;
       if (o.allowSpoof) { r.spoof_installer = spoof.checked; r.deep_spoof = deep.checked; }
+      if (o.allowAsSystem) r.as_system = assys.checked;
       if (o.items && o.items.length) {
         r.items = Array.prototype.map.call(itemsBox.querySelectorAll("input:checked"), function (c) { return c.dataset.it; });
       }
@@ -1304,15 +1310,29 @@ function focusAddRemote() {
   setTimeout(function () { box.classList.remove("flash-target"); }, 1700);
 }
 // folder browser for a local destination path (confined to shared storage)
-var _dirCur = "/storage/emulated/0";
-function openDirPicker(targetSel) {
+var _dirCur = "/storage/emulated/0", _dirMode = "dir", _dirTarget = "#d-path";
+// mode: "dir" (folders only) | "file" (files only) | "both" (files and folders)
+function openDirPicker(targetSel, mode) {
   targetSel = targetSel || "#d-path";
+  _dirMode = mode || "dir"; _dirTarget = targetSel;
   var m = $("#dir-modal"); m.hidden = false;
+  var t = $("#dir-title"); if (t) t.textContent = I18N.t(_dirMode === "file" ? "ui_dir_title_file" : _dirMode === "both" ? "ui_dir_title_both" : "ui_dir_title");
+  var ub = $("#dir-use"); if (ub) ub.hidden = (_dirMode === "file");
+  var nb = $("#dir-new"); if (nb) nb.hidden = (_dirMode !== "dir");  // new folder only when picking a destination folder
+  var nr = $("#dir-newrow"); if (nr) nr.hidden = true;
   var start = $(targetSel).value;
   loadDir((start && start.charAt(0) === "/") ? start : "/storage/emulated/0");
   loadVolumes();
   $("#dir-cancel").onclick = function () { m.hidden = true; };
   $("#dir-use").onclick = function () { $(targetSel).value = _dirCur; m.hidden = true; };
+  if (nb) nb.onclick = function () { var r = $("#dir-newrow"); if (r) { r.hidden = !r.hidden; if (!r.hidden) $("#dir-newname").focus(); } };
+  $("#dir-newok").onclick = function () {
+    var name = ($("#dir-newname").value || "").trim(); if (!name) return;
+    helper("make-dir", { path: _dirCur, name: name }).then(function (r) {
+      if (!r || !r.ok) { modalAlert(errMsg(r)); return; }
+      $("#dir-newname").value = ""; $("#dir-newrow").hidden = true; loadDir(r.path);
+    });
+  };
 }
 // quick-jump chips for each storage volume (internal + any SD card / USB), so a
 // destination on removable media is one tap away instead of climbing to /storage.
@@ -1333,7 +1353,7 @@ function loadVolumes() {
 }
 function loadDir(path) {
   var ul = $("#dir-list"); ul.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
-  helper("list-dirs", { path: path }).then(function (r) {
+  helper("list-dirs", _dirMode === "dir" ? { path: path } : { path: path, files: true }).then(function (r) {
     if (!r || !r.ok) { ul.innerHTML = ""; $("#dir-path").textContent = errMsg(r); return; }
     _dirCur = r.path; $("#dir-path").textContent = r.path; ul.innerHTML = "";
     if (r.parent) {
@@ -1341,8 +1361,13 @@ function loadDir(path) {
       up.onclick = function () { loadDir(r.parent); }; ul.appendChild(up);
     }
     (r.dirs || []).forEach(function (name) {
-      var li = el("li", "row tappable"); li.appendChild(el("div", "grow", name));
+      var li = el("li", "row tappable"); li.appendChild(el("div", "grow", name + "/"));
       li.onclick = function () { loadDir(r.path + "/" + name); }; ul.appendChild(li);
+    });
+    if (_dirMode !== "dir") (r.files || []).forEach(function (name) {
+      var li = el("li", "row tappable"); li.appendChild(el("div", "grow", name));
+      li.onclick = function () { $(_dirTarget).value = r.path + "/" + name; $("#dir-modal").hidden = true; };
+      ul.appendChild(li);
     });
   });
 }
@@ -1867,7 +1892,7 @@ function trackOp(opid, ctx) {
           openOpModal({ needPassword: true, titleKey: "restore", confirmKey: "restore",
                         msg: I18N.t("msg_restore_passphrase", { name: ctx.restorePkg }) }).then(function (res) {
             if (res == null) return;
-            helper("restore", { ref: ctx.restoreRef, ssaid: ctx.ssaid, netpolicy: ctx.netpolicy, items: ctx.items, test: ctx.test, spoof_installer: ctx.spoof_installer, deep_spoof: ctx.deep_spoof, password: res.password }).then(function (r) {
+            helper("restore", { ref: ctx.restoreRef, ssaid: ctx.ssaid, netpolicy: ctx.netpolicy, items: ctx.items, test: ctx.test, spoof_installer: ctx.spoof_installer, deep_spoof: ctx.deep_spoof, as_system: ctx.as_system, password: res.password }).then(function (r) {
               if (r && r.opid) trackOp(r.opid, ctx);
             });
           });
@@ -2130,17 +2155,86 @@ function openSysmount(pkg, label) {
   m.hidden = false;
   helper("sysmount-status").then(function (s) {
     hint.textContent = (s && s.live_capable) ? I18N.t("ui_sysmount_live")
-      : (s && s.nomount) ? I18N.t("ui_sysmount_reboot") : I18N.t("ui_sysmount_nonomount");
+      : (s && s.metamodule) ? I18N.t("ui_sysmount_reboot") : I18N.t("ui_sysmount_nonomount");
   });
   $("#sysmount-cancel").onclick = function () { m.hidden = true; };
   $("#sysmount-ok").onclick = function () {
     var priv = $("#sysmount-priv").checked;
     m.hidden = true;
-    helper("sysmount-add", { package: pkg, priv: priv }).then(function (r) {
-      if (r && r.ok) modalAlert(I18N.t(r.live ? "msg_sysmount_live" : "msg_sysmount_reboot", { pkg: pkg }));
-      else modalAlert(errMsg(r));
-    });
+    mountSysapp(pkg, label, priv, false);
   };
+}
+function mountSysapp(pkg, label, priv, force) {
+  return helper("sysmount-add", { package: pkg, priv: priv, force: force }).then(function (r) {
+    if (r && r.ok) { showMountHide(label || pkg, r.location, r.live); return; }
+    if (r && r.code === "ERR_ALREADY_MOUNTED") {
+      var tool = { vdbackup: "VDBackup", vdinstaller: "VDInstaller" }[r.by] || r.by || "?";
+      modalConfirmAction(I18N.t("ui_sm_collision").replace("{tool}", tool), "", function () {
+        return mountSysapp(pkg, label, priv, true);
+      });
+      return;
+    }
+    modalAlert(errMsg(r));
+  });
+}
+
+// mounted-app hide hint: point to HMA-OSS (hide the app) and SUSFS (hide the mount
+// path), so a system app we added does not reveal root. Shown after a successful
+// sysmount-add or sysmount-apk.
+function showMountHide(label, loc, live) {
+  $("#mount-hide-status").textContent = I18N.t(live ? "msg_sysmount_live" : "msg_sysmount_reboot", { pkg: label });
+  var l = $("#mount-hide-loc"); if (l) l.textContent = loc || "";
+  $("#mount-hide-modal").hidden = false;
+  loadSysmounts();
+}
+
+// list and manage the apps mounted as system apps, with a health check per mount
+function loadSysmounts() {
+  var ul = $("#sysmount-ul"); if (!ul) return;
+  helper("sysmount-status").then(function (s) {
+    var cap = $("#sysmount-cap"); if (!cap) return;
+    cap.textContent = (s && s.live_capable) ? I18N.t("ui_sysmount_live")
+      : (s && s.metamodule) ? I18N.t("ui_sysmount_reboot") : I18N.t("ui_sysmount_nonomount");
+  });
+  helper("sysmount-verify", {}).then(function (r) {
+    ul.innerHTML = "";
+    var arr = (r && r.verifies) || [];
+    var empty = $("#sysmount-empty"); if (empty) empty.hidden = !!arr.length;
+    var rowHma = {};
+    arr.forEach(function (m) {
+      var li = el("li", "row"), grow = el("div", "grow");
+      grow.appendChild(el("div", "name", m.package));
+      var status = m.mounted_system ? I18N.t("ui_sm_active") : m.reboot_pending ? I18N.t("ui_sm_reboot") : "";
+      var sub = "/system/" + m.sub + (status ? "  -  " + status : "");
+      if (!m.ctx_ok) sub += "  -  " + I18N.t("ui_sm_ctxbad");
+      grow.appendChild(el("div", "sub", sub));
+      rowHma[m.package] = el("div", "sub", ""); grow.appendChild(rowHma[m.package]);
+      li.appendChild(grow);
+      var btn = el("button", "btn small danger", I18N.t("ui_sm_unmount"));
+      btn.onclick = function () { unmountSysapp(m.package); };
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+    // verify (not change) whether each mounted app is actually hidden in HMA-OSS, and nag if not
+    var pkgs = arr.map(function (m) { return m.package; });
+    if (pkgs.length) helper("hma-status", { packages: pkgs }).then(function (h) {
+      var inst = h && h.hma_installed, map = {};
+      ((h && h.results) || []).forEach(function (x) { map[x.package] = x.hidden; });
+      Object.keys(rowHma).forEach(function (p) {
+        rowHma[p].textContent = !inst ? I18N.t("ui_sm_hma_noapp")
+          : map[p] ? I18N.t("ui_sm_hma_ok") : I18N.t("ui_sm_hma_warn");
+      });
+    });
+  });
+}
+function unmountSysapp(pkg) {
+  modalConfirmAction(I18N.t("ui_sm_unmount_confirm", { pkg: pkg }), I18N.t("ui_sm_unmount"), function () {
+    return helper("sysmount-del", { package: pkg });
+  }).then(function (r) {
+    if (!r) return;
+    if (r.ok) { loadSysmounts(); if (r.container_removed) modalAlert(I18N.t("ui_sm_container_gone")); }
+    else modalAlert(errMsg(r));
+  });
 }
 
 // --- set or clear an installed app's recorded install source --------------
@@ -3443,8 +3537,10 @@ function boot() {
   $("#d-type").onchange = syncDestFields;
   if ($("#d-add-remote")) $("#d-add-remote").onclick = focusAddRemote;
   $("#d-browse").onclick = function () { openDirPicker("#d-path"); };
-  $("#pb-browse").onclick = function () { openDirPicker("#pb-path"); };
+  $("#pb-browse").onclick = function () { openDirPicker("#pb-path", "both"); };
   $("#pb-backup").onclick = openPathBackup;
+  $("#mount-hide-dismiss").onclick = function () { $("#mount-hide-modal").hidden = true; };
+  $("#mount-hide-add").onclick = function () { $("#mount-hide-modal").hidden = true; openHmaList(); };
   if ($("#adb-backup-open")) {
     $("#adb-backup-open").onclick = adbOpenBackup;
     $("#adb-cancel").onclick = adbHide;

@@ -103,8 +103,9 @@ importar copias de seguridad existentes de Neo-Backup y Android-DataBackup para 
   instalar/actualizar y una lista de apps excluidas.
 - **Origen de instalación:** las apps restauradas indican Play Store como su origen de instalación de
   forma predeterminada (conmutable), una opción avanzada opt-in también falsifica el paquete iniciador y el origen.
-- **Montaje como app de sistema:** monta una app instalada como app de sistema sin tocar la
-  partición `/system` real (submódulo de superposición sin montaje, compatible con NoMount).
+- **Montaje como app de sistema:** monta una app instalada, o restaura una respaldada, como app de
+  sistema sin tocar la partición `/system` real (submódulo de superposición sin montaje, compatible
+  con NoMount), con una sugerencia y comprobación para ocultarla con HMA-OSS y SUSFS.
 - **En segundo plano:** backup/restore se ejecutan desacoplados y sobreviven al cierre de la WebUI, con
   notificaciones de inicio/fin.
 - **Migrar hacia aquí:** importa copias de seguridad existentes de Neo-Backup y Android-DataBackup,
@@ -180,7 +181,7 @@ bloqueadas, el `.zip` completo sigue siendo válido como alternativa.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: un depurador de métodos del dispositivo: lee cada elemento por todos los métodos que pueden leerlo y los compara lado a lado.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: un motor de autoactualización incremental y sin flasheo, integrado en módulos KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: nuestro repositorio de módulos MMRL/WebUI-X (instala todos estos desde tu gestor de root).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un conjunto de datos de fingerprints build.prop de Pixel (fork de @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: un conjunto de datos de fingerprints build.prop de Pixel (fork de [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: usa Telegram como almacén de objetos desde una pequeña CLI de Go.
 
 ## Contactos

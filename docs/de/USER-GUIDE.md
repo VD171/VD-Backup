@@ -418,6 +418,13 @@ Nützliche Wiederherstellungsoptionen:
   erweiterter Opt-in-Schalter **"die initiierende Quelle fälschen"** geht weiter und lässt auch
   das initiierende Paket und die Paketquelle der App Play-installiert aussehen, er bearbeitet die
   System-Paketdatenbank (zuvor gesichert) und wird nach einem Neustart wirksam.
+- **Als System-App wiederherstellen**: hake bei einer App, die eine System-App war, im
+  Wiederherstellungsbildschirm **Als System-App wiederherstellen** an. Statt sie nach `/data` zu
+  installieren, hängt VDBackup das gesicherte APK (und seine Splits) unter `/system` ein, sodass das
+  System sie beim **nächsten Neustart** als echte System-App erkennt und ihre Daten dann angewendet
+  werden. Ein Neustart ist nötig; die Daten eines verschlüsselten Backups werden nach diesem Neustart
+  von Hand wiederhergestellt. Wie bei jeder als System eingehängten App solltest du erwägen, sie mit
+  **HMA-OSS** und ihren Einhängepfad mit **SUSFS** zu verbergen.
 
 **Stapelweises Wiederherstellen.** Der Tab **Backups** hat einen **Auswählen**-Modus, genauso
 wie ihn der Tab Apps für die Stapelsicherung hat. Schalte **Auswählen** ein, hake die gewünschten
@@ -435,7 +442,11 @@ geschrieben. Du kannst außerdem begrenzen, wie viele Backups pro App behalten w
 **Als System einhängen** das APK der App in ein VDBackup-Overlay-Submodul bereit, sodass der
 root-Manager es aus `/system/app` (oder `/system/priv-app`) bereitstellt, die echte
 `/system`-Partition wird nie angefasst. Eine privilegierte App erhält zudem automatisch ihre privapp-permissions-Allowlist geschrieben, sodass ihre privilegierten Berechtigungen auf ROMs gewährt werden, die sie erzwingen. Mit **NoMount** auf KernelSU greift es live, andernfalls
-greift es nach einem Neustart. Dies hängt nie davon ab, dass NoMount installiert ist.
+greift es nach einem Neustart. Dies hängt nie davon ab, dass NoMount installiert ist. Die Liste
+**Eingehängte System-Apps** im Tab Backups zeigt jede so eingehängte App, lässt dich eine
+**aushängen** und prüft, ob jede tatsächlich in HMA-OSS verborgen ist. Nach einem Einhängen schlägt
+VDBackup vor, die App mit **HMA-OSS** und ihren Einhängepfad mit **SUSFS** zu verbergen, damit eine
+von dir hinzugefügte System-App keinen root verrät.
 
 **Die Installationsquelle einer installierten App setzen oder löschen.** Aus dem Backup-Verlauf einer App öffnet **Installationsquelle** einen Dialog, der zeigt, was das System derzeit als Installer der App erfasst, und warnt dich, wenn die App ein verräterisches Zeichen ist: eine System-App, die noch einen Store-Installer trägt, was keine echte System-App hat. Du kannst die Quelle **löschen** (damit sie wie eine echte System-App aussieht) oder sie **auf den Play Store setzen** (damit sie store-installiert aussieht). Die Paketdatenbank wird zuerst gesichert und die Änderung wird nach einem Neustart wirksam. Die Quelle zu löschen ist die natürliche Folgeaktion, nachdem eine App als System-App eingehängt wurde.
 

@@ -172,6 +172,14 @@
       <p id="pathbk-empty" class="muted" data-i18n="ui_pathbk_empty" hidden>No folder backups yet.</p>
       </details>
 
+      <details class="grp">
+        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg></span><span class="sh-t" data-i18n="ui_sm_title">Mounted system apps</span></summary>
+      <div class="muted" data-i18n="ui_sm_hint">Apps you mounted as system apps, from an installed app or an APK file. Unmount removes one from the mount container; when the last one goes, the container removes itself. Remember to hide them with HMA-OSS and SUSFS.</div>
+      <div id="sysmount-cap" class="muted"></div>
+      <ul id="sysmount-ul" class="list"></ul>
+      <p id="sysmount-empty" class="muted" data-i18n="ui_sm_empty" hidden>No apps mounted as system.</p>
+      </details>
+
       <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><span class="sh-t" data-i18n="ui_adb_title">System files (/data/adb)</span></h2>
       <div class="muted" data-i18n="ui_adb_hint">Back up the root environment under /data/adb, modules, their data and configs, all of it or a chosen subtree you pick from the file tree. Restore writes the selected files back with their original SELinux context, so root keeps working. Advanced; nothing is kept here but what you choose.</div>
       <div class="card">
@@ -718,6 +726,10 @@
         <label><input type="checkbox" class="switch" id="pw-deep"><span data-i18n="ui_deep_spoof">Also forge the initiating source (edits packages.xml, needs a reboot)</span></label>
         <div class="muted" data-i18n="ui_deep_spoof_note">Advanced. Makes the app look fully Play-installed (initiating package and source), not just the installer. The system package database is backed up first; the change applies after a reboot.</div>
       </div>
+      <div class="checks" id="pw-assys-row" hidden>
+        <label><input type="checkbox" class="switch" id="pw-assys"><span data-i18n="ui_assys">Restore as a system app (needs a reboot)</span></label>
+        <div class="muted" data-i18n="ui_assys_note">For an app that was a system app. The APK is mounted under /system, so it becomes a system app at the next reboot, and its data is restored then. Consider hiding it with HMA-OSS and its mount path with SUSFS.</div>
+      </div>
       <div class="notice warn" id="pw-overwrite-row" hidden>
         <label class="notice-toggle">
           <input type="checkbox" class="switch" id="pw-overwrite">
@@ -890,10 +902,27 @@
         <label><input type="radio" name="sysmount-loc" id="sysmount-priv"><span data-i18n="ui_sysmount_priv">Privileged system app (/system/priv-app)</span></label>
       </div>
       <div class="muted" data-i18n="ui_sysmount_note">This never changes the real /system partition. It adds the app through a VDBackup sub-module that the root manager mounts. A privileged app gets its privapp-permissions allowlist written automatically.</div>
+      <div class="notice">
+        <div class="notice-msg" data-i18n="ui_mount_hide_note">A system app you add can reveal root. After mounting, hide it with HMA-OSS so it does not show in app lists, and add its mount path to SUSFS so the mount itself stays hidden.</div>
+      </div>
       <div id="sysmount-hint" class="muted"></div>
       <div class="modal-actions">
         <button class="btn" id="sysmount-cancel" data-i18n="ui_import_cancel">Cancel</button>
         <button class="btn go" id="sysmount-ok" data-i18n="ui_sysmount">Mount as system</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- after mounting an app or an APK as a system app, point to HMA-OSS + SUSFS to hide it -->
+  <div id="mount-hide-modal" class="modal" hidden role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-title" data-i18n="ui_mount_hide_title">Hide the mounted app</div>
+      <div class="modal-msg" id="mount-hide-status"></div>
+      <div class="modal-msg" data-i18n="ui_mount_hide_body">Hide it with HMA-OSS so it does not show in app lists or trip root detection, and add its mount path to SUSFS so the mount itself stays hidden. HMA-OSS and SUSFS do the hiding; this just points you there.</div>
+      <div class="pkg" id="mount-hide-loc"></div>
+      <div class="modal-actions">
+        <button class="btn" id="mount-hide-dismiss" data-i18n="companion_hma_dismiss">Got it</button>
+        <button class="btn go" id="mount-hide-add" data-i18n="companion_hma_add">Add to HMA-OSS list</button>
       </div>
     </div>
   </div>
@@ -923,12 +952,17 @@
   <!-- folder browser (local destination path) -->
   <div id="dir-modal" class="modal" hidden role="dialog" aria-modal="true">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_dir_title">Choose a folder</div>
+      <div class="modal-title" id="dir-title" data-i18n="ui_dir_title">Choose a folder</div>
       <div id="dir-vols" class="vol-chips"></div>
       <div class="modal-msg" id="dir-path"></div>
       <ul id="dir-list" class="list"></ul>
+      <div id="dir-newrow" class="row" hidden>
+        <input id="dir-newname" class="grow" type="text" data-i18n-ph="ui_dir_newfolder_ph" placeholder="Folder name" autocomplete="off">
+        <button class="btn" id="dir-newok" data-i18n="ui_dir_create">Create</button>
+      </div>
       <div class="modal-actions">
         <button class="btn" id="dir-cancel" data-i18n="ui_import_cancel">Cancel</button>
+        <button class="btn" id="dir-new" data-i18n="ui_dir_newfolder">New folder</button>
         <button class="btn go" id="dir-use" data-i18n="ui_dir_use">Use this folder</button>
       </div>
     </div>

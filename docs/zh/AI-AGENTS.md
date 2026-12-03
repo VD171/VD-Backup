@@ -83,7 +83,8 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` （`encrypted` = 元数据已封存；`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原） |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`；存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。 |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 设备的 Android 用户（多用户）. |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` 某路径的子目录（文件夹选择器）. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 某路径的子目录（文件/文件夹选择器）；传入 `files:true` 以同时列出文件，供选择文件的输入使用. |
+| `make-dir` | `{path, name}` | `{ok,path}` 在某个存储路径中创建一个子文件夹（选择器的"新建文件夹"操作）；限定于存储，拒绝含斜杠的名称. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 独立的文件夹/文件备份. |
 | `provenance` | `{}` | 随附二进制文件的审计清单 (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 某个备份的完整详情（版本、安装来源、状态、日期、模式、大小、项目、权限计数、设备）；对于加密备份，它返回 `encrypted:true`，仅含存根级字段（完整详情已封存，在还原时凭口令可见） |
@@ -105,7 +106,14 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb 文件系统备份。 |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` 某个备份存储的详尽文件清单，供恢复树选择器使用。 |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | 把已安装的应用挂载为系统应用（无系统修改的子模块；通过 NoMount 实时生效，否则下次开机生效）；`priv:true` 从 `/system/priv-app` 提供它，并自动写入其 privapp-permissions 允许列表 |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 把已安装的应用挂载为系统应用（无系统修改的子模块；通过 NoMount 实时生效，否则下次开机生效）；`priv:true` 从 `/system/priv-app` 提供它，并自动写入其 privapp-permissions 允许列表。当软件包已挂载时返回 `ERR_ALREADY_MOUNTED`（带 `by` 和 `sub`）；传入 `force:true` 以替换它 |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 每个挂载的健康状况（全部，或某一个）：`ctx_ok` 是 PMS 需要的 SELinux `system_file` 标签，`mounted_system` 是 PMS 是否已从 `/system` 提供它，`reboot_pending` 是正在等待重启。安装来源（破绽）由 `install-source-status` 检查 |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` 自愈：如果没有挂载剩余，则移除挂载容器（例如用户手动删除了已挂载的应用）。在开机时运行，并可从 UI 调用 |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` 只读：给定的软件包是否配置为在 HMA-OSS 中被隐藏？如果软件包位于黑名单模板的 `appList` 中，或实时配置的任何按目标 `extraAppList` 中，则该软件包为 `hidden`。从不更改 HMA-OSS（隐藏仍是用户的工作）；用于验证和催促，而非采取行动 |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` 一次性、幂等：把挂载从旧的按工具模块迁移到共享的舰队模块 `vdsysmount`（两个 VD 模块都挂载到这里）。NoMount 过渡实时生效；覆盖元模块在下次重启时接管（旧模块被标记为移除）。在开机时运行 |
+
+> 系统应用挂载位于共享的舰队模块 `/data/adb/modules/vdsysmount` 中（一个中立的载荷模块，由最先挂载的任一 VD 模块按字节完全相同地播种）。每个挂载的来源保存在 `vdsysmount/.vdmeta/<sub>/<pkg>` 下（在被覆盖的 `system/` 树之外），一旦没有挂载剩余，模块就会自毁，由任一工具触发。
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 把一个旁加载的 APK 文件直接挂载为系统应用，而无需先安装它（`splits` 是与基础 APK 一起挂载的 split-APK 路径数组；`force:true` 替换现有挂载，否则返回带 `by` 和 `sub` 的 `ERR_ALREADY_MOUNTED`）（无 pm-install，无 /data 条目）；全新挂载不记录安装来源，所以看起来是内置的；`priv:true` 从 `/system/priv-app` 提供它，但不会自动生成 privapp-permissions 允许列表（软件包未被先安装）；挂载文件夹在给定时按 `package` 命名，否则按 APK 基本名命名。返回 `{ok,folder,location,live,reboot_needed,hide_hint}`；`hide_hint` 请求 UI 建议用 HMA-OSS 隐藏新的系统应用，并用 SUSFS 隐藏其挂载路径 |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 应用的实时安装来源以及它是否为破绽（一个仍然带有商店安装器的系统应用）；只读，对每个用户都相同 |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 设置或清除已安装应用记录的安装来源（detached）。`clear` 使其看起来像系统应用，`store` 把安装器和发起方软件包设置为 Play Store。系统软件包数据库会先备份；在重启后生效 |
 | `companion-status` / `companion-install` | `{}` | Google Drive 配套应用状态 / 按需安装 |
@@ -189,7 +197,11 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 应用）、用于 snapshot/mirror 的 `"mode"`、用于加密备份的 `"password"`、`"ssaid"`（选用），以及
 安装来源选项 `"spoof_installer"`（默认取自配置，在安装时把安装器设置为 Play Store）和
 `"deep_spoof": true`（高级选用项；还会通过编辑软件包数据库来伪造发起方软件包和软件包来源，重启后
-生效）。`import` 接收 `"from": "neo" | "databackup"`，对于加密的 Neo 备份还接收 `"password"`。
+生效）、`"as_system": true`（将备份的 APK 挂载为系统应用，而不是安装它们；应用会在下次重启时成为
+系统应用，届时一个 boot hook 会把备份的数据作为仅数据（data-only）还原来应用；加密数据不会被延后，
+而是在重启后手动还原）和 `"data_only": true`（仅把数据还原到一个已存在的应用，由该 boot hook 使用）。
+`sysrestore-sweep` 就是那个 boot hook 本身（开机时从 service.sh 运行；一旦应用拥有 uid，就应用每个
+待处理的"以系统身份还原"）。`import` 接收 `"from": "neo" | "databackup"`，对于加密的 Neo 备份还接收 `"password"`。
 
 ### `schedule-set` 参数
 

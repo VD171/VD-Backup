@@ -427,6 +427,12 @@ Nuttige herstelopties:
   **"vervals de initiërende bron"**-schakelaar gaat verder en laat ook het initiërende pakket en
   de pakketbron van de app Play-geïnstalleerd lijken, het bewerkt de systeempakketdatabase (eerst
   geback-upt) en wordt na een herstart van kracht.
+- **Als system-app herstellen**: vink voor een app die een system-app was **Als system-app herstellen** aan
+  op het herstelscherm. In plaats van hem op `/data` te installeren, koppelt VDBackup de geback-upte APK (en
+  zijn splits) aan onder `/system`, zodat het systeem hem bij de **volgende herstart** als een echte
+  system-app herkent, en zijn gegevens dan worden toegepast. Eén herstart is nodig; de gegevens van een
+  versleutelde back-up worden daarna met de hand hersteld. Zoals bij elke als systeem aangekoppelde app,
+  overweeg hem met **HMA-OSS** te verbergen en zijn aankoppelpad met **SUSFS**.
 
 **Herstel in batch.** Het **Back-ups**-tabblad heeft een **Selecteren**-modus, net zoals het Apps-tabblad
 die heeft voor back-up in batch. Zet **Selecteren** aan, vink met de selectievakjes de backups aan die je
@@ -443,7 +449,11 @@ activiteitenlogboek geschreven. Je kunt ook begrenzen hoeveel backups per app be
 stageert **Als systeem aankoppelen** de APK('s) van de app in een VDBackup-overlay-submodule,
 zodat de root-beheerder hem vanuit `/system/app` (of `/system/priv-app`) serveert, de echte
 `/system`-partitie wordt nooit aangeraakt. Een bevoorrechte app krijgt ook automatisch zijn privapp-permissions-allowlist weggeschreven, zodat zijn bevoorrechte permissies worden verleend op ROM's die ze afdwingen. Met **NoMount** op KernelSU wordt het live toegepast;
-anders wordt het na een herstart toegepast. Dit hangt nooit af van of NoMount geïnstalleerd is.
+anders wordt het na een herstart toegepast. Dit hangt nooit af van of NoMount geïnstalleerd is. De lijst
+**Aangekoppelde system-apps** op het **Back-ups**-tabblad toont elke app die op deze manier is aangekoppeld,
+laat je er een **ontkoppelen**, en controleert of elke daadwerkelijk in HMA-OSS verborgen is. Na een
+aankoppeling stelt VDBackup voor om de app met **HMA-OSS** en zijn aankoppelpad met **SUSFS** te verbergen,
+zodat een system-app die je hebt toegevoegd geen root onthult.
 
 **De installatiebron van een geïnstalleerde app instellen of wissen.** Vanuit de
 backup-geschiedenis van een app opent **Installatiebron** een dialoogvenster dat toont wat het

@@ -85,7 +85,8 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = siêu dữ liệu được niêm phong; `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` đặt hoặc xóa tên tùy chỉnh của một bản sao lưu (`note`) và các `tags` tự do, được lưu trong một tệp đi kèm di chuyển cùng bản sao lưu, có thể tìm kiếm từ `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` người dùng Android của thiết bị (đa người dùng). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` thư mục con của một đường dẫn (bộ chọn thư mục). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` thư mục con của một đường dẫn (bộ chọn tệp/thư mục); truyền `files:true` để liệt kê cả các tệp, cho các ô nhập chọn một tệp. |
+| `make-dir` | `{path, name}` | `{ok,path}` tạo một thư mục con trong một đường dẫn lưu trữ (hành động Thư mục mới của bộ chọn); giới hạn trong lưu trữ, từ chối một tên có dấu gạch chéo. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` sao lưu thư mục/tệp độc lập. |
 | `provenance` | `{}` | tệp kê khai kiểm toán các nhị phân đi kèm (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` toàn bộ chi tiết của một bản sao lưu (phiên bản, nguồn cài đặt, trạng thái, ngày, chế độ, kích thước, mục, số lượng quyền, thiết bị); với một bản sao lưu đã mã hóa, nó trả về `encrypted:true` chỉ với các trường mức stub (chi tiết đầy đủ được niêm phong và thấy khi khôi phục, bằng cụm mật khẩu) |
@@ -107,7 +108,14 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` các bản sao lưu hệ thống tệp /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` danh sách tệp chi tiết đã lưu của một bản sao lưu, cho bộ chọn cây khôi phục. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | gắn một ứng dụng đã cài làm ứng dụng hệ thống (mô-đun con không-hệ-thống, trực tiếp qua NoMount, nếu không thì ở lần khởi động kế tiếp); `priv:true` phục vụ nó từ `/system/priv-app` và tự động ghi danh sách cho phép privapp-permissions của nó |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | gắn một ứng dụng đã cài làm ứng dụng hệ thống (mô-đun con không-hệ-thống, trực tiếp qua NoMount, nếu không thì ở lần khởi động kế tiếp); `priv:true` phục vụ nó từ `/system/priv-app` và tự động ghi danh sách cho phép privapp-permissions của nó. Trả về `ERR_ALREADY_MOUNTED` (kèm `by` và `sub`) khi gói đã được gắn; truyền `force:true` để thay thế nó |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` tình trạng của mỗi lần gắn (tất cả, hoặc một): `ctx_ok` là nhãn SELinux `system_file` mà PMS cần, `mounted_system` là liệu PMS đã phục vụ nó từ `/system` hay chưa, `reboot_pending` là đang chờ khởi động lại. Nguồn cài đặt (dấu hiệu nhận biết) được kiểm tra bởi `install-source-status` |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` tự chữa lành: xóa container gắn nếu không còn lần gắn nào (ví dụ người dùng đã xóa các ứng dụng đã gắn bằng tay). Chạy khi khởi động và có thể gọi từ UI |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` chỉ đọc: các gói đã cho có được cấu hình để ẩn trong HMA-OSS không? Một gói là `hidden` nếu nó nằm trong `appList` của một mẫu danh sách đen hoặc bất kỳ `extraAppList` theo từng mục tiêu nào của cấu hình trực tiếp. Không bao giờ thay đổi HMA-OSS (việc ẩn vẫn là nhiệm vụ của người dùng); dùng để xác minh và nhắc nhở, không phải để hành động |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` một lần, idempotent: chuyển các lần gắn từ mô-đun theo từng công cụ cũ sang mô-đun đội tàu dùng chung `vdsysmount` (cả hai mô-đun VD đều gắn ở đây). Các chuyển tiếp NoMount có hiệu lực trực tiếp; một metamodule overlay có hiệu lực ở lần khởi động kế tiếp (mô-đun cũ được đánh dấu để gỡ bỏ). Chạy khi khởi động |
+
+> Các lần gắn ứng dụng hệ thống nằm trong mô-đun đội tàu dùng chung `/data/adb/modules/vdsysmount` (một mô-đun payload trung lập được gieo giống hệt từng byte bởi bất kỳ mô-đun VD nào gắn trước). Nguồn gốc của mỗi lần gắn được giữ dưới `vdsysmount/.vdmeta/<sub>/<pkg>` (bên ngoài cây `system/` được phủ lên), và mô-đun tự hủy ngay khi không còn lần gắn nào, từ một trong hai công cụ.
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | gắn một tệp APK được tải ngoài trực tiếp làm ứng dụng hệ thống mà không cần cài đặt nó trước (`splits` là một mảng các đường dẫn split-APK được gắn bên cạnh bản gốc; `force:true` thay thế một lần gắn hiện có, nếu không thì trả về `ERR_ALREADY_MOUNTED` kèm `by` và `sub`) (không pm-install, không mục /data); một lần gắn mới không ghi nguồn cài đặt, nên nó trông như được tích hợp sẵn; `priv:true` phục vụ nó từ `/system/priv-app` nhưng KHÔNG tự động tạo danh sách cho phép privapp-permissions (gói không được cài đặt trước); thư mục gắn được đặt tên theo `package` khi được cung cấp, nếu không thì theo tên cơ sở của APK. Trả về `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` yêu cầu UI đề xuất ẩn ứng dụng hệ thống mới bằng HMA-OSS và đường dẫn gắn của nó bằng SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` nguồn cài đặt trực tiếp của một ứng dụng và liệu nó có phải là một dấu hiệu nhận biết (tell) hay không (một ứng dụng hệ thống vẫn còn mang một trình cài đặt từ cửa hàng); chỉ đọc, giống nhau cho mọi người dùng |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` đặt hoặc xóa nguồn cài đặt đã ghi của một ứng dụng đã cài (detached). `clear` làm cho nó trông như một ứng dụng hệ thống, `store` đặt trình cài đặt và gói khởi tạo thành Play Store. Cơ sở dữ liệu gói được sao lưu trước tiên; áp dụng sau khi khởi động lại |
 | `companion-status` / `companion-install` | `{}` | trạng thái / cài đặt theo yêu cầu của ứng dụng đồng hành Google Drive |
@@ -197,8 +205,14 @@ Các lần truyền đám mây điền `rate`/`eta` (percent đến từ rclone)
 `"mode"` cho snapshot/mirror, `"password"` cho một bản sao lưu đã mã hóa, `"ssaid"` (opt-in),
 và các tùy chọn nguồn cài đặt `"spoof_installer"` (mặc định lấy từ config, đặt trình cài đặt
 thành Play Store tại thời điểm cài) cùng `"deep_spoof": true` (opt-in nâng cao, còn giả mạo gói
-khởi tạo và nguồn gói bằng cách chỉnh sửa cơ sở dữ liệu gói, có hiệu lực sau khi khởi động lại).
-`import` nhận `"from": "neo" | "databackup"` và, với một bản sao lưu Neo đã mã hóa, `"password"`.
+khởi tạo và nguồn gói bằng cách chỉnh sửa cơ sở dữ liệu gói, có hiệu lực sau khi khởi động lại),
+`"as_system": true` (gắn (các) APK đã sao lưu làm ứng dụng hệ thống thay vì cài đặt chúng; ứng dụng
+trở thành ứng dụng hệ thống ở lần khởi động lại kế tiếp, khi một boot hook áp dụng dữ liệu đã sao
+lưu như một lần khôi phục chỉ-dữ-liệu (data-only); dữ liệu đã mã hóa không bị hoãn lại và được khôi
+phục thủ công sau khi khởi động lại) và `"data_only": true` (chỉ khôi phục dữ liệu vào một ứng dụng
+đã hiện diện, được dùng bởi boot hook đó). `sysrestore-sweep` chính là boot hook đó (chạy từ
+service.sh khi khởi động; áp dụng mỗi lần khôi-phục-dưới-dạng-hệ-thống đang chờ ngay khi ứng dụng có
+một uid). `import` nhận `"from": "neo" | "databackup"` và, với một bản sao lưu Neo đã mã hóa, `"password"`.
 
 ### Đối số của `schedule-set`
 

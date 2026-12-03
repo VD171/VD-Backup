@@ -85,7 +85,8 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = üst veri mühürlüdür; `locked` = şifreli ve bu cihaz listeleme saplamasını bile okuyamaz, örn. başka bir cihazdan gelen bir yedek, yine de parolayla geri yüklenir) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` bir yedeğin özel adını (`note`) ve serbest `tags` değerini ayarlar veya temizler, yedekle birlikte taşınan bir yardımcı dosyada saklanır, `list-backups` üzerinden aranabilir. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` cihazın Android kullanıcıları (çoklu kullanıcı). |
-| `list-dirs` | `{path}` | `{ok,path,parent,dirs:[...]}` bir yolun alt dizinleri (klasör seçici). |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` bir yolun alt dizinleri (dosya/klasör seçici); bir dosya seçen girişler için dosyaları da listelemek üzere `files:true` geçirin. |
+| `make-dir` | `{path, name}` | `{ok,path}` bir depolama yolunda bir alt klasör oluşturur (seçicinin Yeni klasör eylemi); depolamayla sınırlı, eğik çizgi içeren bir adı reddeder. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` bağımsız klasör/dosya yedekleri. |
 | `provenance` | `{}` | paket ikili dosyaların denetim bildirimi (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` bir yedeğin tüm ayrıntıları (sürüm, kurulum kaynağı, durum, tarih, mod, boyut, öğeler, izin sayıları, cihaz); şifrelenmiş bir yedek için yalnızca saplama düzeyindeki alanlarla `encrypted:true` döndürür (tam ayrıntı mühürlüdür ve geri yüklemede, parolayla görülür) |
@@ -107,7 +108,14 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb dosya sistemi yedekleri. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` bir yedeğin depolanmış ayrıntılı dosya listesi, geri yükleme ağacı seçicisi için. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?}` | kurulu bir uygulamayı sistem uygulaması olarak bağlar (sistemsiz alt-modül, NoMount ile canlı, yoksa sonraki açılışta); `priv:true` onu `/system/priv-app`'ten sunar ve privapp-permissions izin listesini otomatik olarak yazar |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | kurulu bir uygulamayı sistem uygulaması olarak bağlar (sistemsiz alt-modül, NoMount ile canlı, yoksa sonraki açılışta); `priv:true` onu `/system/priv-app`'ten sunar ve privapp-permissions izin listesini otomatik olarak yazar. Paket zaten bağlıyken `ERR_ALREADY_MOUNTED` (`by` ve `sub` ile) döndürür; onu değiştirmek için `force:true` geçirin |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` her bağlamanın sağlığı (tümü veya biri): `ctx_ok` PMS'nin ihtiyaç duyduğu SELinux `system_file` etiketidir, `mounted_system` PMS'nin onu zaten `/system`'den sunup sunmadığıdır, `reboot_pending` bir yeniden başlatmayı beklemedir. Kurulum kaynağı (ele veren işaret) `install-source-status` tarafından kontrol edilir |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` kendini onarma: hiç bağlama kalmadıysa bağlama konteynerini kaldırır (ör. kullanıcı bağlanmış uygulamaları elle sildi). Açılışta çalışır ve UI'den çağrılabilir |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` salt okunur: verilen paketler HMA-OSS'te gizlenecek şekilde yapılandırılmış mı? Bir paket, canlı yapılandırmanın bir kara liste şablonunun `appList`'inde veya herhangi bir hedef-başına `extraAppList`'inde ise `hidden`'dır. HMA-OSS'i asla değiştirmez (gizleme kullanıcının işi olarak kalır); eylem için değil, doğrulamak ve dürtmek için kullanılır |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` tek seferlik, idempotent: bağlamaları eski araç-başına modülden paylaşılan filo modülü `vdsysmount`'a taşır (her iki VD modülü de buraya bağlar). NoMount geçişleri canlıdır; bir overlay meta-modülü sonraki yeniden başlatmada devreye girer (eski modül kaldırılmak üzere işaretlenir). Açılışta çalışır |
+
+> Sistem uygulaması bağlamaları paylaşılan filo modülü `/data/adb/modules/vdsysmount`'ta yaşar (ilk bağlayan hangi VD modülüyse onun tarafından bayt-bayt aynı şekilde tohumlanan nötr bir yük modülü). Her bağlamanın kökeni `vdsysmount/.vdmeta/<sub>/<pkg>` altında tutulur (üst üste bindirilen `system/` ağacının dışında) ve hiç bağlama kalmadığında modül, iki araçtan herhangi birinden kendini imha eder.
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | yandan yüklenen bir APK dosyasını önce kurmadan doğrudan sistem uygulaması olarak bağlar (`splits`, temelin yanında bağlanan split-APK yollarının bir dizisidir; `force:true` mevcut bir bağlamayı değiştirir, aksi halde `by` ve `sub` ile `ERR_ALREADY_MOUNTED` döndürür) (pm-install yok, /data girişi yok); yeni bir bağlama hiçbir kurulum kaynağı kaydetmez, bu yüzden yerleşik görünür; `priv:true` onu `/system/priv-app`'ten sunar ama privapp-permissions izin listesini otomatik oluşturMAZ (paket önce kurulmaz); bağlama klasörü verildiğinde `package` ile, yoksa APK temel adıyla adlandırılır. `{ok,folder,location,live,reboot_needed,hide_hint}` döndürür; `hide_hint`, UI'den yeni sistem uygulamasını HMA-OSS ile ve bağlama yolunu SUSFS ile gizlemeyi önermesini ister |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` bir uygulamanın canlı kurulum kaynağı ve bir ele veren işaret olup olmadığı (hâlâ bir mağaza yükleyicisi taşıyan bir sistem uygulaması); salt okunur, her kullanıcı için aynı |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` kurulu bir uygulamanın kayıtlı kurulum kaynağını ayarlar veya temizler (detached). `clear` onu bir sistem uygulaması gibi gösterir, `store` yükleyiciyi ve başlatan paketi Play Store'a ayarlar. Sistem paket veritabanı önce yedeklenir; yeniden başlatmadan sonra geçerli olur |
 | `companion-status` / `companion-install` | `{}` | Google Drive eşlikçi durumu / istek üzerine kurulum |
@@ -198,8 +206,14 @@ snapshot/mirror için `"mode"`, şifrelenmiş bir yedek için `"password"`, `"ss
 ve kurulum kaynağı seçenekleri `"spoof_installer"` (yapılandırmadan varsayılan, kurulum
 sırasında yükleyiciyi Play Store olarak ayarlar) ve `"deep_spoof": true` (gelişmiş katılımlı;
 ayrıca paket veritabanını düzenleyerek başlatan paketi ve paket kaynağını sahteler, yeniden
-başlatmadan sonra uygulanır). `import`, `"from": "neo" | "databackup"` alır ve şifrelenmiş bir
-Neo yedeği için `"password"`.
+başlatmadan sonra uygulanır), `"as_system": true` (yedeklenen APK'yı/APK'ları kurmak yerine bir
+sistem uygulaması olarak bağlar; uygulama bir sonraki yeniden başlatmada sistem uygulaması olur, o
+sırada bir boot hook'u yedeklenen veriyi yalnızca-veri (data-only) geri yüklemesi olarak uygular;
+şifreli veri ertelenmez ve yeniden başlatmadan sonra elle geri yüklenir) ve `"data_only": true`
+(yalnızca veriyi zaten mevcut bir uygulamaya geri yükler, o boot hook'u tarafından kullanılır).
+`sysrestore-sweep` o boot hook'unun kendisidir (açılışta service.sh'ten çalışır; uygulama bir uid'e
+sahip olur olmaz bekleyen her sistem-olarak-geri-yüklemeyi uygular). `import`, `"from": "neo" |
+"databackup"` alır ve şifrelenmiş bir Neo yedeği için `"password"`.
 
 ### `schedule-set` argümanları
 

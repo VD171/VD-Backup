@@ -101,8 +101,9 @@ mengimpor cadangan Neo-Backup dan Android-DataBackup yang sudah ada agar Anda bi
   dan daftar aplikasi yang dikecualikan.
 - **Sumber pemasangan:** aplikasi yang dipulihkan melaporkan Play Store sebagai sumber pemasangannya
   secara default (dapat dialihkan), opt-in tingkat lanjut juga memalsukan paket penginisiasi dan sumbernya.
-- **Pemasangan aplikasi-sistem:** pasang aplikasi terpasang sebagai aplikasi sistem tanpa menyentuh
-  partisi `/system` yang asli (sub-modul overlay systemless, sadar-NoMount).
+- **Pemasangan aplikasi-sistem:** pasang aplikasi terpasang, atau pulihkan yang telah dicadangkan,
+  sebagai aplikasi sistem tanpa menyentuh partisi `/system` yang asli (sub-modul overlay systemless,
+  sadar-NoMount), dengan saran dan pemeriksaan untuk menyembunyikannya dengan HMA-OSS dan SUSFS.
 - **Latar belakang:** pencadangan/pemulihan berjalan terpisah dan tetap hidup setelah WebUI ditutup,
   dengan notifikasi mulai/selesai.
 - **Impor masuk:** mengimpor cadangan Neo-Backup dan Android-DataBackup yang sudah ada,
@@ -177,7 +178,7 @@ penurunan versi diblokir, `.zip` lengkap tetap valid sebagai cadangan.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: sebuah debugger metode perangkat: membaca setiap item melalui setiap metode yang dapat membacanya dan membandingkannya berdampingan.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: sebuah mesin pembaruan-mandiri inkremental tanpa flash, tertanam di dalam modul KernelSU/APatch/Magisk.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: repositori modul MMRL/WebUI-X kami (pasang semua ini dari pengelola root Anda).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: sebuah dataset fingerprint build.prop Pixel (fork dari @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: sebuah dataset fingerprint build.prop Pixel (fork dari [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: gunakan Telegram sebagai penyimpanan objek dari sebuah CLI Go mungil.
 
 ## Kontak

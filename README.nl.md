@@ -101,8 +101,9 @@ bestaande back-ups van Neo-Backup en Android-DataBackup importeren zodat je kunt
   lijst met uitgesloten apps.
 - **Installatiebron:** herstelde apps melden standaard de Play Store als hun installatiebron
   (in/uit te schakelen), een geavanceerde optionele instelling vervalst ook het initiërende pakket en de bron.
-- **System-app-aankoppeling:** koppel een geïnstalleerde app als system-app aan zonder de echte
-  `/system`-partitie aan te raken (systemless overlay-submodule, NoMount-bewust).
+- **System-app-aankoppeling:** koppel een geïnstalleerde app, of herstel er een waarvan een back-up is
+  gemaakt, als system-app aan zonder de echte `/system`-partitie aan te raken (systemless overlay-submodule,
+  NoMount-bewust), met een suggestie en controle om hem met HMA-OSS en SUSFS te verbergen.
 - **Achtergrond:** back-up/herstel draaien losgekoppeld en overleven het sluiten van de
   WebUI, met meldingen bij start/voltooiing.
 - **Migreren:** importeert bestaande back-ups van Neo-Backup en Android-DataBackup,
@@ -190,7 +191,7 @@ downgrades worden geblokkeerd, de volledige `.zip` blijft geldig als terugval.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: een debugger voor apparaatmethoden: leest elk item via elke methode die het kan lezen en vergelijkt ze naast elkaar.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: een flashloze, incrementele zelfupdate-engine, ingebed in KernelSU/APatch/Magisk-modules.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: onze MMRL/WebUI-X-module-repository (installeer deze allemaal vanuit je root-manager).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: een dataset van Pixel-build.prop-fingerprints (fork van @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: een dataset van Pixel-build.prop-fingerprints (fork van [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: gebruik Telegram als objectopslag vanuit een kleine Go-CLI.
 
 ## Contacten

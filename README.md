@@ -103,8 +103,9 @@ import existing Neo-Backup and Android-DataBackup backups so you can move over.
   pruning, plus opt-in auto-backup on install/update and an excluded-apps list.
 - **Install source:** restored apps report the Play Store as their install source by
   default (toggleable), an advanced opt-in also forges the initiating package and source.
-- **System-app mounting:** mount an installed app as a system app without touching the
-  real `/system` partition (systemless overlay sub-module, NoMount-aware).
+- **System-app mounting:** mount an installed app, or restore a backed-up one, as a system
+  app without touching the real `/system` partition (systemless overlay sub-module,
+  NoMount-aware), with a suggestion and check to hide it with HMA-OSS and SUSFS.
 - **Background:** backup/restore run detached and survive closing the WebUI, with
   start/finish notifications.
 - **Migrate in:** imports existing Neo-Backup and Android-DataBackup backups,
@@ -198,7 +199,7 @@ full `.zip` stays valid as a fallback.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: a device method debugger that reads each item through every method that can read it and compares them side by side.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: a flashless, incremental self-update engine embedded into KernelSU/APatch/Magisk modules.
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: our MMRL/WebUI-X module repository (install all of these from your root manager).
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: a dataset of Pixel build.prop fingerprints (fork of @T3SL4).
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: a dataset of Pixel build.prop fingerprints (fork of [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: use Telegram as an object store from a tiny Go CLI.
 
 ## Contacts

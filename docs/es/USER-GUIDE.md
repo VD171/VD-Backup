@@ -398,6 +398,12 @@ Opciones útiles de restauración:
   origen iniciador"** va más allá y además hace que el paquete iniciador y el origen del paquete de la app
   parezcan instalados por Play, edita la base de datos de paquetes del sistema (respaldada primero) y surte
   efecto tras un reboot.
+- **Restaurar como app de sistema**: para una app que era una app de sistema, marca **Restaurar
+  como app de sistema** en la pantalla de restauración. En vez de instalarla en `/data`, VDBackup
+  monta el APK respaldado (y sus splits) bajo `/system`, de modo que el sistema la reconoce como una
+  app de sistema real en el **siguiente reboot**, y entonces se aplican sus datos. Se necesita un
+  reboot; los datos de un backup cifrado se restauran a mano tras ese reboot. Como con cualquier app
+  montada como sistema, considera ocultarla con **HMA-OSS** y su ruta de montaje con **SUSFS**.
 
 **Restauración por lotes.** La pestaña **Copias** tiene un modo **Seleccionar**, igual que la
 pestaña Apps lo tiene para el backup por lotes. Activa **Seleccionar**, marca los backups que
@@ -413,7 +419,10 @@ limitar cuántos backups mantener por app (retención) para que los viejos se po
 system** prepara el APK de la app en un submódulo de superposición de VDBackup para que el gestor de root
 lo sirva desde `/system/app` (o `/system/priv-app`), la partición `/system` real nunca se toca. Una app privilegiada también obtiene su lista de permitidos privapp-permissions escrita automáticamente, de modo que sus permisos privilegiados se conceden en ROMs que los exigen. Con
 **NoMount** en KernelSU se aplica en vivo, de lo contrario se aplica tras un reboot. Esto nunca depende de
-que NoMount esté instalado.
+que NoMount esté instalado. La lista **Apps de sistema montadas** en la pestaña Copias muestra cada app
+montada de esta forma, te deja **desmontar** una y comprueba si cada una está realmente oculta en
+HMA-OSS. Tras un montaje, VDBackup sugiere ocultar la app con **HMA-OSS** y su ruta de montaje con
+**SUSFS**, para que una app de sistema que añadiste no revele root.
 
 **Establecer o borrar el origen de instalación de una app instalada.** Desde el historial de backups de una app, **Install source** abre un diálogo que muestra lo que el sistema registra actualmente como instalador de la app, y te advierte si la app es una señal delatora: una app de sistema que aún lleva un instalador de tienda, algo que ninguna app de sistema real tiene. Puedes **borrar** el origen (para que parezca una app de sistema real) o **establecerlo en la Play Store** (para que parezca instalada desde la tienda). La base de datos de paquetes se respalda primero y el cambio surte efecto tras un reboot. Borrar el origen es el seguimiento natural de montar una app como app de sistema.
 

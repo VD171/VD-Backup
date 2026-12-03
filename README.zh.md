@@ -91,7 +91,7 @@ VDBackup 是一个 root **WebUI 模块**，用于备份和还原你的应用及�
 - **系统文件 (`/data/adb`):** 备份 root 环境本身（模块、它们的数据和配置）全部，或你从文件树中挑选的一个子树，每个文件都以其原始所有者和 SELinux 上下文还原，让 root 继续工作。高级；仅限你所选择的内容。
 - **调度 + 自动化:** 针对单个应用、一组应用或所有应用、面向一个或多个 Android 用户（包括工作资料）的周期性**备份或恢复**任务，以 keep-N 修剪，外加选择加入的安装/更新时自动备份和一份排除应用列表。
 - **安装来源:** 还原的应用默认把 Play Store 报告为其安装来源 (可切换)；一个高级的选择加入项还会伪造发起方软件包和来源。
-- **系统应用挂载:** 无需触碰真实的 `/system` 分区即可把已安装的应用挂载为系统应用 (无系统修改的叠加子模块，支持 NoMount)。
+- **系统应用挂载:** 无需触碰真实的 `/system` 分区，即可把已安装的应用（或把已备份的应用还原）挂载为系统应用 (无系统修改的叠加子模块，支持 NoMount)，并附带用 HMA-OSS 和 SUSFS 将其隐藏的建议和检查。
 - **后台:** 备份/还原以分离方式运行，关闭 WebUI 后仍会继续，并在开始和完成时发送通知。
 - **迁移导入:** 导入现有的 Neo-Backup 和 Android-DataBackup 备份，包括用密码加密的备份。
 
@@ -159,7 +159,7 @@ VD Backup 附带 **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)*
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: 一个设备方法调试器: 通过每一种能读取某项的方法去读取它，并将结果并排比较。
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: 一个无需刷入的增量自更新引擎，嵌入到 KernelSU/APatch/Magisk 模块中。
 - **[VD-Modules](https://github.com/VD171/VD-Modules)**: 我们的 MMRL/WebUI-X 模块仓库 (从你的 root 管理器中安装所有这些)。
-- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: 一个 Pixel build.prop 指纹的数据集 (@T3SL4 的分支)。
+- **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: 一个 Pixel build.prop 指纹的数据集 ([@T3SL4](https://github.com/0x11DFE) 的分支)。
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 通过一个小巧的 Go CLI 把 Telegram 用作对象存储。
 
 ## Contacts
