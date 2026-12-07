@@ -352,11 +352,6 @@
             <option value="gzip" data-i18n="opt_comp_gzip">gzip (compatible)</option>
           </select>
         </div>
-        <div class="field">
-          <label for="set-staging" data-i18n="settings_staging">Staging folder (stealth)</label>
-          <div class="modal-msg" data-i18n="settings_staging_msg">Where a backup is temporarily built when it goes to Telegram or to storage other than internal. A root-only folder keeps backup data off shared storage. Default: /data/local/tmp.</div>
-          <input id="set-staging" type="text" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-ph="settings_staging_ph" placeholder="/data/local/tmp">
-        </div>
         <div class="field check">
           <input type="checkbox" class="switch" id="set-local-copy"><span data-i18n="settings_local_copy">Keep a local copy when a backup goes to a destination</span>
         </div>
@@ -387,6 +382,10 @@
           <label for="set-auto-keep" data-i18n="job_keep">Keep last N</label>
           <input id="set-auto-keep" type="number" min="1" value="5">
         </div>
+        <div class="field check">
+          <input type="checkbox" class="switch" id="set-manual-keep"><span data-i18n="settings_manual_keep">Apply "keep last N" to manual backups too</span>
+        </div>
+        <div class="muted" data-i18n="settings_manual_keep_hint">Off by default. When on, a manual backup of an app also prunes it to the "keep last N" above, so repeated manual backups of the same app do not pile up. Pinned backups are always kept.</div>
       </div>
 
       <div class="card">
@@ -448,6 +447,11 @@
           <input type="checkbox" class="switch" id="set-spoof"><span data-i18n="settings_spoof">Set install source to Play Store on restore</span>
         </div>
         <div class="muted" data-i18n="settings_spoof_hint">Restored apps report the Play Store as their install source instead of looking sideloaded. On by default; you can turn it off here or per restore, and when off the original install source is kept.</div>
+      </div>
+
+      <div class="card" id="verifier-residue" hidden>
+        <div class="muted" data-i18n="verifier_residue_note">A previous version left a legacy Play Protect verifier flag on this device in a non-stock state. Stock Android no longer sets it, so it stands out. You can restore it to the stock state. Your current Play Protect settings are not affected.</div>
+        <button class="btn" id="verifier-clean" data-i18n="verifier_residue_fix">Restore to stock</button>
       </div>
 
       <div class="card">

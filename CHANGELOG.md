@@ -27,6 +27,32 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.23
+
+New:
+
+- Retention can prune manual backups too. A new opt-in setting applies the "keep last N" limit to backups you start by hand, not only scheduled ones, so manual backups no longer pile up over time.
+
+Improved:
+
+- The app opens and moves around faster. The Apps and Backups tabs now read from a lightweight backup index instead of scanning every stored backup, the installed-apps list is cached between views, and file reads go through the raw storage mount, so startup and tab switches are noticeably quicker.
+
+- Full backups now compress on every CPU core, so a backup finishes faster.
+
+- Error messages that used to fall back to a generic code are now translated in all 22 languages.
+
+Fixed:
+
+- A retention limit of 0 no longer deletes every backup, including the one just created. Retention always keeps at least one backup now, and the value cannot be set below 1.
+
+- An app kept only as a Mirror no longer shows a false "Updated" badge.
+
+Hardened:
+
+- The install-source editor validates the installer package name before it touches the system package database, so a malformed value can no longer corrupt the edit.
+
+- The package-verifier control uses the modern consent setting and restores or removes it exactly, leaving no legacy flag behind.
+
 ## v1.22
 
 New:

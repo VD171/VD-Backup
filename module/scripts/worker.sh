@@ -32,7 +32,7 @@
 #  restored; verify, dry-run and restore-test are supported.
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
-STATE=/data/adb/vdbackup
+. "$MODDIR/scripts/common.sh"   # VD-Kit shared SSOT (STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, wrappers, sysmount + staging + ABX + audit_line)
 # Secrets (remote credentials, the age keypair, the rclone config) live on CREDENTIAL-
 # ENCRYPTED storage, locked until first unlock (BFU), NOT in /data/adb (device-encrypted,
 # readable before first unlock). secrets_init MOVES any legacy secrets out of the DE tree
@@ -62,39 +62,16 @@ secrets_init() {
 secrets_init 2>/dev/null
 # restic shells out to rclone for rclone: repos; point it at the module config.
 export RCLONE_CONFIG="$SECRETS/rclone.conf"
-LOGS="$STATE/logs"
 APPLY_BUSY="$STATE/apply.busy"   # VDLU apply-busy marker: present while any op runs (detach creates, cleanup drops)
 # Backups live on credential-encrypted, user-visible storage (/sdcard/VDBackup,
 # per Android user), NOT in /data/adb (device-encrypted, readable before first
 # unlock). BACKUPS is resolved per operation from the target user $U (see backup()).
 backups_dir() { printf '/data/media/%s/VDBackup' "${1:-0}"; }
-# Root-only staging for a backup that will not keep an internal copy (Telegram / non-internal local
-# dest): built here, cleaned after transfer, so data is never left world-readable on /sdcard (stealth).
-# Configurable via .staging_dir (default /data/local/tmp); absolute, no traversal, else the default.
-# Opaque random staging (never a fixed fleet-shared name, which is a learnable signature in
-# /data/local/tmp). Dotted dir hides from casual ls; a dotless marker in the root-only registry
-# lets boot-sweep reap an orphan a -9 kill left behind (the glob skips dotfiles, so the marker
-# must stay dotless). See VD-Kit STANDARDS §27.
-STAGEREG="$STATE/.staging"
-_stage_base() { _b="$(cfg .staging_dir)"; case "$_b" in /*) : ;; *) _b=/data/local/tmp ;; esac; case "$_b" in *..*) _b=/data/local/tmp ;; esac; printf '%s' "$_b"; }
-_stage_new() {
-  mkdir -p "$STAGEREG" 2>/dev/null
-  _tok="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "$((6 + RANDOM % 13))")"
-  [ -n "$_tok" ] || _tok="s$$x$(date +%s 2>/dev/null)"
-  : > "$STAGEREG/$_tok" 2>/dev/null
-  _sd="$(_stage_base)/.$_tok"
-  rm -rf "$_sd" 2>/dev/null; mkdir -p "$_sd"
-  printf '%s' "$_sd"
-}
-_stage_free() {
-  [ -n "$1" ] || return 0
-  rm -rf "$1" 2>/dev/null
-  rm -f "$STAGEREG/${1##*/.}" 2>/dev/null
-}
-# the remote-only build staging root is one random dir per op (cached so every call in the op
-# returns the same path); cleanup() frees it, boot-sweep reaps it if a -9 kill skipped cleanup.
+# The remote-only build staging root: one random dir per op (cached, so every call in the op returns
+# the same path); cleanup() frees it, boot-sweep reaps it after a -9. The staging primitives
+# (_stage_new/_stage_free/STAGEREG) come from common.sh; _stage_new sets STAGE_NEW (never echoes).
 staging_root() {
-  [ -n "${_STAGEROOT:-}" ] || _STAGEROOT="$(_stage_new)"
+  [ -n "${_STAGEROOT:-}" ] || { _stage_new && _STAGEROOT="$STAGE_NEW"; }
   printf '%s' "$_STAGEROOT"
 }
 # Whether this backup keeps NO local copy (its data lives only at the destination). The user's
@@ -113,78 +90,13 @@ remote_only() {
   return 1
 }
 
-abi="$(getprop ro.product.cpu.abi)"
-case "$abi" in
-  arm64-v8a) BINABI=arm64-v8a ;; armeabi-v7a) BINABI=armeabi-v7a ;;
-  x86_64) BINABI=x86_64 ;; x86) BINABI=x86 ;; *) BINABI=arm64-v8a ;;
-esac
-BIN="$MODDIR/bin/$BINABI"
 CLOUD="$STATE/bin"                 # on-demand cloud binaries (rclone/restic), fetched + sha256-verified
 CLOUD_MANIFEST="$MODDIR/etc/cloud_addons.json"
+# common.sh resolved BIN and put it first on PATH/LD_LIBRARY_PATH; prepend the on-demand cloud-addon dir too.
 export PATH="$BIN:$CLOUD:$PATH"
-# bundled binaries sourced from Termux link against Termux libs shipped in bin/<abi>/lib.
-# Termux uses versioned sonames (.so.1/.so.3) so this never shadows the framework's libs.
-# $CLOUD/lib holds the libs of any on-demand-fetched binaries (the lite edition).
 export LD_LIBRARY_PATH="$BIN/lib:$CLOUD/lib:${LD_LIBRARY_PATH:-}"
 
-# the state dirs must exist for every op: a missing staging dir would make the
-# dumpsys redirect (and metadata: versionName/Code, perms) silently fail.
-mkdir -p "$STATE/staging" "$STATE/logs" 2>/dev/null
-
-is_abx() { [ "$(head -c3 "$1" 2>/dev/null)" = ABX ]; }
-# Primary: the device's AOSP abx2xml/xml2abx (app_process wrappers, so clear
-# LD_LIBRARY_PATH or the bundled Termux libs shadow ART's libz). Fallback: a
-# bundled standalone converter (bin/<abi>/abx2xml|xml2abx, no app_process) for
-# devices that lack the system tools (pre-A12). Same arg form: input output.
-abx_to_xml() {
-  if [ -x /system/bin/abx2xml ] && LD_LIBRARY_PATH= /system/bin/abx2xml "$1" "$2" 2>/dev/null && [ -s "$2" ]; then return 0; fi
-  [ -x "$BIN/abx2xml" ] && "$BIN/abx2xml" "$1" "$2" 2>/dev/null && [ -s "$2" ]; }
-xml_to_abx() {
-  if [ -x /system/bin/xml2abx ] && LD_LIBRARY_PATH= /system/bin/xml2abx "$1" "$2" 2>/dev/null && [ -s "$2" ]; then return 0; fi
-  [ -x "$BIN/xml2abx" ] && "$BIN/xml2abx" "$1" "$2" 2>/dev/null && [ -s "$2" ]; }
-# Centralised ABX-aware in-place edit of a system XML file (SSAID, netpolicy, packages.xml). Decodes
-# (ABX or plain), runs <editor> on the plaintext (args: <in-xml> <out-xml>), re-encodes, round-trip
-# decodes and checks <count-pat> is still present the same number of times (catches a lossy encode),
-# runs optional <verify> on the re-decoded result (args: <chk-xml>), then backs up the live file under
-# <bakdir> and atomically swaps the new file in, preserving owner/mode/SELinux context. The live file
-# is NEVER touched unless every step passed. Returns 0 only on a real swap; sets XMLEDIT_BAK to the
-# backup path. POSIX sh, no bashisms. <verify> or <bakdir> may be empty.
-xml_edit() {  # <file> <editor> <count-pat> <verify> <bakdir>
-  _xf="$1"; _xe="$2"; _xcp="$3"; _xvf="$4"; _xbd="$5"; XMLEDIT_BAK=""
-  [ -f "$_xf" ] || return 1
-  _xabx=no; is_abx "$_xf" && _xabx=yes
-  if [ "$_xabx" = yes ]; then { [ -x /system/bin/abx2xml ] && [ -x /system/bin/xml2abx ]; } || { [ -x "$BIN/abx2xml" ] && [ -x "$BIN/xml2abx" ]; } || return 1; fi
-  _xi="$STATE/staging/xe.$OPID.in"; _xo="$STATE/staging/xe.$OPID.out"
-  _xn="$STATE/staging/xe.$OPID.enc"; _xc="$STATE/staging/xe.$OPID.chk"
-  rm -f "$_xi" "$_xo" "$_xn" "$_xc"
-  if [ "$_xabx" = yes ]; then abx_to_xml "$_xf" "$_xi" || { rm -f "$_xi"; return 1; }
-  else cp "$_xf" "$_xi" || return 1; fi
-  [ -s "$_xi" ] || { rm -f "$_xi"; return 1; }
-  "$_xe" "$_xi" "$_xo" || { rm -f "$_xi" "$_xo"; return 1; }
-  [ -s "$_xo" ] || { rm -f "$_xi" "$_xo"; return 1; }
-  _xcb="$(grep -c "$_xcp" "$_xo" 2>/dev/null)"
-  if [ "$_xabx" = yes ]; then xml_to_abx "$_xo" "$_xn" || { rm -f "$_xi" "$_xo" "$_xn"; return 1; }
-  else cp "$_xo" "$_xn" || { rm -f "$_xi" "$_xo" "$_xn"; return 1; }; fi
-  if [ "$_xabx" = yes ]; then abx_to_xml "$_xn" "$_xc" || { rm -f "$_xi" "$_xo" "$_xn" "$_xc"; return 1; }
-  else cp "$_xn" "$_xc" || { rm -f "$_xi" "$_xo" "$_xn" "$_xc"; return 1; }; fi
-  _xca="$(grep -c "$_xcp" "$_xc" 2>/dev/null)"
-  [ "$_xcb" = "$_xca" ] || { rm -f "$_xi" "$_xo" "$_xn" "$_xc"; return 1; }
-  if [ -n "$_xvf" ]; then "$_xvf" "$_xc" || { rm -f "$_xi" "$_xo" "$_xn" "$_xc"; return 1; }; fi
-  if [ -n "$_xbd" ]; then
-    mkdir -p "$_xbd"; chmod 700 "$_xbd" 2>/dev/null
-    XMLEDIT_BAK="$_xbd/$(basename "$_xf")_$(date -u +%Y%m%dT%H%M%SZ)_$OPID.bak"
-    cp "$_xf" "$XMLEDIT_BAK" 2>/dev/null || { XMLEDIT_BAK=""; rm -f "$_xi" "$_xo" "$_xn" "$_xc"; return 1; }
-  fi
-  _xown="$(stat -c '%u:%g' "$_xf" 2>/dev/null)"; _xmode="$(stat -c '%a' "$_xf" 2>/dev/null)"
-  _xtmp="$(dirname "$_xf")/.xe.$OPID"
-  cp "$_xn" "$_xtmp" 2>/dev/null || { rm -f "$_xi" "$_xo" "$_xn" "$_xc" "$_xtmp"; return 1; }
-  case "$_xown" in *[0-9]:*[0-9]) chown "$_xown" "$_xtmp" 2>/dev/null ;; esac
-  [ -n "$_xmode" ] && chmod "$_xmode" "$_xtmp" 2>/dev/null
-  mv -f "$_xtmp" "$_xf" 2>/dev/null || { rm -f "$_xi" "$_xo" "$_xn" "$_xc" "$_xtmp"; return 1; }
-  restorecon "$_xf" 2>/dev/null
-  rm -f "$_xi" "$_xo" "$_xn" "$_xc"
-  return 0
-}
+# ABX-aware system-XML editing (is_abx / abx_to_xml / xml_to_abx / xml_edit) comes from common.sh.
 
 ssaid_restore() {
   _p="$1"; _u="$2"; _val="$3"
@@ -252,19 +164,7 @@ netpolicy_restore() {   # <pkg> <user> <policy-int>
 }
 
 # enter the init mount namespace (correct view under Magisk)
-# NOTE the `--`: toybox nsenter permutes options and would otherwise swallow the
-# target command's flags (e.g. tar --acls, tar -t, pm --user) as its own. `--`
-# ends nsenter's option parsing so everything after is the command verbatim.
-if command -v nsenter >/dev/null 2>&1; then exec_ns() { nsenter --mount=/proc/1/ns/mnt -- "$@"; }
-else exec_ns() { "$@"; }; fi
-# framework tools (pm/cmd/am/settings/dumpsys/appops/content/svc/bmgr) are app_process
-# based: run them from /system/bin, in init's mount ns, with a CLEAN env and a system-only
-# PATH. The bundled Termux libs on LD_LIBRARY_PATH otherwise shadow ART's and binder
-# marshalling fails on some ROMs ("Failure calling service package: Failed transaction");
-# a Termux PATH (SSH/dropbear) would also shadow pm/am with wrappers that crash once
-# LD_LIBRARY_PATH is cleared. Bundled binaries keep LD_LIBRARY_PATH via exec_ns; only
-# framework tools go through fw. /system/bin/env is explicit so env is never a wrapper.
-fw() { exec_ns /system/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD PATH=/system/bin:/system_ext/bin:/vendor/bin:/product/bin "$@"; }
+# exec_ns (init mount-ns) and fw (framework tools: clean env + system-only PATH) come from common.sh.
 
 # prefer bundled binaries, fall back to whatever the ROM provides
 bin_or() { if [ -x "$BIN/$1" ]; then echo "$BIN/$1"; elif [ -x "$CLOUD/$1" ]; then echo "$CLOUD/$1"; else echo "$1"; fi; }
@@ -328,14 +228,19 @@ relaunch_thawed() {
 cleanup() {
   _release_wakelock; verifier_restore; relaunch_thawed
   rm -f "$LOGS/$OPID.pid"; [ -n "$OPID" ] && rm -rf "$STATE/staging/"*"$OPID"* 2>/dev/null
-  [ -n "${_STAGEROOT:-}" ] && _stage_free "$_STAGEROOT"   # opaque remote-only build staging
+  _stage_free_all   # free every staging root registered this op (remote-only build + per-item APK staging)
   # VDLU apply-busy: our pid file is gone now; drop the marker only if no OTHER op is still live, so a
   # concurrent/auto backup keeps the updater deferred until the last one ends (a dead op's pid self-heals).
   _ab=0
   for _pf in "$LOGS"/*.pid; do
     [ -e "$_pf" ] || continue
     case "$_pf" in */scheduler.loop.pid) continue ;; esac
-    _pp=$(cat "$_pf" 2>/dev/null); [ -n "$_pp" ] && kill -0 "$_pp" 2>/dev/null && { _ab=1; break; }
+    _pp=$(cat "$_pf" 2>/dev/null); [ -n "$_pp" ] || continue
+    kill -0 "$_pp" 2>/dev/null || continue
+    # guard against PID reuse: only treat the op as live if the live pid is really its worker
+    # (launched with the opid in argv), not an unrelated process that recycled the pid.
+    _oid="$(basename "$_pf" .pid)"
+    tr '\0' ' ' < "/proc/$_pp/cmdline" 2>/dev/null | grep -qF "$_oid" && { _ab=1; break; }
   done
   [ "$_ab" = 0 ] && rm -f "$APPLY_BUSY"
 }
@@ -344,7 +249,7 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 trap 'exit 129' HUP
 
-jstr() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+# jstr/jget/cfg/valid_pkg come from common.sh (VD-Kit shared SSOT)
 # progx: progress with optional rich fields (speed/ETA/N-of-M/current item) for the
 # WebUI. The first five JSON fields (opid/percent/phase/item/done) are unchanged; rate/
 # eta/n/of/cur are extra and optional (empty string / 0 = unknown).
@@ -356,16 +261,15 @@ progx() {
   _pxn="$6"; case "$_pxn" in ''|*[!0-9]*) _pxn=0 ;; esac
   _pxo="$7"; case "$_pxo" in ''|*[!0-9]*) _pxo=0 ;; esac
   printf '{"opid":"%s","percent":%s,"phase":"%s","item":"%s","done":false,"rate":"%s","eta":"%s","n":%s,"of":%s,"cur":"%s"}\n' \
-    "$OPID" "$1" "$(jstr "$2")" "$(jstr "$3")" "$(jstr "$4")" "$(jstr "$5")" "$_pxn" "$_pxo" "$(jstr "$8")" > "$PROG"; }
+    "$OPID" "$1" "$(jstr "$2")" "$(jstr "$3")" "$(jstr "$4")" "$(jstr "$5")" "$_pxn" "$_pxo" "$(jstr "$8")" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"; }
 prog() {  # prog <percent> <phase> <item> (back-compat: no rich extras)
   progx "$1" "$2" "$3" "" "" 0 0 ""; }
 finish() { # finish <ok> <code>; inside a batch it records the per-app result instead of
   # writing the terminal state, so one app's end does not end the whole batch op.
   if [ "${IN_BATCH:-0}" = 1 ]; then LAST_OK="$1"; LAST_CODE="$2"; return 0; fi
   printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":%s,"code":"%s"}\n' \
-    "$OPID" "$1" "$2" > "$PROG"; }
-audit() { printf '{"ts":"%s","op":"%s","opid":"%s","detail":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$VERB" "$OPID" "$(jstr "$1")" >> "$LOGS/audit.jsonl"; }
+    "$OPID" "$1" "$2" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"; }
+audit() { audit_line "$(printf '"op":"%s","opid":"%s","detail":"%s"' "$VERB" "$OPID" "$(jstr "$1")")"; }   # VB wrapper over common.sh audit_line (stamps ts + appends)
 
 # localized notification strings (21 languages); English is the fallback.
 [ -f "$MODDIR/etc/notify.sh" ] && . "$MODDIR/etc/notify.sh"
@@ -394,8 +298,6 @@ notify() {
   [ -f "$MODDIR/etc/vdbackup_helper.dex" ] && LD_LIBRARY_PATH= app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" \
       /system/bin ru.vd171.vdbackup.Helper notify "VDBackup" "$_nm" >/dev/null 2>&1; }
 
-jget() { printf '%s' "$1" | "$JQ" -r "$2" 2>/dev/null; }
-cfg() { "$JQ" -r "$1 // empty" "$STATE/config.json" 2>/dev/null; }
 
 # active network transport: wifi | mobile | other | unknown. Layered detection so
 # it works across ROMs: dumpsys active default network, legacy NetworkInfo, then
@@ -539,6 +441,7 @@ verify_install_source() {
 # Audits the old source and the new one and records the backup path for rollback.
 install_source_set() {   # <pkg> <clear|store> [installer-pkg]
   _p="$1"; _ism="$2"; _iip="${3:-com.android.vending}"; _f=/data/system/packages.xml
+  valid_pkg "$_iip" || _iip=com.android.vending   # a crafted installer value (&, /, ") must never reach the sed replacement
   [ -f "$_f" ] || { audit "install-source no packages.xml $_p"; return 1; }
   _isold=""
   _ise() {  # <in-xml> <out-xml>: capture the old source, then set or clear it
@@ -550,7 +453,7 @@ install_source_set() {   # <pkg> <clear|store> [installer-pkg]
     if [ "$_ism" = clear ]; then
       sed "/<package name=\"$_p\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_p\" /<package name=\"$_p\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
     else
-      sed "/<package name=\"$_p\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_p\" /<package name=\"$_p\" installer=\"$_iip\" installInitiator=\"$_iip\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
+      sed "/<package name=\"$_p\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_p\" /<package name=\"$_p\" installer=\"$_iip\" installInitiator=\"$_iip\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
     fi
   }
   _isv() {  # <chk-xml>: the edit must survive the ABX round trip
@@ -581,27 +484,27 @@ VERIFIER_OLD=""
 PKGVERIF_OLD=""
 verifier_off() {
   # Recover the TRUE pre-disable values from a surviving snapshot (a prior op was -9 killed before
-  # its restore ran, so the live settings are already the disabled 0 and reading them now would lose
-  # the original); otherwise snapshot the live values and PERSIST them, so the boot-sweep can put
-  # them back if THIS op is killed before verifier_restore runs: an uncatchable kill
-  # otherwise leaves the device package verifier disabled.
+  # its restore ran, so the live settings are already disabled and reading them now would lose the
+  # original); otherwise snapshot the live values and PERSIST them, so the boot-sweep can put them
+  # back if THIS op is killed before verifier_restore runs. Uses the modern user-consent knob, not
+  # the legacy package_verifier_enable, whose presence is a fidelity tell.
   if [ -f "$STATE/verifier.snap" ]; then
     VERIFIER_OLD="$(sed -n 1p "$STATE/verifier.snap" 2>/dev/null)"
     PKGVERIF_OLD="$(sed -n 2p "$STATE/verifier.snap" 2>/dev/null)"
   else
     VERIFIER_OLD="$(fw settings get global verifier_verify_adb_installs 2>/dev/null)"
-    PKGVERIF_OLD="$(fw settings get global package_verifier_enable 2>/dev/null)"
-    printf '%s\n%s\n' "$VERIFIER_OLD" "$PKGVERIF_OLD" > "$STATE/verifier.snap" 2>/dev/null
+    PKGVERIF_OLD="$(fw settings get global package_verifier_user_consent 2>/dev/null)"
+    printf '%s\n%s\n' "$VERIFIER_OLD" "$PKGVERIF_OLD" > "$STATE/verifier.snap.tmp" 2>/dev/null && mv -f "$STATE/verifier.snap.tmp" "$STATE/verifier.snap" 2>/dev/null
   fi
   fw settings put global verifier_verify_adb_installs 0 2>/dev/null
-  # also silence the Play Protect scan around the install (Swift Backup does both)
-  fw settings put global package_verifier_enable 0 2>/dev/null
+  # also decline Play Protect scanning around the install
+  fw settings put global package_verifier_user_consent -1 2>/dev/null
 }
 verifier_restore() {
-  # restore the EXACT prior state, including leaving it ABSENT when it was null/empty
-  # (a 0/1 where there was none is itself a tell on a stealth device).
-  case "$VERIFIER_OLD" in ""|null|"null") : ;; *) fw settings put global verifier_verify_adb_installs "$VERIFIER_OLD" 2>/dev/null ;; esac
-  case "$PKGVERIF_OLD" in ""|null|"null") : ;; *) fw settings put global package_verifier_enable "$PKGVERIF_OLD" 2>/dev/null ;; esac
+  # restore the EXACT prior state, DELETING a knob that was absent (a forced value where stock has
+  # none is itself a tell on a stealth device).
+  case "$VERIFIER_OLD" in ""|null|"null") fw settings delete global verifier_verify_adb_installs 2>/dev/null ;; *) fw settings put global verifier_verify_adb_installs "$VERIFIER_OLD" 2>/dev/null ;; esac
+  case "$PKGVERIF_OLD" in ""|null|"null") fw settings delete global package_verifier_user_consent 2>/dev/null ;; *) fw settings put global package_verifier_user_consent "$PKGVERIF_OLD" 2>/dev/null ;; esac
   rm -f "$STATE/verifier.snap" 2>/dev/null   # clean restore ran: no stale snapshot for the boot-sweep to act on
   VERIFIER_OLD=""; PKGVERIF_OLD=""
 }
@@ -840,13 +743,13 @@ reveal_mani() {   # <ref> <out> ; decrypt manifest.full.age with $PW to <out> + 
 # compression (write): none | zstd[:N] | gzip | lz4. gzip is the universal
 # "compatibility mode"; lz4 (via zstd) is offered too. reads stdin, writes stdout.
 comp() { case "$1" in
-  none) cat ;; gzip) "$GZIP" -c ;; lz4) "$ZSTD" -q --format=lz4 ;;
-  zstd:*) "$ZSTD" -q "-${1#zstd:}" ;; *) "$ZSTD" -q -10 ;; esac; }
+  none) cat ;; gzip) "$GZIP" -c ;; lz4) "$ZSTD" -q -T0 --format=lz4 ;;
+  zstd:*) "$ZSTD" -q -T0 "-${1#zstd:}" ;; *) "$ZSTD" -q -T0 -10 ;; esac; }   # -T0: compress the big data dirs on all cores
 comp_ext() { case "$1" in none) echo tar ;; gzip) echo tar.gz ;; lz4) echo tar.lz4 ;; *) echo tar.zst ;; esac; }
 # decompress by filename (lz4 via zstd, so DataBackup imports also work).
 # package names are [A-Za-z0-9._] and never start with a dot, so "." / ".." or a
 # slash can't turn "/data/user/$U/$PKG" or "$BACKUPS/$PKG" into a parent path.
-valid_pkg() { case "$1" in ''|null|.*|*[!A-Za-z0-9._]*) return 1 ;; esac; }
+# valid_pkg comes from common.sh (VD-Kit shared SSOT)
 decomp() { case "$1" in
   *.tar.gz*) "$GZIP" -dc "$1" ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c "$1" ;;
   *.tar.zst*) "$ZSTD" -dqc "$1" ;; *.tar*) cat "$1" ;; *) "$ZSTD" -dqc "$1" ;; esac; }
@@ -908,7 +811,7 @@ companion_ensure() {
   [ -f "$MODDIR/etc/companion.apk" ] || return 1
   # system_server cannot read /data/adb (adb_data_file); stage the APK in a
   # location the installer can read, then install from there.
-  _cs="$(_stage_new)"; _capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$_capk"; chmod 644 "$_capk"
+  _stage_new || return 1; _cs="$STAGE_NEW"; _capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$_capk"; chmod 644 "$_capk"
   fw pm install -r "$_capk" >/dev/null 2>&1
   _stage_free "$_cs"
   companion_installed
@@ -1243,7 +1146,7 @@ do_mirror() {
     prog 18 mirror apk
     apkdir="$STATE/staging/mapk.$OPID"; rm -rf "$apkdir"; mkdir -p "$apkdir"
     for p in $(fw pm path --all "$PKG" 2>/dev/null | sed 's/^package://'); do
-      "$ZSTD" -q -10 -c "$p" > "$apkdir/$(basename "$p").zst"; done
+      "$ZSTD" -q -T0 -10 -c "$p" > "$apkdir/$(basename "$p").zst"; done
     case "$DTYPE" in
       local)  mkdir -p "$(remote_pfx)/$PKG/apk" && exec_ns "$RSYNC" -a --delete "$apkdir/" "$(remote_pfx)/$PKG/apk/" >/dev/null 2>&1 ;;
       rclone) rclone_live "mirror apk" 18 sync "$apkdir" "$DREMOTE:$(remote_pfx)/$PKG/apk" ;;
@@ -1428,7 +1331,7 @@ backup() {
   # /data, keep-local had no cleanup, remote_only cleaned only its staging. One EXIT trap drops
   # both and still runs cleanup (a batch subshell leaves cleanup to the parent); cleared on success.
   BK_FAIL="$DEST"
-  trap 'rm -rf "$BK_FAIL" "$STATE/staging/dump.$OPID" 2>/dev/null; [ "${IN_BATCH:-0}" = 1 ] || cleanup' EXIT
+  trap 'rm -rf "$BK_FAIL" "$STATE/staging/dump.$OPID" 2>/dev/null; _stage_free_all; [ "${IN_BATCH:-0}" = 1 ] || cleanup' EXIT
   IFILE="$DEST/.items.jsonl"; : > "$IFILE"
 
   emit_item() { # type archive comp enc orig stored sha ctx uid gid
@@ -1515,11 +1418,11 @@ backup() {
     for p in $(fw pm path --all "$PKG" 2>/dev/null | sed 's/^package://'); do
       name="$(basename "$p")"
       if use_apk_age; then
-        "$ZSTD" -q "-$APKLEVEL" -c "$p" | enc_age "$DEST/${name}.zst.age" \
+        "$ZSTD" -q -T0 "-$APKLEVEL" -c "$p" | enc_age "$DEST/${name}.zst.age" \
           || { audit "backup apk write failed $PKG ($name)"; finish false ERR_BACKUP_APK; return; }
         an="${name}.zst.age"
       else
-        "$ZSTD" -q "-$APKLEVEL" -c "$p" > "$DEST/${name}.zst" \
+        "$ZSTD" -q -T0 "-$APKLEVEL" -c "$p" > "$DEST/${name}.zst" \
           || { audit "backup apk write failed $PKG ($name)"; finish false ERR_BACKUP_APK; return; }
         an="${name}.zst"
       fi
@@ -1709,6 +1612,13 @@ backup() {
   if remote_only; then rm -rf "$DEST"; fi
   audit "backup done $PKG -> $DEST"; notify backup_done "$PKG"
   BK_FAIL=""   # success: keep the completed backup (the EXIT trap's rm -rf "" is a no-op)
+  # opt-in: apply "keep last N" to a manual (non-batch) backup too, so repeated manual backups of one
+  # app do not pile up (the batch/auto path already prunes via its own .keep). Uses the tested prune
+  # verb: keeps the newest N real backups, never a pinned one, so it can never leave a stale backup.
+  if [ "${IN_BATCH:-0}" != 1 ] && [ "$(cfg .manual_keep)" = true ]; then
+    _mk="$(cfg .auto_backup_keep)"; case "$_mk" in ''|*[!0-9]*) _mk=5 ;; esac
+    [ "$_mk" -ge 1 ] && "$MODDIR/scripts/helper.sh" prune "$("$JQ" -nc --arg p "$PKG" --argjson u "$U" --argjson k "$_mk" '{package:$p,user:$u,keep:$k}' | base64 | tr -d '\n')" >/dev/null 2>&1
+  fi
   finish true ERR_NONE
 }
 
@@ -1744,11 +1654,12 @@ do_restore_snapshot() {
   if [ -n "$SESSION" ]; then
     # pm (system_server) cannot read the restic staging under /data/adb (adb_data_file) under
     # strict SELinux; copy each APK to /data/local/tmp (shell_data_file), install-write, clean up.
-    _atmp="$(_stage_new)"
+    _stage_new || { finish false ERR_RESTORE; return; }; _atmp="$STAGE_NEW"
     find "$ST/data/app" -name '*.apk' 2>/dev/null | while IFS= read -r apk; do
       _a="$_atmp/$(basename "$apk")"; cp "$apk" "$_a" 2>/dev/null \
         && fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$_a" >/dev/null 2>&1
     done
+    exec_ns restorecon -R "$_atmp" 2>/dev/null
     fw pm install-commit "$SESSION" >/dev/null 2>&1
     _stage_free "$_atmp"
   fi
@@ -1800,10 +1711,11 @@ do_restore_mirror() {
   verifier_off
   SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
   if [ -n "$SESSION" ] && [ -d "$SRC/apk" ]; then
-    TMP="$(_stage_new)"   # /data/local/tmp (shell_data_file): pm (system_server) cannot read /data/adb (adb_data_file) under strict SELinux
+    _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"   # /data/local/tmp (shell_data_file): pm (system_server) cannot read /data/adb (adb_data_file) under strict SELinux
     for af in "$SRC"/apk/*.zst; do [ -e "$af" ] || continue
       bn="$(basename "$af" .zst)"; "$ZSTD" -dqc "$af" > "$TMP/$bn"
       fw pm install-write "$SESSION" "${bn%.apk}" "$TMP/$bn" >/dev/null 2>&1; done
+    exec_ns restorecon -R "$TMP" 2>/dev/null
     fw pm install-commit "$SESSION" >/dev/null 2>&1; _stage_free "$TMP"
   fi
   install_ok restore-mirror || { [ "$DTYPE" = local ] || rm -rf "$SRC"; return; }
@@ -1970,14 +1882,14 @@ restore() {
   if [ "$ASSYS" = true ]; then
     prog 25 installing "$PKG"
     [ "$APK_PRESENT" = true ] || { finish false ERR_INSTALL; return; }
-    _as="$(_stage_new)"; _asbase=""; _assplits=""
+    _stage_new || { finish false ERR_INSTALL; return; }; _as="$STAGE_NEW"; _asbase=""; _assplits=""
     for af in "$REF"/base*.apk.zst* "$REF"/split_*.apk.zst*; do
       [ -e "$af" ] || continue
       outname="$(basename "$af" | sed 's/\.zst\(\.age\)\{0,1\}$//')"
       if echo "$af" | grep -q '\.age$'; then
         [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; _stage_free "$_as"; return; }
-        dec_age "$af" | "$ZSTD" -dqc > "$_as/$outname"
-      else "$ZSTD" -dqc "$af" > "$_as/$outname"; fi
+        dec_age "$af" | "$ZSTD" -dqc > "$_as/$outname" || { finish false ERR_INSTALL; _stage_free "$_as"; return; }
+      else "$ZSTD" -dqc "$af" > "$_as/$outname" || { finish false ERR_INSTALL; _stage_free "$_as"; return; }; fi
       case "$outname" in base*) _asbase="$_as/$outname" ;; *) _assplits="$_assplits $_as/$outname" ;; esac
     done
     [ -n "$_asbase" ] || { finish false ERR_INSTALL; _stage_free "$_as"; return; }
@@ -2005,7 +1917,7 @@ restore() {
   if [ "$DATAONLY" != true ]; then
   # install APKs (decompress to /data/local/tmp, never leave raw behind)
   prog 25 installing "$PKG"
-  TMP="$(_stage_new)"
+  _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"
   [ "${IN_BATCH:-0}" = 1 ] || verifier_off   # a batch turns it off once in the parent (see restore_batch)
   RINST="$("$JQ" -r '.package.installer // empty' "$M" 2>/dev/null)"
   SESSION=""; want_item apk && SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "$RINST") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
@@ -2021,6 +1933,7 @@ restore() {
       fi
       fw pm install-write "$SESSION" "${outname%.apk}" "$TMP/$outname" >/dev/null 2>&1
     done
+    exec_ns restorecon -R "$TMP" 2>/dev/null
     CMT="$(fw pm install-commit "$SESSION" 2>&1)"
   fi
   _stage_free "$TMP"
@@ -2081,9 +1994,11 @@ restore() {
     # faithful restore: reproduce the backed-up state exactly (wipe then extract),
     # so files created after the backup do not linger. Extraction is checked; a
     # failure after the wipe is reported (never a silent success).
+    # gate the passphrase BEFORE the destructive wipe, so a missing PW never loses live data
+    _rage=no; echo "$arc" | grep -q '\.age$' && _rage=yes
+    [ "$_rage" = yes ] && [ -z "$PW" ] && { finish false ERR_CRYPTO_PASS; return; }
     [ "$typ" = profiles ] || exec_ns rm -rf "$target" 2>/dev/null   # profiles target is the shared dir; extract overwrites just its members
-    if echo "$arc" | grep -q '\.age$'; then
-      [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
+    if [ "$_rage" = yes ]; then
       dec_age "$af" | { case "$arc" in
           *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
           *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; } | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
@@ -2172,13 +2087,14 @@ do_import_databackup() {
   prog 30 installing "$PKG"
   if [ -f "$REF/apk.tar.zst" ]; then
     archive_safe "$REF/apk.tar.zst" none || { audit "import-db unsafe apk archive $PKG"; finish false ERR_UNSAFE_ARCHIVE; return; }
-    TMP="$(_stage_new)"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
+    _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
     "$ZSTD" -dqc "$REF/apk.tar.zst" | exec_ns "$TAR" $NAN -x -C "$TMP" 2>/dev/null
     verifier_off
     SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
     if [ -n "$SESSION" ]; then
       for apk in "$TMP"/*.apk; do [ -e "$apk" ] || continue
         fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$apk" >/dev/null 2>&1; done
+      exec_ns restorecon -R "$TMP" 2>/dev/null
       fw pm install-commit "$SESSION" >/dev/null 2>&1
     fi
     _stage_free "$TMP"
@@ -2249,7 +2165,7 @@ do_import_neo() {
   freeze "$PKG"
   # install APKs if the backup carries them (data-only Neo backups have none)
   prog 30 installing "$PKG"
-  APKTMP="$(_stage_new)"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
+  _stage_new || { finish false ERR_RESTORE; return; }; APKTMP="$STAGE_NEW"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
   if ls "$REF"/base*.apk "$REF"/base*.apk.enc >/dev/null 2>&1; then
     verifier_off
     SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
@@ -2264,6 +2180,7 @@ do_import_neo() {
         esac
         fw pm install-write "$SESSION" "$(basename "${src%.apk}")" "$src" >/dev/null 2>&1
       done
+      exec_ns restorecon -R "$APKTMP" 2>/dev/null
       fw pm install-commit "$SESSION" >/dev/null 2>&1
     fi
   fi

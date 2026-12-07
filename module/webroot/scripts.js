@@ -183,7 +183,7 @@ function switchTab(name) {
   if (name !== "dests") resetAuthorizeUI();   // leaving Destinations ends any pending authorize poll
   document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("active", t.dataset.tab === name); });
   document.querySelectorAll(".panel").forEach(function (p) { p.classList.toggle("active", p.id === name); });
-  if (name === "apps") { loadOverview(); ensureBackups(); }
+  if (name === "apps") { loadOverview(); loadBackupIndex(); }
   if (name === "backups") ensureBackups();
   if (name === "dests") loadDests();
   if (name === "settings") loadSettings();
@@ -242,7 +242,7 @@ function loadUsers() {   // returns a promise that settles once the app list req
       sel.value = activeUser;
       if (field) field.hidden = USERS.length <= 1;
     }
-    return loadApps().then(ensureBackups);
+    return loadApps().then(loadBackupIndex);
   });
 }
 
@@ -314,7 +314,7 @@ function visibleApps(filter, ignoreTag) {
       var _bv = backupIndex[a.package], _has = _bv != null;
       if (_bf === "none" && _has) return false;
       if (_bf === "has" && !_has) return false;
-      if (_bf === "updated" && !(_has && (a.versionCode || 0) > _bv)) return false;
+      if (_bf === "updated" && !(_has && _bv > 0 && (a.versionCode || 0) > _bv)) return false;
     }
     return !q || a.package.toLowerCase().indexOf(q) >= 0 || (a.label || "").toLowerCase().indexOf(q) >= 0;
   });
@@ -345,7 +345,7 @@ function renderApps(filter) {
     // installed version is newer than the newest backup (so it is due for a fresh one). No badge = none.
     var _bv = backupIndex[a.package];
     if (_bv != null) {
-      var _up = (a.versionCode || 0) > _bv;
+      var _up = _bv > 0 && (a.versionCode || 0) > _bv;   // a mirror backup has no version (index 0): show "backed up", never a false "updated"
       var _bd = el("span", "badge " + (_up ? "warn" : "ok"));
       _bd.appendChild(el("span", "dot"));
       _bd.appendChild(document.createTextNode(I18N.t(_up ? "badge_updated" : "badge_backed_up")));
@@ -418,6 +418,14 @@ function rebuildBackupIndex() {
     var v = b.versionCode || 0;
     if (backupIndex[b.package] == null || v > backupIndex[b.package]) backupIndex[b.package] = v;
   });
+}
+// Apps-tab fast path: the backup-index verb returns {pkg: newest versionCode} from directory
+// names only, so the badge/filter work without the full (slow) list-backups. The Backups tab
+// still loads the full list and rebuildBackupIndex() recomputes the same map from it.
+function loadBackupIndex() {
+  return helper("backup-index", { user: activeUser }).then(function (r) {
+    if (r && r.index) { backupIndex = r.index; if (curTabId() === "apps") renderApps($("#search") ? $("#search").value : ""); }
+  }).catch(function () {});
 }
 // Load the backups list once (shared by the Backups tab and the Apps backup-state filter/badge),
 // so the Apps view can show backup status without a second query.
@@ -1001,7 +1009,7 @@ function openAppBackups(pkg, label) {
   $("#appbk-items").onclick = function () { m.hidden = true; openAppItemsModal(pkg, label); };
   $("#appbk-sysmount").onclick = function () { m.hidden = true; openSysmount(pkg, label); };
   $("#appbk-installsource").onclick = function () { m.hidden = true; openInstallSource(pkg, label); };
-  helper("list-backups").then(function (r) {
+  helper("list-backups", { package: pkg }).then(function (r) {
     var all = (r && r.backups) ? r.backups : [];
     var mine = all.filter(function (b) { return b.package === pkg; });
     ul.innerHTML = "";
@@ -1855,7 +1863,7 @@ function trackOp(opid, ctx) {
       updateProgSub(sub, p);
       if (p.done) {
         clearInterval(timer);
-        backupsLoaded = false;   // an op finished: the cached Backups panel reloads on the next visit
+        backupsLoaded = false; loadBackupIndex();   // an op finished: refresh the Apps badge index now; the cached Backups panel reloads on its next visit
         cancelBtn.style.display = "none";
         if (!p.ok && ctx && ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") {
           closeCard(box);
@@ -2403,7 +2411,6 @@ function loadSettings() {
   var sel = $("#set-lang");
   buildLangOptions();
   if ($("#set-comp"))     $("#set-comp").value = CFG.compression || "zstd:10";
-  if ($("#set-staging"))  $("#set-staging").value = CFG.staging_dir || "";
   if ($("#set-gpass")) {
     $("#set-gpass").value = "";
     helper("pass-status", {}).then(function (r) { var e = $("#set-gpass-state"); if (e) e.textContent = I18N.t((r && r.global) ? "settings_gpass_set" : "settings_gpass_unset"); }).catch(function () {});
@@ -2418,6 +2425,7 @@ function loadSettings() {
   if ($("#set-netpolicy")) $("#set-netpolicy").value = CFG.network_policy || "any";
   if ($("#set-auto"))     $("#set-auto").checked = !!CFG.auto_backup;
   if ($("#set-auto-keep")) $("#set-auto-keep").value = CFG.auto_backup_keep || 5;
+  if ($("#set-manual-keep")) $("#set-manual-keep").checked = (CFG.manual_keep === true);
   if ($("#set-thermal"))  $("#set-thermal").checked = (CFG.thermal_throttle !== false);
   if ($("#set-space-preflight")) $("#set-space-preflight").checked = (CFG.space_preflight !== false);
   if ($("#set-local-copy")) $("#set-local-copy").checked = (CFG.local_copy === true);
@@ -2434,6 +2442,17 @@ function loadSettings() {
   if (ds) { var pct = Math.round(getDensity() * 100); ds.value = pct; updateDensityLabel(pct); }
   buildAccentSwatches();
   syncSegments();
+  if ($("#verifier-residue")) {
+    helper("verifier-health", {}).then(function (r) { $("#verifier-residue").hidden = !(r && r.is_tell); }).catch(function () {});
+    if ($("#verifier-clean")) $("#verifier-clean").onclick = function () {
+      modalConfirmAction(I18N.t("verifier_residue_confirm"), I18N.t("verifier_residue_fix"), function () {
+        return helper("verifier-clean", {}).then(function (r) {
+          if (!r || !r.ok) { modalAlert(errMsg(r)); return; }
+          return helper("verifier-health", {}).then(function (h) { $("#verifier-residue").hidden = !(h && h.is_tell); });
+        });
+      });
+    };
+  }
 }
 function saveSettings() {
   var _prevLang = CFG.language;
@@ -2445,7 +2464,6 @@ function saveSettings() {
   if ($("#set-relaunch")) CFG.relaunch_apps = $("#set-relaunch").checked;
   CFG.default_mode = $("#set-mode").value;
   CFG.default_dest = $("#set-dest").value;
-  if ($("#set-staging")) CFG.staging_dir = $("#set-staging").value.trim();
   if ($("#set-gpass") && $("#set-gpass").value) {   // setting a NEW passphrase must be confirmed (typo -> unrecoverable backups)
     var _gc = $("#set-gpass-confirm");
     if (_gc && _gc.value !== $("#set-gpass").value) { var _ge = $("#set-gpass-state"); if (_ge) _ge.textContent = I18N.t("settings_pass_mismatch"); }
@@ -2453,7 +2471,8 @@ function saveSettings() {
   }
   if ($("#set-netpolicy")) CFG.network_policy = $("#set-netpolicy").value;
   if ($("#set-auto")) CFG.auto_backup = $("#set-auto").checked;
-  if ($("#set-auto-keep")) CFG.auto_backup_keep = parseInt($("#set-auto-keep").value, 10) || 5;
+  if ($("#set-auto-keep")) { var _k = parseInt($("#set-auto-keep").value, 10) || 5; if (_k < 1) _k = 1; CFG.auto_backup_keep = _k; $("#set-auto-keep").value = _k; }   // never store keep<1 (retention would wipe)
+  if ($("#set-manual-keep")) CFG.manual_keep = $("#set-manual-keep").checked;
   if ($("#set-thermal")) CFG.thermal_throttle = $("#set-thermal").checked;
   if ($("#set-space-preflight")) CFG.space_preflight = $("#set-space-preflight").checked;
   if ($("#set-local-copy")) CFG.local_copy = $("#set-local-copy").checked;
@@ -2469,7 +2488,7 @@ function saveSettings() {
         // Re-render the app list so dynamically-built labels (e.g. the per-app "Back up"
         // button, created with I18N.t at render time) pick up the new language too.
         if (typeof renderApps === "function") renderApps($("#search") ? $("#search").value : "");
-        backupsLoaded = false;   // the cached Backups panel (its Restore buttons) re-renders on the next visit
+        backupsLoaded = false; loadBackupIndex();   // refresh the Apps badge index now; the cached Backups panel (Restore buttons) re-renders on its next visit
       });
     }
   });
@@ -3516,7 +3535,7 @@ function boot() {
   if ($("#prov-open")) $("#prov-open").onclick = openProvenance;
   if ($("#update-check")) $("#update-check").onclick = checkForUpdates;
   if ($("#update-banner-x")) $("#update-banner-x").onclick = function () { $("#update-banner").classList.remove("show"); };
-  $("#user-sel").onchange = function () { activeUser = this.value | 0; CFG.user = activeUser; backupsLoaded = false; loadApps().then(ensureBackups); loadOverview(); };
+  $("#user-sel").onchange = function () { activeUser = this.value | 0; CFG.user = activeUser; backupsLoaded = false; loadApps().then(loadBackupIndex); loadOverview(); };
   $("#set-save").onclick = saveSettings;
   // Auto-save: persist every Settings control the moment it changes (the app-pickers already did),
   // removing the deferred-Save island where toggling a field and leaving silently lost it. Scoped to

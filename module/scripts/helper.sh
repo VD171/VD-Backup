@@ -27,25 +27,7 @@
 #  are detached (setsid) so closing the WebUI never interrupts them.
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
-STATE=/data/adb/vdbackup
-# opaque random staging (VD-Kit STANDARDS §27): dotted dir in /data/local/tmp hides from ls, a
-# dotless marker in the root-only registry lets boot-sweep reap what a -9 kill left behind.
-STAGEREG="$STATE/.staging"
-_stage_new() {
-  mkdir -p "$STAGEREG" 2>/dev/null
-  _tok="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "$((6 + RANDOM % 13))")"
-  [ -n "$_tok" ] || _tok="s$$x$(date +%s 2>/dev/null)"
-  : > "$STAGEREG/$_tok" 2>/dev/null
-  _sd="/data/local/tmp/.$_tok"
-  rm -rf "$_sd" 2>/dev/null; mkdir -p "$_sd"
-  printf '%s' "$_sd"
-}
-_stage_free() {
-  [ -n "$1" ] || return 0
-  rm -rf "$1" 2>/dev/null
-  rm -f "$STAGEREG/${1##*/.}" 2>/dev/null
-}
-valid_pkg() { case "$1" in ''|null|.*|*[!A-Za-z0-9._]*) return 1 ;; esac; }   # same rule as worker.sh
+. "$MODDIR/scripts/common.sh"   # VD-Kit shared SSOT: STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, pm/dumpsys/cmd/fw/exec_ns, sysmount + staging + ABX + audit_line
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
 # A backup sent to a local destination lives at that destination, not duplicated in the internal
 # store (destination-authoritative): the user picks a local dest to keep the backup OFF
@@ -64,6 +46,20 @@ local_dest_roots() {
   done
 }
 backup_roots() { printf '%s\n' "$(bdir "$1")"; local_dest_roots; }   # <user>; one backup root per line
+# Map a backup root's user-facing FUSE path to the real mount that root can read directly: the
+# /storage/<UUID> (SD/USB) FUSE view stats every entry slowly, while /mnt/media_rw/<UUID> and
+# /data/media are the raw mounts. Reads (list/overview/index) use this; refs keep the ORIGINAL
+# root string, so ref_root() validation and restore are unchanged. bdir is already /data/media.
+direct_root() {   # <root>
+  _dr="$1"
+  while :; do case "$_dr" in *//*) _dr="${_dr%%//*}/${_dr#*//}" ;; *) break ;; esac; done
+  case "$_dr" in
+    /sdcard/*) _dr="/data/media/0/${_dr#/sdcard/}" ;;
+    /storage/emulated/*) _dr="/data/media/${_dr#/storage/emulated/}" ;;
+    /storage/*-*/*) _drt="${_dr#/storage/}"; [ -d "/mnt/media_rw/${_drt%%/*}" ] && _dr="/mnt/media_rw/$_drt" ;;
+  esac
+  printf '%s' "$_dr"
+}
 # Echo the backup root a ref sits under, the internal store or a configured local destination -
 # or nothing if the ref is under no known root. `..` is refused first, so a ref can never traverse
 # out of its root. Used to scope delete and to validate backup-info. Space-safe (read -r).
@@ -109,30 +105,7 @@ secrets_init() {
 }
 secrets_init 2>/dev/null
 export RCLONE_CONFIG="$SECRETS/rclone.conf"
-LOGS="$STATE/logs"
-
-# --- resolve ABI and bundled-binary PATH --------------------------------
-abi="$(getprop ro.product.cpu.abi)"
-case "$abi" in
-  arm64-v8a)   BINABI=arm64-v8a   ;;
-  armeabi-v7a) BINABI=armeabi-v7a ;;
-  x86_64)      BINABI=x86_64      ;;
-  x86)         BINABI=x86         ;;
-  *)           BINABI=arm64-v8a   ;;
-esac
-BIN="$MODDIR/bin/$BINABI"
-export PATH="$BIN:$PATH"
-export LD_LIBRARY_PATH="$BIN/lib:${LD_LIBRARY_PATH:-}"
 [ -f "$MODDIR/etc/curl-ca.sh" ] && . "$MODDIR/etc/curl-ca.sh"
-
-# pm/dumpsys are app_process based: run them with a CLEAN env, or the bundled Termux
-# libs on LD_LIBRARY_PATH shadow ART's and binder marshalling fails on some ROMs
-# ("Failure calling service package: Failed transaction"). These wrappers shadow the
-# bare calls below; the bundled binaries keep LD_LIBRARY_PATH via their full $BIN path.
-pm()      { /system/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD PATH=/system/bin:/system_ext/bin:/vendor/bin:/product/bin /system/bin/pm "$@"; }
-dumpsys() { /system/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD PATH=/system/bin:/system_ext/bin:/vendor/bin:/product/bin /system/bin/dumpsys "$@"; }
-
-JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
 
 # Listing fields for a backup dir. A plaintext backup exposes them in manifest.json; an
 # encrypted one keeps the real manifest sealed in manifest.full.age (passphrase) and the few
@@ -189,8 +162,7 @@ read_meta() {
 
 mkdir -p "$LOGS"
 
-# --- tiny JSON helpers (no jq dependency) -------------------------------
-jstr() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g'; }
+# jstr/ok/err/new_opid come from common.sh (VD-Kit shared SSOT)
 # restic REST repo: http(s)://[user:pass@]host/path, rest: prefix optional. The login moves to
 # RESTIC_REST_USERNAME/PASSWORD (restic >= 0.17): special chars work as typed, never in argv.
 restic_repo() {   # <repo> ; sets RREPO, exports/unsets the REST credentials
@@ -215,10 +187,6 @@ pct_dec() {   # <s> ; decodes %HH escapes, the rest is kept as typed
   done
   printf '%s' "$_po$_pi"
 }
-ok()   { printf '{"ok":true,%s}\n'  "$1"; }
-err()  { printf '{"ok":false,"code":"%s","message":"%s"}\n' "$1" "$(jstr "$2")"; }
-
-new_opid() { printf 'op-%s-%s' "$(date +%s)" "$$"; }
 
 # --- detach a long operation (survives WebUI close) ---------------------
 detach() {               # detach <opid> <worker-verb> <b64args>
@@ -308,6 +276,7 @@ prune_pkg() {                                    # <user> <pkg> <keep>
   case "$1" in ''|*..*|*/*) return 0 ;; esac    # never let a crafted package name escape the backups dir
   _d="$_bk/$1"; [ -d "$_d" ] || return 0
   _keep="$2"; case "$_keep" in ''|*[!0-9]*) _keep=5 ;; esac
+  [ "$_keep" -ge 1 ] || return 0   # keep<1 prunes NOTHING: never wipe every backup (a 0 must not delete the one just made)
   _n=0
   # only finished backups count and get pruned: a dir without manifest.json is a backup still
   # being written (or one that failed), and must neither push a good one out nor be deleted.
@@ -484,37 +453,9 @@ sched_too_hot() {
   return 1
 }
 
-# the shared fleet mount module: VD-Backup and VD-Installer both mount system apps here, so
-# there is one neutral payload module to hide instead of two, and the same package is never
-# double-mounted by the two tools. Seed/mark/prune are the shared VD-Kit contract.
-SMMOD=/data/adb/modules/vdsysmount
-
-# write the fixed, fleet-shared module.prop if absent (byte-identical across the tools, so
-# whoever mounts first seeds it deterministically; no skip_mount needed).
-_sysmount_seed() {
-  [ -f "$SMMOD/module.prop" ] && return 0
-  mkdir -p "$SMMOD"
-  printf 'id=vdsysmount\nname=System app mounts\nversion=v1.0\nversionCode=1\nauthor=VD\ndescription=Systemless system-app mounts. Never changes the real /system partition.\n' > "$SMMOD/module.prop"
-}
-
-# record which tool mounted a package, OUTSIDE system/ (the module root is not overlaid onto
-# /system, so nothing leaks into the mounted app's folder). Lets each UI label and warn on a
-# same-package collision between the two tools.
-_sysmount_meta() {   # <sub> <pkg>
-  mkdir -p "$SMMOD/.vdmeta/$1" 2>/dev/null
-  printf 'by=vdbackup\nts=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$SMMOD/.vdmeta/$1/$2" 2>/dev/null
-}
-
-# the shared mount module is a dumb payload; when NO mounts remain (from either tool) remove
-# the empty module so no orphan lingers. Tool-agnostic: checks the tree, not who mounted.
-# returns 1 when it self-destructs, 0 when mounts remain or it was already absent.
-_sysmount_prune_if_empty() {
-  [ -d "$SMMOD" ] || return 0
-  for _spd in "$SMMOD"/system/app/* "$SMMOD"/system/priv-app/*; do [ -d "$_spd" ] && return 0; done
-  rm -rf "$SMMOD"
-  printf '{"ts":"%s","op":"sysmount-prune","removed":"vdsysmount"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LOGS/audit.jsonl" 2>/dev/null
-  return 1
-}
+# The shared fleet mount module (SMMOD/SMLOCK) and its helpers - _sysmount_seed/_meta/
+# _collision/_prune_if_empty and the cross-tool lock _sysmount_lock/_unlock - come from
+# common.sh (VD-Kit shared SSOT). _sysmount_collision now echoes "<by> <sub>" + rc 0 on a hit.
 
 verb="$1"; ARGS_B64="$2"
 JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"   # global default; some verbs still redefine it locally
@@ -562,17 +503,20 @@ case "$verb" in
     # the remote-only build staging wholesale, then reaps partial op dirs: a completed backup
     # always has manifest.json, and the op-dir name is VDBackup's own <TS>_<VC> (never a user dir).
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
-    _sd="$("$JQ" -r '.staging_dir // empty' "$STATE/config.json" 2>/dev/null)"; case "$_sd" in /*) : ;; *) _sd=/data/local/tmp ;; esac
+    _sd="$("$JQ" -r '.staging_dir // empty' "$STATE/config.json" 2>/dev/null)"; case "$_sd" in /*) : ;; *) _sd=/data/local/tmp ;; esac; case "$_sd" in *..*) _sd=/data/local/tmp ;; esac
     for _m in "$STAGEREG"/*; do [ -e "$_m" ] || continue; rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null; done
     rm -rf /data/local/tmp/.sx7.* "$_sd/.sx7.stage" 2>/dev/null   # migration: drop any leftover fixed-name staging
+    rm -rf "$STATE/staging"/* 2>/dev/null   # orphan restore/decrypt transients from an uncatchable kill: no decrypted data lingers in DE storage
+    rm -f /data/system/.xe.* /data/system/users/*/.xe.* 2>/dev/null   # orphan xml_edit swap temps left by a -9 between the copy and the atomic rename
+    rmdir "$SMLOCK" 2>/dev/null   # clear a cross-tool sysmount lock a -9 kill left held
     rm -f "$STATE/apply.busy" 2>/dev/null   # VDLU apply-busy: a -9'd op can leave this; clear at boot so the boot update is not wrongly deferred
     # A -9 kill during install/restore skips verifier_restore, leaving the device package
     # verifier disabled for good. A surviving snapshot means no clean restore ran; put the user's
     # ORIGINAL verifier settings back (exactly, leaving absent when they were absent) and drop it.
     if [ -f "$STATE/verifier.snap" ]; then
       _vq="$(sed -n 1p "$STATE/verifier.snap" 2>/dev/null)"; _vp="$(sed -n 2p "$STATE/verifier.snap" 2>/dev/null)"
-      case "$_vq" in ""|null|"null") : ;; *) env -u LD_LIBRARY_PATH /system/bin/settings put global verifier_verify_adb_installs "$_vq" 2>/dev/null ;; esac
-      case "$_vp" in ""|null|"null") : ;; *) env -u LD_LIBRARY_PATH /system/bin/settings put global package_verifier_enable "$_vp" 2>/dev/null ;; esac
+      case "$_vq" in ""|null|"null") env -u LD_LIBRARY_PATH /system/bin/settings delete global verifier_verify_adb_installs 2>/dev/null ;; *) env -u LD_LIBRARY_PATH /system/bin/settings put global verifier_verify_adb_installs "$_vq" 2>/dev/null ;; esac
+      case "$_vp" in ""|null|"null") env -u LD_LIBRARY_PATH /system/bin/settings delete global package_verifier_user_consent 2>/dev/null ;; *) env -u LD_LIBRARY_PATH /system/bin/settings put global package_verifier_user_consent "$_vp" 2>/dev/null ;; esac
       rm -f "$STATE/verifier.snap" 2>/dev/null
     fi
     _r=0
@@ -673,8 +617,18 @@ case "$verb" in
     case "$u" in ''|*[!0-9]*) u=0 ;; esac
     # delegates to the dex framework helper when available, else pm fallback
     if [ -f "$MODDIR/etc/vdbackup_helper.dex" ]; then
-      LD_LIBRARY_PATH= app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" /system/bin \
-        ru.vd171.vdbackup.Helper list-apps "$u" 2>/dev/null && exit 0
+      # Cache keyed on installed packages + versionCodes + locale: labelOf re-parses each app's
+      # resources.arsc, so a cold list-apps is slow (~7 s with many apps). Serve the cache until a
+      # package, versionCode or locale changes (then it misses and rebuilds). Fallbacks untouched.
+      _fp="$(pm list packages -f --show-versioncode --user "$u" 2>/dev/null; getprop persist.sys.locale; getprop ro.product.locale)"
+      _cf="$STATE/applist.u$u.json"; _ff="$STATE/applist.u$u.fp"
+      if [ -s "$_cf" ] && [ "$(cat "$_ff" 2>/dev/null)" = "$_fp" ]; then cat "$_cf"; exit 0; fi
+      _out="$(LD_LIBRARY_PATH= app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" /system/bin \
+        ru.vd171.vdbackup.Helper list-apps "$u" 2>/dev/null)"
+      if [ -n "$_out" ]; then
+        printf '%s\n' "$_out" > "$_cf.tmp" && mv "$_cf.tmp" "$_cf" && printf '%s' "$_fp" > "$_ff"
+        printf '%s\n' "$_out"; exit 0
+      fi
     fi
     # shell fallback: package name + apk path
     printf '{"ok":true,"source":"shell","apps":['
@@ -1097,32 +1051,56 @@ case "$verb" in
       *) err ERR_IMPORT_FROM "unknown import source: $from" ;;
     esac ;;
 
+  backup-index)
+    # Fast {pkg: newest versionCode} map for the Apps tab badge/filter, WITHOUT the full
+    # list-backups (which the Apps tab used only for this and which costs ~43 s on an SD card).
+    # Directory names only: one find per root (via direct_root), one jq, no per-backup fork. A
+    # mirror has no versionCode in its dir name, so it maps to 0; the UI treats 0 as "backed up"
+    # (a mirror is a live sync, not "updated"), never as a stale version.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    _u="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.user // 0' 2>/dev/null)"
+    case "$_u" in ''|*[!0-9]*) _u=0 ;; esac
+    {
+      while IFS= read -r _bk; do
+        [ -n "$_bk" ] || continue
+        _dr="$(direct_root "$_bk")"; [ -d "$_dr" ] || continue
+        find "$_dr" -mindepth 2 -maxdepth 2 -type d ! -path "$_dr/.*/*" 2>/dev/null
+        find "$_dr/.mirror/vdbackup" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's#$#/_0#'
+      done <<EOF
+$(backup_roots "$_u")
+EOF
+    } | "$JQ" -R -s -c '{ok:true,index:(split("\n")|map(select(length>1)|split("/")
+        |{p:.[-2],v:((.[-1]|split("_")|last|tonumber?)//0)}|select(.p|startswith(".")|not))
+        |reduce .[] as $x ({}; .[$x.p]=([.[$x.p]//0,$x.v]|max)))}' ;;
+
   list-backups)
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     _a="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
     pkg="$(printf '%s' "$_a" | "$JQ" -r '.package // empty' 2>/dev/null)"
+    case "$pkg" in '') : ;; *) valid_pkg "$pkg" || { err ERR_BAD_PKG "invalid package"; exit 0; } ;; esac   # the UI may fetch a single app's backups
     _u="$(printf '%s' "$_a" | "$JQ" -r '.user // 0' 2>/dev/null)"
     printf '{"ok":true,"backups":['
     first=1
     while IFS= read -r _bk; do
     [ -n "$_bk" ] || continue
-    for m in "$_bk"/${pkg:-*}/*/manifest.json; do
+    _dr="$(direct_root "$_bk")"   # read manifests from the raw mount (fast); ref stays the original root
+    for m in "$_dr"/${pkg:-*}/*/manifest.json; do
       [ -f "$m" ] || continue
       [ "$first" = 1 ] || printf ','; first=0
-      ref="$(dirname "$m")"
+      _rdir="$(dirname "$m")"; ref="$_bk/${_rdir#"$_dr"/}"
       # the APK is stored as base*.apk.zst (recorded under package.apk.files), not as a
       # manifest items[] entry, so surface it as a selectable "apk" item when present -
       # otherwise the restore dialog can never offer it and an uninstalled app is never
       # reinstalled. Detect by disk so imported (Neo/DataBackup) backups count too.
-      _hasapk=false; ls "$ref"/base*.apk.zst* >/dev/null 2>&1 && _hasapk=true
+      _hasapk=false; ls "$_rdir"/base*.apk.zst* >/dev/null 2>&1 && _hasapk=true
       # user-set name + tags live in a sidecar note.json in the backup dir, so they travel with
       # the backup on export/import and never touch the immutable manifest. Default when absent.
-      _nt="$("$JQ" -c '{note:(.note//""),tags:((.tags//[])|map(select(type=="string")))}' "$ref/note.json" 2>/dev/null)"; case "$_nt" in '') _nt='{"note":"","tags":[]}' ;; esac
-      _pin=false; [ -f "$ref/.pinned" ] && _pin=true   # pinned backups are exempt from retention (#pin)
+      _nt="$("$JQ" -c '{note:(.note//""),tags:((.tags//[])|map(select(type=="string")))}' "$_rdir/note.json" 2>/dev/null)"; case "$_nt" in '') _nt='{"note":"","tags":[]}' ;; esac
+      _pin=false; [ -f "$_rdir/.pinned" ] && _pin=true   # pinned backups are exempt from retention (#pin)
       # Pull the listing fields from the plaintext manifest OR, for an encrypted backup, from
       # the device-key stub (fast, no passphrase); locked:true marks one whose stub this device
       # cannot open (moved from elsewhere), still restorable with the passphrase.
-      printf '%s' "$(backup_listing "$ref")" | "$JQ" -c --arg ref "$ref" --argjson hasapk "$_hasapk" --argjson nt "$_nt" --argjson pin "$_pin" \
+      printf '%s' "$(backup_listing "$_rdir")" | "$JQ" -c --arg ref "$ref" --argjson hasapk "$_hasapk" --argjson nt "$_nt" --argjson pin "$_pin" \
         '{ref:$ref, package:.package, label:.label, versionName:.versionName,
           versionCode:.versionCode, created_at:.created_at, mode:.mode,
           note:$nt.note, tags:$nt.tags, pinned:$pin, encrypted:.encrypted, locked:.locked,
@@ -1244,22 +1222,23 @@ EOF
     _ovapps="$STATE/staging/overview.$$.apps"; mkdir -p "$STATE/staging"; : > "$_ovapps"
     for _r in $(backup_roots "$u"); do          # roots are validated, newline-separated, no spaces
       [ -d "$_r" ] || continue
-      for d in "$_r"/*/; do
+      _dr="$(direct_root "$_r")"                 # count/du over the raw mount (fast on an SD/USB FUSE root)
+      for d in "$_dr"/*/; do
         [ -d "$d" ] || continue
-        case "$d" in "$_r"/.paths/) continue ;; esac
+        case "$d" in "$_dr"/.paths/) continue ;; esac
         _c=0; for s in "$d"*/; do [ -d "$s" ] && _c=$(( _c + 1 )); done
         [ "$_c" -gt 0 ] || continue
         insts=$(( insts + _c )); _b="${d%/}"; printf '%s\n' "${_b##*/}" >> "$_ovapps"
       done
-      for d in "$_r"/.paths/*/; do [ -d "$d" ] && paths=$(( paths + 1 )); done
+      for d in "$_dr"/.paths/*/; do [ -d "$d" ] && paths=$(( paths + 1 )); done
       # Mirror backups: one live copy per app under .mirror/vdbackup/<pkg>, listed like list-backups
-      for d in "$_r"/.mirror/vdbackup/*/; do
+      for d in "$_dr"/.mirror/vdbackup/*/; do
         [ -d "$d" ] || continue
         _c=0; for s in data data_de external obb media apk; do [ -d "$d$s" ] && _c=1; done
         [ "$_c" = 1 ] || continue
         insts=$(( insts + 1 )); _b="${d%/}"; printf '%s\n' "${_b##*/}" >> "$_ovapps"
       done
-      _sk="$(du -sk "$_r" 2>/dev/null | cut -f1)"; case "$_sk" in ''|*[!0-9]*) _sk=0 ;; esac
+      _sk="$(du -sk "$_dr" 2>/dev/null | cut -f1)"; case "$_sk" in ''|*[!0-9]*) _sk=0 ;; esac
       size="$("$JQ" -n "${size:-0} + ${_sk:-0} * 1024")"   # toybox du: -k (KiB), never -B
     done
     apps="$(sort -u "$_ovapps" 2>/dev/null | grep -c .)"; case "$apps" in ''|*[!0-9]*) apps=0 ;; esac
@@ -1691,7 +1670,7 @@ EOF
     # optional + on-demand: only ever called when the user picks Google Drive.
     [ -f "$MODDIR/etc/companion.apk" ] || { err ERR_COMPANION "companion APK not bundled in this build"; exit 0; }
     # system_server cannot read /data/adb (adb_data_file); stage under /data/local/tmp
-    _cs="$(_stage_new)"; capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$capk"; chmod 644 "$capk"
+    _stage_new || { err ERR_COMPANION_INSTALL "staging failed"; exit 0; }; _cs="$STAGE_NEW"; capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$capk"; chmod 644 "$capk"
     if pm install -r "$capk" >/dev/null 2>&1; then _stage_free "$_cs"; ok '"installed":true,"hma":true'
     else _stage_free "$_cs"; err ERR_COMPANION_INSTALL "could not install companion"; fi ;;
 
@@ -1820,7 +1799,27 @@ EOF
       --argjson mounted "$mounted" --argjson sys "$sys" --argjson tell "$tell" \
       '{ok:true,package:$pkg,installer:$inst,initiating:$init,originating:$orig,package_source:$psrc,system_mounted:$mounted,system:$sys,is_tell:$tell}' ;;
 
+  verifier-health)
+    # Read-only: report the install-time verifier knobs and whether a residual tell is present.
+    # package_verifier_enable is a legacy knob stock modern Android does not set; a value other
+    # than 1 (a disabled 0 left by an older build) is a fidelity tell, cleanable to stock-absent.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    _ven="$(env -u LD_LIBRARY_PATH /system/bin/settings get global package_verifier_enable 2>/dev/null)"
+    _vco="$(env -u LD_LIBRARY_PATH /system/bin/settings get global package_verifier_user_consent 2>/dev/null)"
+    _vad="$(env -u LD_LIBRARY_PATH /system/bin/settings get global verifier_verify_adb_installs 2>/dev/null)"
+    vtell=false; case "$_ven" in ""|null|"null"|1) : ;; *) vtell=true ;; esac
+    "$JQ" -nc --arg en "$_ven" --arg co "$_vco" --arg ad "$_vad" --argjson tell "$vtell" \
+      '{ok:true,package_verifier_enable:$en,user_consent:$co,adb_installs:$ad,is_tell:$tell}' ;;
+
+  verifier-clean)
+    # User-triggered only (never automatic): delete the residual legacy package_verifier_enable so
+    # it returns to the stock-absent state. Leaves the modern knobs untouched.
+    env -u LD_LIBRARY_PATH /system/bin/settings delete global package_verifier_enable 2>/dev/null
+    printf '{"ts":"%s","op":"verifier-clean","deleted":"package_verifier_enable"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LOGS/audit.jsonl" 2>/dev/null
+    ok '"cleaned":true' ;;
+
   sysmount-add)
+    _sysmount_lock || { err ERR_SYSMOUNT_BUSY "a system-app change is already in progress"; exit 0; }; trap '_sysmount_unlock' EXIT
     # mount an installed app's APK(s) as a system app via a VDBackup-owned overlay
     # sub-module (never touches the real /system partition). Copies from the live
     # install path (pm path), so no re-extraction. Live via nm rule when possible,
@@ -1835,20 +1834,15 @@ EOF
     [ -n "$base" ] || base="$(pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | head -1)"
     [ -n "$base" ] || { err ERR_NO_APK "app not installed or no apk path"; exit 0; }
     MM="$SMMOD"
-    # collision guard: if this package is already mounted (by either tool), report it so
-    # the UI can confirm before overwriting. .force bypasses it (the confirmed re-mount).
     force="$(printf '%s' "$j" | "$JQ" -r '.force // false' 2>/dev/null)"
-    if [ "$force" != true ]; then
-      _ex="$(ls "$MM"/.vdmeta/*/"$pkg" 2>/dev/null | head -1)"
-      if [ -n "$_ex" ]; then
-        "$JQ" -nc --arg by "$(sed -n 's/^by=//p' "$_ex" 2>/dev/null | head -1)" --arg sub "$(basename "$(dirname "$_ex")")" \
-          '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
-      fi
+    if [ "$force" != true ] && _coll="$(_sysmount_collision "$pkg")"; then
+      "$JQ" -nc --arg by "${_coll%% *}" --arg sub "${_coll##* }" '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
     fi
     dir="$MM/system/$sub/$pkg"
     mkdir -p "$dir"
-    _sysmount_seed; _sysmount_meta "$sub" "$pkg"
-    cp -f "$base" "$dir/$pkg.apk" || { err ERR_SYSMOUNT "could not stage apk"; exit 0; }
+    _sysmount_seed
+    cp -f "$base" "$dir/$pkg.apk" || { rm -rf "$dir"; err ERR_SYSMOUNT "could not stage apk"; exit 0; }
+    _sysmount_meta "$sub" "$pkg"
     # splits alongside (best effort; most system apps are single-apk)
     pm path "$pkg" 2>/dev/null | sed -n 's/^package://p' | grep '/split_' | while IFS= read -r sp; do
       [ -f "$sp" ] && cp -f "$sp" "$dir/$(basename "$sp")" 2>/dev/null
@@ -1896,6 +1890,7 @@ EOF
       '{ok:true,package:$pkg,location:("/system/"+$sub+"/"+$pkg),live:$live,reboot_needed:($live|not),install_source:"cleared",install_source_opid:$iso,privapp_perms:$pp,hide_hint:true}' ;;
 
   sysmount-apk)
+    _sysmount_lock || { err ERR_SYSMOUNT_BUSY "a system-app change is already in progress"; exit 0; }; trap '_sysmount_unlock' EXIT
     # mount a sideloaded APK FILE directly as a system app, without installing it first
     # (no pm-install, no /data entry). A fresh mount carries no recorded install source, so
     # it looks like a real system app by nature. A privileged (priv-app) raw apk is NOT
@@ -1916,17 +1911,14 @@ EOF
     else folder="$(basename "$apk" | sed -e 's/\.[Aa][Pp][Kk]$//' -e 's/[^A-Za-z0-9._-]/_/g')"; [ -n "$folder" ] || folder="apk-$$"; fi
     MM="$SMMOD"
     force="$(printf '%s' "$j" | "$JQ" -r '.force // false' 2>/dev/null)"
-    if [ "$force" != true ]; then
-      _ex="$(ls "$MM"/.vdmeta/*/"$folder" 2>/dev/null | head -1)"
-      if [ -n "$_ex" ]; then
-        "$JQ" -nc --arg by "$(sed -n 's/^by=//p' "$_ex" 2>/dev/null | head -1)" --arg sub "$(basename "$(dirname "$_ex")")" \
-          '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
-      fi
+    if [ "$force" != true ] && _coll="$(_sysmount_collision "$folder")"; then
+      "$JQ" -nc --arg by "${_coll%% *}" --arg sub "${_coll##* }" '{ok:false,code:"ERR_ALREADY_MOUNTED",by:$by,sub:$sub}'; exit 0
     fi
     dir="$MM/system/$sub/$folder"
     mkdir -p "$dir"
-    _sysmount_seed; _sysmount_meta "$sub" "$folder"
-    cp -f "$apk" "$dir/$folder.apk" || { err ERR_SYSMOUNT "could not stage apk"; exit 0; }
+    _sysmount_seed
+    cp -f "$apk" "$dir/$folder.apk" || { rm -rf "$dir"; err ERR_SYSMOUNT "could not stage apk"; exit 0; }
+    _sysmount_meta "$sub" "$folder"
     # split APKs alongside the base (a split app is broken without them)
     printf '%s' "$j" | "$JQ" -r '.splits // [] | .[]' 2>/dev/null | while IFS= read -r _sp; do
       [ -n "$_sp" ] && [ -f "$_sp" ] && cp -f "$_sp" "$dir/$(basename "$_sp")" 2>/dev/null
@@ -1962,6 +1954,7 @@ EOF
     printf ']}\n' ;;
 
   sysmount-del)
+    _sysmount_lock || { err ERR_SYSMOUNT_BUSY "a system-app change is already in progress"; exit 0; }; trap '_sysmount_unlock' EXIT
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     pkg="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.package // empty' 2>/dev/null)"
     valid_pkg "$pkg" || { err ERR_BAD_PKG "invalid package"; exit 0; }
@@ -1979,6 +1972,7 @@ EOF
     ok "\"removed\":\"$(jstr "$pkg")\",\"container_removed\":$cr" ;;
 
   sysmount-gc)
+    _sysmount_lock || { err ERR_SYSMOUNT_BUSY "a system-app change is already in progress"; exit 0; }; trap '_sysmount_unlock' EXIT
     # self-heal: remove the sysmount container if no mounts remain (the user may have
     # deleted the mounted apps by hand). Called at boot by service.sh and from the UI.
     cr=false; _sysmount_prune_if_empty || cr=true
@@ -2006,6 +2000,7 @@ EOF
     ok "\"applied\":$_n" ;;
 
   sysmount-migrate)
+    _sysmount_lock || { err ERR_SYSMOUNT_BUSY "a system-app change is already in progress"; exit 0; }; trap '_sysmount_unlock' EXIT
     # one-time, idempotent: move mounts from the legacy per-tool module into the shared
     # vdsysmount. On NoMount the transition is live (re-point the rules, then drop the old
     # module); on an overlay metamodule it takes the next reboot (the new module is overlaid
