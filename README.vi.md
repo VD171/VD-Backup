@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/vi/home-dark.png) | ![Apps](docs/screenshots/vi/apps-dark.png) | ![Schedule](docs/screenshots/vi/schedule-dark.png) |
+| <img src="docs/screenshots/vi/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/vi/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/vi/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Đích** | **Cài đặt** | **Nhật ký hoạt động** |
-| ![Destinations](docs/screenshots/vi/destinations-dark.png) | ![Settings](docs/screenshots/vi/settings-dark.png) | ![Activity log](docs/screenshots/vi/activitylog-dark.png) |
+| <img src="docs/screenshots/vi/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/vi/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/vi/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -179,7 +180,7 @@ như một phương án dự phòng.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: một trình cài đặt sideload với quyền root không ma sát cho các APK đơn, hàng loạt và phân tách, với công tắc trình xác minh Play Protect và giả mạo nguồn cài đặt.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: một trình gỡ lỗi phương thức của thiết bị: đọc từng mục qua mọi phương thức có thể đọc nó và so sánh chúng cạnh nhau.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: một engine tự cập nhật tăng dần không cần flash, được nhúng vào các module KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: kho module MMRL/WebUI-X của chúng tôi (cài đặt tất cả những thứ này từ trình quản lý root của bạn).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: ngôi nhà và danh mục của hệ sinh thái Android của VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: một tập dữ liệu các fingerprint build.prop của Pixel (bản fork của [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: dùng Telegram làm kho lưu trữ đối tượng từ một Go CLI nhỏ gọn.
 
@@ -187,6 +188,7 @@ như một phương án dự phòng.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

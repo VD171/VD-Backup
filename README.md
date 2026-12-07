@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/en/home-dark.png) | ![Apps](docs/screenshots/en/apps-dark.png) | ![Schedule](docs/screenshots/en/schedule-dark.png) |
+| <img src="docs/screenshots/en/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/en/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/en/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Destinations** | **Settings** | **Activity log** |
-| ![Destinations](docs/screenshots/en/destinations-dark.png) | ![Settings](docs/screenshots/en/settings-dark.png) | ![Activity log](docs/screenshots/en/activitylog-dark.png) |
+| <img src="docs/screenshots/en/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/en/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/en/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -198,7 +199,7 @@ full `.zip` stays valid as a fallback.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: a frictionless root sideload installer for single, batch and split APKs, with a Play Protect verifier toggle and install-source spoofing.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: a device method debugger that reads each item through every method that can read it and compares them side by side.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: a flashless, incremental self-update engine embedded into KernelSU/APatch/Magisk modules.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: our MMRL/WebUI-X module repository (install all of these from your root manager).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: the home and catalog of VD171's Android ecosystem.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: a dataset of Pixel build.prop fingerprints (fork of [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: use Telegram as an object store from a tiny Go CLI.
 
@@ -206,6 +207,7 @@ full `.zip` stays valid as a fallback.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

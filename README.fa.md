@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/fa/home-dark.png) | ![Apps](docs/screenshots/fa/apps-dark.png) | ![Schedule](docs/screenshots/fa/schedule-dark.png) |
+| <img src="docs/screenshots/fa/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/fa/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/fa/schedule-dark.png" alt="Schedule" width="100%"> |
 | **مقصدها** | **تنظیمات** | **گزارش فعالیت** |
-| ![Destinations](docs/screenshots/fa/destinations-dark.png) | ![Settings](docs/screenshots/fa/settings-dark.png) | ![Activity log](docs/screenshots/fa/activitylog-dark.png) |
+| <img src="docs/screenshots/fa/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/fa/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/fa/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -177,7 +178,7 @@ VD Backup با موتور **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: یک نصب‌کنندهٔ ساید‌لود روت‌شدهٔ بدون‌اصطکاک برای APKهای تکی، دسته‌ای و تقسیم‌شده، همراه با کلید تأییدکنندهٔ Play Protect و جعل منبع نصب.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: یک اشکال‌زدای روش‌های دستگاه: هر مورد را از طریق هر روشی که می‌تواند آن را بخواند می‌خواند و آن‌ها را کنار هم مقایسه می‌کند.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: یک موتور خودبه‌روزرسانی افزایشی و بدون فلش، تعبیه‌شده در ماژول‌های KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: مخزن ماژول‌های ما روی MMRL/WebUI-X (همهٔ این‌ها را از مدیر روت خود نصب کنید).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: خانه و فهرست اکوسیستم اندروید VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: یک مجموعه‌داده از اثرانگشت‌های build.prop دستگاه‌های Pixel (فورکی از [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: از Telegram به عنوان یک انباره‌ی اشیاء از طریق یک CLI کوچک Go استفاده کنید.
 
@@ -185,6 +186,7 @@ VD Backup با موتور **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/ja/home-dark.png) | ![Apps](docs/screenshots/ja/apps-dark.png) | ![Schedule](docs/screenshots/ja/schedule-dark.png) |
+| <img src="docs/screenshots/ja/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/ja/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/ja/schedule-dark.png" alt="Schedule" width="100%"> |
 | **保存先** | **設定** | **アクティビティログ** |
-| ![Destinations](docs/screenshots/ja/destinations-dark.png) | ![Settings](docs/screenshots/ja/settings-dark.png) | ![Activity log](docs/screenshots/ja/activitylog-dark.png) |
+| <img src="docs/screenshots/ja/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/ja/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/ja/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -178,7 +179,7 @@ VD Backup は **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** �
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: 単一・バッチ・分割 APK に対応した、摩擦のない root サイドロードインストーラーで、Play Protect 検証のトグルとインストール元の偽装を備えます。
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: デバイスのメソッドを調べるデバッガー。各項目を、それを読み取れるあらゆるメソッドで読み取り、結果を並べて比較します。
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: フラッシュ不要の増分セルフアップデートエンジンで、KernelSU/APatch/Magisk モジュールに組み込まれます。
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: 私たちの MMRL/WebUI-X モジュールリポジトリ (これらすべてを root マネージャーからインストールできます)。
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: VD171のAndroidエコシステムの拠点でありカタログ.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel の build.prop フィンガープリントのデータセット ([@T3SL4](https://github.com/0x11DFE) のフォーク)。
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 小さな Go CLI から Telegram をオブジェクトストアとして使います。
 
@@ -186,6 +187,7 @@ VD Backup は **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** �
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/pl/home-dark.png) | ![Apps](docs/screenshots/pl/apps-dark.png) | ![Schedule](docs/screenshots/pl/schedule-dark.png) |
+| <img src="docs/screenshots/pl/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/pl/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/pl/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Cele** | **Ustawienia** | **Dziennik aktywności** |
-| ![Destinations](docs/screenshots/pl/destinations-dark.png) | ![Settings](docs/screenshots/pl/settings-dark.png) | ![Activity log](docs/screenshots/pl/activitylog-dark.png) |
+| <img src="docs/screenshots/pl/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/pl/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/pl/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -192,7 +193,7 @@ cały `.zip`. Profil **wzmocniony**: podpis ed25519 jest obowiązkowy, a downgra
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: bezproblemowy rootowy instalator sideload dla pojedynczych, wsadowych i podzielonych APK, z przełącznikiem weryfikatora Play Protect i podszywaniem źródła instalacji.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: debugger metod urządzenia: odczytuje każdy element wszystkimi metodami, które mogą go odczytać, i porównuje je obok siebie.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: bezflashowy, przyrostowy silnik samoaktualizacji, wbudowany w moduły KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: nasze repozytorium modułów MMRL/WebUI-X (zainstaluj je wszystkie ze swojego menedżera roota).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: dom i katalog ekosystemu Androida VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: zbiór danych fingerprintów build.prop urządzeń Pixel (fork [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: użyj Telegrama jako magazynu obiektów z małego CLI w Go.
 
@@ -200,6 +201,7 @@ cały `.zip`. Profil **wzmocniony**: podpis ed25519 jest obowiązkowy, a downgra
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/th/home-dark.png) | ![Apps](docs/screenshots/th/apps-dark.png) | ![Schedule](docs/screenshots/th/schedule-dark.png) |
+| <img src="docs/screenshots/th/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/th/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/th/schedule-dark.png" alt="Schedule" width="100%"> |
 | **ปลายทาง** | **การตั้งค่า** | **บันทึกกิจกรรม** |
-| ![Destinations](docs/screenshots/th/destinations-dark.png) | ![Settings](docs/screenshots/th/settings-dark.png) | ![Activity log](docs/screenshots/th/activitylog-dark.png) |
+| <img src="docs/screenshots/th/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/th/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/th/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -182,7 +183,7 @@ VD Backup มาพร้อมเอนจิน **[VDLiveUpdate](https://githu
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: ตัวติดตั้งแบบ sideload ด้วยสิทธิ์ root ที่ไร้แรงเสียดทาน สำหรับ APK เดี่ยว แบบชุด และแบบแยก พร้อมสวิตช์ตัวตรวจสอบ Play Protect และการปลอมแหล่งที่มาของการติดตั้ง
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: ตัวดีบักเมธอดของอุปกรณ์: อ่านแต่ละรายการผ่านทุกเมธอดที่อ่านมันได้ แล้วนำมาเทียบกันเคียงข้าง.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: เอนจินอัปเดตตัวเองแบบเพิ่มทีละส่วนโดยไม่ต้องแฟลช ฝังอยู่ในโมดูล KernelSU/APatch/Magisk
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: ที่เก็บโมดูล MMRL/WebUI-X ของเรา (ติดตั้งทั้งหมดนี้จากตัวจัดการรูทของคุณ).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: บ้านและแคตตาล็อกของระบบนิเวศ Android ของ VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: ชุดข้อมูลของฟิงเกอร์พรินต์ build.prop ของ Pixel (ฟอร์กจาก [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: ใช้ Telegram เป็นที่จัดเก็บอ็อบเจกต์จาก Go CLI ตัวเล็ก ๆ.
 
@@ -190,6 +191,7 @@ VD Backup มาพร้อมเอนจิน **[VDLiveUpdate](https://githu
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

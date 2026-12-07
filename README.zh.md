@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/zh/home-dark.png) | ![Apps](docs/screenshots/zh/apps-dark.png) | ![Schedule](docs/screenshots/zh/schedule-dark.png) |
+| <img src="docs/screenshots/zh/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/zh/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/zh/schedule-dark.png" alt="Schedule" width="100%"> |
 | **目标** | **设置** | **活动日志** |
-| ![Destinations](docs/screenshots/zh/destinations-dark.png) | ![Settings](docs/screenshots/zh/settings-dark.png) | ![Activity log](docs/screenshots/zh/activitylog-dark.png) |
+| <img src="docs/screenshots/zh/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/zh/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/zh/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -158,7 +159,7 @@ VD Backup 附带 **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)*
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: 一个面向单个、批量和拆分 APK 的无摩擦 root 侧载安装器，带有 Play Protect 验证器开关和安装来源伪装。
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: 一个设备方法调试器: 通过每一种能读取某项的方法去读取它，并将结果并排比较。
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: 一个无需刷入的增量自更新引擎，嵌入到 KernelSU/APatch/Magisk 模块中。
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: 我们的 MMRL/WebUI-X 模块仓库 (从你的 root 管理器中安装所有这些)。
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: VD171 安卓生态系统的大本营和目录.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: 一个 Pixel build.prop 指纹的数据集 ([@T3SL4](https://github.com/0x11DFE) 的分支)。
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 通过一个小巧的 Go CLI 把 Telegram 用作对象存储。
 
@@ -166,6 +167,7 @@ VD Backup 附带 **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)*
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

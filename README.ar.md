@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/ar/home-dark.png) | ![Apps](docs/screenshots/ar/apps-dark.png) | ![Schedule](docs/screenshots/ar/schedule-dark.png) |
+| <img src="docs/screenshots/ar/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/ar/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/ar/schedule-dark.png" alt="Schedule" width="100%"> |
 | **الوجهات** | **الإعدادات** | **سجل النشاط** |
-| ![Destinations](docs/screenshots/ar/destinations-dark.png) | ![Settings](docs/screenshots/ar/settings-dark.png) | ![Activity log](docs/screenshots/ar/activitylog-dark.png) |
+| <img src="docs/screenshots/ar/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/ar/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/ar/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -175,7 +176,7 @@ Neo-Backup وAndroid-DataBackup الموجودة كي تنتقل إليها.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: مثبّت تحميل جانبي بصلاحيات الجذر وبلا احتكاك لحزم APK المفردة والمجمّعة والمقسّمة، مع مفتاح لمدقّق Play Protect وانتحال مصدر التثبيت.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: مُنقِّح طرق الجهاز: يقرأ كل عنصر عبر كل طريقة قادرة على قراءته ويقارنها جنبًا إلى جنب.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: محرك تحديث ذاتي تزايدي بلا فلاش، مدمج في وحدات KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: مستودع وحداتنا على MMRL/WebUI-X (ثبّت كل هذه من مدير الجذر لديك).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: موطن وفهرس نظام VD171 البيئي لأندرويد.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: مجموعة بيانات من بصمات build.prop الخاصة بأجهزة Pixel (نسخة معدَّلة من [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: استخدم Telegram كمخزن كائنات عبر أداة سطر أوامر صغيرة بلغة Go.
 
@@ -183,6 +184,7 @@ Neo-Backup وAndroid-DataBackup الموجودة كي تنتقل إليها.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

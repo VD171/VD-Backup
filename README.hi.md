@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/hi/home-dark.png) | ![Apps](docs/screenshots/hi/apps-dark.png) | ![Schedule](docs/screenshots/hi/schedule-dark.png) |
+| <img src="docs/screenshots/hi/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/hi/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/hi/schedule-dark.png" alt="Schedule" width="100%"> |
 | **गंतव्य** | **सेटिंग्स** | **गतिविधि लॉग** |
-| ![Destinations](docs/screenshots/hi/destinations-dark.png) | ![Settings](docs/screenshots/hi/settings-dark.png) | ![Activity log](docs/screenshots/hi/activitylog-dark.png) |
+| <img src="docs/screenshots/hi/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/hi/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/hi/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -175,7 +176,7 @@ VD Backup **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** इ�
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: एकल, बैच और स्प्लिट APK के लिए एक घर्षण-रहित रूट साइडलोड इंस्टॉलर, जिसमें Play Protect वेरिफायर टॉगल और इंस्टॉल-सोर्स स्पूफिंग शामिल है।
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: एक डिवाइस मेथड डिबगर: हर आइटम को उस हर मेथड से पढ़ता है जो उसे पढ़ सकता है और उनकी साथ-साथ तुलना करता है।
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU/APatch/Magisk मॉड्यूल में एम्बेडेड एक फ्लैशलेस, इंक्रीमेंटल सेल्फ-अपडेट इंजन।
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: हमारा MMRL/WebUI-X मॉड्यूल रिपॉज़िटरी (इन सभी को अपने रूट मैनेजर से इंस्टॉल करें)।
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: VD171 के Android पारिस्थितिकी तंत्र का घर और कैटलॉग.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop फ़िंगरप्रिंट का एक डेटासेट ([@T3SL4](https://github.com/0x11DFE) का फ़ोर्क)।
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: एक छोटे Go CLI से Telegram को ऑब्जेक्ट स्टोर के रूप में उपयोग करें।
 
@@ -183,6 +184,7 @@ VD Backup **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** इ�
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

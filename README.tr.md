@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/tr/home-dark.png) | ![Apps](docs/screenshots/tr/apps-dark.png) | ![Schedule](docs/screenshots/tr/schedule-dark.png) |
+| <img src="docs/screenshots/tr/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/tr/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/tr/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Hedefler** | **Ayarlar** | **Etkinlik günlüğü** |
-| ![Destinations](docs/screenshots/tr/destinations-dark.png) | ![Settings](docs/screenshots/tr/settings-dark.png) | ![Activity log](docs/screenshots/tr/activitylog-dark.png) |
+| <img src="docs/screenshots/tr/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/tr/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/tr/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -181,7 +182,7 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: tekli, toplu ve bölünmüş APK'lar için sürtünmesiz bir root sideload yükleyicisi, Play Protect doğrulayıcı anahtarı ve kurulum kaynağı sahteciliği ile birlikte.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: bir cihaz yöntem hata ayıklayıcısı: her öğeyi, onu okuyabilen her yöntemle okur ve bunları yan yana karşılaştırır.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU/APatch/Magisk modüllerine gömülü, flash'sız, artımlı bir kendini güncelleme motoru.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: MMRL/WebUI-X modül depomuz (bunların hepsini root yöneticinizden yükleyin).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: VD171'in Android ekosisteminin evi ve kataloğu.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: Pixel build.prop parmak izlerinden oluşan bir veri kümesi ([@T3SL4](https://github.com/0x11DFE) fork'u).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: Telegram'ı küçük bir Go CLI'sinden nesne deposu olarak kullanın.
 
@@ -189,6 +190,7 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/cs/home-dark.png) | ![Apps](docs/screenshots/cs/apps-dark.png) | ![Schedule](docs/screenshots/cs/schedule-dark.png) |
+| <img src="docs/screenshots/cs/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/cs/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/cs/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Cíle** | **Nastavení** | **Protokol aktivity** |
-| ![Destinations](docs/screenshots/cs/destinations-dark.png) | ![Settings](docs/screenshots/cs/settings-dark.png) | ![Activity log](docs/screenshots/cs/activitylog-dark.png) |
+| <img src="docs/screenshots/cs/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/cs/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/cs/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -180,7 +181,7 @@ zůstává platný jako záloha.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: bezproblémový rootový sideload instalátor pro jednotlivé, dávkové a rozdělené APK, s přepínačem ověřování Play Protect a podvržením zdroje instalace.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: debugger metod zařízení: čte každou položku všemi metodami, které ji dokážou přečíst, a porovnává je vedle sebe.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: bezflashový, inkrementální engine pro samoaktualizaci, vestavěný do modulů KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: náš repozitář modulů MMRL/WebUI-X (nainstalujte je všechny ze svého správce rootu).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: domov a katalog ekosystému Androidu od VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: datová sada otisků build.prop ze zařízení Pixel (fork od [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: použijte Telegram jako úložiště objektů z drobného Go CLI.
 
@@ -188,6 +189,7 @@ zůstává platný jako záloha.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

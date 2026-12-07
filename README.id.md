@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/id/home-dark.png) | ![Apps](docs/screenshots/id/apps-dark.png) | ![Schedule](docs/screenshots/id/schedule-dark.png) |
+| <img src="docs/screenshots/id/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/id/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/id/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Tujuan** | **Pengaturan** | **Log aktivitas** |
-| ![Destinations](docs/screenshots/id/destinations-dark.png) | ![Settings](docs/screenshots/id/settings-dark.png) | ![Activity log](docs/screenshots/id/activitylog-dark.png) |
+| <img src="docs/screenshots/id/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/id/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/id/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -177,7 +178,7 @@ penurunan versi diblokir, `.zip` lengkap tetap valid sebagai cadangan.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: sebuah pemasang sideload ber-root tanpa hambatan untuk APK tunggal, batch, dan split, dengan sakelar verifier Play Protect dan pemalsuan sumber pemasangan.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: sebuah debugger metode perangkat: membaca setiap item melalui setiap metode yang dapat membacanya dan membandingkannya berdampingan.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: sebuah mesin pembaruan-mandiri inkremental tanpa flash, tertanam di dalam modul KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: repositori modul MMRL/WebUI-X kami (pasang semua ini dari pengelola root Anda).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: rumah dan katalog ekosistem Android VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: sebuah dataset fingerprint build.prop Pixel (fork dari [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: gunakan Telegram sebagai penyimpanan objek dari sebuah CLI Go mungil.
 
@@ -185,6 +186,7 @@ penurunan versi diblokir, `.zip` lengkap tetap valid sebagai cadangan.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

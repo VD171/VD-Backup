@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/nl/home-dark.png) | ![Apps](docs/screenshots/nl/apps-dark.png) | ![Schedule](docs/screenshots/nl/schedule-dark.png) |
+| <img src="docs/screenshots/nl/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/nl/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/nl/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Bestemmingen** | **Instellingen** | **Activiteitenlogboek** |
-| ![Destinations](docs/screenshots/nl/destinations-dark.png) | ![Settings](docs/screenshots/nl/settings-dark.png) | ![Activity log](docs/screenshots/nl/activitylog-dark.png) |
+| <img src="docs/screenshots/nl/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/nl/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/nl/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -190,7 +191,7 @@ downgrades worden geblokkeerd, de volledige `.zip` blijft geldig als terugval.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: een wrijvingsloze root-sideload-installer voor losse, batch- en split-APK's, met een Play Protect-verifier-schakelaar en vervalsing van de installatiebron.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: een debugger voor apparaatmethoden: leest elk item via elke methode die het kan lezen en vergelijkt ze naast elkaar.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: een flashloze, incrementele zelfupdate-engine, ingebed in KernelSU/APatch/Magisk-modules.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: onze MMRL/WebUI-X-module-repository (installeer deze allemaal vanuit je root-manager).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: de thuisbasis en catalogus van het Android-ecosysteem van VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: een dataset van Pixel-build.prop-fingerprints (fork van [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: gebruik Telegram als objectopslag vanuit een kleine Go-CLI.
 
@@ -198,6 +199,7 @@ downgrades worden geblokkeerd, de volledige `.zip` blijft geldig als terugval.
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721

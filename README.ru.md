@@ -11,6 +11,7 @@
 
    Site           : https://vd171.ru
    Site           : https://vd.priv8.ru
+   Site           : https://vd171.github.io/VD-Modules/
    Source         : https://github.com/VD171/VD-Backup
    GitHub         : @VD171 https://github.com/VD171
    XDA-Developers : @VD171 https://xdaforums.com/m/vd171.4699873/
@@ -55,9 +56,9 @@
 
 | Home | Apps | Schedule |
 |:---:|:---:|:---:|
-| ![Home](docs/screenshots/ru/home-dark.png) | ![Apps](docs/screenshots/ru/apps-dark.png) | ![Schedule](docs/screenshots/ru/schedule-dark.png) |
+| <img src="docs/screenshots/ru/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/ru/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/ru/schedule-dark.png" alt="Schedule" width="100%"> |
 | **Назначения** | **Настройки** | **Журнал активности** |
-| ![Destinations](docs/screenshots/ru/destinations-dark.png) | ![Settings](docs/screenshots/ru/settings-dark.png) | ![Activity log](docs/screenshots/ru/activitylog-dark.png) |
+| <img src="docs/screenshots/ru/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/ru/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/ru/activitylog-dark.png" alt="Activity log" width="100%"> |
 
 ---
 
@@ -193,7 +194,7 @@ VD Backup поставляется с движком **[VDLiveUpdate](https://gi
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: беспроблемный root-установщик sideload для одиночных, пакетных и раздельных APK, с переключателем верификатора Play Protect и подменой источника установки.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: отладчик методов устройства: читает каждый элемент всеми методами, которые могут его прочитать, и сравнивает их бок о бок.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: безфлешевый инкрементальный движок самообновления, встроенный в модули KernelSU/APatch/Magisk.
-- **[VD-Modules](https://github.com/VD171/VD-Modules)**: наш репозиторий модулей MMRL/WebUI-X (установите их все из своего менеджера root).
+- **[VD-Modules](https://github.com/VD171/VD-Modules)**: дом и каталог Android-экосистемы VD171.
 - **[build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: набор данных отпечатков build.prop устройств Pixel (форк [@T3SL4](https://github.com/0x11DFE)).
 - **[mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: используйте Telegram как объектное хранилище из крошечного Go CLI.
 
@@ -201,6 +202,7 @@ VD Backup поставляется с движком **[VDLiveUpdate](https://gi
 
 - https://vd171.ru
 - https://vd.priv8.ru
+- https://vd171.github.io/VD-Modules/
 - **Telegram:** @VD_Priv8 https://t.me/VD_Priv8
 - **Channel:** @Priv8_VD https://t.me/Priv8_VD
 - **Discord:** @VD.Priv8 https://discord.com/users/1296831918989639721
