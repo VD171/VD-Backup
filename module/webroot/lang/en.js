@@ -106,6 +106,7 @@ window.__I18N_EN = {
   "msg_err_no_space": "Not enough free space at the destination. To back up a large set, send it to a remote (Telegram, an rclone cloud, or SFTP/SMB) so only one app needs room at a time, or free up space first.",
   "msg_batch_done": "${n} of ${of} done",
   "msg_batch_failed_head": "${n} apps could not be backed up:",
+  "msg_batch_skipped": "${n} skipped (root manager or not installed)",
   "phase_starting": "Starting",
   "phase_preparing": "Preparing",
   "phase_apk": "APK",

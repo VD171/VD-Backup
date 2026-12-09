@@ -207,11 +207,11 @@ installationskälle-alternativen `"spoof_installer"` (standard från config, sä
 Play Store vid installationstillfället) och `"deep_spoof": true` (avancerat tillval, förfalskar även det
 initierande paketet och paketkällan genom att redigera paketdatabasen, tillämpas efter en omstart),
 `"as_system": true` (montera den säkerhetskopierade APK:en/APK:erna som en systemapp i stället för
-att installera dem; appen blir en systemapp vid nästa omstart, när en boot-hook tillämpar den
-säkerhetskopierade datan som en data-only-återställning; krypterad data skjuts inte upp och
+att installera dem, så appen blir en systemapp vid nästa omstart, när en boot-hook tillämpar den
+säkerhetskopierade datan som en data-only-återställning. Krypterad data skjuts inte upp och
 återställs för hand efter omstarten) och `"data_only": true` (återställer bara datan till en app
 som redan finns, används av den boot-hooken). `sysrestore-sweep` är själva den boot-hooken (körs
-från service.sh vid uppstart; tillämpar varje väntande återställning-som-system så snart appen har
+från service.sh vid uppstart och tillämpar varje väntande återställning-som-system så snart appen har
 ett uid). `import` tar `"from": "neo" | "databackup"` och, för en krypterad Neo-backup, `"password"`.
 
 ### `schedule-set`-args
@@ -246,7 +246,7 @@ målapps **senaste** säkerhetskopia (eller en uttrycklig `ref`) och **skriver �
 vid varje körning**: det är avsiktligt och ett tillval, så ställ in det bara på en direkt begäran från
 användaren.
 
-Rikta in dig på användare med antingen `user` (ett enda Android-användar-id, standard 0, ägaren) eller `users`: en array av id:n, eller strängen `"all"` för att täcka varje användare som finns vid körning, så att en arbetsprofil som läggs till senare fortfarande säkerhetskopieras. Jobbet kör en säkerhetskopia per användare; anger du inget av fälten används ägaren (användare 0).
+Rikta in dig på användare med antingen `user` (ett enda Android-användar-id, standard 0, ägaren) eller `users`: en array av id:n, eller strängen `"all"` för att täcka varje användare som finns vid körning, så att en arbetsprofil som läggs till senare fortfarande säkerhetskopieras. Jobbet kör en säkerhetskopia per användare. Anger du inget av fälten används ägaren (användare 0).
 
 ### Schemaläggningsgrindar
 

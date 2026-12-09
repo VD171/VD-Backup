@@ -208,11 +208,11 @@ ve kurulum kaynağı seçenekleri `"spoof_installer"` (yapılandırmadan varsay�
 sırasında yükleyiciyi Play Store olarak ayarlar) ve `"deep_spoof": true` (gelişmiş katılımlı;
 ayrıca paket veritabanını düzenleyerek başlatan paketi ve paket kaynağını sahteler, yeniden
 başlatmadan sonra uygulanır), `"as_system": true` (yedeklenen APK'yı/APK'ları kurmak yerine bir
-sistem uygulaması olarak bağlar; uygulama bir sonraki yeniden başlatmada sistem uygulaması olur, o
-sırada bir boot hook'u yedeklenen veriyi yalnızca-veri (data-only) geri yüklemesi olarak uygular;
-şifreli veri ertelenmez ve yeniden başlatmadan sonra elle geri yüklenir) ve `"data_only": true`
+sistem uygulaması olarak bağlar, böylece uygulama bir sonraki yeniden başlatmada sistem uygulaması olur, o
+sırada bir boot hook'u yedeklenen veriyi yalnızca-veri (data-only) geri yüklemesi olarak uygular.
+Şifreli veri ertelenmez ve yeniden başlatmadan sonra elle geri yüklenir) ve `"data_only": true`
 (yalnızca veriyi zaten mevcut bir uygulamaya geri yükler, o boot hook'u tarafından kullanılır).
-`sysrestore-sweep` o boot hook'unun kendisidir (açılışta service.sh'ten çalışır; uygulama bir uid'e
+`sysrestore-sweep` o boot hook'unun kendisidir (açılışta service.sh'ten çalışıp uygulama bir uid'e
 sahip olur olmaz bekleyen her sistem-olarak-geri-yüklemeyi uygular). `import`, `"from": "neo" |
 "databackup"` alır ve şifrelenmiş bir Neo yedeği için `"password"`.
 
@@ -248,7 +248,7 @@ Hedef için `package`, `packages` veya `all` değerlerinden tam olarak **birini*
 yükler ve **her çalıştırmada uygulamanın mevcut verilerinin üzerine yazar**: bu, kasıtlı ve
 isteğe bağlıdır, bu yüzden yalnızca doğrudan bir kullanıcı isteği üzerine ayarlayın.
 
-Kullanıcıları ya `user` (tek bir Android kullanıcı kimliği, varsayılan 0, sahip) ya da `users` ile hedefleyin: bir kimlik dizisi veya çalışma zamanında mevcut her kullanıcıyı kapsamak için `"all"` dizesi, böylece sonradan eklenen bir iş profili de yedeklenir. İş, kullanıcı başına bir yedek çalıştırır; hiçbir alanı vermezseniz sahibi (kullanıcı 0) kullanır.
+Kullanıcıları ya `user` (tek bir Android kullanıcı kimliği, varsayılan 0, sahip) ya da `users` ile hedefleyin: bir kimlik dizisi veya çalışma zamanında mevcut her kullanıcıyı kapsamak için `"all"` dizesi, böylece sonradan eklenen bir iş profili de yedeklenir. İş, kullanıcı başına bir yedek çalıştırır. Hiçbir alanı vermezseniz sahibi (kullanıcı 0) kullanır.
 
 ### Zamanlayıcı kapılama
 

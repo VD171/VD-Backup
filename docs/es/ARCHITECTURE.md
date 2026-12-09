@@ -105,7 +105,7 @@ desarrollo no están cubiertas. Desde la primera versión pública en adelante, 
   "aquí vive un backup" siga funcionando. Se guarda dos veces un stub de listado diminuto, cifrado
   con una clave del dispositivo (la WebUI lista rápido sin la passphrase) y con la passphrase (un
   backup movido a otro dispositivo sigue siendo listable allí). El directorio conserva su nombre
-  `<package>/<timestamp>`, así que el paquete es lo único que la ruta todavía revela; todo lo demás
+  `<package>/<timestamp>`, así que el paquete es lo único que la ruta todavía revela, y todo lo demás
   queda sellado.
 - **Restauración compatible hacia adelante.** La restauración nunca rechaza un backup por ser antiguo, y un
   VDBackup más antiguo silenciosamente omite tipos de ítem que no conoce en vez de fallar. Un VDBackup más nuevo

@@ -105,7 +105,7 @@ derlemeleri kapsanmaz. İlk genel sürümden itibaren, aşağıdaki söz mutlakt
   var" yolu hâlâ çalışır. Küçücük bir listeleme saplaması iki kez tutulur, bir cihaz anahtarıyla
   şifrelenir (WebUI parola olmadan hızlıca listeler) ve parolayla (başka bir cihaza taşınan bir
   yedek orada listelenebilir kalır). Dizin, `<package>/<timestamp>` adını korur, dolayısıyla
-  paket, yolun hâlâ açığa çıkardığı tek şeydir; geri kalan her şey mühürlüdür.
+  paket, yolun hâlâ açığa çıkardığı tek şeydir ve geri kalan her şey mühürlüdür.
 - **İleriye dönük uyumlu geri yükleme.** Geri yükleme bir yedeği eski olduğu için asla reddetmez ve
   daha eski bir VDBackup, bilmediği öğe türlerini başarısız olmak yerine sessizce atlar. Bu nedenle daha yeni bir
   VDBackup, herhangi bir daha eski yedeği geri yükler ve standart biçimli arşivler her durumda elle

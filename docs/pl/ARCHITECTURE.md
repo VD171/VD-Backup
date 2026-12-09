@@ -105,7 +105,7 @@ objęte. Od pierwszego publicznego wydania obietnica poniżej jest absolutna:
   działała. Drobny skrawek listowania jest przechowywany dwukrotnie, zaszyfrowany kluczem
   urządzenia (WebUI listuje szybko bez hasła) oraz hasłem (kopia przeniesiona na inne urządzenie
   pozostaje tam możliwa do wylistowania). Katalog zachowuje swoją nazwę `<package>/<timestamp>`,
-  więc pakiet jest jedyną rzeczą, którą ścieżka nadal ujawnia; cała reszta jest zapieczętowana.
+  więc pakiet jest jedyną rzeczą, którą ścieżka nadal ujawnia, a cała reszta jest zapieczętowana.
 - **Przywracanie zgodne w przód.** Przywracanie nigdy nie odrzuca kopii zapasowej z powodu jej wieku, a
   starszy VDBackup po cichu pomija typy elementów, których nie zna, zamiast zawodzić. Nowszy
   VDBackup przywraca zatem każdą starszą kopię zapasową, a archiwa w standardowym formacie i tak pozostają

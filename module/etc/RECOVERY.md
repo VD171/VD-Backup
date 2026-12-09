@@ -37,10 +37,10 @@ optionally encrypted with a trailing `.age`.
 **If the data is encrypted**, the metadata is encrypted too, so none of it leaks to
 anyone who only has the files. The folder then also holds `manifest.full.age` (the full
 manifest) and two small `stub.*.age` files. `manifest.json` is only a tiny non-sensitive
-marker in that case; the real details are in `manifest.full.age`. Everything portable
+marker in that case, and the real details are in `manifest.full.age`. Everything portable
 (the data archives and `manifest.full.age`) decrypts with just your **passphrase**, see
 step 1. The `stub.dev.age` / `stub.pass.age` files are only the module's on-device listing
-cache; you can ignore them on a PC.
+cache. You can ignore them on a PC.
 
 ## Tools you may need
 
@@ -98,7 +98,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   are inside the tar (and are reapplied properly only when you restore on Android).
 - `manifest.json` describes exactly what each file is, the app version and the
   original owner/context. It is the source of truth. For an encrypted backup the full
-  manifest is `manifest.full.age` (decrypt it as in step 1); the plaintext `manifest.json`
+  manifest is `manifest.full.age` (decrypt it as in step 1), and the plaintext `manifest.json`
   is only a small marker and carries no sensitive data.
 - Nothing here is tied to a specific device: the same passphrase works on any machine.
 

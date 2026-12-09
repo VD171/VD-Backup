@@ -208,7 +208,7 @@ pour snapshot/mirror, `"password"` pour une sauvegarde chiffrée, `"ssaid"` (opt
 d'installation `"spoof_installer"` (par défaut depuis la config, définit l'installateur sur le Play Store au
 moment de l'installation) et `"deep_spoof": true` (avancé, opt-in, forge aussi le paquet et la source du
 paquet à l'origine de l'installation en modifiant la base de données des paquets, s'applique après un
-redémarrage), `"as_system": true` (monter le(s) APK sauvegardé(s) en tant qu'app système au lieu de les installer; l'app devient une app système au prochain redémarrage, quand un hook de démarrage applique les données sauvegardées comme une restauration de données seules; les données chiffrées ne sont pas différées et sont restaurées à la main après le redémarrage) et `"data_only": true` (restaurer seulement les données vers une app déjà présente, utilisé par ce hook de démarrage). `sysrestore-sweep` est ce hook de démarrage lui-même (lancé depuis service.sh au démarrage; applique chaque restauration-en-système en attente dès que l'app a un uid). `import` prend `"from": "neo" | "databackup"` et, pour une sauvegarde Neo chiffrée,
+redémarrage), `"as_system": true` (monter le(s) APK sauvegardé(s) en tant qu'app système au lieu de les installer, si bien que l'app devient une app système au prochain redémarrage, quand un hook de démarrage applique les données sauvegardées comme une restauration de données seules, les données chiffrées n'étant pas différées mais restaurées à la main après le redémarrage) et `"data_only": true` (restaurer seulement les données vers une app déjà présente, utilisé par ce hook de démarrage). `sysrestore-sweep` est ce hook de démarrage lui-même (lancé depuis service.sh au démarrage, appliquant chaque restauration-en-système en attente dès que l'app a un uid). `import` prend `"from": "neo" | "databackup"` et, pour une sauvegarde Neo chiffrée,
 `"password"`.
 
 ### Args de `schedule-set`
@@ -245,7 +245,7 @@ chaque exécution**: c'est délibéré et opt-in, ne la définissez donc que sur
 Ciblez les utilisateurs avec soit `user` (un seul id d'utilisateur Android, par défaut 0, le propriétaire),
 soit `users` : un tableau d'ids, ou la chaîne `"all"` pour couvrir chaque utilisateur présent à l'exécution,
 afin qu'un profil professionnel ajouté plus tard soit toujours sauvegardé. La tâche exécute une sauvegarde
-par utilisateur ; ne donnez aucun des deux champs et elle utilise le propriétaire (utilisateur 0).
+par utilisateur. Ne donnez aucun des deux champs et elle utilise le propriétaire (utilisateur 0).
 
 ### Conditionnement du planificateur
 

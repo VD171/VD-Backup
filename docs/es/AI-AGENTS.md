@@ -206,7 +206,7 @@ locales llenan `n`/`of`/`cur`. Los labels de fase incluyen la fase de sello de c
 para un backup cifrado, `"ssaid"` (opt-in) y las opciones de origen de instalación `"spoof_installer"`
 (por defecto desde la config, fija el instalador como Play Store en el momento de la instalación) y
 `"deep_spoof": true` (opt-in avanzado, además falsifica el paquete iniciador y el origen del paquete
-editando la base de datos de paquetes, se aplica tras un reboot), `"as_system": true` (monta el/los APK respaldados como una app de sistema en lugar de instalarlos; la app pasa a ser una app de sistema en el próximo reboot, cuando un hook de arranque aplica los datos respaldados como una restauración de solo datos; los datos cifrados no se difieren y se restauran a mano tras el reboot) y `"data_only": true` (restaura solo los datos a una app ya presente, usado por ese hook de arranque). `sysrestore-sweep` es ese propio hook de arranque (ejecutado desde service.sh en el arranque; aplica cada restauración-como-sistema pendiente en cuanto la app tiene un uid). `import` recibe
+editando la base de datos de paquetes, se aplica tras un reboot), `"as_system": true` (monta el/los APK respaldados como una app de sistema en lugar de instalarlos, por lo que la app pasa a ser una app de sistema en el próximo reboot, cuando un hook de arranque aplica los datos respaldados como una restauración de solo datos, y los datos cifrados no se difieren, sino que se restauran a mano tras el reboot) y `"data_only": true` (restaura solo los datos a una app ya presente, usado por ese hook de arranque). `sysrestore-sweep` es ese propio hook de arranque (ejecutado desde service.sh en el arranque, aplicando cada restauración-como-sistema pendiente en cuanto la app tiene un uid). `import` recibe
 `"from": "neo" | "databackup"` y, para un backup Neo cifrado, `"password"`.
 
 ### Args de `schedule-set`
@@ -244,7 +244,7 @@ solo a petición directa del usuario.
 Define los usuarios objetivo con `user` (un único id de usuario de Android, predeterminado 0,
 el propietario) o `users`: un array de ids, o la cadena `"all"` para cubrir cada usuario
 presente al momento de ejecutar, de modo que un perfil de trabajo añadido después se siga
-respaldando. El trabajo ejecuta un backup por usuario; si no das ninguno de los dos campos,
+respaldando. El trabajo ejecuta un backup por usuario. Si no das ninguno de los dos campos,
 usa el propietario (usuario 0).
 
 ### Gating del programador

@@ -206,7 +206,7 @@ e, per i trasferimenti cloud, **`transfer`** e **`mirror <item>`**.
 snapshot/mirror, `"password"` per un backup cifrato, `"ssaid"` (opt-in), e le opzioni di
 origine di installazione `"spoof_installer"` (predefinito dalla config, imposta l'installer sul
 Play Store al momento dell'installazione) e `"deep_spoof": true` (opt-in avanzato, forgia anche il
-pacchetto e l'origine iniziatori modificando il database dei pacchetti, si applica dopo un riavvio), `"as_system": true` (monta l'APK (o gli APK) di cui si è fatto il backup come app di sistema invece di installarli; l'app diventa un'app di sistema al riavvio successivo, quando un hook di boot applica i dati salvati come un ripristino solo-dati; i dati cifrati non sono rimandati e vengono ripristinati a mano dopo il riavvio) e `"data_only": true` (ripristina solo i dati su un'app già presente, usato da quell'hook di boot). `sysrestore-sweep` è quell'hook di boot stesso (eseguito da service.sh al boot; applica ogni ripristino-come-sistema in sospeso una volta che l'app ha un uid).
+pacchetto e l'origine iniziatori modificando il database dei pacchetti, si applica dopo un riavvio), `"as_system": true` (monta l'APK (o gli APK) di cui si è fatto il backup come app di sistema invece di installarli, quindi l'app diventa un'app di sistema al riavvio successivo, quando un hook di boot applica i dati salvati come un ripristino solo-dati, con i dati cifrati non rimandati ma ripristinati a mano dopo il riavvio) e `"data_only": true` (ripristina solo i dati su un'app già presente, usato da quell'hook di boot). `sysrestore-sweep` è quell'hook di boot stesso (eseguito da service.sh al boot, applicando ogni ripristino-come-sistema in sospeso una volta che l'app ha un uid).
 `import` prende `"from": "neo" | "databackup"` e, per un backup Neo cifrato, `"password"`.
 
 ### Args di `schedule-set`
@@ -243,7 +243,7 @@ esecuzione**: è deliberato e opt-in, quindi impostalo solo su richiesta diretta
 Indirizza gli utenti con `user` (un singolo id utente Android, default 0, il proprietario) o `users`:
 un array di id, oppure la stringa `"all"` per coprire ogni utente presente al momento dell'esecuzione,
 così che un profilo di lavoro aggiunto in seguito venga comunque sottoposto a backup. Il lavoro esegue
-un backup per utente; non fornire nessuno dei due campi e userà il proprietario (utente 0).
+un backup per utente. Non fornire nessuno dei due campi e userà il proprietario (utente 0).
 
 ### Gating dello scheduler
 

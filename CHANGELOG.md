@@ -27,6 +27,30 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.24
+
+Improved:
+
+- Batch backups and restores now show an estimated time remaining, updated as the batch runs.
+
+Fixed:
+
+- A backup could stall forever at the "freezing" step, and cleanup could hang, when another process on the device was stuck in an uninterruptible state. Those checks are now fail-safe and never block, so a backup always makes progress.
+
+- English users no longer see a raw message key when a batch skips an app; the "skipped" notice is shown properly.
+
+- The cooling notice shown during thermal throttling now reports the correct batch progress.
+
+Hardened:
+
+- Restoring the root environment (/data/adb) now takes a rollback snapshot of exactly the paths it will overwrite before it writes anything, so the restore is reversible; if the snapshot cannot be taken, the restore aborts rather than overwrite unrecoverably.
+
+- A package name is now escaped wherever it is matched against the system databases, so it always matches that exact package and never a similarly named one.
+
+- The internal apply-busy marker is written atomically, so an interrupted operation no longer leaves a stale marker behind.
+
+- The WebUI "authorize" link accepts only secure (https) and loopback addresses.
+
 ## v1.23
 
 New:
@@ -546,7 +570,7 @@ WebUI:
 - Choose what to include and toggle verify or dry-run per backup, choose a test-only
   restore that extracts to staging without touching the live app.
 - Light/dark theme, an accent-colour picker, language selector, an About tab (with the
-  sibling projects and the bundled-binary audit manifest), a folder picker for the local
+  related VD modules and the bundled-binary audit manifest), a folder picker for the local
   destination, localized operation progress with instant feedback, and modern in-app
   dialogs (no system alert/confirm pop-ups).
 - Back-button navigation returns to the previous tab and closes dialogs first, dialogs are

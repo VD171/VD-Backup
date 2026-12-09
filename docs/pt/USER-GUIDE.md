@@ -282,7 +282,7 @@ Quando um backup é criptografado, seus **metadados também são selados**, as p
 rótulo do app, os tamanhos dos arquivos e a lista de arquivos são todos criptografados, então
 quem conseguir apenas os arquivos (uma cópia na nuvem, um cartão SD removido) não aprende nada
 com eles. A WebUI ainda lista seus backups criptografados instantaneamente, porque um pequeno
-stub de listagem é guardado criptografado com uma chave exclusiva do dispositivo; um backup
+stub de listagem é guardado criptografado com uma chave exclusiva do dispositivo, e um backup
 movido para outro dispositivo continua listável lá assim que você digita sua passphrase. Apenas
 o nome do pacote do app fica visível no nome da pasta, então os backups permanecem portáveis e
 fáceis de gerenciar.
@@ -422,7 +422,7 @@ Opções úteis de restauração:
 - **Restaurar como app de sistema**: para um app que era um app de sistema, marque **Restaurar como app de
   sistema** na tela de restauração. Em vez de instalá-lo em `/data`, o VDBackup monta o APK do backup (e
   seus splits) sob `/system`, então o sistema o reconhece como um app de sistema real no **próximo reboot**,
-  e os dados dele são aplicados nessa hora. Um reboot é necessário; os dados de um backup criptografado são
+  e os dados dele são aplicados nessa hora. Um reboot é necessário, e os dados de um backup criptografado são
   restaurados à mão após esse reboot. Como em qualquer app montado como sistema, considere escondê-lo com
   **HMA-OSS** e seu caminho de montagem com **SUSFS**.
 
@@ -465,7 +465,7 @@ o caminho. O seletor mostra um atalho para cada volume de armazenamento, então 
 armazenamento interno ou em um **cartão SD ou unidade USB** removível; destinos que não permaneceriam
 criptografados em repouso (caminhos de sistema como `/data/adb`) são recusados. Para um destino **remoto** (uma nuvem
 ou um remote rclone), o campo opcional **path** é uma subpasta no remote para guardar os backups, por
-exemplo `Backups/Phone`, em vez da sua raiz; deixe vazio para usar a raiz. Cada app ainda recebe a sua
+exemplo `Backups/Phone`, em vez da sua raiz. Deixe vazio para usar a raiz. Cada app ainda recebe a sua
 própria pasta dentro dela.
 
 O transporte remoto é feito pelas ferramentas embarcadas:
@@ -534,7 +534,7 @@ agendador você define um job com:
 - um **alvo**: um único app, um conjunto de apps, ou **todos os apps** (menos a lista de
   apps excluídos), e os itens/modo a usar,
 - os **usuários para backup**: num dispositivo com mais de um usuário, escolha usuários específicos ou
-  **Todos os usuários** (que também cobre um usuário adicionado depois, como um perfil de trabalho); o job
+  **Todos os usuários** (que também cobre um usuário adicionado depois, como um perfil de trabalho), e o job
   então roda um backup por usuário,
 - uma **ação**: **Fazer backup** (o padrão) ou **Restaurar o mais recente**, que restaura o backup mais
   recente de cada app-alvo,

@@ -38,10 +38,10 @@ optional verschlüsselt mit einem nachgestellten `.age`.
 nichts davon an jemanden gelangt, der nur die Dateien hat. Der Ordner enthält dann
 zusätzlich `manifest.full.age` (das vollständige Manifest) und zwei kleine
 `stub.*.age`-Dateien. `manifest.json` ist in diesem Fall nur ein winziger, nicht sensibler
-Marker; die eigentlichen Details stehen in `manifest.full.age`. Alles Portable (die
+Marker, und die eigentlichen Details stehen in `manifest.full.age`. Alles Portable (die
 Datenarchive und `manifest.full.age`) wird allein mit deiner **Passphrase** entschlüsselt -
 siehe Schritt 1. Die Dateien `stub.dev.age` / `stub.pass.age` sind nur der geräteinterne
-Auflistungs-Cache des Moduls; auf einem PC kannst du sie ignorieren.
+Auflistungs-Cache des Moduls. Auf einem PC kannst du sie ignorieren.
 
 ## Werkzeuge, die du brauchen könntest
 
@@ -101,7 +101,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 - `manifest.json` beschreibt genau, was jede Datei ist, die App-Version und den
   ursprünglichen Eigentümer/Kontext. Es ist die Quelle der Wahrheit. Bei einem
   verschlüsselten Backup ist das vollständige Manifest `manifest.full.age` (entschlüssele
-  es wie in Schritt 1); die Klartext-`manifest.json` ist nur ein kleiner Marker und enthält
+  es wie in Schritt 1), und die Klartext-`manifest.json` ist nur ein kleiner Marker und enthält
   keine sensiblen Daten.
 - Nichts hier ist an ein bestimmtes Gerät gebunden: dieselbe Passphrase funktioniert auf
   jeder Maschine.

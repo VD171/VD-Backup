@@ -205,7 +205,7 @@ oraz, dla transferów chmurowych, **`transfer`** i **`mirror <item>`**.
 snapshot/mirror, `"password"` dla zaszyfrowanej kopii, `"ssaid"` (opt-in) oraz opcje źródła
 instalacji `"spoof_installer"` (domyślnie z config, ustawia instalatora na Sklep Play w czasie
 instalacji) i `"deep_spoof": true` (zaawansowany opt-in, fałszuje też pakiet inicjujący i źródło
-pakietu, edytując bazę pakietów, stosuje się po restarcie), `"as_system": true` (montuje zarchiwizowany APK (lub APK-i) jako aplikację systemową zamiast je instalować; aplikacja staje się systemową przy następnym restarcie, gdy hak rozruchowy stosuje zarchiwizowane dane jako przywracanie tylko-danych; zaszyfrowane dane nie są odraczane i są przywracane ręcznie po restarcie) oraz `"data_only": true` (przywraca tylko dane do już obecnej aplikacji, używane przez ten hak rozruchowy). `sysrestore-sweep` to właśnie ten hak rozruchowy (uruchamiany z service.sh przy rozruchu; stosuje każde oczekujące przywracanie-jako-system, gdy aplikacja uzyska uid). `import` bierze `"from": "neo" | "databackup"`
+pakietu, edytując bazę pakietów, stosuje się po restarcie), `"as_system": true` (montuje zarchiwizowany APK (lub APK-i) jako aplikację systemową zamiast je instalować, więc aplikacja staje się systemową przy następnym restarcie, gdy hak rozruchowy stosuje zarchiwizowane dane jako przywracanie tylko-danych, przy czym zaszyfrowane dane nie są odraczane, lecz przywracane ręcznie po restarcie) oraz `"data_only": true` (przywraca tylko dane do już obecnej aplikacji, używane przez ten hak rozruchowy). `sysrestore-sweep` to właśnie ten hak rozruchowy (uruchamiany z service.sh przy rozruchu, stosując każde oczekujące przywracanie-jako-system, gdy aplikacja uzyska uid). `import` bierze `"from": "neo" | "databackup"`
 oraz, dla zaszyfrowanej kopii Neo, `"password"`.
 
 ### Argumenty `schedule-set`
@@ -243,7 +243,7 @@ uruchomieniu**: jest to zamierzone i opcjonalne (opt-in), więc ustawiaj je tylk
 Użytkowników wskazujesz albo przez `user` (pojedynczy identyfikator użytkownika Androida, domyślnie 0,
 właściciel), albo przez `users`: tablicę identyfikatorów lub ciąg `"all"`, aby objąć każdego użytkownika
 obecnego w czasie uruchomienia, dzięki czemu profil służbowy dodany później również jest objęty kopią.
-Zadanie wykonuje jedną kopię na użytkownika; nie podaj żadnego z tych pól, a użyje właściciela (użytkownik 0).
+Zadanie wykonuje jedną kopię na użytkownika. Nie podaj żadnego z tych pól, a użyje właściciela (użytkownik 0).
 
 ### Bramkowanie harmonogramu
 

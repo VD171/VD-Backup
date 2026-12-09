@@ -105,7 +105,7 @@ release pubblica in poi, la promessa qui sotto è assoluta:
   continui a funzionare. Un minuscolo stub di listing è conservato due volte, cifrato con una chiave
   del dispositivo (la WebUI elenca velocemente senza la passphrase) e con la passphrase (un backup
   spostato su un altro dispositivo resta elencabile lì). La directory mantiene il suo nome
-  `<package>/<timestamp>`, così il pacchetto è l'unica cosa che il percorso rivela ancora; tutto il
+  `<package>/<timestamp>`, così il pacchetto è l'unica cosa che il percorso rivela ancora, e tutto il
   resto è sigillato.
 - **Ripristino compatibile in avanti.** Il ripristino non rifiuta mai un backup perché vecchio, e un
   VDBackup più vecchio salta silenziosamente i tipi di elemento che non conosce invece di fallire. Un VDBackup più nuovo

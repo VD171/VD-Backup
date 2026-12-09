@@ -207,7 +207,7 @@ snapshot/mirror, `"password"` para um backup criptografado, `"ssaid"` (opt-in), 
 opções de fonte de instalação `"spoof_installer"` (padrão vindo da config, define o instalador como a
 Play Store no momento da instalação) e `"deep_spoof": true` (opt-in avançado, também forja o
 pacote iniciador e a fonte do pacote editando o banco de pacotes, aplica-se após um
-reboot), `"as_system": true` (monta o(s) APK(s) do backup como um app de sistema em vez de instalá-los; o app vira um app de sistema no próximo reboot, quando um hook de boot aplica os dados do backup como uma restauração somente-dados; dados criptografados não são adiados e são restaurados à mão após o reboot) e `"data_only": true` (restaura apenas os dados em um app já presente, usado por esse hook de boot). `sysrestore-sweep` é esse próprio hook de boot (executado a partir do service.sh no boot; aplica cada restauração-como-sistema pendente assim que o app tem um uid). `import` recebe `"from": "neo" | "databackup"` e, para um backup Neo criptografado,
+reboot), `"as_system": true` (monta o(s) APK(s) do backup como um app de sistema em vez de instalá-los, então o app vira um app de sistema no próximo reboot, quando um hook de boot aplica os dados do backup como uma restauração somente-dados, com os dados criptografados não adiados mas restaurados à mão após o reboot) e `"data_only": true` (restaura apenas os dados em um app já presente, usado por esse hook de boot). `sysrestore-sweep` é esse próprio hook de boot (executado a partir do service.sh no boot, aplicando cada restauração-como-sistema pendente assim que o app tem um uid). `import` recebe `"from": "neo" | "databackup"` e, para um backup Neo criptografado,
 `"password"`.
 
 ### Args de `schedule-set`
@@ -244,7 +244,7 @@ pedido direto do usuário.
 
 Direcione os usuários com `user` (um único id de usuário Android, padrão 0, o dono) ou `users`: um array
 de ids, ou a string `"all"` para cobrir todo usuário presente no momento da execução, de modo que um
-perfil de trabalho adicionado depois ainda seja incluído no backup. O job roda um backup por usuário; não
+perfil de trabalho adicionado depois ainda seja incluído no backup. O job roda um backup por usuário. Não
 forneça nenhum dos dois campos e ele usa o dono (usuário 0).
 
 ### Gating do agendador

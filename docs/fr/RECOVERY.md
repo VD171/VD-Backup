@@ -37,10 +37,10 @@ sans ce module. Un dossier de backup contient un `manifest.json`, les APK
 **Si les données sont chiffrées**, les métadonnées le sont aussi, donc rien n'en fuit vers
 quiconque n'a que les fichiers. Le dossier contient alors aussi `manifest.full.age` (le manifeste
 complet) et deux petits fichiers `stub.*.age`. Dans ce cas, `manifest.json` n'est qu'un marqueur
-minuscule et non sensible ; les vrais détails sont dans `manifest.full.age`. Tout ce qui est portable
+minuscule et non sensible, et les vrais détails sont dans `manifest.full.age`. Tout ce qui est portable
 (les archives de données et `manifest.full.age`) se déchiffre avec seulement votre **phrase de passe** -
 voir l'étape 1. Les fichiers `stub.dev.age` / `stub.pass.age` ne sont que le cache de listage de la
-vue de la liste du module sur l'appareil ; vous pouvez les ignorer sur un PC.
+vue de la liste du module sur l'appareil. Vous pouvez les ignorer sur un PC.
 
 ## Outils dont vous pourriez avoir besoin
 
@@ -98,7 +98,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   sont à l'intérieur du tar (et ne sont réappliqués correctement que lorsque vous restaurez sur Android).
 - `manifest.json` décrit exactement ce qu'est chaque fichier, la version de l'application et
   l'owner/contexte d'origine. C'est la source de vérité. Pour un backup chiffré, le manifeste complet
-  est `manifest.full.age` (déchiffrez-le comme à l'étape 1) ; le `manifest.json` en clair n'est qu'un
+  est `manifest.full.age` (déchiffrez-le comme à l'étape 1), et le `manifest.json` en clair n'est qu'un
   petit marqueur et ne porte aucune donnée sensible.
 - Rien ici n'est lié à un appareil spécifique : la même phrase de passe fonctionne sur n'importe quelle
   machine.

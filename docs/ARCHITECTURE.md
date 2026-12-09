@@ -105,7 +105,7 @@ covered. From the first public release forward, the promise below is absolute:
   path still works. A tiny listing stub is kept twice, encrypted to a device key (the
   WebUI lists fast without the passphrase) and to the passphrase (a backup moved to
   another device stays listable there). The directory keeps its `<package>/<timestamp>`
-  name, so the package is the one thing the path still reveals; everything else is sealed.
+  name, so the package is the one thing the path still reveals, and everything else is sealed.
 - **Forward compatible restore.** Restore never rejects a backup for being old, and an
   older VDBackup silently skips item types it does not know rather than failing. A newer
   VDBackup therefore restores any older backup, and the standard-format archives remain

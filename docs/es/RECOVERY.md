@@ -37,10 +37,10 @@ opcionalmente cifrados con una `.age` al final.
 **Si los datos están cifrados**, los metadatos también lo están, así que nada de ellos se
 filtra a quien solo tenga los archivos. La carpeta entonces contiene además `manifest.full.age`
 (el manifest completo) y dos pequeños archivos `stub.*.age`. En ese caso `manifest.json` es solo
-un marcador diminuto no sensible; los detalles reales están en `manifest.full.age`. Todo lo
+un marcador diminuto no sensible, y los detalles reales están en `manifest.full.age`. Todo lo
 portable (los archivos de datos y `manifest.full.age`) se descifra con solo tu **frase de
 cifrado**, ver el paso 1. Los archivos `stub.dev.age` / `stub.pass.age` son solo la caché de
-listado en el dispositivo del módulo; puedes ignorarlos en un PC.
+listado en el dispositivo del módulo. Puedes ignorarlos en un PC.
 
 ## Herramientas que podrías necesitar
 
@@ -98,7 +98,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   están dentro del tar (y se reaplican correctamente solo cuando restauras en Android).
 - `manifest.json` describe exactamente qué es cada archivo, la versión de la app y el
   propietario/contexto original. Es la fuente de verdad. Para un backup cifrado, el manifest
-  completo es `manifest.full.age` (descífralo como en el paso 1); el `manifest.json` en texto
+  completo es `manifest.full.age` (descífralo como en el paso 1), y el `manifest.json` en texto
   claro es solo un marcador pequeño y no contiene datos sensibles.
 - Nada aquí está atado a un dispositivo específico: la misma frase de cifrado funciona en cualquier
   máquina.

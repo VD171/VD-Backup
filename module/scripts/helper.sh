@@ -66,7 +66,7 @@ direct_root() {   # <root>
 # out of its root. Used to scope delete and to validate backup-info. Space-safe (read -r).
 ref_root() {   # <ref>
   case "$1" in
-    *..*) return 0 ;;
+    *..*) return 1 ;;
     /data/media/*/VDBackup/*) printf '%s' "$1" | sed -E 's#(/data/media/[0-9]+/VDBackup)/.*#\1#'; return 0 ;;
   esac
   while IFS= read -r _rr; do

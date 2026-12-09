@@ -37,9 +37,9 @@ tùy chọn được mã hóa với một đuôi `.age`.
 **Nếu dữ liệu được mã hóa**, siêu dữ liệu cũng được mã hóa, nên không có gì trong đó rò rỉ cho bất
 kỳ ai chỉ có các tập tin. Khi đó thư mục còn chứa `manifest.full.age` (manifest đầy đủ) và hai tập
 tin `stub.*.age` nhỏ. Trong trường hợp đó `manifest.json` chỉ là một điểm đánh dấu nhỏ không nhạy
-cảm; các chi tiết thật nằm trong `manifest.full.age`. Mọi thứ khả chuyển (các archive dữ liệu và
+cảm, và các chi tiết thật nằm trong `manifest.full.age`. Mọi thứ khả chuyển (các archive dữ liệu và
 `manifest.full.age`) giải mã chỉ bằng **cụm mật khẩu** của bạn, xem bước 1. Các tập tin
-`stub.dev.age` / `stub.pass.age` chỉ là bộ nhớ đệm liệt kê trên thiết bị của module; bạn có thể bỏ
+`stub.dev.age` / `stub.pass.age` chỉ là bộ nhớ đệm liệt kê trên thiết bị của module. Bạn có thể bỏ
 qua chúng trên một PC.
 
 ## Các công cụ bạn có thể cần
@@ -98,7 +98,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   nằm bên trong tar (và chỉ được áp dụng lại đúng khi bạn restore trên Android).
 - `manifest.json` mô tả chính xác mỗi tập tin là gì, phiên bản ứng dụng và
   chủ sở hữu/context gốc. Nó là nguồn chân lý. Với một bản backup được mã hóa, manifest đầy đủ là
-  `manifest.full.age` (giải mã nó như ở bước 1); `manifest.json` dạng văn bản thuần chỉ là một điểm
+  `manifest.full.age` (giải mã nó như ở bước 1), và `manifest.json` dạng văn bản thuần chỉ là một điểm
   đánh dấu nhỏ và không mang dữ liệu nhạy cảm.
 - Không có gì ở đây bị gắn với một thiết bị cụ thể: cùng cụm mật khẩu hoạt động trên bất kỳ
   máy nào.

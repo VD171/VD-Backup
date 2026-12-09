@@ -105,7 +105,7 @@ veřejného vydání dále je příslib níže absolutní:
   uložena záloha" stále funguje. Drobný výpisový stub je uchováván dvakrát, šifrovaný
   klíčem zařízení (WebUI vypisuje rychle bez heslové fráze) a heslovou frází (záloha
   přesunutá na jiné zařízení tam zůstane vypsatelná). Adresář si ponechává svůj název
-  `<package>/<timestamp>`, takže balíček je to jediné, co cesta stále prozrazuje; vše
+  `<package>/<timestamp>`, takže balíček je to jediné, co cesta stále prozrazuje a vše
   ostatní je zapečetěno.
 - **Dopředně kompatibilní obnova.** Obnova nikdy neodmítne zálohu kvůli jejímu stáří a
   starší VDBackup tiše přeskočí typy položek, které nezná, místo aby selhal. Novější

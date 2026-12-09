@@ -106,7 +106,7 @@ belofte absoluut:
   staat een backup" blijft werken. Een piepkleine listing-stub wordt tweemaal bewaard, versleuteld
   met een apparaatsleutel (de WebUI vermeldt snel zonder de wachtwoordzin) en met de wachtwoordzin
   (een backup die naar een ander apparaat is verplaatst blijft daar vermeldbaar). De map houdt zijn
-  `<package>/<timestamp>`-naam, dus het pakket is het enige wat het pad nog prijsgeeft, al het
+  `<package>/<timestamp>`-naam, dus het pakket is het enige wat het pad nog prijsgeeft, en al het
   andere is verzegeld.
 - **Voorwaarts compatibel herstel.** Restore weigert een backup nooit omdat deze oud is, en een
   ouder VDBackup slaat stilletjes itemtypen over die het niet kent in plaats van te falen. Een nieuwer

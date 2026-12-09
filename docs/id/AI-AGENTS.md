@@ -206,7 +206,7 @@ Transfer cloud mengisi `rate`/`eta` (percent berasal dari rclone), backup Full l
 snapshot/mirror, `"password"` untuk backup terenkripsi, `"ssaid"` (opt-in), dan opsi sumber-pemasangan
 `"spoof_installer"` (default dari config, menyetel installer ke Play Store saat pemasangan) serta
 `"deep_spoof": true` (opt-in tingkat lanjut, juga memalsukan paket penginisiasi dan sumber paket dengan
-mengedit basis data paket, berlaku setelah reboot), `"as_system": true` (memasang APK yang dibackup sebagai aplikasi sistem alih-alih memasangnya; aplikasi menjadi aplikasi sistem pada reboot berikutnya, ketika sebuah hook boot menerapkan data yang dibackup sebagai restore data-saja; data terenkripsi tidak ditangguhkan dan dipulihkan secara manual setelah reboot), dan `"data_only": true` (memulihkan hanya data ke aplikasi yang sudah ada, dipakai oleh hook boot itu). `sysrestore-sweep` adalah hook boot itu sendiri (dijalankan dari service.sh saat boot; menerapkan setiap restore-sebagai-sistem yang tertunda begitu aplikasi punya uid). `import` menerima `"from": "neo" | "databackup"` dan,
+mengedit basis data paket, berlaku setelah reboot), `"as_system": true` (memasang APK yang dibackup sebagai aplikasi sistem alih-alih memasangnya, sehingga aplikasi menjadi aplikasi sistem pada reboot berikutnya, ketika sebuah hook boot menerapkan data yang dibackup sebagai restore data-saja, dengan data terenkripsi yang tidak ditangguhkan melainkan dipulihkan secara manual setelah reboot), dan `"data_only": true` (memulihkan hanya data ke aplikasi yang sudah ada, dipakai oleh hook boot itu). `sysrestore-sweep` adalah hook boot itu sendiri (dijalankan dari service.sh saat boot, menerapkan setiap restore-sebagai-sistem yang tertunda begitu aplikasi punya uid). `import` menerima `"from": "neo" | "databackup"` dan,
 untuk backup Neo terenkripsi, `"password"`.
 
 ### Args `schedule-set`
@@ -244,7 +244,7 @@ pengguna.
 Targetkan pengguna dengan `user` (satu id pengguna Android, default 0, pemiliknya) atau `users`:
 sebuah array id, atau string `"all"` untuk mencakup setiap pengguna yang ada saat dijalankan, sehingga
 profil kerja yang ditambahkan kemudian tetap dibackup. Pekerjaan itu menjalankan satu backup per
-pengguna; jangan beri satu pun dari keduanya dan ia memakai pemiliknya (pengguna 0).
+pengguna. Jangan beri satu pun dari keduanya dan ia memakai pemiliknya (pengguna 0).
 
 ### Penggerbangan penjadwal
 

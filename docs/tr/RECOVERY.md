@@ -37,10 +37,10 @@ sonunda bir `.age` ile şifrelenmiş.
 **Veri şifrelenmişse** üst veri de şifrelenir, dolayısıyla yalnızca dosyalara sahip olan birine
 hiçbiri sızmaz. Klasör o zaman ayrıca `manifest.full.age` (tam manifesto) ve iki küçük
 `stub.*.age` dosyası tutar. Bu durumda `manifest.json` yalnızca küçük, hassas olmayan bir
-işaretçidir; gerçek ayrıntılar `manifest.full.age` içindedir. Taşınabilir olan her şey (veri
+işaretçidir ve gerçek ayrıntılar `manifest.full.age` içindedir. Taşınabilir olan her şey (veri
 arşivleri ve `manifest.full.age`) yalnızca **parolanızla** şifresi çözülür, bkz. adım 1.
 `stub.dev.age` / `stub.pass.age` dosyaları yalnızca modülün cihaz üzerindeki listeleme
-önbelleğidir; bir PC'de bunları yok sayabilirsiniz.
+önbelleğidir. Bir PC'de bunları yok sayabilirsiniz.
 
 ## İhtiyaç duyabileceğiniz araçlar
 
@@ -98,7 +98,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   içindedir (ve yalnızca Android'de geri yüklediğinizde düzgün bir şekilde yeniden uygulanır).
 - `manifest.json`, her dosyanın tam olarak ne olduğunu, uygulama sürümünü ve orijinal
   sahibi/bağlamı açıklar. Doğruluk kaynağıdır. Şifrelenmiş bir yedek için tam manifesto
-  `manifest.full.age` dosyasıdır (adım 1'deki gibi şifresini çözün); düz metin `manifest.json`
+  `manifest.full.age` dosyasıdır (adım 1'deki gibi şifresini çözün) ve düz metin `manifest.json`
   yalnızca küçük bir işaretçidir ve hassas veri taşımaz.
 - Buradaki hiçbir şey belirli bir cihaza bağlı değildir: aynı parola herhangi
   bir makinede çalışır.

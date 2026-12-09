@@ -281,7 +281,7 @@ Gdy kopia jest zaszyfrowana, jej **metadane również są zapieczętowane**, upr
 aplikacji, rozmiary plików i lista plików są w całości zaszyfrowane, więc ktokolwiek zdobędzie
 same pliki (kopię z chmury, wyjętą kartę SD), niczego się z nich nie dowie. WebUI nadal
 wyświetla twoje zaszyfrowane kopie natychmiast, ponieważ mały skrawek listowania jest
-przechowywany zaszyfrowany kluczem tylko dla tego urządzenia; kopia przeniesiona na inne
+przechowywany zaszyfrowany kluczem tylko dla tego urządzenia, a kopia przeniesiona na inne
 urządzenie pozostaje tam możliwa do wylistowania, gdy wpiszesz jej passphrase. Tylko nazwa
 pakietu aplikacji pozostaje widoczna w nazwie folderu, więc kopie pozostają przenośne i łatwe w
 zarządzaniu.
@@ -424,7 +424,7 @@ Przydatne opcje przywracania:
 - **Przywróć jako aplikację systemową**: dla aplikacji, która była aplikacją systemową, zaznacz **Przywróć
   jako aplikację systemową** na ekranie przywracania. Zamiast instalować ją do `/data`, VDBackup montuje
   zarchiwizowany APK (i jego splity) pod `/system`, więc system rozpoznaje ją jako prawdziwą aplikację
-  systemową przy **następnym restarcie**, i wtedy stosowane są jej dane. Potrzebny jest jeden restart; dane
+  systemową przy **następnym restarcie**, i wtedy stosowane są jej dane. Potrzebny jest jeden restart, a dane
   z zaszyfrowanej kopii przywraca się ręcznie po tym restarcie. Jak przy każdej aplikacji zamontowanej jako
   systemowa, rozważ ukrycie jej za pomocą **HMA-OSS**, a jej ścieżki montowania za pomocą **SUSFS**.
 
@@ -466,7 +466,7 @@ otwiera selektor folderów, abyś mógł wybrać podfolder zamiast wpisywać śc
 do każdego woluminu pamięci, więc możesz robić kopię na pamięć wewnętrzną lub na wyjmowaną
 **kartę SD lub dysk USB**; cele, które nie pozostałyby zaszyfrowane w spoczynku (ścieżki systemowe takie
 jak `/data/adb`), są odrzucane. Dla celu **zdalnego** (chmura lub remote rclone) opcjonalne pole **path** to podfolder na
-remote, w którym przechowywane są kopie, na przykład `Backups/Phone`, zamiast jego katalogu głównego; zostaw
+remote, w którym przechowywane są kopie, na przykład `Backups/Phone`, zamiast jego katalogu głównego. Zostaw
 puste, aby użyć katalogu głównego. Każda aplikacja nadal otrzymuje w nim własny folder.
 
 Transport zdalny jest obsługiwany przez dołączone narzędzia:
@@ -536,7 +536,7 @@ definiujesz zadanie z:
   wykluczonych aplikacji), oraz elementami/trybem do użycia,
 - **użytkownikami do skopiowania**: na urządzeniu z więcej niż jednym użytkownikiem wybierz konkretnych
   użytkowników lub **Wszyscy użytkownicy** (co obejmuje też użytkownika dodanego później, na przykład profil
-  służbowy); zadanie wykonuje wtedy jedną kopię na użytkownika,
+  służbowy), a zadanie wykonuje wtedy jedną kopię na użytkownika,
 - **akcją**: **Utwórz kopię** (domyślna) lub **Przywróć najnowszą**, która przywraca najnowszą kopię każdej
   aplikacji docelowej,
 - celem (miejscem docelowym),

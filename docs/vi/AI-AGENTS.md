@@ -207,12 +207,12 @@ Các lần truyền đám mây điền `rate`/`eta` (percent đến từ rclone)
 và các tùy chọn nguồn cài đặt `"spoof_installer"` (mặc định lấy từ config, đặt trình cài đặt
 thành Play Store tại thời điểm cài) cùng `"deep_spoof": true` (opt-in nâng cao, còn giả mạo gói
 khởi tạo và nguồn gói bằng cách chỉnh sửa cơ sở dữ liệu gói, có hiệu lực sau khi khởi động lại),
-`"as_system": true` (gắn (các) APK đã sao lưu làm ứng dụng hệ thống thay vì cài đặt chúng; ứng dụng
+`"as_system": true` (gắn (các) APK đã sao lưu làm ứng dụng hệ thống thay vì cài đặt chúng, nên ứng dụng
 trở thành ứng dụng hệ thống ở lần khởi động lại kế tiếp, khi một boot hook áp dụng dữ liệu đã sao
-lưu như một lần khôi phục chỉ-dữ-liệu (data-only); dữ liệu đã mã hóa không bị hoãn lại và được khôi
+lưu như một lần khôi phục chỉ-dữ-liệu (data-only). Dữ liệu đã mã hóa không bị hoãn lại mà được khôi
 phục thủ công sau khi khởi động lại) và `"data_only": true` (chỉ khôi phục dữ liệu vào một ứng dụng
 đã hiện diện, được dùng bởi boot hook đó). `sysrestore-sweep` chính là boot hook đó (chạy từ
-service.sh khi khởi động; áp dụng mỗi lần khôi-phục-dưới-dạng-hệ-thống đang chờ ngay khi ứng dụng có
+service.sh khi khởi động, áp dụng mỗi lần khôi-phục-dưới-dạng-hệ-thống đang chờ ngay khi ứng dụng có
 một uid). `import` nhận `"from": "neo" | "databackup"` và, với một bản sao lưu Neo đã mã hóa, `"password"`.
 
 ### Đối số của `schedule-set`
@@ -247,7 +247,7 @@ Hãy cung cấp đúng **một** trong số `package`, `packages` hoặc `all` c
 `ref` chỉ định rõ) và **ghi đè dữ liệu hiện tại của ứng dụng ở mỗi lần chạy**: điều này là có
 chủ đích và phải tự chọn, nên chỉ đặt nó theo yêu cầu trực tiếp của người dùng.
 
-Nhắm tới người dùng bằng `user` (một id người dùng Android duy nhất, mặc định 0, chủ sở hữu) hoặc `users`: một mảng các id, hoặc chuỗi `"all"` để bao gồm mọi người dùng hiện có tại thời điểm chạy, nên một hồ sơ công việc được thêm sau vẫn được sao lưu. Công việc chạy một bản sao lưu cho mỗi người dùng; nếu không cung cấp trường nào, nó dùng chủ sở hữu (người dùng 0).
+Nhắm tới người dùng bằng `user` (một id người dùng Android duy nhất, mặc định 0, chủ sở hữu) hoặc `users`: một mảng các id, hoặc chuỗi `"all"` để bao gồm mọi người dùng hiện có tại thời điểm chạy, nên một hồ sơ công việc được thêm sau vẫn được sao lưu. Công việc chạy một bản sao lưu cho mỗi người dùng. Nếu không cung cấp trường nào, nó dùng chủ sở hữu (người dùng 0).
 
 ### Chặn cổng bộ lập lịch
 

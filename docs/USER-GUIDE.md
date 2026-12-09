@@ -187,7 +187,7 @@ The WebUI is organized into a few tabs:
   [section 7](#7-destinations-local-and-remote)), auto-backup and the excluded-apps list,
   the install-source option, the encryption key, and scheduling. On/off settings use
   Android-style toggle switches.
-- **About**: version, links, the sibling projects (See also), the bundled-binary
+- **About**: version, links, the related VD modules (See also), the bundled-binary
   audit manifest, and a **Check for updates** action that reports whether a newer version has
   been published (with its release notes). You install any update through your root manager,
   the same way you flashed the module.
@@ -285,7 +285,7 @@ When a backup is encrypted, its **metadata is sealed too**, the permissions, the
 label, the file sizes and the file list are all encrypted, so anyone who only gets hold
 of the files (a cloud copy, a removed SD card) learns nothing from them. The WebUI still
 lists your encrypted backups instantly, because a small listing stub is kept encrypted to
-a device-only key; a backup moved to another device stays listable there once you enter
+a device-only key, and a backup moved to another device stays listable there once you enter
 its passphrase. Only the app's package name stays visible in the folder name, so the
 backups stay portable and easy to manage.
 
@@ -425,7 +425,7 @@ Useful restore options:
 - **Restore as a system app**: for an app that was a system app, tick **Restore as a
   system app** on the restore screen. Instead of installing it to `/data`, VDBackup mounts
   the backed-up APK (and its splits) under `/system`, so the system recognizes it as a real
-  system app at the **next reboot**, and its data is applied then. One reboot is needed; an
+  system app at the **next reboot**, and its data is applied then. One reboot is needed, and an
   encrypted backup's data is restored by hand after that reboot. As with any app mounted as
   system, consider hiding it with **HMA-OSS** and its mount path with **SUSFS**.
 
@@ -467,7 +467,7 @@ typing the path. The picker shows a shortcut to each storage volume, so you can 
 internal storage or to a removable **SD card or USB drive**, destinations that would not
 stay encrypted at rest (system paths such as `/data/adb`) are refused. For a **remote**
 destination (a cloud or rclone remote), the optional **path** field is a sub-folder on the
-remote to keep backups in, for example `Backups/Phone`, instead of its root; leave it empty
+remote to keep backups in, for example `Backups/Phone`, instead of its root. Leave it empty
 to use the root. Each app still gets its own folder inside.
 
 Remote transport is handled by the bundled tools:
@@ -552,7 +552,7 @@ you define a job with:
 - a **target**: a single app, a set of apps, or **all apps** (minus the excluded-apps
   list), and the items/mode to use,
 - the **users to back up**: on a device with more than one user, pick specific users or
-  **All users** (which also covers a user added later, such as a work profile); the job
+  **All users** (which also covers a user added later, such as a work profile), and the job
   then runs one backup per user,
 - an **action**: **Back up** (the default) or **Restore latest**, which restores each
   target app's most recent backup,

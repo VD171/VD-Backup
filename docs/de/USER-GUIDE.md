@@ -277,7 +277,7 @@ Berechtigungen, die App-Bezeichnung, die Dateigrößen und die Dateiliste sind a
 verschlüsselt, sodass jemand, der nur die Dateien in die Hände bekommt (eine Cloud-Kopie,
 eine entnommene SD-Karte), nichts daraus erfährt. Die WebUI listet deine verschlüsselten
 Backups weiterhin sofort auf, weil ein kleiner Auflistungs-Stub verschlüsselt mit einem
-nur-geräteeigenen Schlüssel vorgehalten wird; ein auf ein anderes Gerät verschobenes Backup
+nur-geräteeigenen Schlüssel vorgehalten wird, und ein auf ein anderes Gerät verschobenes Backup
 bleibt dort auflistbar, sobald du seine Passphrase eingibst. Nur der Paketname der App bleibt
 im Ordnernamen sichtbar, sodass die Backups portabel und einfach zu verwalten bleiben.
 
@@ -423,7 +423,7 @@ Nützliche Wiederherstellungsoptionen:
   Wiederherstellungsbildschirm **Als System-App wiederherstellen** an. Statt sie nach `/data` zu
   installieren, hängt VDBackup das gesicherte APK (und seine Splits) unter `/system` ein, sodass das
   System sie beim **nächsten Neustart** als echte System-App erkennt und ihre Daten dann angewendet
-  werden. Ein Neustart ist nötig; die Daten eines verschlüsselten Backups werden nach diesem Neustart
+  werden. Ein Neustart ist nötig, und die Daten eines verschlüsselten Backups werden nach diesem Neustart
   von Hand wiederhergestellt. Wie bei jeder als System eingehängten App solltest du erwägen, sie mit
   **HMA-OSS** und ihren Einhängepfad mit **SUSFS** zu verbergen.
 
@@ -460,7 +460,7 @@ einzutippen. Der Auswähler zeigt eine Verknüpfung zu jedem Speichervolume, sod
 oder auf eine wechselbare **SD-Karte oder ein USB-Laufwerk** sichern kannst; Ziele, die im Ruhezustand nicht
 verschlüsselt blieben (Systempfade wie `/data/adb`), werden abgelehnt. Bei einem **Remote**-Ziel (ein
 Cloud- oder rclone-Remote) ist das optionale Feld **path** ein Unterordner auf dem Remote, in dem die
-Backups abgelegt werden, zum Beispiel `Backups/Phone`, statt in seinem Wurzelverzeichnis; lass es leer,
+Backups abgelegt werden, zum Beispiel `Backups/Phone`, statt in seinem Wurzelverzeichnis. Lass es leer,
 um die Wurzel zu verwenden. Jede App erhält darin weiterhin ihren eigenen Ordner.
 
 Der Remote-Transport wird von den gebündelten Werkzeugen gehandhabt:
@@ -531,7 +531,7 @@ Im Planer definierst du einen Auftrag mit:
   Liste ausgeschlossener Apps), und den zu verwendenden Elementen/dem Modus,
 - den **zu sichernden Nutzern**: auf einem Gerät mit mehr als einem Nutzer wähle bestimmte
   Nutzer oder **Alle Nutzer** (was auch einen später hinzugefügten Nutzer abdeckt, etwa ein
-  Arbeitsprofil); der Auftrag führt dann ein Backup pro Nutzer aus,
+  Arbeitsprofil), und der Auftrag führt dann ein Backup pro Nutzer aus,
 - einer **Aktion**: **Sichern** (Standard) oder **Neuestes wiederherstellen**, die das neueste Backup
   jeder Ziel-App wiederherstellt,
 - einem Ziel,

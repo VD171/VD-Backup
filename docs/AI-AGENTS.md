@@ -209,11 +209,11 @@ install-source options `"spoof_installer"` (default from config, sets the instal
 Play Store at install time) and `"deep_spoof": true` (advanced opt-in, also forges the
 initiating package and package source by editing the package database, applies after a
 reboot), `"as_system": true` (mount the backed-up APK(s) as a system app instead of
-installing them; the app becomes a system app at the next reboot, when a boot hook applies
-the backed-up data as a data-only restore; encrypted data is not deferred and is restored
+installing them, so the app becomes a system app at the next reboot, when a boot hook applies
+the backed-up data as a data-only restore, with encrypted data not deferred but restored
 by hand after the reboot), and `"data_only": true` (restore only the data to an app that is
 already present, used by that boot hook). `sysrestore-sweep` is that boot hook itself (run
-from service.sh at boot; applies each pending restore-as-system once the app has a uid).
+from service.sh at boot, applying each pending restore-as-system once the app has a uid).
 `import` takes `"from": "neo" | "databackup"` and, for an encrypted Neo backup,
 `"password"`.
 
@@ -251,7 +251,7 @@ direct user request.
 
 Target **users** with either `user` (a single Android user id, default 0, the owner) or
 `users`: an array of ids, or the string `"all"` to cover every user present at run time, so
-a work profile added later is still backed up. The job runs one backup per user; give neither
+a work profile added later is still backed up. The job runs one backup per user. Give neither
 field and it uses the owner (user 0).
 
 ### Scheduler gating

@@ -262,7 +262,7 @@ Ketika sebuah backup terenkripsi, **metadata-nya juga tersegel**, izin, label ap
 ukuran file dan daftar file semuanya terenkripsi, jadi siapa pun yang hanya memperoleh
 filenya (salinan cloud, kartu SD yang dicabut) tidak belajar apa pun darinya. WebUI tetap
 mendaftar backup terenkripsi Anda seketika, karena sebuah stub daftar kecil disimpan
-terenkripsi ke kunci khusus-perangkat; sebuah backup yang dipindahkan ke perangkat lain
+terenkripsi ke kunci khusus-perangkat, dan sebuah backup yang dipindahkan ke perangkat lain
 tetap bisa didaftar di sana begitu Anda memasukkan passphrase-nya. Hanya nama package
 aplikasi yang tetap terlihat di nama folder, jadi backup tetap portabel dan mudah dikelola.
 
@@ -399,7 +399,7 @@ Opsi restore yang berguna:
 - **Pulihkan sebagai aplikasi sistem**: untuk aplikasi yang dulunya aplikasi sistem, centang **Pulihkan
   sebagai aplikasi sistem** di layar restore. Alih-alih menginstalnya ke `/data`, VDBackup memasang APK yang
   dicadangkan (dan split-nya) di bawah `/system`, sehingga sistem mengenalinya sebagai aplikasi sistem asli
-  pada **reboot berikutnya**, dan datanya diterapkan saat itu. Satu reboot diperlukan; data backup yang
+  pada **reboot berikutnya**, dan datanya diterapkan saat itu. Satu reboot diperlukan, dan data backup yang
   terenkripsi dipulihkan secara manual setelah reboot itu. Seperti aplikasi apa pun yang dipasang sebagai
   sistem, pertimbangkan menyembunyikannya dengan **HMA-OSS** dan jalur pemasangannya dengan **SUSFS**.
 
@@ -440,7 +440,7 @@ path-nya. Pemilih menampilkan pintasan ke setiap volume penyimpanan, jadi Anda b
 ke penyimpanan internal atau ke **kartu SD atau drive USB** yang dapat dilepas; tujuan yang tidak akan
 tetap terenkripsi saat disimpan (path sistem seperti `/data/adb`) ditolak. Untuk tujuan **remote** (sebuah cloud
 atau remote rclone), kolom **path** opsional adalah sub-folder pada remote untuk menyimpan backup,
-misalnya `Backups/Phone`, alih-alih root-nya; biarkan kosong untuk memakai root. Setiap aplikasi tetap
+misalnya `Backups/Phone`, alih-alih root-nya. Biarkan kosong untuk memakai root. Setiap aplikasi tetap
 mendapat foldernya sendiri di dalamnya.
 
 Transport remote ditangani oleh alat yang dibundel:
@@ -510,7 +510,7 @@ sebuah pekerjaan dengan:
   aplikasi-yang-dikecualikan), dan item/mode yang dipakai,
 - **pengguna yang akan dibackup**: pada perangkat dengan lebih dari satu pengguna, pilih pengguna
   tertentu atau **Semua pengguna** (yang juga mencakup pengguna yang ditambahkan kemudian, seperti
-  profil kerja); pekerjaan itu lalu menjalankan satu backup per pengguna,
+  profil kerja), dan pekerjaan itu lalu menjalankan satu backup per pengguna,
 - sebuah **action**: **Cadangkan** (default) atau **Pulihkan yang terbaru**, yang merestore backup terbaru dari setiap
   aplikasi target,
 - sebuah tujuan,

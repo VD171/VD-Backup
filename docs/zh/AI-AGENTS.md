@@ -198,10 +198,10 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 应用）、用于 snapshot/mirror 的 `"mode"`、用于加密备份的 `"password"`、`"ssaid"`（选用），以及
 安装来源选项 `"spoof_installer"`（默认取自配置，在安装时把安装器设置为 Play Store）和
 `"deep_spoof": true`（高级选用项；还会通过编辑软件包数据库来伪造发起方软件包和软件包来源，重启后
-生效）、`"as_system": true`（将备份的 APK 挂载为系统应用，而不是安装它们；应用会在下次重启时成为
-系统应用，届时一个 boot hook 会把备份的数据作为仅数据（data-only）还原来应用；加密数据不会被延后，
+生效）、`"as_system": true`（将备份的 APK 挂载为系统应用，而不是安装它们。应用会在下次重启时成为
+系统应用，届时一个 boot hook 会把备份的数据作为仅数据（data-only）还原来应用。加密数据不会被延后，
 而是在重启后手动还原）和 `"data_only": true`（仅把数据还原到一个已存在的应用，由该 boot hook 使用）。
-`sysrestore-sweep` 就是那个 boot hook 本身（开机时从 service.sh 运行；一旦应用拥有 uid，就应用每个
+`sysrestore-sweep` 就是那个 boot hook 本身（开机时从 service.sh 运行，一旦应用拥有 uid，就应用每个
 待处理的"以系统身份还原"）。`import` 接收 `"from": "neo" | "databackup"`，对于加密的 Neo 备份还接收 `"password"`。
 
 ### `schedule-set` 参数
@@ -232,7 +232,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 
 为目标恰好提供 `package`、`packages` 或 `all` 三者**之一**。一个 `backup` 任务保留通常的 `mode`/`dest`/`keep`/`items`。一个 `restore` 任务（`action: "restore"`）会恢复每个目标应用的**最近**备份（或一个明确的 `ref`），并在**每次运行时覆盖应用的当前数据**: 这是有意为之且需主动选择的，所以只在用户直接请求时才进行设置。
 
-用 `user`（单个 Android 用户 id，默认 0，即所有者）或 `users` 来指定用户目标：一个 id 数组，或字符串 `"all"` 以覆盖运行时存在的每个用户，这样之后添加的工作资料仍会被备份。该任务为每个用户运行一次备份；两个字段都不提供时，它使用所有者（用户 0）。
+用 `user`（单个 Android 用户 id，默认 0，即所有者）或 `users` 来指定用户目标：一个 id 数组，或字符串 `"all"` 以覆盖运行时存在的每个用户，这样之后添加的工作资料仍会被备份。该任务为每个用户运行一次备份。两个字段都不提供时，它使用所有者（用户 0）。
 
 ### 调度器门控
 

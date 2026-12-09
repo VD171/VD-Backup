@@ -276,7 +276,7 @@ Khi một bản sao lưu được mã hóa, **siêu dữ liệu của nó cũng 
 ứng dụng, kích thước tập tin và danh sách tập tin đều được mã hóa, nên bất kỳ ai chỉ lấy được các
 tập tin (một bản sao trên đám mây, một thẻ SD đã tháo ra) chẳng học được gì từ chúng. WebUI vẫn
 liệt kê các bản sao lưu đã mã hóa của bạn tức thì, vì một stub liệt kê nhỏ được giữ ở dạng mã hóa
-bằng một khóa chỉ dành cho thiết bị; một bản sao lưu được chuyển sang thiết bị khác vẫn liệt kê
+bằng một khóa chỉ dành cho thiết bị, và một bản sao lưu được chuyển sang thiết bị khác vẫn liệt kê
 được ở đó một khi bạn nhập cụm mật khẩu của nó. Chỉ tên gói của ứng dụng vẫn hiển thị trong tên
 thư mục, nên các bản sao lưu vẫn khả chuyển và dễ quản lý.
 
@@ -416,7 +416,7 @@ Các tùy chọn khôi phục hữu ích:
   **Khôi phục làm ứng dụng hệ thống** trên màn hình khôi phục. Thay vì cài nó vào `/data`, VDBackup gắn
   APK đã sao lưu (và các split của nó) dưới `/system`, để hệ thống nhận ra nó là một ứng dụng hệ thống
   thật ở **lần khởi động lại tiếp theo**, và dữ liệu của nó được áp dụng khi đó. Cần một lần khởi động
-  lại; dữ liệu của một bản sao lưu được mã hóa được khôi phục thủ công sau lần khởi động lại đó. Như với
+  lại, và dữ liệu của một bản sao lưu được mã hóa được khôi phục thủ công sau lần khởi động lại đó. Như với
   bất kỳ ứng dụng nào được gắn làm hệ thống, hãy cân nhắc ẩn nó bằng HMA-OSS và đường dẫn gắn của nó
   bằng SUSFS.
 
@@ -454,7 +454,7 @@ nguồn là bước tiếp theo tự nhiên sau khi gắn một ứng dụng là
 
 Theo mặc định, các bản sao lưu được ghi vào bộ nhớ **cục bộ** dưới thư mục trạng thái của
 mô-đun. Bạn cũng có thể thêm các đích từ xa trong tab **Đích**. Đối với đích cục bộ, **Duyệt**
-mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời; những đích sẽ không được mã hóa khi ở trạng thái nghỉ (các đường dẫn hệ thống như `/data/adb`) sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **path** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó; để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
+mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời; những đích sẽ không được mã hóa khi ở trạng thái nghỉ (các đường dẫn hệ thống như `/data/adb`) sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **path** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó. Để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
 
 Việc truyền từ xa được xử lý bởi các công cụ đóng gói sẵn:
 
@@ -521,7 +521,7 @@ lập lịch bạn định nghĩa một công việc với:
 
 - một **mục tiêu**: một ứng dụng duy nhất, một tập hợp ứng dụng, hoặc **tất cả ứng dụng**
   (trừ danh sách ứng dụng loại trừ), và các mục/chế độ để dùng,
-- **người dùng cần sao lưu**: trên thiết bị có nhiều hơn một người dùng, chọn những người dùng cụ thể hoặc **Tất cả người dùng** (cũng bao gồm một người dùng được thêm sau, chẳng hạn một hồ sơ công việc); khi đó công việc chạy một bản sao lưu cho mỗi người dùng,
+- **người dùng cần sao lưu**: trên thiết bị có nhiều hơn một người dùng, chọn những người dùng cụ thể hoặc **Tất cả người dùng** (cũng bao gồm một người dùng được thêm sau, chẳng hạn một hồ sơ công việc), và khi đó công việc chạy một bản sao lưu cho mỗi người dùng,
 - một **hành động**: **Sao lưu** (mặc định) hoặc **Khôi phục bản mới nhất**, khôi phục bản sao lưu
   gần nhất của mỗi ứng dụng mục tiêu,
 - một đích,

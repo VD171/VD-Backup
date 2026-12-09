@@ -279,7 +279,7 @@ När en säkerhetskopia är krypterad är dess **metadata också förseglad**, b
 etikett, filstorlekarna och fillistan är alla krypterade, så den som bara kommer över filerna (en
 molnkopia, ett uttaget SD-kort) lär sig ingenting av dem. WebUI listar fortfarande dina krypterade
 säkerhetskopior direkt, eftersom en liten listningsstubbe hålls krypterad till en enhetsbunden
-nyckel; en säkerhetskopia som flyttats till en annan enhet förblir listbar där så snart du anger
+nyckel, och en säkerhetskopia som flyttats till en annan enhet förblir listbar där så snart du anger
 dess lösenfras. Bara appens paketnamn förblir synligt i mappnamnet, så säkerhetskopiorna förblir
 portabla och lätta att hantera.
 
@@ -419,7 +419,7 @@ Användbara återställningsalternativ:
 - **Återställ som en systemapp**: för en app som var en systemapp, kryssa för **Återställ som en
   systemapp** på återställningsskärmen. I stället för att installera den till `/data` monterar VDBackup
   den säkerhetskopierade APK:n (och dess splits) under `/system`, så att systemet känner igen den som en
-  riktig systemapp vid **nästa omstart**, och dess data tillämpas då. En omstart behövs; en krypterad
+  riktig systemapp vid **nästa omstart**, och dess data tillämpas då. En omstart behövs, och en krypterad
   säkerhetskopias data återställs för hand efter den omstarten. Som med vilken app som helst som monteras
   som system, överväg att dölja den med HMA-OSS och dess monteringssökväg med SUSFS.
 
@@ -459,7 +459,7 @@ destination öppnar **Bläddra** en mappväljare så att du kan välja en underm
 att skriva in sökvägen. Väljaren visar en genväg till varje lagringsvolym, så att du kan
 säkerhetskopiera till intern lagring eller till ett flyttbart **SD-kort eller USB-minne**;
 destinationer som inte skulle förbli krypterade i vila (systemsökvägar som `/data/adb`)
-avvisas. För en **fjärr**-destination (ett moln eller en rclone-fjärr) är det valfria **path**-fältet en undermapp på fjärren där säkerhetskopiorna ska förvaras, till exempel `Backups/Phone`, i stället för dess rot; lämna det tomt för att använda roten. Varje app får ändå sin egen mapp inuti.
+avvisas. För en **fjärr**-destination (ett moln eller en rclone-fjärr) är det valfria **path**-fältet en undermapp på fjärren där säkerhetskopiorna ska förvaras, till exempel `Backups/Phone`, i stället för dess rot. Lämna det tomt för att använda roten. Varje app får ändå sin egen mapp inuti.
 
 Fjärrtransport hanteras av de medföljande verktygen:
 
@@ -526,7 +526,7 @@ schemaläggaren definierar du ett jobb med:
 
 - ett **mål**: en enda app, en uppsättning appar, eller **alla appar** (minus listan över uteslutna
   appar), och objekten/läget att använda,
-- **användarna att säkerhetskopiera**: på en enhet med fler än en användare, välj specifika användare eller **Alla användare** (som även täcker en användare som läggs till senare, till exempel en arbetsprofil); jobbet kör då en säkerhetskopia per användare,
+- **användarna att säkerhetskopiera**: på en enhet med fler än en användare, välj specifika användare eller **Alla användare** (som även täcker en användare som läggs till senare, till exempel en arbetsprofil), och jobbet kör då en säkerhetskopia per användare,
 - en **åtgärd**: **Säkerhetskopiera** (standard) eller **Återställ senaste**, som återställer varje målapps
   senaste säkerhetskopia,
 - en destination,

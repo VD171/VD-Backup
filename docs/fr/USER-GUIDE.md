@@ -264,7 +264,7 @@ Quand une sauvegarde est chiffrée, ses **métadonnées sont scellées aussi**, 
 l'app, les tailles de fichiers et la liste des fichiers sont toutes chiffrées, donc quiconque ne met la main
 que sur les fichiers (une copie cloud, une carte SD retirée) n'en apprend rien. La WebUI liste quand même vos
 sauvegardes chiffrées instantanément, car un petit stub de listage est conservé chiffré avec une clé propre à
-l'appareil ; une sauvegarde déplacée vers un autre appareil y reste listable dès que vous saisissez sa phrase
+l'appareil, et une sauvegarde déplacée vers un autre appareil y reste listable dès que vous saisissez sa phrase
 secrète. Seul le nom de package de l'app reste visible dans le nom du dossier, donc les sauvegardes restent
 portables et faciles à gérer.
 
@@ -408,7 +408,7 @@ Options de restauration utiles :
   **Restaurer en tant qu'appli système** sur l'écran de restauration. Au lieu de l'installer dans
   `/data`, VDBackup monte l'APK sauvegardé (et ses splits) sous `/system`, de sorte que le système la
   reconnaisse comme une vraie appli système au **prochain redémarrage**, et ses données sont alors
-  appliquées. Un redémarrage est nécessaire ; les données d'une sauvegarde chiffrée se restaurent à la
+  appliquées. Un redémarrage est nécessaire, et les données d'une sauvegarde chiffrée se restaurent à la
   main après ce redémarrage. Comme pour toute appli montée en système, pensez à la masquer avec
   **HMA-OSS** et son chemin de montage avec **SUSFS**.
 
@@ -444,7 +444,7 @@ sous-dossier au lieu de taper le chemin. Le sélecteur affiche un raccourci vers
 de sorte que vous pouvez sauvegarder sur le stockage interne ou sur une **carte SD ou clé USB** amovible ;
 les destinations qui ne resteraient pas chiffrées au repos (chemins système tels que `/data/adb`) sont refusées. Pour une destination **distante** (un cloud
 ou un remote rclone), le champ optionnel **path** est un sous-dossier sur le remote où conserver les
-sauvegardes, par exemple `Backups/Phone`, au lieu de sa racine ; laissez-le vide pour utiliser la
+sauvegardes, par exemple `Backups/Phone`, au lieu de sa racine. Laissez-le vide pour utiliser la
 racine. Chaque app y reçoit toujours son propre dossier.
 
 Le transport distant est géré par les outils empaquetés :
@@ -515,7 +515,7 @@ planificateur, vous définissez une tâche avec :
   les items/le mode à utiliser,
 - les **utilisateurs à sauvegarder** : sur un appareil comptant plus d'un utilisateur, choisissez
   des utilisateurs précis ou **Tous les utilisateurs** (ce qui couvre aussi un utilisateur ajouté
-  plus tard, comme un profil professionnel) ; la tâche exécute alors une sauvegarde par utilisateur,
+  plus tard, comme un profil professionnel), et la tâche exécute alors une sauvegarde par utilisateur,
 - une **action**: **Sauvegarder** (par défaut) ou **Restaurer la plus récente**, qui restaure la sauvegarde la plus récente de
   chaque app ciblée,
 - une destination,

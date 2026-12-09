@@ -106,7 +106,7 @@ absoluta:
   "aqui vive um backup" continue funcionando. Um pequeno stub de listagem é guardado duas vezes
   - cifrado com uma chave do dispositivo (a WebUI lista rápido sem a senha) e com a senha (um
   backup movido para outro dispositivo continua listável lá). O diretório mantém o seu nome
-  `<package>/<timestamp>`, então o pacote é a única coisa que o caminho ainda revela; todo o
+  `<package>/<timestamp>`, então o pacote é a única coisa que o caminho ainda revela, e todo o
   resto fica selado.
 - **Restauração compatível para frente.** A restauração nunca rejeita um backup por ser antigo, e um
   VDBackup mais antigo silenciosamente pula tipos de item que não conhece em vez de falhar. Um VDBackup mais novo

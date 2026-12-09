@@ -1210,9 +1210,9 @@ function startAuthorize() {
   authMsg("ui_r_authorizing");
   helper("remote-authorize", { backend: be }).then(function (r) {
     if (!r || !r.ok) { resetAuthorizeUI(); $("#r-auth-err").textContent = errMsg(r); return; }
-    if (r.url) {
+    if (r.url && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)([:\/]|$))/i.test(r.url)) {
       var link = $("#r-auth-link");
-      link.href = r.url; link.hidden = false;
+      link.href = r.url; link.rel = "noopener noreferrer"; link.hidden = false;
     }
     _authActive = true;
     // persist the pending remote so we can finish it even if the webview is fully

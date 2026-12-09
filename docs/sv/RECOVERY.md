@@ -36,10 +36,10 @@ valfritt krypterade med ett avslutande `.age`.
 
 **Om datan är krypterad** är metadatan också krypterad, så inget av den läcker till någon som
 bara har filerna. Mappen innehåller då även `manifest.full.age` (det fullständiga manifestet) och
-två små `stub.*.age`-filer. `manifest.json` är i så fall bara en liten icke-känslig markör; de
+två små `stub.*.age`-filer. `manifest.json` är i så fall bara en liten icke-känslig markör, och de
 verkliga detaljerna finns i `manifest.full.age`. Allt portabelt (data-arkiven och
 `manifest.full.age`) dekrypteras med bara din **lösenfras**, se steg 1. Filerna `stub.dev.age` /
-`stub.pass.age` är bara modulens listningscache på enheten; du kan ignorera dem på en PC.
+`stub.pass.age` är bara modulens listningscache på enheten. Du kan ignorera dem på en PC.
 
 ## Verktyg du kan behöva
 
@@ -97,7 +97,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   finns inuti tar-filen (och återtillämpas ordentligt endast när du återställer på Android).
 - `manifest.json` beskriver exakt vad varje fil är, app-versionen och den
   ursprungliga ägaren/kontexten. Det är sanningskällan. För en krypterad säkerhetskopia är det
-  fullständiga manifestet `manifest.full.age` (dekryptera det som i steg 1); klartext-
+  fullständiga manifestet `manifest.full.age` (dekryptera det som i steg 1), och klartext-
   `manifest.json` är bara en liten markör och bär ingen känslig data.
 - Inget här är bundet till en specifik enhet: samma lösenfras fungerar på vilken
   maskin som helst.

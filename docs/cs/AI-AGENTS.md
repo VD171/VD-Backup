@@ -205,7 +205,7 @@ u cloudových přenosů, **`transfer`** a **`mirror <item>`**.
 snapshot/mirror, `"password"` pro šifrovanou zálohu, `"ssaid"` (opt-in), a volby zdroje
 instalace `"spoof_installer"` (výchozí z config, nastaví instalátor na Play Store v době
 instalace) a `"deep_spoof": true` (pokročilý opt-in, také zfalšuje iniciující balíček a
-zdroj balíčku úpravou databáze balíčků, projeví se po restartu), `"as_system": true` (připojí zálohované APK jako systémovou aplikaci místo jejich instalace; aplikace se stane systémovou při příštím restartu, kdy spouštěcí hák aplikuje zálohovaná data jako obnovu pouze dat; šifrovaná data se neodkládají a obnoví se ručně po restartu) a `"data_only": true` (obnoví pouze data do již přítomné aplikace, používá to onen spouštěcí hák). `sysrestore-sweep` je ten spouštěcí hák sám (spouštěný ze service.sh při bootu; aplikuje každou čekající obnovu-jako-systém, jakmile aplikace má uid). `import` bere
+zdroj balíčku úpravou databáze balíčků, projeví se po restartu), `"as_system": true` (připojí zálohované APK jako systémovou aplikaci místo jejich instalace, takže se aplikace stane systémovou při příštím restartu, kdy spouštěcí hák aplikuje zálohovaná data jako obnovu pouze dat, přičemž šifrovaná data se neodkládají a obnoví se ručně po restartu) a `"data_only": true` (obnoví pouze data do již přítomné aplikace, používá to onen spouštěcí hák). `sysrestore-sweep` je ten spouštěcí hák sám (spouštěný ze service.sh při bootu a aplikuje každou čekající obnovu-jako-systém, jakmile aplikace má uid). `import` bere
 `"from": "neo" | "databackup"` a, pro šifrovanou Neo zálohu, `"password"`.
 
 ### Argumenty `schedule-set`
@@ -243,7 +243,7 @@ uživatele.
 Cílové uživatele zadejte buď přes `user` (jedno ID uživatele Androidu, výchozí 0, vlastník)
 nebo `users`: pole ID, případně řetězec `"all"` pro pokrytí každého uživatele přítomného
 v době běhu, takže pracovní profil přidaný později se stále zálohuje. Úloha spustí jednu
-zálohu na uživatele; nezadáte-li ani jedno pole, použije se vlastník (uživatel 0).
+zálohu na uživatele. Nezadáte-li ani jedno pole, použije se vlastník (uživatel 0).
 
 ### Brány plánovače
 

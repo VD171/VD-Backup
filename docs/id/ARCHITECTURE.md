@@ -106,7 +106,7 @@ pengembangan tidak tercakup. Sejak rilis publik pertama dan seterusnya, janji di
   kali, terenkripsi ke sebuah kunci perangkat (WebUI mendaftar cepat tanpa frasa-sandi) dan ke
   frasa-sandi (sebuah backup yang dipindahkan ke perangkat lain tetap bisa didaftar di sana).
   Direktori mempertahankan nama `<package>/<timestamp>`-nya, jadi package adalah satu-satunya hal
-  yang masih diungkapkan jalur itu; segala yang lain tersegel.
+  yang masih diungkapkan jalur itu, dan segala yang lain tersegel.
 - **Restore kompatibel-maju.** Restore tidak pernah menolak backup karena usianya tua, dan
   VDBackup yang lebih lama diam-diam melewati tipe item yang tidak dikenalnya alih-alih gagal. Sebuah VDBackup
   yang lebih baru karenanya merestore backup lama mana pun, dan arsip format-standar tetap

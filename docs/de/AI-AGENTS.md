@@ -207,7 +207,7 @@ Live-App zu berühren), `"mode"` für snapshot/mirror, `"password"` für ein ver
 `"ssaid"` (opt-in) und die Installationsquellen-Optionen `"spoof_installer"` (Standard aus der
 Konfiguration, setzt den Installer zur Installationszeit auf den Play Store) und
 `"deep_spoof": true` (erweitertes Opt-in, fälscht zusätzlich das initiierende Paket und die
-Paketquelle durch Bearbeiten der Paketdatenbank, wirkt nach einem Neustart), `"as_system": true` (die gesicherte(n) APK(s) als System-App einhängen, statt sie zu installieren; die App wird beim nächsten Neustart zur System-App, wenn ein Boot-Hook die gesicherten Daten als reine Daten-Wiederherstellung anwendet; verschlüsselte Daten werden nicht aufgeschoben und nach dem Neustart von Hand wiederhergestellt) und `"data_only": true` (nur die Daten in eine bereits vorhandene App wiederherstellen, von diesem Boot-Hook verwendet). `sysrestore-sweep` ist dieser Boot-Hook selbst (beim Start aus service.sh ausgeführt; wendet jede ausstehende Wiederherstellung-als-System an, sobald die App eine uid hat). `import` nimmt
+Paketquelle durch Bearbeiten der Paketdatenbank, wirkt nach einem Neustart), `"as_system": true` (die gesicherte(n) APK(s) als System-App einhängen, statt sie zu installieren, sodass die App beim nächsten Neustart zur System-App wird, wenn ein Boot-Hook die gesicherten Daten als reine Daten-Wiederherstellung anwendet, wobei verschlüsselte Daten nicht aufgeschoben, sondern nach dem Neustart von Hand wiederhergestellt werden) und `"data_only": true` (nur die Daten in eine bereits vorhandene App wiederherstellen, von diesem Boot-Hook verwendet). `sysrestore-sweep` ist dieser Boot-Hook selbst (beim Start aus service.sh ausgeführt und wendet jede ausstehende Wiederherstellung-als-System an, sobald die App eine uid hat). `import` nimmt
 `"from": "neo" | "databackup"` und, für ein verschlüsseltes Neo-Backup, `"password"`.
 
 ### `schedule-set`-Args
@@ -245,7 +245,7 @@ setze es also nur auf direkte Anforderung des Nutzers.
 Lege die Ziel-Nutzer entweder mit `user` (eine einzelne Android-Nutzer-ID, Standard 0, der
 Besitzer) oder `users` fest: ein Array von IDs oder der String `"all"`, um jeden zur Laufzeit
 vorhandenen Nutzer abzudecken, sodass ein später hinzugefügtes Arbeitsprofil weiterhin
-gesichert wird. Der Auftrag führt ein Backup pro Nutzer aus; gibst du keines der Felder an,
+gesichert wird. Der Auftrag führt ein Backup pro Nutzer aus. Gibst du keines der Felder an,
 wird der Besitzer (Nutzer 0) verwendet.
 
 ### Scheduler-Gating

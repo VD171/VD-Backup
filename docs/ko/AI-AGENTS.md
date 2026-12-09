@@ -204,7 +204,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 디렉터리로 추출해 검증하며, 실제 앱은 건드리지 않음), snapshot/mirror를 위한 `"mode"`, 암호화된
 백업을 위한 `"password"`, `"ssaid"`(옵트인), 그리고 설치 출처 옵션인 `"spoof_installer"`(기본값은
 config에서, 설치 시점에 installer를 Play Store로 설정)와 `"deep_spoof": true`(고급 옵트인, 패키지
-데이터베이스를 편집해 초기 패키지와 패키지 출처까지 위조하며, 재부팅 후에 적용), `"as_system": true`(백업된 APK를 설치하는 대신 시스템 앱으로 마운트합니다; 앱은 다음 재부팅 시 시스템 앱이 되며, 그때 부팅 훅이 백업된 데이터를 data-only 복원으로 적용합니다; 암호화된 데이터는 지연되지 않고 재부팅 후에 수동으로 복원됩니다), 그리고 `"data_only": true`(이미 존재하는 앱에 데이터만 복원하며, 그 부팅 훅이 사용합니다). `sysrestore-sweep`은 바로 그 부팅 훅입니다(부팅 시 service.sh에서 실행되며, 앱이 uid를 얻으면 대기 중인 restore-as-system을 각각 적용합니다). `import`은
+데이터베이스를 편집해 초기 패키지와 패키지 출처까지 위조하며, 재부팅 후에 적용), `"as_system": true`(백업된 APK를 설치하는 대신 시스템 앱으로 마운트합니다. 앱은 다음 재부팅 시 시스템 앱이 되며, 그때 부팅 훅이 백업된 데이터를 data-only 복원으로 적용합니다. 암호화된 데이터는 지연되지 않고 재부팅 후에 수동으로 복원됩니다), 그리고 `"data_only": true`(이미 존재하는 앱에 데이터만 복원하며, 그 부팅 훅이 사용합니다). `sysrestore-sweep`은 바로 그 부팅 훅입니다(부팅 시 service.sh에서 실행되며, 앱이 uid를 얻으면 대기 중인 restore-as-system을 각각 적용합니다). `import`은
 `"from": "neo" | "databackup"`을 받고, 암호화된 Neo 백업의 경우 `"password"`를 받습니다.
 
 ### `schedule-set` 인자

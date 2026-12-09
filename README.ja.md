@@ -211,4 +211,4 @@ VD Backup は独立した非公式のプロジェクトです。Google LLC そ�
 
 ---
 
-📣 **更新はチャンネルに参加してください:** @Priv8_VD https://t.me/Priv8_VD
+📣 **更新はチャンネルに参加してください：** @Priv8_VD https://t.me/Priv8_VD

@@ -285,7 +285,7 @@ Bir yedek şifrelendiğinde, **üst verisi de mühürlenir**, izinler, uygulama 
 boyutları ve dosya listesinin tümü şifrelenir, böylece yalnızca dosyaları ele geçiren biri (bir
 bulut kopyası, çıkarılmış bir SD kart) onlardan hiçbir şey öğrenemez. WebUI şifreli yedeklerinizi
 yine de anında listeler, çünkü küçük bir listeleme saplaması yalnızca cihaza özgü bir anahtarla
-şifrelenmiş olarak tutulur; başka bir cihaza taşınan bir yedek, parolasını girdiğinizde orada
+şifrelenmiş olarak tutulur ve başka bir cihaza taşınan bir yedek, parolasını girdiğinizde orada
 listelenebilir kalır. Klasör adında yalnızca uygulamanın paket adı görünür kalır, böylece yedekler
 taşınabilir ve yönetimi kolay kalır.
 
@@ -426,7 +426,7 @@ Yararlı geri yükleme seçenekleri:
   ekranında **Sistem uygulaması olarak geri yükle**'yi işaretleyin. VDBackup onu `/data`'ya kurmak
   yerine, yedeklenen APK'yı (ve splitlerini) `/system` altına bağlar, böylece sistem onu **sonraki
   yeniden başlatmada** gerçek bir sistem uygulaması olarak tanır ve verisi o zaman uygulanır. Bir yeniden
-  başlatma gerekir; şifrelenmiş bir yedeğin verisi o yeniden başlatmadan sonra elle geri yüklenir. Sistem
+  başlatma gerekir ve şifrelenmiş bir yedeğin verisi o yeniden başlatmadan sonra elle geri yüklenir. Sistem
   olarak bağlanan herhangi bir uygulamada olduğu gibi, onu HMA-OSS ile ve bağlama yolunu SUSFS ile
   gizlemeyi düşünün.
 
@@ -468,7 +468,7 @@ Ayrıca **Hedefler** sekmesinde uzak hedefler de ekleyebilirsiniz. Yerel bir hed
 **Gözat** bir klasör seçici açar, böylece yolu yazmak yerine bir alt klasör seçebilirsiniz.
 Seçici her depolama birimine bir kısayol gösterir, böylece dahili depolamaya ya da
 çıkarılabilir bir **SD karta veya USB sürücüye** yedekleme yapabilirsiniz; beklemede şifreli
-kalmayacak hedefler (`/data/adb` gibi sistem yolları) reddedilir. Bir **uzak** hedef için (bir bulut veya rclone uzağı), isteğe bağlı **path** alanı, yedeklerin tutulacağı uzaktaki bir alt klasördür, örneğin `Backups/Phone`, kökü yerine; kökü kullanmak için boş bırakın. Her uygulama yine de içeride kendi klasörünü alır.
+kalmayacak hedefler (`/data/adb` gibi sistem yolları) reddedilir. Bir **uzak** hedef için (bir bulut veya rclone uzağı), isteğe bağlı **path** alanı, yedeklerin tutulacağı uzaktaki bir alt klasördür, örneğin `Backups/Phone`, kökü yerine. Kökü kullanmak için boş bırakın. Her uygulama yine de içeride kendi klasörünü alır.
 
 Uzak taşıma, paketlenmiş araçlar tarafından ele alınır:
 
@@ -537,7 +537,7 @@ VDBackup, yedekleri, ve geri yüklemeleri, bir zamanlamaya göre otomatik olarak
 
 - bir **hedef**: tek bir uygulama, bir uygulama kümesi veya **tüm uygulamalar** (hariç
   tutulan uygulamalar listesi çıkarılarak), ve kullanılacak öğeler/mod,
-- **yedeklenecek kullanıcılar**: birden fazla kullanıcısı olan bir cihazda, belirli kullanıcıları veya **Tüm kullanıcılar** seçeneğini seçin (bu, sonradan eklenen bir kullanıcıyı da kapsar, örneğin bir iş profili); iş o zaman kullanıcı başına bir yedek çalıştırır,
+- **yedeklenecek kullanıcılar**: birden fazla kullanıcısı olan bir cihazda, belirli kullanıcıları veya **Tüm kullanıcılar** seçeneğini seçin (bu, sonradan eklenen bir kullanıcıyı da kapsar, örneğin bir iş profili) ve iş o zaman kullanıcı başına bir yedek çalıştırır,
 - bir **eylem**: **Yedekle** (varsayılan) veya **En sonu geri yükle**, bu, her hedef
   uygulamanın en son yedeğini geri yükler,
 - bir hedef,

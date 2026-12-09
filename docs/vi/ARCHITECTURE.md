@@ -105,7 +105,7 @@ Kể từ bản phát hành công khai đầu tiên trở đi, lời hứa dư�
   Một stub liệt kê nhỏ xíu được giữ hai lần, mã hóa bằng khóa thiết bị (WebUI liệt kê nhanh mà
   không cần cụm mật khẩu) và bằng cụm mật khẩu (một bản sao lưu được chuyển sang thiết bị khác vẫn
   liệt kê được ở đó). Thư mục giữ tên `<package>/<timestamp>` của nó, nên gói là thứ duy nhất mà
-  lối vẫn để lộ; mọi thứ khác đều được niêm phong.
+  lối vẫn để lộ, và mọi thứ khác đều được niêm phong.
 - **Khôi phục tương thích tiến.** Khôi phục không bao giờ từ chối một bản sao lưu vì nó cũ, và một
   VDBackup cũ hơn sẽ âm thầm bỏ qua các loại mục mà nó không biết thay vì thất bại. Do đó một VDBackup mới hơn
   khôi phục được bất kỳ bản sao lưu cũ nào, và các kho lưu trữ định dạng chuẩn vẫn

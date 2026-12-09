@@ -107,8 +107,8 @@ untenstehende Versprechen absolut:
   Auflistungs-Stub wird zweimal vorgehalten, verschlüsselt mit einem Geräteschlüssel (die
   WebUI listet schnell ohne die Passphrase auf) und mit der Passphrase (ein auf ein anderes
   Gerät verschobenes Backup bleibt dort auflistbar). Das Verzeichnis behält seinen
-  `<package>/<timestamp>`-Namen, sodass das Paket das Einzige ist, was der Pfad noch verrät;
-  alles andere ist versiegelt.
+  `<package>/<timestamp>`-Namen, sodass das Paket das Einzige ist, was der Pfad noch verrät,
+  und alles andere ist versiegelt.
 - **Vorwärtskompatible Wiederherstellung.** Restore lehnt ein Backup nie wegen seines Alters ab, und ein
   älteres VDBackup überspringt stillschweigend Elementtypen, die es nicht kennt, statt zu scheitern. Ein neueres
   VDBackup stellt daher jedes ältere Backup wieder her, und die Standardformat-Archive bleiben ohnehin

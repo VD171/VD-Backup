@@ -101,15 +101,16 @@ export LD_LIBRARY_PATH="$BIN/lib:$CLOUD/lib:${LD_LIBRARY_PATH:-}"
 
 ssaid_restore() {
   _p="$1"; _u="$2"; _val="$3"
+  _pq="$(printf '%s' "$_p" | sed 's/[.]/\\./g')"   # package used as a grep/sed PATTERN: escape the dots so a name like com.x.y matches literally, not as a wildcard
   _f="/data/system/users/$_u/settings_ssaid.xml"; [ -f "$_f" ] || { audit "ssaid no file $_p"; return 0; }
   _sse() {  # <in-xml> <out-xml>: normalize to one <setting/> per line (the standalone converter may
     # emit one long line), then update-or-insert this package's value so the per-package edit can
     # never touch a neighbour's value.
     _stag="$(grep -o '<settings[^>]*>' "$1" | head -1)"; [ -n "$_stag" ] || _stag='<settings version="-1">'
     grep -o '<setting [^>]*>' "$1" | sed -E 's@ */?>$@ />@' > "$1.body"
-    _old="$(grep "package=\"$_p\"" "$1.body" | grep -o 'value="[0-9a-fA-F]*"' | head -1 | sed 's/value="//;s/"//')"
-    if grep -q "package=\"$_p\"" "$1.body"; then
-      sed -i -E "/package=\"$_p\"/ s/value=\"[0-9a-fA-F]+\"/value=\"$_val\"/" "$1.body"
+    _old="$(grep "package=\"$_pq\"" "$1.body" | grep -o 'value="[0-9a-fA-F]*"' | head -1 | sed 's/value="//;s/"//')"
+    if grep -q "package=\"$_pq\"" "$1.body"; then
+      sed -i -E "/package=\"$_pq\"/ s/value=\"[0-9a-fA-F]+\"/value=\"$_val\"/" "$1.body"
     else
       _uid="$(stat -c %u "/data/user/$_u/$_p" 2>/dev/null)"; case "$_uid" in ''|*[!0-9]*) rm -f "$1.body"; return 1 ;; esac
       _nid="$(grep -o 'id="[0-9]*"' "$1.body" | grep -o '[0-9]*' | sort -n | tail -1)"; _nid=$(( ${_nid:-0} + 1 ))
@@ -120,7 +121,7 @@ ssaid_restore() {
     rm -f "$1.body"
   }
   _ssv() {  # <chk-xml>: the target package must carry the new value after the ABX round trip
-    grep -o '<setting [^>]*>' "$1" 2>/dev/null | grep "package=\"$_p\"" | grep -q "value=\"$_val\""
+    grep -o '<setting [^>]*>' "$1" 2>/dev/null | grep "package=\"$_pq\"" | grep -q "value=\"$_val\""
   }
   if xml_edit "$_f" _sse '<setting ' _ssv "$STATE/ssaid_backups"; then
     audit "ssaid restored $_p old=${_old:-none} new=$_val backup=$XMLEDIT_BAK (applies after reboot)"
@@ -241,7 +242,15 @@ cleanup() {
     # guard against PID reuse: only treat the op as live if the live pid is really its worker
     # (launched with the opid in argv), not an unrelated process that recycled the pid.
     _oid="$(basename "$_pf" .pid)"
-    tr '\0' ' ' < "/proc/$_pp/cmdline" 2>/dev/null | grep -qF "$_oid" && { _ab=1; break; }
+    # a sibling wedged in D-state makes reading its /proc/cmdline block forever (same hang
+    # class the freeze() running-check guards); read it detached and give up after ~3s. On
+    # give-up, treat the sibling as live (keep apply.busy deferred), never hang cleanup().
+    _abf="$STATE/.abchk.$OPID.$_pp"; rm -f "$_abf" "$_abf.t"
+    ( { if tr '\0' ' ' < "/proc/$_pp/cmdline" 2>/dev/null | grep -qF "$_oid"; then echo 1; else echo 0; fi; } > "$_abf.t" && mv -f "$_abf.t" "$_abf" 2>/dev/null ) & _abp=$!
+    _abw=0; while [ ! -f "$_abf" ] && kill -0 "$_abp" 2>/dev/null; do sleep 0.2; _abw=$((_abw + 1)); [ "$_abw" -ge 15 ] && break; done
+    if [ ! -f "$_abf" ]; then kill -9 "$_abp" 2>/dev/null; rm -f "$_abf" "$_abf.t"; _ab=1; break; fi
+    _abr="$(cat "$_abf" 2>/dev/null)"; rm -f "$_abf"
+    [ "$_abr" = 1 ] && { _ab=1; break; }
   done
   [ "$_ab" = 0 ] && rm -f "$APPLY_BUSY"
 }
@@ -258,13 +267,24 @@ trap 'exit 129' HUP
 progx() {
   # in a batch the n/of/cur fields carry the app position (app i of N), overriding the
   # per-op extras, so the UI shows overall progress while one worker drives the whole list.
-  if [ "${IN_BATCH:-0}" = 1 ]; then set -- "$1" "$2" "$3" "$4" "$5" "${BATCH_I:-0}" "${BATCH_N:-0}" "${BATCH_CUR:-}"; fi
+  if [ "${IN_BATCH:-0}" = 1 ]; then set -- "$1" "$2" "$3" "$4" "${BATCH_ETA:-}" "${BATCH_I:-0}" "${BATCH_N:-0}" "${BATCH_CUR:-}"; fi
   _pxn="$6"; case "$_pxn" in ''|*[!0-9]*) _pxn=0 ;; esac
   _pxo="$7"; case "$_pxo" in ''|*[!0-9]*) _pxo=0 ;; esac
   printf '{"opid":"%s","percent":%s,"phase":"%s","item":"%s","done":false,"rate":"%s","eta":"%s","n":%s,"of":%s,"cur":"%s"}\n' \
     "$OPID" "$1" "$(jstr "$2")" "$(jstr "$3")" "$(jstr "$4")" "$(jstr "$5")" "$_pxn" "$_pxo" "$(jstr "$8")" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"; }
 prog() {  # prog <percent> <phase> <item> (back-compat: no rich extras)
   progx "$1" "$2" "$3" "" "" 0 0 ""; }
+# Batch ETA: an EMA of per-app wall time x the apps left, formatted as a short duration for
+# the eta field (only meaningful in a batch; local single ops leave eta empty). jq keeps the
+# math 64-bit/float-safe on mksh, matching the nsum/ngt pattern.
+_fmt_dur() { _s="${1:-}"; case "$_s" in ''|*[!0-9]*) echo ""; return ;; esac
+  if [ "$_s" -ge 3600 ]; then echo "$((_s/3600))h$(((_s%3600)/60))m"
+  elif [ "$_s" -ge 60 ]; then echo "$((_s/60))m$((_s%60))s"; else echo "${_s}s"; fi; }
+_batch_eta() { _d="${1:-0}"; case "$_d" in ''|*[!0-9]*) _d=0 ;; esac
+  _ema="$("$JQ" -n --argjson p "${_ema:-0}" --argjson x "$_d" 'if $p<=0 then $x else ((0.4*$x)+(0.6*$p)) end' 2>/dev/null)"; case "$_ema" in ''|null) _ema=0 ;; esac
+  _rem=$(( ${BATCH_N:-0} - ${BATCH_I:-0} )); [ "$_rem" -ge 0 ] || _rem=0
+  _es="$("$JQ" -n --argjson e "${_ema:-0}" --argjson r "$_rem" '($e*$r)|floor' 2>/dev/null)"; case "$_es" in ''|null|*[!0-9]*) _es=0 ;; esac
+  BATCH_ETA="$(_fmt_dur "$_es")"; }
 finish() { # finish <ok> <code>; inside a batch it records the per-app result instead of
   # writing the terminal state, so one app's end does not end the whole batch op.
   if [ "${IN_BATCH:-0}" = 1 ]; then LAST_OK="$1"; LAST_CODE="$2"; return 0; fi
@@ -353,7 +373,18 @@ net_guard() {
 freeze() {
   case "$1" in ru.vd171.vdbackup|android|system|"") return 0 ;; esac
   # Only quiesce an app that is actually running: a stopped app's data is already at rest.
-  pidof "$1" >/dev/null 2>&1 || return 0
+  # ROBUSTNESS: a process wedged in uninterruptible (D) state anywhere on the device makes a
+  # pidof (/proc cmdline scan) block for good, and a D-state read ignores signals, so `timeout`
+  # is powerless. Run the running-check DETACHED and give up after ~8s: a hung check must never
+  # hang the whole backup. On give-up, proceed as if the app could not be quiesced (back it up
+  # live), exactly like the active-VPN path below. The abandoned pidof lingers until reboot;
+  # harmless. On a healthy device the file appears at once, so there is no added latency.
+  _frzf="$STATE/staging/.frz.$OPID.$1"; rm -f "$_frzf" "$_frzf.t"; mkdir -p "$STATE/staging" 2>/dev/null
+  ( pidof "$1" > "$_frzf.t" 2>/dev/null; mv -f "$_frzf.t" "$_frzf" 2>/dev/null ) & _frzp=$!
+  _frzw=0; while [ ! -f "$_frzf" ] && kill -0 "$_frzp" 2>/dev/null; do sleep 0.2; _frzw=$((_frzw + 1)); [ "$_frzw" -ge 40 ] && break; done
+  if [ ! -f "$_frzf" ]; then kill -9 "$_frzp" 2>/dev/null; rm -f "$_frzf.t"; audit "quiesce: running-check timed out for $1 (wedged /proc?), backing up live"; return 0; fi
+  _frzr="$(cat "$_frzf" 2>/dev/null)"; rm -f "$_frzf"
+  [ -n "$_frzr" ] || return 0
   # Never kill the ACTIVE VPN: killing the process that owns a live tun tears down the device's
   # routing and can wedge networking for the rest of the batch. Only when a tun/ppp link is
   # actually UP (a VPN is routing) do we check whether THIS app is a VpnService; if so, back up
@@ -442,27 +473,28 @@ verify_install_source() {
 # Audits the old source and the new one and records the backup path for rollback.
 install_source_set() {   # <pkg> <clear|store> [installer-pkg]
   _p="$1"; _ism="$2"; _iip="${3:-com.android.vending}"; _f=/data/system/packages.xml
+  _pq="$(printf '%s' "$_p" | sed 's/[.]/\\./g')"   # package used as a grep/sed PATTERN: escape the dots so the name matches literally, not as a wildcard
   valid_pkg "$_iip" || _iip=com.android.vending   # a crafted installer value (&, /, ") must never reach the sed replacement
   [ -f "$_f" ] || { audit "install-source no packages.xml $_p"; return 1; }
   _isold=""
   _ise() {  # <in-xml> <out-xml>: capture the old source, then set or clear it
-    grep -q "<package name=\"$_p\" " "$1" || return 1
-    _isold="$(grep -oE "<package name=\"$_p\"[^>]*" "$1" | head -1 | grep -oE '(installer|installInitiator|installOriginator)="[^"]*"' | tr '\n' ' ')"
+    grep -q "<package name=\"$_pq\" " "$1" || return 1
+    _isold="$(grep -oE "<package name=\"$_pq\"[^>]*" "$1" | head -1 | grep -oE '(installer|installInitiator|installOriginator)="[^"]*"' | tr '\n' ' ')"
     # strip the source attributes, then insert the wanted ones fresh after the package
     # name, so the edit is correct whether or not the attribute was already present
     # (an absent packageSource must still become "0", not stay missing).
     if [ "$_ism" = clear ]; then
-      sed "/<package name=\"$_p\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_p\" /<package name=\"$_p\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
+      sed "/<package name=\"$_pq\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_pq\" /<package name=\"$_p\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
     else
-      sed "/<package name=\"$_p\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_p\" /<package name=\"$_p\" installer=\"$_iip\" installInitiator=\"$_iip\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
+      sed "/<package name=\"$_pq\" /{s/ installer=\"[^\"]*\"//; s/ installInitiator=\"[^\"]*\"//; s/ installOriginator=\"[^\"]*\"//; s/ installerUid=\"[^\"]*\"//; s/ packageSource=\"[^\"]*\"//; s/<package name=\"$_pq\" /<package name=\"$_p\" installer=\"$_iip\" installInitiator=\"$_iip\" packageSource=\"0\" /;}" "$1" > "$2" 2>/dev/null
     fi
   }
   _isv() {  # <chk-xml>: the edit must survive the ABX round trip
     if [ "$_ism" = clear ]; then
-      ! grep "<package name=\"$_p\" " "$1" | grep -qE '(installer|installInitiator|installOriginator|installerUid)="'
+      ! grep "<package name=\"$_pq\" " "$1" | grep -qE '(installer|installInitiator|installOriginator|installerUid)="'
     else
-      grep "<package name=\"$_p\" " "$1" | grep -q "installer=\"$_iip\"" \
-        && grep "<package name=\"$_p\" " "$1" | grep -q "installInitiator=\"$_iip\""
+      grep "<package name=\"$_pq\" " "$1" | grep -q "installer=\"$_iip\"" \
+        && grep "<package name=\"$_pq\" " "$1" | grep -q "installInitiator=\"$_iip\""
     fi
   }
   if xml_edit "$_f" _ise '<package name=' _isv "$STATE/pkgxml_backups"; then
@@ -2877,6 +2909,22 @@ do_adb_restore() {
   # a NON-empty .paths that all got rejected must NOT fall through to a FULL restore over the live tree
   if [ ! -s "$_sel" ] && [ "$_hadpaths" -gt 0 ]; then rm -f "$_sel"; audit "adb-restore: all selected paths invalid"; finish false ERR_BAD_PATH; return; fi
   _decode() { if [ "$enc" = age ]; then dec_age "$REF/$arc" | { case "$arc" in *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;; *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; }; else decomp "$REF/$arc"; fi; }
+  # SAFETY 2nd factor: /data/adb is the live root environment and this restore overwrites it in place,
+  # which can brick root if the backup is bad or old. Before writing a single file, snapshot the CURRENT
+  # state of exactly the paths this restore will overwrite (full SELinux/xattr fidelity via $TARC) to a
+  # rollback archive OUTSIDE /data/adb, so the op is reversible; if the snapshot cannot be taken, ABORT
+  # rather than overwrite unrecoverably. Rollback snapshots are never auto-removed (ssaid-backup doctrine).
+  _rbdir="${REF%/.adb/*}/.adb_rollback"; mkdir -p "$_rbdir" 2>/dev/null
+  _rb="$_rbdir/${OPID}.tar.zst"; _rbl="$_st/adbrb.$OPID"; _rbx="$_st/adbrbx.$OPID"; : > "$_rbl"; : > "$_rbx"
+  if [ -s "$_sel" ]; then cp "$_sel" "$_rbl"
+  else _decode | exec_ns "$TAR" -tf - 2>/dev/null | sed -e 's#^\./##' -e 's#/.*##' | sort -u | grep -v '^$' > "$_rbl"; fi
+  while IFS= read -r _rp; do case "$_rp" in ''|/*|*..*) continue ;; esac; [ -e "/data/adb/$_rp" ] && printf '%s\n' "$_rp" >> "$_rbx"; done < "$_rbl"
+  if [ -s "$_rbx" ]; then
+    exec_ns "$TAR" $TARC -C /data/adb -c -T "$_rbx" 2>/dev/null | "$ZSTD" -q -T0 -c > "$_rb" 2>/dev/null
+    [ -s "$_rb" ] || { rm -f "$_rb" "$_rbl" "$_rbx"; audit "adb-restore: rollback snapshot FAILED - aborting before any overwrite"; finish false ERR_RESTORE; return; }
+    audit "adb-restore: wrote rollback snapshot $_rb ($(grep -c . "$_rbx") live paths) before overwrite"
+  fi
+  rm -f "$_rbl" "$_rbx"
   prog 40 extracting "adb"
   if [ -s "$_sel" ]; then _decode | exec_ns "$TAR" $TARX -x -C /data/adb -T "$_sel" 2>/dev/null
   else _decode | exec_ns "$TAR" $TARX -x -C /data/adb 2>/dev/null; fi
@@ -2958,7 +3006,8 @@ thermal_pace() {
   _tpw=0
   while [ "$(thermal_level)" = hot ]; do
     [ "$_tpw" -ge 600 ] && { audit "thermal: still hot after ${_tpw}s, proceeding anyway"; break; }
-    progx 0 cooling "${BATCH_CUR:-}" "" "" 0 0 ""
+    _tpct=0; [ "${BATCH_N:-0}" -gt 0 ] && _tpct=$(( ${BATCH_I:-0} * 100 / BATCH_N ))
+    progx "$_tpct" cooling "${BATCH_CUR:-}" "" "" 0 0 ""
     sleep 20; _tpw=$(( _tpw + 20 ))
   done
 }
@@ -3039,9 +3088,10 @@ backup_batch() {
   # stays robust for ANY app count), and its result (ok + the failure code) comes back through
   # a tiny status file. The failure codes are tallied so the finished result NAMES why apps
   # failed instead of a blind partial.
+  _ema=0; BATCH_ETA=""
   while IFS= read -r _p <&3; do
     [ -n "$_p" ] || continue
-    BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_p"
+    BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_p"; _t0="$(date +%s)"
     ARGS="$("$JQ" -nc --argjson b "$_base" --arg p "$_p" '$b + {package:$p} | del(.packages)')"
     thermal_pace
     _run_item backup "$_rcf" "$_p"; _read_rc "$_rcf"
@@ -3049,6 +3099,7 @@ backup_batch() {
       audit "batch: $_p failed $_lcode, retrying once"
       _run_item backup "$_rcf" "$_p"; _read_rc "$_rcf"
     fi
+    _batch_eta "$(( $(date +%s) - _t0 ))"
     if [ "$_lok" = true ]; then _bok=$((_bok + 1))
     elif _skip_code "$_lcode"; then _bskip=$((_bskip + 1))
     else _bfail=$((_bfail + 1)); _bcodes="$_bcodes $_lcode"; printf '%s %s\n' "$_p" "$_lcode" >> "$_bff"; fi
@@ -3078,9 +3129,10 @@ restore_batch() {
   verifier_off
   # each restore runs in a SUBSHELL (fds / shell state reclaimed per item) and reports back
   # through a status file; failure codes are tallied so a partial names why, as in backup.
+  _ema=0; BATCH_ETA=""
   while IFS= read -r _r <&3; do
     [ -n "$_r" ] || continue
-    BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_r"
+    BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_r"; _t0="$(date +%s)"
     ARGS="$("$JQ" -nc --argjson b "$_base" --arg r "$_r" '$b + {ref:$r} | del(.refs)')"
     thermal_pace
     _run_item restore "$_rcf" "$_r"; _read_rc "$_rcf"
@@ -3088,6 +3140,7 @@ restore_batch() {
       audit "batch: $_r failed $_lcode, retrying once"
       _run_item restore "$_rcf" "$_r"; _read_rc "$_rcf"
     fi
+    _batch_eta "$(( $(date +%s) - _t0 ))"
     if [ "$_lok" = true ]; then _bok=$((_bok + 1))
     elif _skip_code "$_lcode"; then _bskip=$((_bskip + 1))
     else _bfail=$((_bfail + 1)); _bcodes="$_bcodes $_lcode"; fi

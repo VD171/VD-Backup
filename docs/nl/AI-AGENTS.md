@@ -207,7 +207,7 @@ raken), `"mode"` voor snapshot/mirror, `"password"` voor een versleutelde backup
 (opt-in) en de installatiebron-opties `"spoof_installer"` (standaard uit config, zet het
 installatieprogramma bij installatie op de Play Store) en `"deep_spoof": true` (geavanceerd
 opt-in, vervalst ook het initiërende pakket en de pakketbron door de pakketdatabase te bewerken,
-wordt na een herstart toegepast), `"as_system": true` (koppelt de geback-upte APK('s) als een system-app aan in plaats van ze te installeren; de app wordt een system-app bij de volgende herstart, wanneer een boot-hook de geback-upte data toepast als een data-only-herstel; versleutelde data wordt niet uitgesteld en wordt na de herstart met de hand hersteld) en `"data_only": true` (herstelt alleen de data naar een al aanwezige app, gebruikt door die boot-hook). `sysrestore-sweep` is die boot-hook zelf (uitgevoerd vanuit service.sh bij boot; past elk hangend herstel-als-systeem toe zodra de app een uid heeft). `import` neemt `"from": "neo" | "databackup"` en, voor een
+wordt na een herstart toegepast), `"as_system": true` (koppelt de geback-upte APK('s) als een system-app aan in plaats van ze te installeren, zodat de app een system-app wordt bij de volgende herstart, wanneer een boot-hook de geback-upte data toepast als een data-only-herstel, waarbij versleutelde data niet wordt uitgesteld maar na de herstart met de hand wordt hersteld) en `"data_only": true` (herstelt alleen de data naar een al aanwezige app, gebruikt door die boot-hook). `sysrestore-sweep` is die boot-hook zelf (uitgevoerd vanuit service.sh bij boot, waarbij het elk hangend herstel-als-systeem toepast zodra de app een uid heeft). `import` neemt `"from": "neo" | "databackup"` en, voor een
 versleutelde Neo-backup, `"password"`.
 
 ### `schedule-set`-args
@@ -245,7 +245,7 @@ van de gebruiker.
 Richt je op gebruikers met ofwel `user` (één Android-gebruikers-id, standaard 0, de eigenaar) of
 `users`: een array van id's, of de tekenreeks `"all"` om elke gebruiker te dekken die op het moment van
 uitvoeren aanwezig is, zodat een later toegevoegd werkprofiel nog steeds wordt geback-upt. De taak draait
-één back-up per gebruiker; geef geen van beide velden en hij gebruikt de eigenaar (gebruiker 0).
+één back-up per gebruiker. Geef geen van beide velden en hij gebruikt de eigenaar (gebruiker 0).
 
 ### Scheduler-gating
 

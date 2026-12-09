@@ -264,7 +264,7 @@ Quando un backup è cifrato, anche i suoi **metadati sono sigillati**, i permess
 dell'app, le dimensioni dei file e l'elenco dei file sono tutti cifrati, così chiunque metta le mani
 solo sui file (una copia nel cloud, una scheda SD rimossa) non ne apprende nulla. La WebUI continua a
 elencare istantaneamente i tuoi backup cifrati, perché un piccolo stub di listing è conservato
-cifrato con una chiave solo-dispositivo; un backup spostato su un altro dispositivo resta elencabile
+cifrato con una chiave solo-dispositivo, e un backup spostato su un altro dispositivo resta elencabile
 lì una volta inserita la sua passphrase. Solo il nome del pacchetto dell'app resta visibile nel nome
 della cartella, così i backup restano portatili e facili da gestire.
 
@@ -404,7 +404,7 @@ Opzioni di ripristino utili :
 - **Ripristina come app di sistema**: per un'app che era un'app di sistema, spunta **Ripristina come app
   di sistema** nella schermata di ripristino. Invece di installarla su `/data`, VDBackup monta l'APK di cui
   è stato fatto il backup (e i suoi split) sotto `/system`, così il sistema la riconosce come una vera app
-  di sistema al **riavvio successivo**, e i suoi dati vengono applicati allora. È necessario un riavvio; i
+  di sistema al **riavvio successivo**, e i suoi dati vengono applicati allora. È necessario un riavvio, e i
   dati di un backup cifrato vengono ripristinati a mano dopo quel riavvio. Come per qualsiasi app montata
   come sistema, valuta di nasconderla con **HMA-OSS** e il suo percorso di mount con **SUSFS**.
 
@@ -446,7 +446,7 @@ eseguire il backup sull'archiviazione interna o su una **scheda SD o unità USB*
 destinazioni che non rimarrebbero cifrate a riposo (percorsi di sistema come `/data/adb`) vengono
 rifiutate. Per una destinazione **remota**
 (un cloud o un remote rclone), il campo **path** opzionale è una sottocartella sul remote in cui tenere
-i backup, per esempio `Backups/Phone`, invece della sua radice; lascialo vuoto per usare la radice. Ogni
+i backup, per esempio `Backups/Phone`, invece della sua radice. Lascialo vuoto per usare la radice. Ogni
 app ottiene comunque la propria cartella al suo interno.
 
 Il trasporto remoto è gestito dagli strumenti impacchettati :
@@ -515,7 +515,7 @@ definisci un lavoro con :
 - un **bersaglio**: una singola app, un insieme di app, o **tutte le app** (meno la lista delle app escluse), e
   gli items/la modalità da usare,
 - gli **utenti di cui fare backup**: su un dispositivo con più di un utente, scegli utenti specifici o
-  **Tutti gli utenti** (che copre anche un utente aggiunto in seguito, come un profilo di lavoro); il
+  **Tutti gli utenti** (che copre anche un utente aggiunto in seguito, come un profilo di lavoro), e il
   lavoro esegue poi un backup per utente,
 - un'**action**: **Esegui backup** (predefinita) o **Ripristina l'ultimo**, che ripristina il backup più recente di ogni app
   bersaglio,

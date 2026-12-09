@@ -263,7 +263,7 @@ Když je záloha šifrovaná, jsou **zapečetěná i její metadata**, oprávně
 velikosti souborů i seznam souborů jsou všechny šifrované, takže kdokoli, kdo získá pouze
 soubory (kopie v cloudu, vyjmutá SD karta), se z nich nic nedozví. WebUI přesto vaše šifrované
 zálohy stále okamžitě vypíše, protože malý výpisový stub je uchováván šifrovaný klíčem jen pro
-dané zařízení; záloha přesunutá na jiné zařízení tam zůstane vypsatelná, jakmile zadáte její
+dané zařízení a záloha přesunutá na jiné zařízení tam zůstane vypsatelná, jakmile zadáte její
 passphrase. Ve jménu složky zůstává viditelný pouze název balíčku aplikace, takže zálohy
 zůstávají přenositelné a snadno spravovatelné.
 
@@ -398,7 +398,7 @@ Užitečné volby obnovy:
 - **Obnovit jako systémovou aplikaci**: u aplikace, která byla systémová, zaškrtněte na obrazovce
   obnovy **Obnovit jako systémovou aplikaci**. Místo instalace do `/data` VDBackup připojí
   zálohované APK (a jeho splity) pod `/system`, takže ji systém při **příštím restartu** rozpozná
-  jako skutečnou systémovou aplikaci a tehdy se použijí její data. Je potřeba jeden restart; data
+  jako skutečnou systémovou aplikaci a tehdy se použijí její data. Je potřeba jeden restart a data
   šifrované zálohy se po tomto restartu obnoví ručně. Stejně jako u každé aplikace připojené jako
   systémová zvažte její skrytí pomocí **HMA-OSS** a její přípojné cesty pomocí **SUSFS**.
 
@@ -431,7 +431,7 @@ otevře výběr složky, takže můžete vybrat podsložku místo psaní cesty. 
 úložnému svazku, takže můžete zálohovat do interního úložiště nebo na vyjímatelnou **SD kartu či USB disk**;
 cíle, které by nezůstaly šifrované v klidovém stavu (systémové cesty jako `/data/adb`), jsou odmítnuty. U **vzdáleného** cíle (cloud nebo rclone remote) je volitelné pole
 **path** podsložka na vzdáleném cíli, kam se zálohy ukládají, například `Backups/Phone`, místo jeho
-kořene; nechte ho prázdné, aby se použil kořen. Každá aplikace uvnitř stále dostane vlastní složku.
+kořene. Nechte ho prázdné, aby se použil kořen. Každá aplikace uvnitř stále dostane vlastní složku.
 
 Vzdálený transport zpracovávají přibalené nástroje:
 
@@ -500,7 +500,7 @@ definujete úlohu s:
   vyloučených aplikací), a položkami/režimem k použití,
 - **uživateli k záloze**: na zařízení s více než jedním uživatelem vyberte konkrétní uživatele
   nebo **Všichni uživatelé** (což pokrývá i uživatele přidaného později, například pracovní
-  profil); úloha pak spustí jednu zálohu na uživatele,
+  profil) a úloha pak spustí jednu zálohu na uživatele,
 - **akcí**: **Zálohovat** (výchozí) nebo **Obnovit nejnovější**, která obnoví nejnovější zálohu
   každé cílové aplikace,
 - cílem,

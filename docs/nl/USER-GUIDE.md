@@ -284,7 +284,7 @@ Wanneer een backup is versleuteld, wordt ook zijn **metadata verzegeld**, de mac
 het app-label, de bestandsgroottes en de bestandslijst zijn allemaal versleuteld, zodat iemand
 die alleen de bestanden in handen krijgt (een cloudkopie, een verwijderde SD-kaart) er niets
 uit leert. De WebUI vermeldt je versleutelde backups nog steeds meteen, omdat een kleine
-listing-stub versleuteld wordt bewaard met een sleutel die alleen op dit apparaat bestaat, een
+listing-stub versleuteld wordt bewaard met een sleutel die alleen op dit apparaat bestaat, en een
 backup die naar een ander apparaat is verplaatst blijft daar vermeldbaar zodra je de
 wachtwoordzin invoert. Alleen de pakketnaam van de app blijft zichtbaar in de mapnaam, zodat de
 backups draagbaar en makkelijk te beheren blijven.
@@ -431,7 +431,7 @@ Nuttige herstelopties:
 - **Als system-app herstellen**: vink voor een app die een system-app was **Als system-app herstellen** aan
   op het herstelscherm. In plaats van hem op `/data` te installeren, koppelt VDBackup de geback-upte APK (en
   zijn splits) aan onder `/system`, zodat het systeem hem bij de **volgende herstart** als een echte
-  system-app herkent, en zijn gegevens dan worden toegepast. Eén herstart is nodig; de gegevens van een
+  system-app herkent, en zijn gegevens dan worden toegepast. Eén herstart is nodig, en de gegevens van een
   versleutelde back-up worden daarna met de hand hersteld. Zoals bij elke als systeem aangekoppelde app,
   overweeg hem met **HMA-OSS** te verbergen en zijn aankoppelpad met **SUSFS**.
 
@@ -474,7 +474,7 @@ toont een snelkoppeling naar elk opslagvolume, zodat je een backup kunt maken na
 naar een verwisselbare **SD-kaart of USB-station**; bestemmingen die niet versleuteld zouden blijven in rust
 (systeempaden zoals `/data/adb`) worden geweigerd. Voor een **remote** bestemming (een cloud- of rclone-remote) is het optionele
 **path**-veld een submap op de remote om back-ups in te bewaren, bijvoorbeeld `Backups/Phone`, in plaats
-van de root; laat het leeg om de root te gebruiken. Elke app krijgt daarin nog steeds zijn eigen map.
+van de root. Laat het leeg om de root te gebruiken. Elke app krijgt daarin nog steeds zijn eigen map.
 
 Remote-transport wordt afgehandeld door de gebundelde tools:
 
@@ -543,8 +543,8 @@ planner definieer je een taak met:
 - een **doel**: een enkele app, een set apps, of **alle apps** (minus de uitgesloten-apps-lijst)
   - en de te gebruiken items/modus,
 - de **gebruikers om te back-uppen**: op een apparaat met meer dan één gebruiker kies je specifieke
-  gebruikers of **Alle gebruikers** (wat ook een later toegevoegde gebruiker dekt, zoals een werkprofiel);
-  de taak draait dan één back-up per gebruiker,
+  gebruikers of **Alle gebruikers** (wat ook een later toegevoegde gebruiker dekt, zoals een werkprofiel),
+  en de taak draait dan één back-up per gebruiker,
 - een **actie**: **Back-up maken** (de standaard) of **Nieuwste herstellen**, die de meest recente backup van
   elke doel-app herstelt,
 - een bestemming,
