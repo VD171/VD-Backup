@@ -1145,6 +1145,7 @@ do_snapshot() {
   _EP=""; for _p in $PATHS; do exec_ns test -e "$_p" && _EP="$_EP $_p"; done; PATHS="$_EP"
   prog 20 snapshot-init "$PKG"
   export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
+  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"
   # initialize the repo on first use
   exec_ns "$RESTIC" -r "$DREPO" snapshots >/dev/null 2>&1 || exec_ns "$RESTIC" -r "$DREPO" init >/dev/null 2>&1
   prog 45 snapshot "$PKG"
@@ -1668,6 +1669,7 @@ do_restore_snapshot() {
   transport_guard snapshot || return
   case "$DREPO" in /*) : ;; *) net_guard || return ;; esac   # remote restic repo
   export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
+  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"
   prog 5 fetching "$PKG"; audit "restore-snapshot start $PKG"; notify restore_start "$PKG"
   freeze "$PKG"
   ST="$STATE/staging/restore.$OPID"; rm -rf "$ST"; mkdir -p "$ST"
