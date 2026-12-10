@@ -378,7 +378,10 @@ thể mang theo thiết lập root của mình qua một lần xóa sạch hoặ
   lần xóa toàn bộ), nên các ngữ cảnh khác nhau dưới `/data/adb` được bảo tồn và trình quản lý root
   của bạn vẫn khởi động.
 - **Nâng cao.** Điều này chạm trực tiếp vào môi trường root. Khôi phục có tính phá hủy và yêu cầu
-  bạn xác nhận, một lần khôi phục chọn lọc chỉ ghi lại các đường dẫn bạn đã chọn.
+  bạn xác nhận, một lần khôi phục chọn lọc chỉ ghi lại các đường dẫn bạn đã chọn. Trước khi ghi đè
+  bất cứ thứ gì, VDBackup chụp một ảnh rollback của đúng các đường dẫn mà nó sẽ chạm tới, được giữ
+  bên ngoài `/data/adb`, nên việc khôi phục có thể được hoàn tác, và nếu không chụp được ảnh đó thì
+  việc khôi phục dừng lại thay vì ghi đè không thể phục hồi.
 
 ## 6. Khôi phục một bản sao lưu
 

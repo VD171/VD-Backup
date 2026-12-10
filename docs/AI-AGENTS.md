@@ -414,6 +414,10 @@ for a folder's size on demand).
 - **Per-file fidelity:** the archive keeps each file's SELinux context, owner and xattrs, and the
   restore relies on that, it NEVER applies a blanket `chcon`, which would flatten /data/adb's
   heterogeneous contexts and break root. `adb-restore` extracts OVER the live tree, it never wipes it.
+- **Reversible:** before it overwrites anything, `adb-restore` takes a rollback snapshot of exactly the
+  paths it will overwrite (same per-file fidelity) to `.adb_rollback/` outside /data/adb, never
+  auto-removed, so the restore can be undone, and if that snapshot cannot be taken it aborts rather than
+  overwrite unrecoverably.
 - Self-reference: the backup's own output and the module's staging are excluded, so a backup never
   contains itself.
 - `adb-index` returns a backup's stored file listing so a restore can show its tree, the UI selection

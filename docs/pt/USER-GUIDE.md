@@ -385,7 +385,10 @@ para que você leve a sua configuração root através de um wipe ou uma troca d
   geral), de modo que os contextos diferentes sob `/data/adb` sejam preservados e o seu gerenciador
   root ainda inicialize.
 - **Avançado.** Isto toca o ambiente root diretamente. Restaurar é destrutivo e pede que você
-  confirme, uma restauração seletiva escreve de volta apenas os caminhos que você escolheu.
+  confirme, uma restauração seletiva escreve de volta apenas os caminhos que você escolheu. Antes de
+  sobrescrever qualquer coisa, o VDBackup tira um snapshot de rollback exatamente dos caminhos que vai
+  tocar, mantido fora de `/data/adb`, então a restauração pode ser desfeita, e se esse snapshot não
+  puder ser tirado a restauração para em vez de sobrescrever de forma irrecuperável.
 
 ## 6. Restaurando um backup
 

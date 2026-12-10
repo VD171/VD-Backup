@@ -367,7 +367,10 @@ così da poter portare la tua configurazione root attraverso un wipe o un cambio
   cancellazione totale), così che i contesti differenti sotto `/data/adb` siano preservati e il tuo
   manager root continui ad avviarsi.
 - **Avanzato.** Questo tocca direttamente l'ambiente root. Il ripristino è distruttivo e ti chiede
-  di confermare, un ripristino selettivo riscrive solo i percorsi che hai scelto.
+  di confermare, un ripristino selettivo riscrive solo i percorsi che hai scelto. Prima di
+  sovrascrivere qualcosa, VDBackup scatta uno snapshot di rollback esattamente delle path che toccherà,
+  tenuto fuori da `/data/adb`, così il ripristino può essere annullato, e se quello snapshot non può
+  essere scattato il ripristino si ferma invece di sovrascrivere in modo irrecuperabile.
 
 ## 6. Ripristinare un backup
 

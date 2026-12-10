@@ -370,7 +370,10 @@ afin que vous emportiez votre configuration root à travers un effacement ou un 
   général), de sorte que les contextes différents sous `/data/adb` sont préservés et que votre gestionnaire
   root démarre toujours.
 - **Avancé.** Ceci touche directement l'environnement root. La restauration est destructrice et vous demande
-  de confirmer, une restauration sélective ne réécrit que les chemins que vous avez choisis.
+  de confirmer, une restauration sélective ne réécrit que les chemins que vous avez choisis. Avant
+  d'écraser quoi que ce soit, VDBackup prend un snapshot de retour en arrière exactement des chemins
+  qu'il va toucher, conservé hors de `/data/adb`, de sorte que la restauration peut être annulée, et si
+  ce snapshot ne peut pas être pris, la restauration s'arrête plutôt que d'écraser de façon irrécupérable.
 
 ## 6. Restaurer une sauvegarde
 

@@ -403,6 +403,10 @@ leurs données et configs), pilotés par un sélecteur d'arbre paresseux (`adb-l
   chaque fichier, et la restauration s'appuie dessus, elle n'applique JAMAIS un `chcon` global, qui
   aplatirait les contextes hétérogènes de /data/adb et casserait root. `adb-restore` extrait PAR-DESSUS
   l'arbre vivant, il ne l'efface jamais.
+- **Réversible :** avant d'écraser quoi que ce soit, `adb-restore` prend un snapshot de retour en arrière
+  exactement des chemins qu'il va écraser (la même fidélité par fichier) dans `.adb_rollback/` hors de
+  /data/adb, jamais supprimé automatiquement, de sorte que la restauration peut être annulée, et si ce
+  snapshot ne peut pas être pris, il abandonne plutôt que d'écraser de façon irrécupérable.
 - Auto-référence : la sortie propre de la sauvegarde et le staging du module sont exclus, donc une
   sauvegarde ne se contient jamais elle-même.
 - `adb-index` renvoie la liste de fichiers stockée d'une sauvegarde pour qu'une restauration puisse

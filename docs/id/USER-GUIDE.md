@@ -363,7 +363,10 @@ sebagian, sehingga Anda dapat membawa setup root Anda melintasi wipe atau pengga
   wipe menyeluruh), sehingga konteks yang berbeda-beda di bawah `/data/adb` dipertahankan dan
   manajer root Anda tetap boot.
 - **Lanjutan.** Ini menyentuh lingkungan root secara langsung. Merestore bersifat merusak dan
-  meminta Anda mengonfirmasi, restore selektif hanya menulis kembali path yang Anda pilih.
+  meminta Anda mengonfirmasi, restore selektif hanya menulis kembali path yang Anda pilih. Sebelum
+  menimpa apa pun, VDBackup mengambil snapshot rollback persis dari path yang akan disentuhnya,
+  disimpan di luar `/data/adb`, sehingga restore dapat dibatalkan, dan jika snapshot itu tidak dapat
+  diambil restore berhenti alih-alih menimpa secara tak terpulihkan.
 
 ## 6. Merestore backup
 

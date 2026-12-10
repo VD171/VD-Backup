@@ -399,6 +399,10 @@ cấp, `adb-du` cho kích thước của một thư mục theo yêu cầu).
   và việc khôi phục dựa vào đó, nó KHÔNG BAO GIỜ áp dụng một `chcon` toàn cục, điều sẽ làm phẳng các
   ngữ cảnh không đồng nhất của /data/adb và làm hỏng root. `adb-restore` giải nén ĐÈ LÊN cây đang hoạt
   động, nó không bao giờ xóa cây.
+- **Có thể hoàn tác:** trước khi ghi đè bất cứ thứ gì, `adb-restore` chụp một ảnh rollback của đúng
+  các đường dẫn mà nó sẽ ghi đè (với cùng độ trung thực theo từng tệp) vào `.adb_rollback/` bên
+  ngoài /data/adb, không bao giờ tự động xóa, nên việc khôi phục có thể được hoàn tác, và nếu không
+  chụp được ảnh đó thì nó hủy bỏ thay vì ghi đè không thể phục hồi.
 - Tự tham chiếu: đầu ra của chính bản sao lưu và staging của module bị loại trừ, nên một bản sao lưu
   không bao giờ chứa chính nó.
 - `adb-index` trả về danh sách tệp đã lưu của một bản sao lưu để việc khôi phục có thể hiển thị cây của

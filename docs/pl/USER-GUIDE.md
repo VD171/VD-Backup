@@ -387,7 +387,10 @@ abyś mógł przenieść swoją konfigurację root przez wyczyszczenie lub zmian
   (nigdy nie ma zbiorczego czyszczenia), dzięki czemu różniące się konteksty pod `/data/adb` są
   zachowane, a twój menedżer root nadal się uruchamia.
 - **Zaawansowane.** To dotyka środowiska root bezpośrednio. Przywracanie jest destrukcyjne i prosi
-  o potwierdzenie, wybiórcze przywracanie zapisuje z powrotem tylko wybrane przez ciebie ścieżki.
+  o potwierdzenie, wybiórcze przywracanie zapisuje z powrotem tylko wybrane przez ciebie ścieżki. Zanim
+  cokolwiek nadpisze, VDBackup robi migawkę rollbacku dokładnie tych ścieżek, których dotknie,
+  przechowywaną poza `/data/adb`, więc przywracanie można cofnąć, a jeśli tej migawki nie da się zrobić,
+  przywracanie zatrzymuje się, zamiast nadpisać w sposób nieodwracalny.
 
 ## 6. Przywracanie kopii
 

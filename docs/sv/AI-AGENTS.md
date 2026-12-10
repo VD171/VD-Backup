@@ -398,6 +398,10 @@ för storleken på en mapp vid behov).
   förlitar sig på det, den tillämpar ALDRIG ett svepande `chcon`, vilket skulle platta till /data/adb:s
   heterogena kontexter och bryta root. `adb-restore` extraherar ÖVER det levande trädet, den raderar det
   aldrig.
+- **Reversibelt:** innan den skriver över något tar `adb-restore` en rollback-ögonblicksbild av
+  exakt de sökvägar den kommer att skriva över (samma per-fil-trohet) till `.adb_rollback/` utanför
+  /data/adb, som aldrig tas bort automatiskt, så att återställningen kan ångras, och om den
+  ögonblicksbilden inte kan tas avbryter den istället för att skriva över oåterkalleligt.
 - Självreferens: säkerhetskopians egen utdata och modulens staging exkluderas, så en säkerhetskopia
   innehåller aldrig sig själv.
 - `adb-index` returnerar en säkerhetskopias lagrade fillista så att en återställning kan visa sitt träd;

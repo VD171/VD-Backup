@@ -398,6 +398,10 @@ data dan konfigurasinya), digerakkan oleh pemilih pohon lazy (`adb-list` satu le
   bergantung pada itu, ia TIDAK PERNAH menerapkan `chcon` menyeluruh, yang akan meratakan konteks
   heterogen /data/adb dan merusak root. `adb-restore` mengekstrak DI ATAS pohon hidup, ia tidak pernah
   menghapusnya.
+- **Dapat dibalik:** sebelum menimpa apa pun, `adb-restore` mengambil snapshot rollback persis dari
+  path yang akan ditimpa (dengan fidelitas per-file yang sama) ke `.adb_rollback/` di luar /data/adb,
+  tidak pernah dihapus otomatis, sehingga restore dapat dibatalkan, dan jika snapshot itu tidak dapat
+  diambil ia membatalkan alih-alih menimpa secara tak terpulihkan.
 - Referensi-diri: keluaran backup itu sendiri dan staging modul dikecualikan, sehingga sebuah backup
   tidak pernah memuat dirinya sendiri.
 - `adb-index` mengembalikan daftar file tersimpan sebuah backup agar restore dapat menampilkan pohonnya;

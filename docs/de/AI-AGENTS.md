@@ -406,6 +406,11 @@ anderen, `adb-du` für die Größe eines Ordners auf Anfrage).
   die Wiederherstellung verlässt sich darauf, sie wendet NIE ein pauschales `chcon` an, das die
   heterogenen Kontexte von /data/adb einebnen und Root brechen würde. `adb-restore` extrahiert ÜBER den
   Live-Baum, es wischt ihn nie.
+- **Umkehrbar:** bevor es irgendetwas überschreibt, erstellt `adb-restore` einen Rollback-Snapshot
+  genau der Pfade, die es überschreiben wird (dieselbe Datei-genaue Treue), nach `.adb_rollback/`
+  außerhalb von /data/adb, nie automatisch entfernt, sodass die Wiederherstellung rückgängig gemacht
+  werden kann, und wenn dieser Snapshot nicht erstellt werden kann, bricht es ab, statt unwiederbringlich
+  zu überschreiben.
 - Selbstreferenz: die eigene Ausgabe des Backups und das Staging des Moduls werden ausgeschlossen, sodass
   ein Backup nie sich selbst enthält.
 - `adb-index` gibt die gespeicherte Dateiliste eines Backups zurück, damit eine Wiederherstellung ihren

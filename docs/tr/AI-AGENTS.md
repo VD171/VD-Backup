@@ -401,6 +401,10 @@ istek üzerine bir klasörün boyutu için).
 - **Dosya başına sadakat:** arşiv her dosyanın SELinux bağlamını, sahibini ve xattrs'ını saklar ve geri
   yükleme buna dayanır, ASLA toptan bir `chcon` uygulamaz, bu, /data/adb'nin heterojen bağlamlarını
   düzleştirip root'u bozardı. `adb-restore` canlı ağacın ÜZERİNE çıkarır, onu asla silmez.
+- **Geri alınabilir:** herhangi bir şeyin üzerine yazmadan önce `adb-restore`, tam olarak üzerine
+  yazacağı yolların bir geri alma anlık görüntüsünü (aynı dosya başına sadakatle) /data/adb
+  dışındaki `.adb_rollback/` dizinine alır, bu dizin asla otomatik kaldırılmaz, böylece geri yükleme
+  geri alınabilir ve o anlık görüntü alınamazsa kurtarılamaz biçimde üzerine yazmak yerine iptal eder.
 - Öz-referans: yedeğin kendi çıktısı ve modülün staging'i dışlanır, böylece bir yedek asla kendini
   içermez.
 - `adb-index` bir yedeğin depolanmış dosya listesini döndürür, böylece bir geri yükleme kendi ağacını

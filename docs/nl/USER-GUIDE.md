@@ -393,7 +393,10 @@ zodat je je root-setup kunt meenemen over een wipe of een ROM-wissel heen.
   totale wipe), zodat de verschillende contexten onder `/data/adb` behouden blijven en je
   root-manager nog steeds opstart.
 - **Geavanceerd.** Dit raakt de root-omgeving rechtstreeks. Herstellen is destructief en vraagt je
-  om te bevestigen, een selectief herstel schrijft alleen de paden terug die je hebt gekozen.
+  om te bevestigen, een selectief herstel schrijft alleen de paden terug die je hebt gekozen. Voordat
+  het iets overschrijft, maakt VDBackup een rollback-momentopname van precies de paden die het zal
+  aanraken, bewaard buiten `/data/adb`, zodat het herstel ongedaan kan worden gemaakt, en als die
+  momentopname niet gemaakt kan worden stopt het herstel in plaats van onherstelbaar te overschrijven.
 
 ## 6. Een backup herstellen
 

@@ -362,7 +362,9 @@ svou root sestavu přenesete přes vymazání nebo změnu ROM.
   a kontextem SELinux, po jednom souboru, přes živý strom (nikdy plošné vymazání), takže odlišné
   kontexty pod `/data/adb` zůstanou zachovány a váš root manažer stále nabootuje.
 - **Pokročilé.** Toto se dotýká rootového prostředí přímo. Obnova je destruktivní a žádá vás o potvrzení;
-  výběrová obnova zapíše zpět jen cesty, které jste zvolili.
+  výběrová obnova zapíše zpět jen cesty, které jste zvolili. Než cokoli přepíše, VDBackup pořídí
+  snapshot pro rollback přesně těch cest, kterých se dotkne, uchovaný mimo `/data/adb`, takže obnovu
+  lze vrátit zpět, a pokud takový snapshot nelze pořídit, obnova se zastaví, místo aby nevratně přepsala.
 
 ## 6. Obnova zálohy
 

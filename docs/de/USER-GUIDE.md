@@ -385,6 +385,10 @@ root-Einrichtung über ein Löschen oder einen ROM-Wechsel mitnimmst.
   erhalten bleiben und dein root-Manager weiterhin bootet.
 - **Fortgeschritten.** Dies berührt die root-Umgebung direkt. Das Wiederherstellen ist destruktiv und
   bittet dich zu bestätigen, eine selektive Wiederherstellung schreibt nur die von dir gewählten Pfade zurück.
+  Bevor es irgendetwas überschreibt, erstellt VDBackup einen Rollback-Snapshot genau der Pfade, die es
+  berührt, außerhalb von `/data/adb` aufbewahrt, sodass die Wiederherstellung rückgängig gemacht werden
+  kann, und wenn dieser Snapshot nicht erstellt werden kann, stoppt die Wiederherstellung, statt
+  unwiederbringlich zu überschreiben.
 
 ## 6. Ein Backup wiederherstellen
 

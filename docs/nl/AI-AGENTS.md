@@ -401,6 +401,10 @@ keer, `adb-du` voor de grootte van een map op aanvraag).
   het herstel vertrouwt daarop, het past NOOIT een algemene `chcon` toe, die de heterogene contexten
   van /data/adb zou platslaan en root zou breken. `adb-restore` extraheert OVER de live boom, het wist
   die nooit.
+- **Omkeerbaar:** voordat het iets overschrijft, maakt `adb-restore` een rollback-momentopname van
+  precies de paden die het zal overschrijven (met dezelfde per-bestand-trouw) naar `.adb_rollback/`
+  buiten /data/adb, nooit automatisch verwijderd, zodat het herstel ongedaan kan worden gemaakt, en als
+  die momentopname niet gemaakt kan worden breekt het af in plaats van onherstelbaar te overschrijven.
 - Zelfreferentie: de eigen uitvoer van de back-up en de staging van de module worden uitgesloten, zodat
   een back-up nooit zichzelf bevat.
 - `adb-index` geeft de opgeslagen bestandslijst van een back-up terug zodat een herstel zijn boom kan

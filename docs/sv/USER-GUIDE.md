@@ -380,8 +380,11 @@ du kan ta med din root-uppsättning genom en rensning eller ett ROM-byte.
   grupp, läge och SELinux-kontext, en fil i taget, över det levande trädet (aldrig en svepande
   rensning), så att de skilda kontexterna under `/data/adb` bevaras och din root-hanterare
   fortfarande startar.
-- **Avancerat.** Detta berör root-miljön direkt. Återställning är destruktiv och ber dig bekräfta;
-  en selektiv återställning skriver bara tillbaka de sökvägar du valde.
+- **Avancerat.** Detta berör root-miljön direkt. Återställning är destruktiv och ber dig bekräfta.
+  En selektiv återställning skriver bara tillbaka de sökvägar du valde. Innan den skriver över något
+  tar VDBackup en rollback-ögonblicksbild av exakt de sökvägar den kommer att röra, bevarad utanför
+  `/data/adb`, så att återställningen kan ångras, och om den ögonblicksbilden inte kan tas stoppar
+  återställningen istället för att skriva över oåterkalleligt.
 
 ## 6. Återställa en säkerhetskopia
 

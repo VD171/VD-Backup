@@ -394,6 +394,10 @@ pro velikost složky na vyžádání).
 - **Věrnost po souborech:** archiv zachovává kontext SELinux, vlastníka a xattrs každého souboru a
   obnova se na to spoléhá, NIKDY neaplikuje plošný `chcon`, který by zploštil heterogenní
   kontexty /data/adb a rozbil root. `adb-restore` rozbaluje PŘES živý strom, nikdy jej nemaže.
+- **Vratné:** než cokoli přepíše, `adb-restore` pořídí snapshot pro rollback přesně těch cest, které
+  přepíše (stejná věrnost po souborech), do `.adb_rollback/` mimo /data/adb, nikdy automaticky
+  neodstraněný, takže obnovu lze vrátit zpět, a pokud takový snapshot nelze pořídit, raději skončí
+  chybou, místo aby nevratně přepsal.
 - Sebereference: vlastní výstup zálohy a staging modulu jsou vyloučeny, takže záloha nikdy
   neobsahuje sebe sama.
 - `adb-index` vrací uložený výpis souborů zálohy, aby obnova mohla ukázat svůj strom, výběr v UI

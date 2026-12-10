@@ -365,7 +365,10 @@ root a través de un borrado o un cambio de ROM.
   modo y contexto SELinux originales, un archivo a la vez, sobre el árbol vivo (nunca un borrado general),
   así que los distintos contextos bajo `/data/adb` se preservan y tu gestor root sigue arrancando.
 - **Avanzado.** Esto toca el entorno root directamente. Restaurar es destructivo y te pide confirmar, una
-  restauración selectiva escribe de vuelta solo las rutas que elegiste.
+  restauración selectiva escribe de vuelta solo las rutas que elegiste. Antes de sobrescribir nada,
+  VDBackup toma un snapshot de rollback exactamente de las rutas que va a tocar, guardado fuera de
+  `/data/adb`, así que la restauración puede deshacerse, y si ese snapshot no se puede tomar, la
+  restauración se detiene en lugar de sobrescribir de forma irrecuperable.
 
 ## 6. Restaurar un backup
 

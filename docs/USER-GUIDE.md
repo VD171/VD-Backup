@@ -387,7 +387,10 @@ so you can carry your root setup across a wipe or a ROM change.
   mode and SELinux context, one file at a time, over the live tree (never a blanket wipe), so
   the differing contexts under `/data/adb` are preserved and your root manager still boots.
 - **Advanced.** This touches the root environment directly. Restoring is destructive and asks
-  you to confirm, a selective restore writes back only the paths you chose.
+  you to confirm, a selective restore writes back only the paths you chose. Before it overwrites
+  anything, VDBackup takes a rollback snapshot of exactly the paths it will touch, kept outside
+  `/data/adb`, so the restore can be undone, and if that snapshot cannot be taken the restore stops
+  rather than overwrite unrecoverably.
 
 ## 6. Restoring a backup
 

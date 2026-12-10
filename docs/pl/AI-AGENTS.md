@@ -397,6 +397,10 @@ dla rozmiaru folderu na żądanie).
 - **Wierność per-plik:** archiwum zachowuje kontekst SELinux, właściciela i xattrs każdego pliku, a
   przywracanie na tym polega, NIGDY nie stosuje zbiorczego `chcon`, który spłaszczyłby heterogeniczne
   konteksty /data/adb i zepsuł root. `adb-restore` wypakowuje NA żywe drzewo, nigdy go nie kasuje.
+- **Odwracalne:** zanim cokolwiek nadpisze, `adb-restore` robi migawkę rollbacku dokładnie tych
+  ścieżek, które nadpisze (z tą samą wiernością per-plik), do `.adb_rollback/` poza /data/adb, nigdy
+  nie usuwaną automatycznie, więc przywracanie można cofnąć, a jeśli tej migawki nie da się zrobić,
+  przerywa, zamiast nadpisać w sposób nieodwracalny.
 - Samoodniesienie: własne wyjście kopii i staging modułu są wykluczone, więc kopia nigdy nie zawiera
   samej siebie.
 - `adb-index` zwraca zapisany wykaz plików kopii, aby przywracanie mogło pokazać jej drzewo, wybór w UI

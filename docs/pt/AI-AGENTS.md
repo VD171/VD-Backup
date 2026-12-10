@@ -399,6 +399,10 @@ vez, `adb-du` para o tamanho de uma pasta sob demanda).
   a restauração se apoia nisso, ela NUNCA aplica um `chcon` geral, que achataria os contextos
   heterogêneos de /data/adb e quebraria o root. `adb-restore` extrai POR CIMA da árvore viva, nunca a
   apaga.
+- **Reversível:** antes de sobrescrever qualquer coisa, o `adb-restore` tira um snapshot de rollback
+  exatamente das paths que vai sobrescrever (com a mesma fidelidade por arquivo) em `.adb_rollback/`
+  fora de /data/adb, nunca removido automaticamente, então a restauração pode ser desfeita, e se esse
+  snapshot não puder ser tirado ela aborta em vez de sobrescrever de forma irrecuperável.
 - Autorreferência: a própria saída do backup e o staging do módulo são excluídos, então um backup nunca
   contém a si mesmo.
 - `adb-index` retorna a listagem de arquivos armazenada de um backup para que uma restauração possa

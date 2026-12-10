@@ -387,7 +387,10 @@ root kurulumunuzu bir silme işlemi veya bir ROM değişikliği boyunca taşıya
   bağlamıyla, teker teker, canlı ağacın üzerine geri yazılır (asla toptan bir silme değil), böylece
   `/data/adb` altındaki farklı bağlamlar korunur ve root yöneticiniz hâlâ önyükleme yapar.
 - **Gelişmiş.** Bu, doğrudan root ortamına dokunur. Geri yükleme yıkıcıdır ve onaylamanızı ister;
-  seçmeli bir geri yükleme yalnızca seçtiğiniz yolları geri yazar.
+  seçmeli bir geri yükleme yalnızca seçtiğiniz yolları geri yazar. Herhangi bir şeyin üzerine
+  yazmadan önce VDBackup, tam olarak dokunacağı yolların, `/data/adb` dışında tutulan bir geri alma
+  anlık görüntüsünü alır, böylece geri yükleme geri alınabilir ve o anlık görüntü alınamazsa geri
+  yükleme kurtarılamaz biçimde üzerine yazmak yerine durur.
 
 ## 6. Bir yedeği geri yükleme
 
