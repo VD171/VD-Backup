@@ -457,7 +457,7 @@ nguồn là bước tiếp theo tự nhiên sau khi gắn một ứng dụng là
 
 Theo mặc định, các bản sao lưu được ghi vào bộ nhớ **cục bộ** dưới thư mục trạng thái của
 mô-đun. Bạn cũng có thể thêm các đích từ xa trong tab **Đích**. Đối với đích cục bộ, **Duyệt**
-mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời; những đích sẽ không được mã hóa khi ở trạng thái nghỉ (các đường dẫn hệ thống như `/data/adb`) sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **path** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó. Để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
+mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời, những đích sẽ không được mã hóa khi ở trạng thái nghỉ (các đường dẫn hệ thống như `/data/adb`) sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **path** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó. Để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
 
 Việc truyền từ xa được xử lý bởi các công cụ đóng gói sẵn:
 

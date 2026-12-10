@@ -470,7 +470,7 @@ Varsayılan olarak, yedekler modülün durum dizini altındaki **yerel** depolam
 Ayrıca **Hedefler** sekmesinde uzak hedefler de ekleyebilirsiniz. Yerel bir hedef için,
 **Gözat** bir klasör seçici açar, böylece yolu yazmak yerine bir alt klasör seçebilirsiniz.
 Seçici her depolama birimine bir kısayol gösterir, böylece dahili depolamaya ya da
-çıkarılabilir bir **SD karta veya USB sürücüye** yedekleme yapabilirsiniz; beklemede şifreli
+çıkarılabilir bir **SD karta veya USB sürücüye** yedekleme yapabilirsiniz, beklemede şifreli
 kalmayacak hedefler (`/data/adb` gibi sistem yolları) reddedilir. Bir **uzak** hedef için (bir bulut veya rclone uzağı), isteğe bağlı **path** alanı, yedeklerin tutulacağı uzaktaki bir alt klasördür, örneğin `Backups/Phone`, kökü yerine. Kökü kullanmak için boş bırakın. Her uygulama yine de içeride kendi klasörünü alır.
 
 Uzak taşıma, paketlenmiş araçlar tarafından ele alınır:

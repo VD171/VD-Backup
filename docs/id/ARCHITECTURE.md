@@ -101,7 +101,7 @@ pengembangan tidak tercakup. Sejak rilis publik pertama dan seterusnya, janji di
 - **Metadata tersegel saat terenkripsi.** Ketika datanya terenkripsi, manifest lengkap
   dienkripsi dengan frasa-sandi di `manifest.full.age`, jadi sebuah backup tidak membocorkan
   metadata apa pun (izin, label aplikasi, ukuran, daftar berkas) kepada siapa pun yang hanya
-  memegang berkasnya; `manifest.json` tetap sebagai penanda kecil yang tidak sensitif sehingga
+  memegang berkasnya, `manifest.json` tetap sebagai penanda kecil yang tidak sensitif sehingga
   setiap jalur "sebuah backup ada di sini" tetap bekerja. Sebuah stub daftar kecil disimpan dua
   kali, terenkripsi ke sebuah kunci perangkat (WebUI mendaftar cepat tanpa frasa-sandi) dan ke
   frasa-sandi (sebuah backup yang dipindahkan ke perangkat lain tetap bisa didaftar di sana).

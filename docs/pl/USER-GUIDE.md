@@ -467,7 +467,7 @@ Domyślnie kopie są zapisywane do magazynu **lokalnego** pod katalogiem stanu
 modułu. Możesz też dodać cele zdalne w zakładce **Cele**. Dla celu lokalnego **Przeglądaj**
 otwiera selektor folderów, abyś mógł wybrać podfolder zamiast wpisywać ścieżkę. Selektor pokazuje skrót
 do każdego woluminu pamięci, więc możesz robić kopię na pamięć wewnętrzną lub na wyjmowaną
-**kartę SD lub dysk USB**; cele, które nie pozostałyby zaszyfrowane w spoczynku (ścieżki systemowe takie
+**kartę SD lub dysk USB**, cele, które nie pozostałyby zaszyfrowane w spoczynku (ścieżki systemowe takie
 jak `/data/adb`), są odrzucane. Dla celu **zdalnego** (chmura lub remote rclone) opcjonalne pole **path** to podfolder na
 remote, w którym przechowywane są kopie, na przykład `Backups/Phone`, zamiast jego katalogu głównego. Zostaw
 puste, aby użyć katalogu głównego. Każda aplikacja nadal otrzymuje w nim własny folder.

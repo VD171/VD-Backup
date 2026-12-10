@@ -436,7 +436,7 @@ Por defecto, los backups se escriben en almacenamiento **local** bajo el directo
 módulo. También puedes agregar destinos remotos en la pestaña **Destinos**. Para un destino local,
 **Explorar** abre un selector de carpetas para que puedas elegir una subcarpeta en vez de escribir la ruta.
 El selector muestra un acceso directo a cada volumen de almacenamiento, de modo que puedes respaldar en el
-almacenamiento interno o en una **tarjeta SD o unidad USB** extraíble; los destinos que no permanecerían
+almacenamiento interno o en una **tarjeta SD o unidad USB** extraíble, los destinos que no permanecerían
 cifrados en reposo (rutas del sistema como `/data/adb`) se rechazan. Para un destino **remoto** (una nube o un remote
 de rclone), el campo opcional **path** es una subcarpeta en el remoto donde guardar los backups, por
 ejemplo `Backups/Phone`, en vez de su raíz. Déjalo vacío para usar la raíz. Cada app sigue teniendo su

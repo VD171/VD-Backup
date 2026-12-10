@@ -440,7 +440,7 @@ Secara default, backup ditulis ke penyimpanan **lokal** di bawah direktori state
 modul. Anda juga bisa menambahkan tujuan remote di tab **Tujuan**. Untuk tujuan
 lokal, **Telusuri** membuka pemilih folder sehingga Anda bisa memilih sub-folder alih-alih mengetik
 path-nya. Pemilih menampilkan pintasan ke setiap volume penyimpanan, jadi Anda bisa membuat backup
-ke penyimpanan internal atau ke **kartu SD atau drive USB** yang dapat dilepas; tujuan yang tidak akan
+ke penyimpanan internal atau ke **kartu SD atau drive USB** yang dapat dilepas, tujuan yang tidak akan
 tetap terenkripsi saat disimpan (path sistem seperti `/data/adb`) ditolak. Untuk tujuan **remote** (sebuah cloud
 atau remote rclone), kolom **path** opsional adalah sub-folder pada remote untuk menyimpan backup,
 misalnya `Backups/Phone`, alih-alih root-nya. Biarkan kosong untuk memakai root. Setiap aplikasi tetap

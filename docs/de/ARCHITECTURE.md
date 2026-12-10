@@ -102,7 +102,7 @@ untenstehende Versprechen absolut:
 - **Versiegelte Metadaten bei Verschlüsselung.** Wenn die Daten verschlüsselt sind, wird das
   vollständige Manifest mit der Passphrase in `manifest.full.age` verschlüsselt, sodass ein
   Backup keine Metadaten (Berechtigungen, App-Bezeichnung, Größen, die Dateiliste) an jemanden
-  preisgibt, der nur die Dateien hat; `manifest.json` bleibt ein kleiner, nicht sensibler
+  preisgibt, der nur die Dateien hat, `manifest.json` bleibt ein kleiner, nicht sensibler
   Marker, sodass jeder "hier liegt ein Backup"-Pfad weiterhin funktioniert. Ein winziger
   Auflistungs-Stub wird zweimal vorgehalten, verschlüsselt mit einem Geräteschlüssel (die
   WebUI listet schnell ohne die Passphrase auf) und mit der Passphrase (ein auf ein anderes

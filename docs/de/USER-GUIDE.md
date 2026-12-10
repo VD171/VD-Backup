@@ -461,7 +461,7 @@ Standardmäßig werden Backups in **lokalen** Speicher unter dem Zustandsverzeic
 geschrieben. Du kannst im **Ziele**-Tab auch Remote-Ziele hinzufügen. Bei einem lokalen Ziel
 öffnet **Durchsuchen** einen Ordnerauswähler, sodass du einen Unterordner wählen kannst, statt den Pfad
 einzutippen. Der Auswähler zeigt eine Verknüpfung zu jedem Speichervolume, sodass du auf internen Speicher
-oder auf eine wechselbare **SD-Karte oder ein USB-Laufwerk** sichern kannst; Ziele, die im Ruhezustand nicht
+oder auf eine wechselbare **SD-Karte oder ein USB-Laufwerk** sichern kannst, Ziele, die im Ruhezustand nicht
 verschlüsselt blieben (Systempfade wie `/data/adb`), werden abgelehnt. Bei einem **Remote**-Ziel (ein
 Cloud- oder rclone-Remote) ist das optionale Feld **path** ein Unterordner auf dem Remote, in dem die
 Backups abgelegt werden, zum Beispiel `Backups/Phone`, statt in seinem Wurzelverzeichnis. Lass es leer,

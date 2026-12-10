@@ -100,7 +100,7 @@ Kể từ bản phát hành công khai đầu tiên trở đi, lời hứa dư�
   manifest cố định.
 - **Siêu dữ liệu được niêm phong khi mã hóa.** Khi dữ liệu được mã hóa, manifest đầy đủ được mã
   hóa bằng cụm mật khẩu trong `manifest.full.age`, nên một bản sao lưu không rò rỉ siêu dữ liệu nào
-  (quyền, nhãn ứng dụng, kích thước, danh sách tập tin) cho ai chỉ giữ các tập tin; `manifest.json`
+  (quyền, nhãn ứng dụng, kích thước, danh sách tập tin) cho ai chỉ giữ các tập tin, `manifest.json`
   vẫn là một điểm đánh dấu nhỏ không nhạy cảm để mọi lối "một bản sao lưu nằm ở đây" vẫn hoạt động.
   Một stub liệt kê nhỏ xíu được giữ hai lần, mã hóa bằng khóa thiết bị (WebUI liệt kê nhanh mà
   không cần cụm mật khẩu) và bằng cụm mật khẩu (một bản sao lưu được chuyển sang thiết bị khác vẫn

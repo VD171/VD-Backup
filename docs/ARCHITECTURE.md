@@ -100,7 +100,7 @@ covered. From the first public release forward, the promise below is absolute:
   manifest shape.
 - **Sealed metadata when encrypted.** When the data is encrypted, the full manifest is
   encrypted with the passphrase in `manifest.full.age`, so a backup leaks no metadata
-  (permissions, app label, sizes, the file list) to whoever only holds the files;
+  (permissions, app label, sizes, the file list) to whoever only holds the files,
   `manifest.json` stays as a small non-sensitive marker so every "a backup lives here"
   path still works. A tiny listing stub is kept twice, encrypted to a device key (the
   WebUI lists fast without the passphrase) and to the passphrase (a backup moved to

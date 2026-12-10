@@ -122,8 +122,8 @@ you download only what you need. Pick one:
   largest binaries (`rclone` and `restic`). Smallest download, still does local, SSH/SFTP
   and rsync backups with no download, with portable `age` encryption. The first time you
   use a cloud destination (`rclone`) or snapshot mode (`restic`), the WebUI offers to
-  download that small per-architecture addon once (verified by SHA-256) and caches it;
-  afterwards those features work too.
+  download that small per-architecture addon once (verified by SHA-256) and caches it.
+  Afterwards those features work too.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (one of `arm64-v8a`, `armeabi-v7a`, `x86`,
   `x86_64`), a single architecture with every binary embedded (same features as
   `universal-full` but only your device's architecture, so smaller than `universal-full`).
@@ -438,8 +438,8 @@ checkboxes, and restore them all at once. One options dialog covers the whole se
 the overwrite acknowledgment, the restore-test and the install-source choice apply to
 every backup you picked, and they are restored one after another.
 
-**Deleting a backup.** Open a backup's details (or an app's history) and use **Delete**;
-you are asked to confirm, and the deletion is written to the activity log. You can also
+**Deleting a backup.** Open a backup's details (or an app's history) and use **Delete**.
+You are asked to confirm, and the deletion is written to the activity log. You can also
 cap how many backups to keep per app (retention) so old ones are pruned automatically.
 
 **Mount an installed app as a system app.** From an app's backup history, **Mount as
@@ -696,8 +696,8 @@ ones:
 - `ERR_RESTORE_TEST`, a restore-test failed, the backup did not extract/verify
   cleanly and your live app was left untouched.
 - `ERR_UNSAFE_ARCHIVE`, an archive was refused because it tried to write outside its
-  target directory (absolute or `..` paths). This protects you from a tampered backup;
-  nothing was written.
+  target directory (absolute or `..` paths). This protects you from a tampered backup.
+  Nothing was written.
 - `ERR_QUOTA`, a cloud remote did not have enough free space for a Full upload, the backup
   was stopped before uploading anything.
 

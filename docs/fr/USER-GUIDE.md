@@ -614,7 +614,7 @@ Pour en ouvrir une sur un PC, en bref :
 
 - **Déchiffrez** (seulement si le fichier se termine par `.age`) avec l'outil standard `age` et votre
   phrase secrète ou votre fichier de clé.
-- **Décompressez et extrayez** : `.tar.zst` avec `zstd` puis `tar` ; `.tar.gz` avec `tar`
+- **Décompressez et extrayez** : `.tar.zst` avec `zstd` puis `tar`, `.tar.gz` avec `tar`
   directement, `.tar.lz4` via `zstd --format=lz4`. Un APK n'est qu'un APK compressé en zstd,
   donc décompresser `base.apk.zst` vous donne un `base.apk` normal et installable.
 

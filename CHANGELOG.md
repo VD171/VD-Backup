@@ -37,13 +37,13 @@ Fixed:
 
 - A backup could stall forever at the "freezing" step, and cleanup could hang, when another process on the device was stuck in an uninterruptible state. Those checks are now fail-safe and never block, so a backup always makes progress.
 
-- English users no longer see a raw message key when a batch skips an app; the "skipped" notice is shown properly.
+- English users no longer see a raw message key when a batch skips an app. The "skipped" notice is shown properly.
 
 - The cooling notice shown during thermal throttling now reports the correct batch progress.
 
 Hardened:
 
-- Restoring the root environment (/data/adb) now takes a rollback snapshot of exactly the paths it will overwrite before it writes anything, so the restore is reversible; if the snapshot cannot be taken, the restore aborts rather than overwrite unrecoverably.
+- Restoring the root environment (/data/adb) now takes a rollback snapshot of exactly the paths it will overwrite before it writes anything, so the restore is reversible. If the snapshot cannot be taken, the restore aborts rather than overwrite unrecoverably.
 
 - A package name is now escaped wherever it is matched against the system databases, so it always matches that exact package and never a similarly named one.
 
@@ -81,7 +81,7 @@ Hardened:
 
 New:
 
-- Restore an app as a system app. The restore dialog can now mount a backed-up APK under `/system` instead of installing it, so the app becomes a real system app at the next reboot and its data is applied then. The Backups tab also gains a **Mounted system apps** list that shows every app mounted as a system app, lets you unmount one, and checks whether each is actually hidden in HMA-OSS; mounting an app also suggests hiding it with HMA-OSS and its mount path with SUSFS.
+- Restore an app as a system app. The restore dialog can now mount a backed-up APK under `/system` instead of installing it, so the app becomes a real system app at the next reboot and its data is applied then. The Backups tab also gains a **Mounted system apps** list that shows every app mounted as a system app, lets you unmount one, and checks whether each is actually hidden in HMA-OSS. Mounting an app also suggests hiding it with HMA-OSS and its mount path with SUSFS.
 
 Improved:
 
@@ -93,7 +93,7 @@ Improved:
 
 Fixes:
 
-- The scheduled-job form no longer resets the Destination field to "local" after you save a job: the destination you picked stays selected. The job was always stored with the destination you chose, and the saved job in the list showed it; only the form's display was reverting. ([#50](https://github.com/VD171/VD-Backup/issues/50))
+- The scheduled-job form no longer resets the Destination field to "local" after you save a job: the destination you picked stays selected. The job was always stored with the destination you chose, and the saved job in the list showed it. Only the form's display was reverting. ([#50](https://github.com/VD171/VD-Backup/issues/50))
 
 ## v1.20
 
@@ -102,7 +102,7 @@ New:
 - The Apps tab can now filter by backup state: show only apps that are not backed up yet, apps that already have a backup, or apps whose installed version is newer than their newest backup. Every app row also carries a small badge for its state, so spotting the apps that still need a backup, or a fresh one after an update, is immediate.
 - A scheduled job can now cover more than one Android user at once: pick specific users or "All users" (which also includes a user added later, such as a work profile), and the job runs one backup per user on every trigger. A single-user device is unchanged.
 - The optional sub-folder for a cloud or rclone destination is now spelled out in the Destinations form, with a hint, so you can keep backups under a folder of your choice on the remote (for example Backups/Phone) instead of its root.
-- An app's backup history now has an **Install source** action to set or clear what the system records as having installed the app. Clear it so a system app looks like a real one, or set it to the Play Store so a sideloaded app looks store-installed. The dialog shows the current source and warns when an app is a tell (a system app still carrying a store installer); the package database is backed up first and the change applies after a reboot.
+- An app's backup history now has an **Install source** action to set or clear what the system records as having installed the app. Clear it so a system app looks like a real one, or set it to the Play Store so a sideloaded app looks store-installed. The dialog shows the current source and warns when an app is a tell (a system app still carrying a store installer). The package database is backed up first and the change applies after a reboot.
 - **Mount as system** now lets you choose a regular (`/system/app`) or privileged (`/system/priv-app`) system app, and a privileged app gets its privapp-permissions allowlist written automatically so its privileged permissions are granted on ROMs that enforce them.
 
 Fixes:

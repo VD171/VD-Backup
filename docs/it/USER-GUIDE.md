@@ -445,7 +445,7 @@ Per default, i backup vengono scritti nell'archiviazione **locale** sotto la dir
 modulo. Puoi anche aggiungere destinazioni remote nella scheda **Destinazioni**. Per una destinazione
 locale, **Sfoglia** apre un selettore di cartelle così che tu possa scegliere una sottocartella invece
 di digitare il percorso. Il selettore mostra una scorciatoia a ogni volume di archiviazione, così puoi
-eseguire il backup sull'archiviazione interna o su una **scheda SD o unità USB** rimovibile; le
+eseguire il backup sull'archiviazione interna o su una **scheda SD o unità USB** rimovibile, le
 destinazioni che non rimarrebbero cifrate a riposo (percorsi di sistema come `/data/adb`) vengono
 rifiutate. Per una destinazione **remota**
 (un cloud o un remote rclone), il campo **path** opzionale è una sottocartella sul remote in cui tenere
@@ -615,7 +615,7 @@ Per aprirne uno su un PC, in breve :
 
 - **Decifra** (solo se il file termina in `.age`) con lo strumento standard `age` e la tua
   passphrase o il file di chiave.
-- **Decomprimi ed estrai** : `.tar.zst` con `zstd` poi `tar` ; `.tar.gz` con `tar`
+- **Decomprimi ed estrai** : `.tar.zst` con `zstd` poi `tar`, `.tar.gz` con `tar`
   direttamente, `.tar.lz4` tramite `zstd --format=lz4`. Un APK è solo un APK compresso con zstd,
   quindi decomprimere `base.apk.zst` ti dà un normale `base.apk` installabile.
 

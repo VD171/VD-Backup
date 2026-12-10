@@ -101,7 +101,7 @@ desarrollo no están cubiertas. Desde la primera versión pública en adelante, 
 - **Metadatos sellados cuando está cifrado.** Cuando los datos están cifrados, el manifest
   completo se cifra con la passphrase en `manifest.full.age`, así que un backup no filtra ningún
   metadato (permisos, etiqueta de la app, tamaños, la lista de archivos) a quien solo tenga los
-  archivos; `manifest.json` queda como un pequeño marcador no sensible para que toda ruta del tipo
+  archivos, `manifest.json` queda como un pequeño marcador no sensible para que toda ruta del tipo
   "aquí vive un backup" siga funcionando. Se guarda dos veces un stub de listado diminuto, cifrado
   con una clave del dispositivo (la WebUI lista rápido sin la passphrase) y con la passphrase (un
   backup movido a otro dispositivo sigue siendo listable allí). El directorio conserva su nombre

@@ -465,7 +465,7 @@ Por padrão, os backups são escritos no armazenamento **local** sob o diretóri
 módulo. Você também pode adicionar destinos remotos na aba **Destinos**. Para um destino
 local, **Procurar** abre um seletor de pastas para que você possa escolher uma subpasta em vez de digitar
 o caminho. O seletor mostra um atalho para cada volume de armazenamento, então você pode fazer backup no
-armazenamento interno ou em um **cartão SD ou unidade USB** removível; destinos que não permaneceriam
+armazenamento interno ou em um **cartão SD ou unidade USB** removível, destinos que não permaneceriam
 criptografados em repouso (caminhos de sistema como `/data/adb`) são recusados. Para um destino **remoto** (uma nuvem
 ou um remote rclone), o campo opcional **path** é uma subpasta no remote para guardar os backups, por
 exemplo `Backups/Phone`, em vez da sua raiz. Deixe vazio para usar a raiz. Cada app ainda recebe a sua

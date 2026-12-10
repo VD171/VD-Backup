@@ -100,7 +100,7 @@ release pubblica in poi, la promessa qui sotto è assoluta:
   manifest.
 - **Metadati sigillati quando cifrati.** Quando i dati sono cifrati, il manifest completo è cifrato
   con la passphrase in `manifest.full.age`, così un backup non fa trapelare alcun metadato (permessi,
-  etichetta dell'app, dimensioni, l'elenco dei file) a chi possiede solo i file; `manifest.json`
+  etichetta dell'app, dimensioni, l'elenco dei file) a chi possiede solo i file, `manifest.json`
   resta un piccolo marcatore non sensibile, così che ogni percorso del tipo "qui vive un backup"
   continui a funzionare. Un minuscolo stub di listing è conservato due volte, cifrato con una chiave
   del dispositivo (la WebUI elenca velocemente senza la passphrase) e con la passphrase (un backup

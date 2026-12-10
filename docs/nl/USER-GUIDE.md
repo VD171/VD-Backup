@@ -474,7 +474,7 @@ Standaard worden backups geschreven naar **lokale** opslag onder de statusmap va
 Je kunt ook remote-bestemmingen toevoegen in het **Bestemmingen**-tabblad. Voor een lokale bestemming
 opent **Bladeren** een mapkiezer zodat je een submap kunt kiezen in plaats van het pad te typen. De kiezer
 toont een snelkoppeling naar elk opslagvolume, zodat je een backup kunt maken naar de interne opslag of
-naar een verwisselbare **SD-kaart of USB-station**; bestemmingen die niet versleuteld zouden blijven in rust
+naar een verwisselbare **SD-kaart of USB-station**, bestemmingen die niet versleuteld zouden blijven in rust
 (systeempaden zoals `/data/adb`) worden geweigerd. Voor een **remote** bestemming (een cloud- of rclone-remote) is het optionele
 **path**-veld een submap op de remote om back-ups in te bewaren, bijvoorbeeld `Backups/Phone`, in plaats
 van de root. Laat het leeg om de root te gebruiken. Elke app krijgt daarin nog steeds zijn eigen map.

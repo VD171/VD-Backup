@@ -101,7 +101,7 @@ sont pas couvertes. À partir de la première version publique, la promesse ci-d
 - **Métadonnées scellées quand c'est chiffré.** Quand les données sont chiffrées, le manifeste complet
   est chiffré avec la phrase de passe dans `manifest.full.age`, donc une sauvegarde ne laisse fuir aucune
   métadonnée (permissions, nom de l'app, tailles, liste des fichiers) vers quiconque ne détient que les
-  fichiers ; `manifest.json` reste un petit marqueur non sensible pour que tout chemin du type "une sauvegarde
+  fichiers, `manifest.json` reste un petit marqueur non sensible pour que tout chemin du type "une sauvegarde
   se trouve ici" continue de fonctionner. Un minuscule stub de listage est conservé deux fois, chiffré avec
   une clé d'appareil (la WebUI liste vite sans la phrase de passe) et avec la phrase de passe (une sauvegarde
   déplacée vers un autre appareil y reste listable). Le répertoire garde son nom `<package>/<timestamp>`, donc

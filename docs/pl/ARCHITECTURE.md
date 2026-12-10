@@ -100,7 +100,7 @@ objęte. Od pierwszego publicznego wydania obietnica poniżej jest absolutna:
   kształtu manifestu.
 - **Zapieczętowane metadane przy szyfrowaniu.** Gdy dane są zaszyfrowane, pełny manifest jest
   szyfrowany hasłem w `manifest.full.age`, więc kopia nie ujawnia żadnych metadanych (uprawnień,
-  etykiety aplikacji, rozmiarów, listy plików) nikomu, kto ma tylko pliki; `manifest.json`
+  etykiety aplikacji, rozmiarów, listy plików) nikomu, kto ma tylko pliki, `manifest.json`
   pozostaje drobnym, niewrażliwym znacznikiem, aby każda ścieżka "tu znajduje się kopia" nadal
   działała. Drobny skrawek listowania jest przechowywany dwukrotnie, zaszyfrowany kluczem
   urządzenia (WebUI listuje szybko bez hasła) oraz hasłem (kopia przeniesiona na inne urządzenie
