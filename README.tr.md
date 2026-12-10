@@ -93,7 +93,7 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
 - **Seçmeli ve toplu geri yükleme:** bir yedeğin öğelerinden herhangi bir alt kümeyi geri
   yükleyin veya birden çok yedeği seçip hepsini tek seferde geri yükleyin, yedekleri silin ve
   her yıkıcı eylemin bir etkinlik/denetim günlüğünü tutun.
-- **Özel yedekler:** mesajlar (SMS/MMS/RCS), kişiler ve arama günlüğü, Wi-Fi ve Bluetooth;
+- **Özel yedekler:** mesajlar (SMS/MMS/RCS), kişiler ve arama günlüğü, Wi-Fi ve Bluetooth,
   bir PC'de açabileceğiniz isteğe bağlı taşınabilir bir JSON dışa aktarımıyla.
 - **Sistem dosyaları (`/data/adb`):** root ortamının kendisini yedekleyin (modülleri, verilerini
   ve yapılandırmalarını) hepsini veya bir dosya ağacından seçtiğiniz bir alt ağacı, her dosya
@@ -179,7 +179,7 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 - **[COPG-VD](https://github.com/VD171/COPG-VD)**: tüm cihaz çapında, uygulama başına kapsam ve WebUI ile genel cihaz parmak izi ve Play Integrity sahteleme.
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: bağımsız, root ile çalışan bir SSH arka plan hizmeti (Dropbear).
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: Google hizmetlerin (RCS, Wallet, Play Integrity doğrulamaları), cihazında internetsiz okunur.
-- **[VDInstaller](https://github.com/VD171/VD-Installer)**: tekli, toplu ve bölünmüş APK'lar için sorunsuz bir root yandan yükleme kurucusu; Play Protect doğrulayıcı anahtarı ve yükleme kaynağı sahteleme ile.
+- **[VDInstaller](https://github.com/VD171/VD-Installer)**: tekli, toplu ve bölünmüş APK'lar için sorunsuz bir root yandan yükleme kurucusu, Play Protect doğrulayıcı anahtarı ve yükleme kaynağı sahteleme ile.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: her öğeyi onu okuyabilen her yöntemle okuyup yan yana karşılaştıran bir cihaz yöntemi hata ayıklayıcısı.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU, APatch ve Magisk modüllerine gömülü, flash'sız, artımlı bir kendi kendini güncelleme motoru.
 - **[VDModules](https://github.com/VD171/VD-Modules)**: VD171'in Android ekosisteminin evi ve kataloğu.
