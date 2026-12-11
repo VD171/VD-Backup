@@ -22,7 +22,7 @@
 #  E-mail         : vd.priv8@pm.me
 # ======================================================================
 #
-# verify-live-feed <feed-name> <expected_versionCode> - run at the END of a VDLU release ritual, AFTER
+# verify-live-feed <feed-name> <expected_versionCode>, run at the END of a VDLU release ritual, AFTER
 # publishing the feed: a 0 exit is the only proof the feed actually moved. Running the publish command is
 # NOT enough: a ritual that "published" but left the GitHub Pages feed head on the previous versionCode
 # makes every device DOWNGRADE on boot (the live manifest.json is older than the installed build). This
@@ -33,16 +33,46 @@
 # id=vdinstaller feeds VD-Installer, id=vdbackup feeds VD-Backup; only COPG-VD matches. Pass the feed dir.
 #
 # Usage: verify-live-feed.sh <feed-name> <expected_versionCode>
-# Exit: 0 head == released code - 1 feed STALE (head != code) - 2 usage / feed unreachable or malformed.
+# Checks BOTH the GitHub Pages manifest head AND every raw per-variant update feed the repo ships
+# (module/update*.json, cross-checked against the live raw.githubusercontent head), fail-closed.
+# Exit: 0 Pages head AND every raw per-variant feed == released code; 1 any feed STALE/unpublished;
+#       2 usage / Pages feed unreachable or malformed.
 set -eu
 mod="${1:?usage: verify-live-feed.sh <module> <expected_versionCode>}"
 want="${2:?usage: verify-live-feed.sh <module> <expected_versionCode>}"
 case "$want" in ''|*[!0-9]*) echo "verify-live-feed: versionCode must be numeric: $want" >&2; exit 2 ;; esac
+rc=0
+
+# 1. The device-facing VDLU feed head on GitHub Pages (manifest.json).
 url="https://vd171.github.io/VD-Modules/$mod/manifest.json"
 got="$(curl -fsSL -H 'Cache-Control: no-cache' "$url?cb=$(date +%s)" 2>/dev/null \
-  | grep -o '"version":[0-9]\{1,\}' | head -n1 | cut -d: -f2)"
+  | grep -oE '"version"[[:space:]]*:[[:space:]]*[0-9]+' | head -n1 | grep -oE '[0-9]+')" || true   # || true: a failed curl/grep must NOT abort under set -e (the case handles empty/unreachable)
 case "$got" in
-  "$want")        echo "OK: live feed $mod head = $got (matches released versionCode)"; exit 0 ;;
-  ''|*[!0-9]*)    echo "FAIL: could not read a numeric version from $url (feed unreachable or malformed)" >&2; exit 2 ;;
-  *)              echo "FAIL: live feed $mod head = $got, expected $want - the feed is STALE; devices will downgrade. Re-publish the feed before declaring the release done." >&2; exit 1 ;;
+  "$want")        echo "OK: live Pages feed $mod head = $got (matches released versionCode)" ;;
+  ''|*[!0-9]*)    echo "FAIL: could not read a numeric version from $url (feed unreachable or malformed)" >&2; rc=2 ;;
+  *)              echo "FAIL: live Pages feed $mod head = $got, expected $want, the feed is STALE; devices will downgrade." >&2; rc=1 ;;
 esac
+
+# 2. The raw per-variant update feeds served to the in-app updater
+# (raw.githubusercontent.com/VD171/<repo>/main/module/update*.json). The CI regenerates and commits these
+# every release with `git commit ... || true`, which swallows a failure and can leave a per-variant feed
+# stale or unpushed, freezing that variant's updater with no visible error. The variant list is DERIVED
+# from the repo's OWN module/update*.json (each module cross-checks exactly the feeds it ships, no hardcoded
+# fleet list); a feed present in the repo but 404/stale live is the exact swallowed-commit bug, so it FAILs
+# (fail-closed). A module with no variant feeds has nothing here and is skipped.
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+raw="https://raw.githubusercontent.com/VD171/$mod/main/module"
+for lf in "$root"/module/update*.json; do
+  [ -e "$lf" ] || continue
+  feed="${lf##*/}"
+  body="$(curl -fsSL -H 'Cache-Control: no-cache' "$raw/$feed?cb=$(date +%s)" 2>/dev/null)" || {
+    echo "FAIL: raw $feed is present in the repo but 404 live (feed never published; the CI commit was swallowed)" >&2; rc=1; continue; }
+  vc="$(printf '%s' "$body" | grep -oE '"versionCode"[[:space:]]*:[[:space:]]*[0-9]+' | head -n1 | grep -oE '[0-9]+')" || true   # || true: a no-match grep must not abort under set -e
+  case "$vc" in
+    "$want")        echo "OK: raw $feed head = $vc" ;;
+    ''|*[!0-9]*)    echo "WARN: raw $feed present live but no numeric versionCode" >&2 ;;
+    *)              echo "FAIL: raw $feed head = $vc, expected $want, the feed is STALE" >&2; rc=1 ;;
+  esac
+done
+
+exit "$rc"

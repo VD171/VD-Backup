@@ -730,6 +730,19 @@ case "$verb" in
     done; }
     printf ']}\n' ;;
 
+  snapshot-list)
+    # list restic snapshots this tool created on a restic destination: one entry per snapshot, the
+    # package read from its per-package tag. The WebUI merges these (tagged by dest id), like rclone-list.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    id="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.dest // empty' 2>/dev/null)"
+    f="$STATE/dests/$id.json"
+    { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = restic ]; } || { err ERR_DEST_NONE "no such restic destination"; exit 0; }
+    restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
+    mkdir -p "$STATE/cache"
+    _sn="$(XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup --json 2>/dev/null)"
+    [ -n "$_sn" ] || { err ERR_DEST_AUTH "restic repo unreachable"; exit 0; }
+    printf '%s' "$_sn" | "$JQ" --arg d "$id" '{ok:true,dest:$d,backups:[.[]|{dest:$d,snapshot:.short_id,package:((.tags-["vdbackup"])[0]//"?"),tsvc:((.time|sub("T";" ")|sub("\\..*";""))//""),host:(.hostname//"")}]}' ;;
+
   gdrive-list)
     # list Full backups stored on a Google Drive destination (via the companion, which walks the
     # vdbackup/<pkg>/<ts_vc>/ Drive folders). Same entry shape as rclone-list plus a Drive `folder` id
@@ -1505,7 +1518,7 @@ EOF
       local)  p="$("$JQ" -r '.path // empty' "$f")"; [ -d "${p:-$(bdir 0)}" ] && ok '"reachable":true' || err ERR_DEST_UNREACH "path not found" ;;
       rclone) rem="$("$JQ" -r '.remote // empty' "$f")"; "$BIN/rclone" --config "$SECRETS/rclone.conf" lsd "$rem:" >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "rclone remote unreachable" ;;
       restic) restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
-        RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
+        mkdir -p "$STATE/cache"; XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
       gdrive) cp="ru.vd171.vdbackup"; pm path "$cp" >/dev/null 2>&1 || { err ERR_COMPANION "Google Drive companion not installed"; exit 0; }
         drv="/data/data/$cp/files"; au="$(stat -c %u "/data/data/$cp" 2>/dev/null)"; mkdir -p "$drv" 2>/dev/null
         case "$au" in ''|*[!0-9]*) : ;; *) chown "$au:$au" "$drv" 2>/dev/null ;; esac; restorecon "$drv" 2>/dev/null

@@ -677,6 +677,7 @@ fwstate_apply() {   # <json-file>; uses $PKG $U
 # through the pty (a pty would corrupt binary). Produces standard scrypt-stanza files.
 SCRIPT="$(bin_or script)"
 enc_age() { # <outfile> ; reads plaintext on stdin, writes an age scrypt file
+  # transient plaintext buffer (age -p reads a file, not a pipe): root-only under /data/adb, rm'd below, boot-swept
   _ep="$STATE/staging/enc.$OPID.$$"; cat > "$_ep"
   # paths go through the environment, never spliced into the -c string: a path with a
   # double-quote would otherwise break out and run as root inside `script`.
@@ -1109,6 +1110,11 @@ transfer_full() {
             # self-describing archive (name encodes pkg/timestamp/versioncode) so list-remote
             # alone identifies it; the channel is the authoritative index (restorable offsite).
             _tstg="$STATE/staging/tgup.$OPID"; rm -rf "$_tstg"; mkdir -p "$_tstg"
+            # packing the backup into one archive needs about its own size free again on /data; name it
+            # clearly instead of failing deep in tar. mtproto-store itself chunks any size on upload.
+            _tgneed="$(du_bytes "$DEST")"; _tgfree="$(fs_free "$STATE")"
+            ngt "$_tgfree" 0 && ngt "${_tgneed:-0}" 0 && ngt "$(nsum "${_tgneed:-0}" 10485760)" "$_tgfree" \
+              && { rm -rf "$_tstg"; audit "no staging space for telegram pack $PKG (need ~$_tgneed)"; finish false ERR_NO_SPACE; return 1; }
             exec_ns "$TAR" -C "$DEST" -c -f "$_tstg/${PKG}__${TS}_${VC}.vdb.tar" . \
               || { rm -rf "$_tstg"; audit "telegram pack failed $PKG"; finish false ERR_TRANSFER; return 1; }
             TG_LABEL=""; [ -n "${LABEL:-}" ] && [ "$LABEL" != "$PKG" ] && TG_LABEL="$LABEL"
@@ -1145,6 +1151,7 @@ do_snapshot() {
   _EP=""; for _p in $PATHS; do exec_ns test -e "$_p" && _EP="$_EP $_p"; done; PATHS="$_EP"
   prog 20 snapshot-init "$PKG"
   export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
+  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"   # restic cache: / is read-only
   # initialize the repo on first use
   exec_ns "$RESTIC" -r "$DREPO" snapshots >/dev/null 2>&1 || exec_ns "$RESTIC" -r "$DREPO" init >/dev/null 2>&1
   prog 45 snapshot "$PKG"
@@ -1668,6 +1675,7 @@ do_restore_snapshot() {
   transport_guard snapshot || return
   case "$DREPO" in /*) : ;; *) net_guard || return ;; esac   # remote restic repo
   export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
+  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"   # restic cache: / is read-only
   prog 5 fetching "$PKG"; audit "restore-snapshot start $PKG"; notify restore_start "$PKG"
   freeze "$PKG"
   ST="$STATE/staging/restore.$OPID"; rm -rf "$ST"; mkdir -p "$ST"

@@ -24,6 +24,13 @@
  */
 "use strict";
 
+// Theme, interface scale and accent are provided by the shared shell (window.Shell,
+// shell.js, loaded just before this file). This module keeps its own Settings UI and
+// aliases the shell behaviors under the names its call sites already use.
+var getTheme = Shell.getTheme, applyTheme = Shell.applyTheme, effectiveTheme = Shell.effectiveTheme,
+    getDensity = Shell.getScale, applyDensity = Shell.applyScale,
+    getAccent = Shell.getAccent, applyAccent = Shell.applyAccent;
+
 var MOD = "/data/adb/modules/vdbackup";
 var COMPANION_PKG = "ru.vd171.vdbackup";
 var HMA_OSS_PKG = "org.frknkrc44.hma_oss";
@@ -1638,11 +1645,11 @@ function openRcloneBackups() {
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
   helper("dests-list").then(function (r) {
-    var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive"; });
+    var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     if (!rdests.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_dests") + "</li>"; return; }
     var all = [], pending = rdests.length;
     rdests.forEach(function (d) {
-      var verb = d.type === "gdrive" ? "gdrive-list" : "rclone-list";
+      var verb = d.type === "gdrive" ? "gdrive-list" : d.type === "restic" ? "snapshot-list" : "rclone-list";
       helper(verb, { dest: d.id }).then(function (res) {
         if (res && res.ok && res.backups) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
@@ -1662,6 +1669,18 @@ function renderRcloneBackups(box, m, items) {
     g.appendChild(el("div", "name", b.package || b.rref));
     g.appendChild(el("div", "pkg", b.dest + "  (" + (b.tsvc || "") + ")"));
     li.appendChild(g);
+    if (b.dtype === "restic") {
+      // restic restores in place from the repo (no local pull step); no remote-delete here.
+      var rst = el("button", "btn small go", I18N.t("restore"));
+      rst.onclick = function () {
+        m.hidden = true;
+        helper("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: 0 }).then(function (op) {
+          if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) loadBackups(); } });
+          else modalAlert(errMsg(op));
+        }).catch(function () { modalAlert(errMsg()); });
+      };
+      li.appendChild(rst); box.appendChild(li); return;
+    }
     var pull = el("button", "btn small go", I18N.t("ui_rc_pull"));
     pull.onclick = function () {
       m.hidden = true;
@@ -3295,12 +3314,6 @@ function renderAdbBackups(list) {
 // A custom accent overrides the theme's default --accent in both light and dark.
 // Empty = use the theme default. Presets + a free colour picker + a reset swatch.
 var ACCENTS = ["#38bdf8", "#22c55e", "#f43f5e", "#a855f7", "#f59e0b", "#14b8a6", "#e11d48", "#6366f1"];
-function getAccent() { try { return localStorage.getItem("vdb_accent") || ""; } catch (e) { return ""; } }
-function applyAccent(c) {
-  if (c) document.documentElement.style.setProperty("--accent", c);
-  else document.documentElement.style.removeProperty("--accent");
-  try { if (c) localStorage.setItem("vdb_accent", c); else localStorage.removeItem("vdb_accent"); } catch (e) {}
-}
 function buildAccentSwatches() {
   var box = $("#accent-swatches"); if (!box || box._built) return; box._built = true;
   // reset first, then the preset swatches and the custom picker, in one non-wrapping
@@ -3319,40 +3332,9 @@ function buildAccentSwatches() {
   box.appendChild(custom);
 }
 
-// --- theme (auto | dark | light), remembered on the device ---------------
-function getTheme() { try { return localStorage.getItem("vdb_theme") || "dark"; } catch (e) { return "dark"; } }
-function applyTheme(mode) {
-  if (mode !== "auto" && mode !== "light" && mode !== "dark") mode = "dark";
-  document.documentElement.setAttribute("data-theme", mode);
-  try { localStorage.setItem("vdb_theme", mode); } catch (e) {}
-}
-function effectiveTheme() {
-  var m = document.documentElement.getAttribute("data-theme");
-  if (m === "auto") return (window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
-  return m === "light" ? "light" : "dark";
-}
-
-// --- UI scale (continuous, draggable), remembered on the device ---------------
-// A numeric factor (0.85-1.20) persisted in vdb_density and applied as --ui-scale
-// on <html>; the CSS zooms the whole app (body { zoom }) by it. 1 = the current look.
-// Old string values ("compact"/"default"/"large") are migrated to numbers on read
-// so existing installs keep working. The range is conservative so the header and
-// bottom nav stay proportional at the extremes.
-function clampScale(n) { n = Number(n); if (isNaN(n)) return 1; return Math.max(0.85, Math.min(1.2, n)); }
-function getDensity() {
-  var v = null;
-  try { v = localStorage.getItem("vdb_density"); } catch (e) {}
-  if (v == null || v === "") return 1;
-  if (v === "compact") return 0.85;
-  if (v === "default") return 1;
-  if (v === "large") return 1.15;
-  return clampScale(v);
-}
-function applyDensity(scale) {
-  scale = clampScale(scale);
-  document.documentElement.style.setProperty("--ui-scale", String(scale));
-  try { localStorage.setItem("vdb_density", String(scale)); } catch (e) {}
-}
+// Theme (auto|dark|light), interface scale and accent live in window.Shell (shell.js);
+// the aliases at the top of this file map them to the names used below. This module
+// keeps only its own Settings-UI helpers.
 function updateDensityLabel(pct) { var e = $("#set-density-val"); if (e) e.textContent = Math.round(pct) + "%"; }
 
 // --- segmented controls (small 2-3 option selects) ----------------------

@@ -27,6 +27,28 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.25
+
+New:
+
+- Restore directly from a restic snapshot. restic destinations now appear in the "Restore from cloud remote" browser, so a snapshot can be restored in place.
+
+Improved:
+
+- The WebUI now ships its own fonts and a single shared theme, interface-scale and accent system, for a consistent look across the app.
+
+- A backup to a Telegram destination that cannot be packed for lack of free space now fails with a clear "not enough space" message instead of a generic transfer error. The Telegram object store itself still splits a file of any size on upload.
+
+Fixed:
+
+- restic repositories no longer fail to configure, test, back up or restore with a read-only /.cache error on the device.
+
+Hardened:
+
+- The WebUI content security policy now also restricts form submissions and the document base address.
+
+- The self-update engine detects and clears a stale downgrade plan before resuming, so an interrupted update never rolls the module back.
+
 ## v1.24
 
 Improved:

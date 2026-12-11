@@ -23,61 +23,13 @@
  * ======================================================================
  */
 
-/* ---- design tokens: backup is green, restore is red (the tool's two
-   directions), silver is the brand. Dark is the default; light overrides. ---- */
+/* The shared theme tokens (palette, 3-state theme, interface scale) and the VDLU
+   widget bridge live in the vendored theme.css, loaded before this file. This tool
+   only aliases those neutral tokens to its two domain names: backup is green,
+   restore is red. The aliases are through var(), so they follow the active theme. */
 :root {
-  --bg: #0b1220; --bg-2: #0e1727; --surface: #141f33; --surface-2: #1a273e;
-  --line: #243249; --line-strong: #32425d;
-  --text: #eaf1fb; --muted: #94a3b8; --faint: #64748b;
-  --backup: #34d399; --backup-ink: #04150e;
-  --restore: #f87171; --restore-ink: #1a0606;
-  --ok: var(--backup); --info: #60a5fa; --warn: #fbbf24; --err: var(--restore);
-  --silver: #cdd4df; --accent: #34d399;
-  --shadow: 0 10px 30px -14px rgba(0,0,0,.65);
-  /* --ui-scale: the draggable interface-scale slider (Settings) sets this on
-     <html> and it zooms the whole app uniformly via `body { zoom }` below (header,
-     content and bottom nav all scale together). Scale 1 = the current look, so our
-     own devices are unchanged by default. The sizing tokens stay fixed px here; the
-     zoom does the scaling, so they must NOT multiply through --ui-scale (double scale). */
-  --ui-scale: 1;
-  --r: 16px; --r-sm: 11px; --r-pill: 999px;
-  --tap: 50px;
-  --fs: 16px; --gap: 10px;
-  --pad-main: 16px; --pad-row: 14px; --pad-card: 16px;
-  color-scheme: dark;
-}
-/* VDLU widget theming bridge: the vendored vdlu.css expects --fg/--fg2/--fg3/--border/
-   --surface2/--green/--red/--orange/--orange-dim/--blue, but this module names its tokens
-   --text/--muted/--faint/--line/etc. Alias them (through var() so they follow the active
-   theme) or the Updates panel falls back to the widget's dark-only defaults and its text is
-   near-invisible in light mode. Same bridge the other fleet modules carry. */
-:root {
-  --fg: var(--text); --fg2: var(--muted); --fg3: var(--faint);
-  --surface2: var(--surface-2); --border: var(--line);
-  --green: var(--backup); --red: var(--restore); --orange: var(--warn); --blue: var(--info);
-  --orange-dim: rgba(234, 179, 8, 0.14);
-}
-html[data-theme="light"] {
-  --bg: #eef2f7; --bg-2: #e7edf4; --surface: #ffffff; --surface-2: #f3f6fb;
-  --line: #dfe6ef; --line-strong: #c7d2e0;
-  --text: #0e1a2b; --muted: #5a6b82; --faint: #8595ab;
-  --backup: #0f9d6b; --backup-ink: #ffffff;
-  --restore: #d6453d; --restore-ink: #ffffff;
-  --ok: var(--backup); --info: #2563eb; --warn: #b45309; --err: var(--restore);
-  --silver: #41506a; --accent: #0f9d6b;
-  --shadow: 0 10px 26px -16px rgba(20,40,80,.4);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: light) {
-  html[data-theme="auto"] {
-    --bg: #eef2f7; --bg-2: #e7edf4; --surface: #ffffff; --surface-2: #f3f6fb;
-    --line: #dfe6ef; --line-strong: #c7d2e0;
-    --text: #0e1a2b; --muted: #5a6b82; --faint: #8595ab;
-    --backup: #0f9d6b; --backup-ink: #ffffff; --restore: #d6453d; --restore-ink: #ffffff;
-    --ok: var(--backup); --info: #2563eb; --warn: #b45309; --err: var(--restore);
-    --silver: #41506a; --accent: #0f9d6b; --shadow: 0 10px 26px -16px rgba(20,40,80,.4);
-    color-scheme: light;
-  }
+  --backup: var(--accent);  --backup-ink: var(--accent-ink);
+  --restore: var(--danger); --restore-ink: var(--danger-ink);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -89,16 +41,8 @@ html[data-theme="light"] {
 }
 button, .tab, .row.tappable, summary, input[type="checkbox"] { touch-action: manipulation; }
 html, body { margin: 0; }
-body {
-  background: var(--bg); color: var(--text);
-  font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: var(--fs); line-height: 1.5;
-  /* uniform interface scale: zooms the whole app (header + content + bottom nav)
-     together. Chromium/Android WebView support `zoom`; it reflows (unlike transform). */
-  zoom: var(--ui-scale);
-  -webkit-font-smoothing: antialiased;
-  padding-bottom: calc(var(--tap) + 30px + env(safe-area-inset-bottom));
-}
+/* The body base (background, text colour, font-family [Poppins], interface-scale
+   zoom and bottom padding) comes from the vendored theme.css. */
 
 /* ---- header ---- */
 .topbar {

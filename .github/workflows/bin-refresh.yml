@@ -30,6 +30,11 @@
 
 name: Binary refresh
 
+# release-lint: allow-auto-publish
+# Sanctioned automated publisher: this weekly schedule auto-publishes a patch release ONLY when a
+# bundled upstream binary actually changed (state == changed), a deliberate auditable exception to
+# STANDARDS 7.1. The publish still runs as github-actions[bot], and the version-bump commit still
+# lands only after a successful publish.
 on:
   schedule:
     - cron: '17 4 * * 1'   # every Monday 04:17 UTC
