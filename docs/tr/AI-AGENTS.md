@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   ve **ayrık (detached)** çalışır (çağıran/WebUI kapansa bile hayatta kalırlar). İlerlemelerini
   yoklayın, çağrı döndüğünde henüz bitmemişlerdir.
 - `progress` ve `cancel`, bir JSON nesnesi değil, **ham opid dizesinin base64'ünü** alır.
+- Tamamlanmış bir geri yükleme, `ok:true` ile birlikte ölümcül olmayan bir `warn` taşıyabilir: `WARN_KEYSTORE_SECRETS` (uygulama, bir geri yüklemenin geri getiremeyeceği KeyStore tabanlı sırlar tutuyor, kullanıcının yeniden oturum açması gerekebilir) veya `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint arka ucu yedekten bu yana değişti, dolayısıyla o sırlar kesinlikle kayboldu). Bunu öne çıkarın, bir başarısızlık gibi ele almayın.
 
 Kabuğunuz için küçük bir yardımcı:
 
@@ -83,7 +84,7 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (yeniden bağlandıktan sonra yeniden eklenir) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | uygulama listesi / toplu base64 simgeler |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = üst veri mühürlüdür; `locked` = şifreli ve bu cihaz listeleme saplamasını bile okuyamaz, örn. başka bir cihazdan gelen bir yedek, yine de parolayla geri yüklenir) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = üst veri mühürlüdür; `locked` = şifreli ve bu cihaz listeleme saplamasını bile okuyamaz, örn. başka bir cihazdan gelen bir yedek, yine de parolayla geri yüklenir; `keystore_secrets` = uygulama, hiçbir yedeğin taşıyamayacağı bir Android KeyStore anahtarının arkasında sırlar tutar; `keystore_backend` = yedekleme sırasındaki KeyStore/KeyMint arka ucu imzası) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` bir yedeğin özel adını (`note`) ve serbest `tags` değerini ayarlar veya temizler, yedekle birlikte taşınan bir yardımcı dosyada saklanır, `list-backups` üzerinden aranabilir. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` cihazın Android kullanıcıları (çoklu kullanıcı). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` bir yolun alt dizinleri (dosya/klasör seçici); bir dosya seçen girişler için dosyaları da listelemek üzere `files:true` geçirin. |
@@ -91,6 +92,7 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `path-list` | `{user?}` | `{ok,backups:[...]}` bağımsız klasör/dosya yedekleri. |
 | `provenance` | `{}` | paket ikili dosyaların denetim bildirimi (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` bir yedeğin tüm ayrıntıları (sürüm, kurulum kaynağı, durum, tarih, mod, boyut, öğeler, izin sayıları, cihaz); şifrelenmiş bir yedek için yalnızca saplama düzeyindeki alanlarla `encrypted:true` döndürür (tam ayrıntı mühürlüdür ve geri yüklemede, parolayla görülür) |
+| `keystore-info` | `{}` | `{ok,backend}` etkin KeyStore/KeyMint arka ucu imzası (örn. `teesim:77+trickystore` veya `stock`). Arka ucu değiştirmek, eskisi altında üretilen her anahtarı geçersiz kılar, bu yüzden KeyStore tabanlı sırları olan uygulamaların (oturumların) oturumu kapatılır; bunu, kullanıcıya o sırların neye bağlı olduğunu göstermek için kullanın. |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifestten base64 PNG (uygulama kaldırıldığında da çalışır) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref, backups dizininin altında olmalıdır) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` bir paketin en yeni N tanesini tutar |
@@ -108,6 +110,14 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` bir /data/adb yedeğini canlı ağacın ÜZERİNE geri yükler, tamamı veya seçilen alt yollar, her dosyanın bağlamını koruyarak (asla toptan chcon), `confirm` buna kapı tutar (ayrık) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb dosya sistemi yedekleri. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` bir yedeğin depolanmış ayrıntılı dosya listesi, geri yükleme ağacı seçicisi için. |
+| `keystore-backup` | `{password}` | `{ok,opid}` cihazın KeyStore'unun (`/data/misc/keystore`) + etkin KeyMint arka ucunun kriptosunun tek bir birim olarak anlık görüntüsü, HER ZAMAN parola ifadesiyle şifreli (ham anahtar materyali), `.keystore/` altında (ayrık). KeyStore'a bağlı uygulama oturumlarının bir silme işlemini atlatabilmesi için cihaz kurtarma materyali. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` bir kasayı geri yükle. Arka uç değiştiyse `ERR_KS_BACKEND_MISMATCH` ile reddeder (anahtarlar şifre çözülemezdi), geri alma için mevcut keystore'un anlık görüntüsünü alır ve takası BİR SONRAKİ yeniden başlatmada uygular (post-fs-data, keystore2 veritabanını açmadan önce). `WARN_KS_REBOOT` ile biter. `confirm` onu kapılar (ayrık). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` yerel kasa yedekleri + şu anda çalışan arka uç. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore'un (+ arka uç kriptosu) proaktif, yerel, yalnızca-root, son-N-tut bilinen-iyi bir anlık görüntüsünü yap, sha ile tekilleştirilmiş. Önyüklemede `service.sh` tarafından çalıştırılır; config `keystore_safeguard=false` ile devre dışı bırakılır, derinlik `keystore_safeguard_keep` ile (varsayılan 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` proaktif koruma kopyaları (en yeniler önce). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` bir koruma kopyasını geri yükle (`keystore-restore` ile aynı arka uç kapısı + geri alma + yeniden başlatmada uygulama). `WARN_KS_REBOOT` ile biter (ayrık). |
+| `keystore-info` | `{}` | `{ok,backend}` (yukarıda da listelenmiştir) etkin KeyStore/KeyMint arka ucunun imzası. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` salt okunur ön kontrol: kurulu bir uygulamanın KeyStore tabanlı sırlar tutup tutmadığı (uid'si için bir `shared_prefs` işareti veya bir `keystore2` anahtarı), böylece yedekleme iletişim kutusu yedeklemeden sonra yalnızca ayrıntılarda değil, yedeklemeden önce uyarabilir. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | kurulu bir uygulamayı sistem uygulaması olarak bağlar (sistemsiz alt-modül, NoMount ile canlı, yoksa sonraki açılışta); `priv:true` onu `/system/priv-app`'ten sunar ve privapp-permissions izin listesini otomatik olarak yazar. Paket zaten bağlıyken `ERR_ALREADY_MOUNTED` (`by` ve `sub` ile) döndürür; onu değiştirmek için `force:true` geçirin |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` her bağlamanın sağlığı (tümü veya biri): `ctx_ok` PMS'nin ihtiyaç duyduğu SELinux `system_file` etiketidir, `mounted_system` PMS'nin onu zaten `/system`'den sunup sunmadığıdır, `reboot_pending` bir yeniden başlatmayı beklemedir. Kurulum kaynağı (ele veren işaret) `install-source-status` tarafından kontrol edilir |
@@ -411,6 +421,15 @@ istek üzerine bir klasörün boyutu için).
   gösterebilir, UI seçimi tamamen `paths` ile ifade edilir (tamamen işaretli bir klasör tek bir yoldur;
   kısmen işaretli olan, işaretli çocuklarına iner, bu yüzden bir exclude listesine gerek yoktur).
 - `adb-restore`, `"confirm": true` gerektirir (yüksek sürtünmeli kapı), ikisi de ayrık çalışır, `progress`'i yoklayın.
+
+### `keystore-*` (KeyStore kasası)
+
+Uygulamalar sırları (oturumlar, token'lar) sarmalama kökü KeyMint arka ucunda (bir donanım TEE'si veya TEESimulator/OhMyKeymint/TrickyStore gibi bir yazılım modülü) bulunan Android KeyStore anahtarlarının arkasında tutar, uygulamanın veri dizininde DEĞİL, bu yüzden sıradan bir uygulama yedeği onları asla taşıyamaz. Bir yazılım arka ucunda o kök disktedir, bu yüzden `keystore-backup` `/data/misc/keystore` + etkin arka ucun kriptosunun tek bir birim olarak anlık görüntüsünü alır ve `keystore-restore` bir silmeden sonra o oturumları kurtarmak için onları AYNI arka uca geri koyar.
+
+- **Her zaman şifreli:** kasa ham anahtar materyalidir, bu yüzden `keystore-backup` bir parola ifadesi olmadan reddeder ve age ile şifreler.
+- **Arka uç kapısı:** `keystore-restore`, mevcut arka uç (bkz. `keystore-info`) yedekleme sırasında kaydedilenden farklı olduğunda `ERR_KS_BACKEND_MISMATCH` ile reddeder, çünkü anahtarlar farklı bir KeyMint kökü altında şifre çözülemezdi.
+- **Geri alınabilir + önyüklemede uygulanır:** herhangi bir şey değişmeden önce mevcut keystore'un anlık görüntüsünü `.keystore_rollback/`'a alır (asla otomatik kaldırılmaz), hazırlanan veritabanının açıldığını doğrular (`PRAGMA integrity_check`) ve `post-fs-data.sh`'nin bir sonraki önyüklemede keystore2 veritabanını açmadan ÖNCE uygulayacağı bir takası kurar (onu canlı üzerine yazmak bozardı). İşlem `WARN_KS_REBOOT` ile biter; uygulamak için yeniden başlatın.
+- **Proaktif koruma kopyaları:** `keystore-safeguard` (önyüklemede `service.sh` tarafından çalıştırılır, config `keystore_safeguard=false` ile devre dışı bırakılır) yerel, yalnızca-root, son-N-tut bilinen-iyi bir anlık görüntü tutar, sha ile tekilleştirilmiş, böylece VDBackup DIŞINDA yapılan bir hata (bir arka uç değişimi) önceden manuel bir kasa yedeği yapmadan `keystore-safeguard-restore` ile geri alınabilir. `ssaid`/`packages.xml` için `.bak` güvenlik kopyalarıyla aynı doktrin, ki `xml_edit` bunları her system-XML düzenlemesinden önce zaten yazar.
 
 ### `update-check`
 

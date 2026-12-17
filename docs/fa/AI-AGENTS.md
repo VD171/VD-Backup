@@ -53,6 +53,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   وقتی فراخوان بازمی‌گردد هنوز تمام نشده‌اند.
 - ‫`progress` و `cancel` مقدار **base64 رشته خام opid** را می‌گیرند، نه یک شیء
   JSON.
+- یک بازیابی پایان‌یافته ممکن است در کنار `ok:true` یک `warn` غیرکُشنده بیاورد: `WARN_KEYSTORE_SECRETS` (برنامه رازهایی بر پایه KeyStore دارد که بازیابی نمی‌تواند بازشان گرداند، شاید کاربر لازم باشد دوباره وارد شود) یا `WARN_KEYSTORE_BACKEND_CHANGED` (backend مربوط به KeyStore/KeyMint از زمان پشتیبان تغییر کرده، پس آن رازها قطعاً از دست رفته‌اند). آن را نشان بده، و آن را یک شکست به شمار نیاور.
 
 یک کمک‌کننده کوچک برای پوسته شما:
 
@@ -88,7 +89,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (پیوند دوباره پس از اتصال مجدد) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | فهرست برنامه‌ها / آیکون‌های base64 به‌صورت دسته‌ای |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = فراداده مهروموم است؛ `locked` = رمزنگاری‌شده و این دستگاه حتی stub فهرست‌سازی را هم نمی‌تواند بخواند، مثلاً پشتیبانی از دستگاهی دیگر, با عبارت‌عبور هنوز بازیابی می‌شود) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = فراداده مهروموم است؛ `locked` = رمزنگاری‌شده و این دستگاه حتی stub فهرست‌سازی را هم نمی‌تواند بخواند، مثلاً پشتیبانی از دستگاهی دیگر, با عبارت‌عبور هنوز بازیابی می‌شود؛ `keystore_secrets` = برنامه رازهایی را پشت یک کلید Android KeyStore نگه می‌دارد که هیچ پشتیبانی نمی‌تواند حملش کند؛ `keystore_backend` = امضای backend مربوط به KeyStore/KeyMint در زمان پشتیبان‌گیری) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` نام سفارشی یک پشتیبان (`note`) و `tags` آزاد را تنظیم یا پاک می‌کند؛ در یک فایل جانبی که همراه پشتیبان حرکت می‌کند ذخیره می‌شود و از `list-backups` قابل جست‌وجو است. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` کاربران اندروید دستگاه (چندکاربره). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` زیرشاخه‌های یک مسیر (انتخابگر فایل/پوشه)؛ `files:true` را پاس دهید تا فایل‌ها نیز فهرست شوند، برای ورودی‌هایی که یک فایل را برمی‌گزینند. |
@@ -96,6 +97,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `path-list` | `{user?}` | `{ok,backups:[...]}` پشتیبان‌های مستقل پوشه/فایل. |
 | `provenance` | `{}` | مانیفست حسابرسی باینری‌های همراه (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` جزئیات کامل یک پشتیبان (نسخه، منبع نصب، وضعیت، تاریخ، حالت، اندازه، اقلام، شمار مجوزها، دستگاه)؛ برای یک پشتیبان رمزنگاری‌شده مقدار `encrypted:true` را فقط با فیلدهای سطحِ stub بازمی‌گرداند (جزئیات کامل مهروموم است و هنگام بازیابی، با عبارت‌عبور، دیده می‌شود) |
+| `keystore-info` | `{}` | `{ok,backend}` امضای backend فعال KeyStore/KeyMint (مثلاً `teesim:77+trickystore`، یا `stock`). تعویض backend هر کلیدی را که زیر backend قدیمی ساخته شده باطل می‌کند، پس برنامه‌هایی که رازهایشان بر پایه KeyStore است (ورودها) از حساب خارج می‌شوند؛ از این برای نشان‌دادن به کاربر که آن رازها به چه وابسته‌اند استفاده کنید. |
 | `backup-icon` | `{ref}` | `{ok,icon}` ‏base64 PNG از مانیفست (حتی وقتی برنامه حذف نصب شده کار می‌کند) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref باید زیر دایرکتوری پشتیبان‌ها باشد) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` ‏N تای جدیدترینِ یک بسته را نگه می‌دارد |
@@ -113,6 +115,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` بازگرداندن یک پشتیبان /data/adb روی درخت زنده, کامل یا زیرمسیرهای انتخاب‌شده, با حفظ زمینه هر فایل (هرگز یک chcon فراگیر)؛ `confirm` آن را مهار می‌کند (جدا) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` پشتیبان‌های سیستم‌فایل /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` فهرست فایل‌های مفصل ذخیره‌شده یک پشتیبان، برای انتخابگر درخت بازگردانی. |
+| `keystore-backup` | `{password}` | `{ok,opid}` از KeyStore دستگاه (`/data/misc/keystore`) + رمزنگاری backend فعال KeyMint به‌عنوان یک واحد snapshot می‌گیرد، همیشه با عبارت عبور رمزنگاری‌شده (مادهٔ کلید خام)، زیر `.keystore/` (جدا). مادهٔ بازیابی دستگاه تا ورودهای برنامه‌های گره‌خورده به KeyStore از یک wipe جان به‌در برند. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` یک خزانه را بازیابی می‌کند. اگر backend تغییر کرده باشد (کلیدها رمزگشایی نمی‌شوند) با `ERR_KS_BACKEND_MISMATCH` رد می‌کند، از keystore کنونی برای بازگشت snapshot می‌گیرد، و جابه‌جایی را در راه‌اندازی بعدی اعمال می‌کند (post-fs-data، پیش از آنکه keystore2 پایگاه‌داده db را باز کند). با `WARN_KS_REBOOT` پایان می‌یابد. `confirm` آن را مهار می‌کند (جدا). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` پشتیبان‌های خزانه محلی + backend در حال اجرا اکنون. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` یک snapshot پیش‌دستانه، محلی، فقط-root، keep-last-N با وضعیت خوب شناخته‌شده از keystore (+ رمزنگاری backend) می‌سازد، با sha حذف تکراری‌شده. در بوت توسط `service.sh` اجرا می‌شود؛ انصراف از طریق پیکربندی `keystore_safeguard=false`، ژرفا از طریق `keystore_safeguard_keep` (پیش‌فرض 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` پاس‌بان‌های پیش‌دستانه (تازه‌ترین نخست). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` یک پاس‌بان را بازیابی می‌کند (همان مهار backend + بازگشت + اعمال در بوت مانند `keystore-restore`). با `WARN_KS_REBOOT` پایان می‌یابد (جدا). |
+| `keystore-info` | `{}` | `{ok,backend}` (در بالا نیز فهرست شده) امضای backend فعال KeyStore/KeyMint. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` بررسی پیش از اجرا فقط-خواندنی: اینکه آیا یک برنامه نصب‌شده رازهای مبتنی بر KeyStore نگه می‌دارد (یک نشانگر `shared_prefs` یا یک کلید `keystore2` برای uid آن)، تا دیالوگ پشتیبان بتواند پیش از پشتیبان هشدار دهد، نه فقط بعد از آن در جزئیات پشتیبان. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | سوار کردن یک برنامه نصب‌شده به‌عنوان برنامه سیستمی (زیرماژول بدون‌سیستم؛ زنده از طریق NoMount وگرنه در راه‌اندازی بعدی)؛ `priv:true` آن را از `/system/priv-app` سرو می‌کند و فهرست مجاز privapp-permissions آن را به‌طور خودکار می‌نویسد. اگر بسته از پیش سوار شده باشد `ERR_ALREADY_MOUNTED` (با `by` و `sub`) برمی‌گرداند؛ برای جایگزینی آن `force:true` را پاس دهید |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` سلامت هر سوارسازی (همه، یا یکی): `ctx_ok` همان برچسب SELinux به نام `system_file` است که PMS نیاز دارد، `mounted_system` یعنی آیا PMS پیش‌تر آن را از `/system` سرو می‌کند، `reboot_pending` یعنی در انتظار راه‌اندازی مجدد. منبع نصب (نشانهٔ لودهنده) از طریق `install-source-status` بررسی می‌شود |
@@ -410,6 +420,15 @@ Full با `rclone`/Drive، همگام‌سازی Mirror، پشتیبان/باز�
   دهد؛ انتخاب رابط کاربری کاملا از طریق `paths` بیان می‌شود (پوشه کاملا تیک‌خورده یک مسیر است؛ پوشه
   نیمه‌تیک‌خورده به فرزندان تیک‌خورده‌اش فرو می‌رود، پس فهرست استثنا لازم نیست).
 - ‫`adb-restore` به `"confirm": true` نیاز دارد (مهار پراصطکاک)؛ هر دو جدا اجرا می‌شوند، `progress` را پرس‌وجو کنید.
+
+### `keystore-*` (خزانه KeyStore)
+
+برنامه‌ها رازها (ورودها، توکن‌ها) را پشت کلیدهای Android KeyStore نگه می‌دارند که ریشهٔ پوشانندهٔ آن‌ها در backend مربوط به KeyMint زندگی می‌کند (یک TEE سخت‌افزاری، یا یک ماژول نرم‌افزاری مانند TEESimulator/OhMyKeymint/TrickyStore)، نه در پوشهٔ دادهٔ برنامه، پس یک پشتیبان معمولی برنامه هرگز نمی‌تواند حملشان کند. روی یک backend نرم‌افزاری آن ریشه روی دیسک است، پس `keystore-backup` از `/data/misc/keystore` + رمزنگاری backend فعال به‌عنوان یک واحد snapshot می‌گیرد و `keystore-restore` آن‌ها را روی همان backend بازمی‌گرداند تا آن ورودها پس از یک wipe بازیابی شوند.
+
+- **همیشه رمزنگاری‌شده:** خزانه مادهٔ کلید خام است، پس `keystore-backup` بدون یک عبارت عبور رد می‌کند و با age رمزنگاری می‌کند.
+- **مهار backend:** `keystore-restore` با `ERR_KS_BACKEND_MISMATCH` رد می‌کند وقتی backend کنونی (نگاه کنید به `keystore-info`) با آنچه در زمان پشتیبان ثبت شده فرق دارد، زیرا کلیدها زیر یک ریشهٔ KeyMint متفاوت رمزگشایی نمی‌شوند.
+- **برگشت‌پذیر + اعمال‌شده در بوت:** پیش از آنکه چیزی تغییر کند، از keystore کنونی به `.keystore_rollback/` یک snapshot می‌گیرد (هرگز خودکار پاک نمی‌شود)، بررسی می‌کند که پایگاه‌داده db آماده‌شده باز می‌شود (`PRAGMA integrity_check`)، و یک جابه‌جایی را مسلح می‌کند که `post-fs-data.sh` در بوت بعدی پیش از آنکه keystore2 پایگاه‌داده db را باز کند اعمال می‌کند (بازنویسی آن به‌صورت زنده خرابش می‌کند). عملیات با `WARN_KS_REBOOT` پایان می‌یابد؛ برای اعمال، راه‌اندازی مجدد کنید.
+- **پاس‌بان‌های پیش‌دستانه:** `keystore-safeguard` (در بوت توسط `service.sh` اجرا می‌شود، انصراف با پیکربندی `keystore_safeguard=false`) یک snapshot محلی، فقط-root، keep-last-N با وضعیت خوب شناخته‌شده نگه می‌دارد، با sha حذف تکراری‌شده، تا خطایی که بیرونِ VDBackup رخ داده (یک جابه‌جایی backend) از طریق `keystore-safeguard-restore` بدون آنکه نخست یک پشتیبان دستی خزانه ساخته باشید قابل بازگشت باشد. همان آموزهٔ نسخه‌های ایمنی `.bak` برای `ssaid`/`packages.xml`، که `xml_edit` پیش از هر ویرایش XML سیستم از پیش می‌نویسد.
 
 ### `update-check`
 

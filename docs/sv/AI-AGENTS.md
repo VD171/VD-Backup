@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   omedelbart och körs **frikopplat** (de överlever att anroparen/WebUI försvinner). Polla
   deras förlopp, de är inte klara när anropet returnerar.
 - `progress` och `cancel` tar **base64 av den råa opid-strängen**, inte ett JSON-objekt.
+- En slutförd återställning kan bära ett icke-fatalt `warn` jämte `ok:true`: `WARN_KEYSTORE_SECRETS` (appen har KeyStore-baserade hemligheter som en återställning inte kan ta tillbaka, användaren kan behöva logga in igen) eller `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint-backenden ändrades sedan säkerhetskopian, så dessa hemligheter är med säkerhet förlorade). Lyft fram det, behandla det inte som ett fel.
 
 En liten hjälpfunktion för ditt skal:
 
@@ -83,7 +84,7 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (återanslut efter återanslutning) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | applista / base64-ikoner i batch |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = metadatan är förseglad; `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadatan är förseglad; `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen; `keystore_secrets` = appen har hemligheter bakom en Android KeyStore-nyckel som ingen säkerhetskopia kan bära; `keystore_backend` = KeyStore/KeyMint-backendens signatur vid tidpunkten för säkerhetskopieringen) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` anger eller rensar en säkerhetskopias egna namn (`note`) och fria `tags`, lagras i en följefil som följer med säkerhetskopian, sökbar från `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` enhetens Android-användare (fleranvändare). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` underkataloger för en sökväg (fil-/mappväljaren); skicka `files:true` för att även lista filerna, för inmatningar som väljer en fil. |
@@ -91,6 +92,7 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `path-list` | `{user?}` | `{ok,backups:[...]}` fristående mapp-/filsäkerhetskopior. |
 | `provenance` | `{}` | granskningsmanifest för medföljande binärer (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` en säkerhetskopias fullständiga detaljer (version, installationskälla, tillstånd, datum, läge, storlek, objekt, behörighetsantal, enhet); för en krypterad säkerhetskopia returnerar den `encrypted:true` med endast fälten på stubbnivå (den fullständiga detaljen är förseglad och ses vid återställning, med lösenfrasen) |
+| `keystore-info` | `{}` | `{ok,backend}` den aktiva KeyStore/KeyMint-backendens signatur (t.ex. `teesim:77+trickystore`, eller `stock`). Att byta backend ogiltigförklarar varje nyckel som präglats under den gamla, så appar med KeyStore-baserade hemligheter (inloggningar) loggas ut; använd detta för att visa användaren vad dessa hemligheter beror på. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG från manifestet (fungerar när appen är avinstallerad) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref måste ligga under backup-katalogen) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` behåller de N senaste av ett paket |
@@ -108,6 +110,14 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` återställer en /data/adb-säkerhetskopia ÖVER det levande trädet, helt eller valda delsökvägar, med varje fils kontext bevarad (aldrig ett svepande chcon), `confirm` skyddar den (frikopplat) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` säkerhetskopiorna av /data/adb-filsystemet. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` en säkerhetskopias lagrade utförliga fillista, för återställningsträdets väljare. |
+| `keystore-backup` | `{password}` | `{ok,opid}` ögonblicksbild av enhetens KeyStore (`/data/misc/keystore`) + det aktiva KeyMint-backendens krypto som en enhet, ALLTID lösenfraskrypterad (rått nyckelmaterial), under `.keystore/` (frikopplat). Återställningsmaterial för enheten så att KeyStore-bundna appinloggningar kan överleva en rensning. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` återställ ett valv. Avvisar `ERR_KS_BACKEND_MISMATCH` om backenden ändrades (nycklarna skulle inte dekrypteras), tar en ögonblicksbild av nuvarande keystore för återställning, och tillämpar bytet vid NÄSTA omstart (post-fs-data, innan keystore2 öppnar databasen). Avslutas med `WARN_KS_REBOOT`. `confirm` spärrar det (frikopplat). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` de lokala valvsäkerhetskopiorna + backenden som körs nu. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` skapa en proaktiv, lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild av keystore (+ backendkrypto), deduplicerad per sha. Körs vid start av `service.sh`; välj bort via config `keystore_safeguard=false`, djup via `keystore_safeguard_keep` (standard 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` de proaktiva skyddskopiorna (nyaste först). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` återställ en skyddskopia (samma backendspärr + återställning + omstartstillämpning som `keystore-restore`). Avslutas med `WARN_KS_REBOOT` (frikopplat). |
+| `keystore-info` | `{}` | `{ok,backend}` (även listad ovan) det aktiva KeyStore/KeyMint-backendens signatur. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` skrivskyddad förkontroll: om en installerad app behåller KeyStore-baserade hemligheter (en `shared_prefs`-markör eller en `keystore2`-nyckel för dess uid), så att säkerhetskopieringsdialogen kan varna före säkerhetskopieringen, inte bara i säkerhetskopians detaljer efteråt. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | montera en installerad app som en systemapp (systemlös undermodul, live via NoMount annars nästa uppstart); `priv:true` serverar den från `/system/priv-app` och skriver dess privapp-permissions-tillåtlista automatiskt. Returnerar `ERR_ALREADY_MOUNTED` (med `by` och `sub`) när paketet redan är monterat; skicka `force:true` för att ersätta det |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` hälsa för varje montering (alla, eller en): `ctx_ok` är SELinux-etiketten `system_file` som PMS behöver, `mounted_system` är om PMS redan serverar den från `/system`, `reboot_pending` är väntan på en omstart. Installationskällan (avslöjaren) kontrolleras av `install-source-status` |
@@ -408,6 +418,15 @@ för storleken på en mapp vid behov).
   UI-valet uttrycks helt genom `paths` (en helt ikryssad mapp är en sökväg, en delvis ikryssad stiger
   ner till sina ikryssade barn, så ingen exkluderingslista behövs).
 - `adb-restore` kräver `"confirm": true` (spärr med hög friktion), båda körs frikopplat, polla `progress`.
+
+### `keystore-*` (KeyStore-valv)
+
+Appar håller hemligheter (inloggningar, tokens) bakom Android KeyStore-nycklar vars inkapslande rot finns i KeyMint-backenden (en hårdvaru-TEE, eller en mjukvarumodul som TEESimulator/OhMyKeymint/TrickyStore), INTE i appens datakatalog, så en vanlig appsäkerhetskopia kan aldrig bära dem. På en mjukvarubackend ligger den roten på disk, så `keystore-backup` tar en ögonblicksbild av `/data/misc/keystore` + det aktiva backendens krypto som en enhet och `keystore-restore` lägger tillbaka dem på SAMMA backend för att återfå dessa inloggningar efter en rensning.
+
+- **Alltid krypterad:** valvet är rått nyckelmaterial, så `keystore-backup` vägrar utan en lösenfras och krypterar med age.
+- **Backendspärr:** `keystore-restore` avvisar `ERR_KS_BACKEND_MISMATCH` när den nuvarande backenden (se `keystore-info`) skiljer sig från den som registrerades vid säkerhetskopieringen, eftersom nycklarna inte skulle dekrypteras under en annan KeyMint-rot.
+- **Reversibel + tillämpas vid start:** innan något ändras tar den en ögonblicksbild av nuvarande keystore till `.keystore_rollback/` (tas aldrig bort automatiskt), verifierar att den förberedda databasen öppnas (`PRAGMA integrity_check`), och förbereder ett byte som `post-fs-data.sh` tillämpar vid nästa start INNAN keystore2 öppnar databasen (att skriva över den live skulle korrumpera den). Operationen avslutas med `WARN_KS_REBOOT`; starta om för att tillämpa.
+- **Proaktiva skyddskopior:** `keystore-safeguard` (körs vid start av `service.sh`, välj bort via config `keystore_safeguard=false`) behåller en lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild, deduplicerad per sha, så att ett misstag som görs UTANFÖR VDBackup (ett backendbyte) går att ångra via `keystore-safeguard-restore` utan att först ha gjort en manuell valvsäkerhetskopia. Samma doktrin som `.bak`-säkerhetskopiorna för `ssaid`/`packages.xml`, som `xml_edit` redan skriver före varje system-XML-redigering.
 
 ### `update-check`
 

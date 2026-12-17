@@ -50,6 +50,8 @@ místě, bez čehokoli, co by bylo potřeba "povolit".
   - [5.6 Speciální zálohy (zprávy, seznam hovorů, Wi-Fi, Bluetooth, kalendář, tapeta, DNS, systémová nastavení)](#56-speciální-zálohy-zprávy-seznam-hovorů-wi-fi-bluetooth-kalendář-tapeta-dns-systémová-nastavení)
   - [5.7 Samostatné zálohy složek a souborů](#57-samostatné-zálohy-složek-a-souborů)
   - [5.8 Systémové soubory (/data/adb)](#58-systémové-soubory-dataadb)
+  - [5.9 Tajemství aplikací vázaná na zařízení (KeyStore)](#59-tajemství-aplikací-vázaná-na-zařízení-keystore)
+  - [5.10 Trezor KeyStore (pokročilé)](#510-trezor-keystore-pokročilé)
 - [6. Obnova zálohy](#6-obnova-zálohy)
 - [7. Cíle: lokální a vzdálené](#7-cíle-lokální-a-vzdálené)
   - [7.1 Záloha vašich nastavení](#71-záloha-vašich-nastavení)
@@ -169,7 +171,7 @@ WebUI je uspořádáno do několika záložek:
   cloudové přenosy (viz [sekce 7](#7-cíle-lokální-a-vzdálené)), automatická záloha a seznam vyloučených
   aplikací, volba zdroje instalace, šifrovací
   klíč, a plánování. Nastavení zapnuto/vypnuto používají přepínače ve stylu Androidu.
-- **O aplikaci**: verze, odkazy, příbuzné projekty (See also), auditní manifest přibalených binárních souborů a akce **Zkontrolovat aktualizace**, která hlásí, zda byla zveřejněna novější verze (s jejími poznámkami k vydání). Jakoukoli aktualizaci nainstalujete přes svého root manažera, stejně jako jste flashovali modul.
+- **O aplikaci**: verze, odkazy, související moduly VD (See also), auditní manifest přibalených binárních souborů a akce **Zkontrolovat aktualizace**, která hlásí, zda byla zveřejněna novější verze (s jejími poznámkami k vydání). Jakoukoli aktualizaci nainstalujete přes svého root manažera, stejně jako jste flashovali modul.
 
 Aplikace také sama při každém otevření zkontroluje novější verzi (nejvýše jednou za hodinu) a banner aktualizace zobrazí jen když nějaká je, mlčí, když je aktuální nebo offline.
 
@@ -365,6 +367,38 @@ svou root sestavu přenesete přes vymazání nebo změnu ROM.
   výběrová obnova zapíše zpět jen cesty, které jste zvolili. Než cokoli přepíše, VDBackup pořídí
   snapshot pro rollback přesně těch cest, kterých se dotkne, uchovaný mimo `/data/adb`, takže obnovu
   lze vrátit zpět, a pokud takový snapshot nelze pořídit, obnova se zastaví, místo aby nevratně přepsala.
+
+### 5.9 Tajemství aplikací vázaná na zařízení (KeyStore)
+
+Některé aplikace drží svá nejcitlivější data, přihlášení, tokeny, klíče relací, za klíčem **Android KeyStore**. Ten klíč žije v zabezpečeném hardwaru zařízení (nebo v modulu, který ho poskytuje), **mimo datovou složku aplikace**, a nelze ho exportovat, takže **jej žádný zálohovací nástroj nedokáže přenést**, VDBackup nevyjímaje. Šifrovaná přihlašovací data jsou v záloze, ale klíč, který je odemkne, nikoli.
+
+VDBackup takové aplikace rozpozná (rozpozná AndroidX EncryptedSharedPreferences, flutter_secure_storage a jakoukoli aplikaci, která vlastní klíč KeyStore) a označí zálohu odznakem **KeyStore secrets** v detailech zálohy. Když takovou zálohu obnovíte, vše se zapíše zpět, ale tato konkrétní tajemství se na obnovené instalaci nemusí dešifrovat, takže **se možná budete muset do aplikace znovu přihlásit**. To je omezení androidího KeyStore, nikoli selhání zálohy.
+
+Klíč je nenávratně ztracen ve dvou případech: pokud je aplikace **přeinstalována**, nebo pokud se **změní backend KeyStore**. Na rootnutém zařízení může být backendem modul jako TEESimulator, TrickyStore nebo OhMyKeymint; **přepnutí mezi nimi zneplatní každý klíč vytvořený pod tím předchozím**, což odhlásí každou aplikaci s tajemstvími uloženými v KeyStore, nejen tu, kterou jste obnovili. Pokud se to od zálohy stalo, obnova to řekne jasně. Chcete-li si tato přihlášení udržet přes wipe nebo změnu ROM, **zafixujte jeden backend a nepřepínejte ho**, a zálohujte vlastní konfiguraci backendu a jím vygenerované klíče spolu s úložištěm klíčů zařízení.
+
+### 5.10 Trezor KeyStore (pokročilé)
+
+Oddíl 5.9 vysvětluje, proč přihlášení vázaná na KeyStore nepřežijí běžnou obnovu: klíč, který je odemyká, žije
+v backendu KeyMint zařízení, ne v aplikaci. Na **softwarovém** backendu KeyMint (root modul jako TEESimulator,
+OhMyKeymint nebo TrickyStore) je tento klíčový materiál na disku, takže ho VDBackup dokáže zazálohovat
+snapshotem a vrátit zpět. To je **trezor KeyStore**, v pokročilé sekci spolu s /data/adb.
+
+- **Zálohovat trezor.** Pořídí snapshot keystore zařízení (`/data/misc/keystore`) spolu s vlastním krypto
+  aktivního backendu. Protože jde o surový klíčový materiál, je trezor **vždy šifrovaný** heslovou frází, kterou
+  si zvolíte. Panel zobrazuje **aktivní backend**, abyste věděli, na čem trezor závisí.
+- **Obnovit trezor.** Funguje to jen na **stejném backendu**, pod kterým byl trezor vytvořen; pokud se backend
+  změnil, VDBackup to odmítne a řekne vám to, protože klíče by se už nedešifrovaly. Obnova **se uplatní při
+  příštím restartu** (vymění se předtím, než systém otevře keystore, takže živá databáze se nikdy nepřepíše pod
+  rukama), a aktuální keystore se **nejdřív uloží snapshotem**, aby šla obnova vrátit.
+- **Automatické pojistky.** Abyste byli krytí i bez ruční zálohy trezoru, VDBackup udržuje malý okruh
+  **snapshotů v známém dobrém stavu** keystore, pořizovaných automaticky při startu (nový jen tehdy, když se
+  změnil). Pokud chyba mimo VDBackup, jako přepnutí backendu KeyMint, odhlásí vaše aplikace, obnovte pojistku
+  z doby **před** chybou, podle data. Vypněte to v Nastavení, pokud chcete; je to lehké (deduplikované,
+  keep-last-N).
+
+Je to stejná bezpečnostní doktrína, kterou VDBackup už uplatňuje na ostatní citlivé systémové soubory, jež
+upravuje: bajtově přesná záložní kopie `settings_ssaid.xml` a `packages.xml` se zapíše **před** jakoukoli
+změnou a uchová se, takže i tyto úpravy jsou vratné.
 
 ## 6. Obnova zálohy
 

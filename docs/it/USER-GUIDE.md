@@ -50,6 +50,8 @@ posto, senza nulla da "consentire".
   - [5.6 Backup speciali (messaggi, registro chiamate, Wi-Fi, Bluetooth, calendario, sfondo, DNS, impostazioni di sistema)](#56-backup-speciali-messaggi-registro-chiamate-wi-fi-bluetooth-calendario-sfondo-dns-impostazioni-di-sistema)
   - [5.7 Backup autonomi di cartelle e file](#57-backup-autonomi-di-cartelle-e-file)
   - [5.8 File di sistema (/data/adb)](#58-file-di-sistema-dataadb)
+  - [5.9 Segreti dell'app legati al dispositivo (KeyStore)](#59-segreti-dellapp-legati-al-dispositivo-keystore)
+  - [5.10 Cassaforte KeyStore (avanzato)](#510-cassaforte-keystore-avanzato)
 - [6. Ripristinare un backup](#6-ripristinare-un-backup)
 - [7. Destinazioni : locale e remota](#7-destinazioni--locale-e-remota)
   - [7.1 Backup delle tue impostazioni](#71-backup-delle-tue-impostazioni)
@@ -169,7 +171,7 @@ La WebUI è organizzata in alcune schede :
   trasferimenti cloud (vedi la [sezione 7](#7-destinazioni--locale-e-remota)), il backup automatico e l'elenco delle app escluse,
   l'opzione dell'origine di installazione, la chiave di cifratura,
   e la pianificazione. Le impostazioni on/off usano interruttori in stile Android.
-- **Info**: versione, link, i progetti fratelli (Vedi anche), il manifesto di audit dei binari impacchettati, e un'azione **Controlla aggiornamenti** che segnala se è stata pubblicata una versione più recente (con le sue note di rilascio). Installi qualsiasi aggiornamento tramite il tuo gestore root, allo stesso modo in cui hai flashato il modulo.
+- **Info**: versione, link, i moduli VD correlati (Vedi anche), il manifesto di audit dei binari impacchettati, e un'azione **Controlla aggiornamenti** che segnala se è stata pubblicata una versione più recente (con le sue note di rilascio). Installi qualsiasi aggiornamento tramite il tuo gestore root, allo stesso modo in cui hai flashato il modulo.
 
 L'app controlla inoltre da sola se c'è una versione più recente ogni volta che la apri (al massimo una volta all'ora) e mostra il banner di aggiornamento solo quando c'è, resta in silenzio se aggiornata o offline.
 
@@ -371,6 +373,55 @@ così da poter portare la tua configurazione root attraverso un wipe o un cambio
   sovrascrivere qualcosa, VDBackup scatta uno snapshot di rollback esattamente delle path che toccherà,
   tenuto fuori da `/data/adb`, così il ripristino può essere annullato, e se quello snapshot non può
   essere scattato il ripristino si ferma invece di sovrascrivere in modo irrecuperabile.
+
+### 5.9 Segreti dell'app legati al dispositivo (KeyStore)
+
+Alcune app conservano i loro dati più sensibili, login, token, chiavi di sessione, dietro una chiave
+**Android KeyStore**. Quella chiave vive nell'hardware sicuro del dispositivo (o nel modulo che lo fornisce),
+**al di fuori della cartella dati dell'app**, e non può essere esportata, quindi **nessuno strumento di
+backup può portarla con sé**, VDBackup incluso. I dati di login cifrati sono nel backup, ma la chiave che li
+sblocca no.
+
+VDBackup rileva queste app (riconosce AndroidX EncryptedSharedPreferences, flutter_secure_storage, e
+qualsiasi app che possieda una chiave KeyStore) e contrassegna il backup con un badge **segreti KeyStore**
+nei dettagli del backup. Quando ripristini un backup del genere, tutto viene riscritto, ma quei segreti
+specifici potrebbero non decifrarsi sull'installazione ripristinata, quindi **potresti dover accedere di
+nuovo all'app**. Questo è un limite del KeyStore di Android, non un fallimento del backup.
+
+La chiave è persa per sempre in due casi: se l'app viene **reinstallata**, o se il **backend KeyStore
+cambia**. Su un dispositivo con root il backend può essere un modulo come TEESimulator, TrickyStore o
+OhMyKeymint; **passare dall'uno all'altro invalida ogni chiave creata sotto il precedente**, il che
+disconnette ogni app con segreti basati su KeyStore, non solo quella che hai ripristinato. Se è successo dopo
+il backup, il ripristino lo dice chiaramente. Per mantenere questi login attraverso un wipe o un cambio di
+ROM, **fissa un backend e non cambiarlo**, e fai il backup della configurazione del backend stesso e delle
+chiavi generate insieme al keystore del dispositivo.
+
+### 5.10 Cassaforte KeyStore (avanzato)
+
+La sezione 5.9 spiega perché i login legati al KeyStore non sopravvivono a un ripristino ordinario: la chiave
+che li sblocca vive nel backend KeyMint del dispositivo, non nell'app. Su un backend KeyMint **software** (un
+modulo root come TEESimulator, OhMyKeymint o TrickyStore) quel materiale di chiave è su disco, quindi VDBackup
+può catturarne uno snapshot e rimetterlo. Questa è la **cassaforte KeyStore**, nella sezione avanzata insieme
+a /data/adb.
+
+- **Fare il backup della cassaforte.** Cattura uno snapshot del keystore del dispositivo
+  (`/data/misc/keystore`) insieme alla crittografia del backend attivo stesso. Poiché questo è materiale di
+  chiave grezzo, la cassaforte è **sempre cifrata** con una passphrase che scegli tu. Il pannello mostra il
+  **backend attivo** così sai da cosa dipende la cassaforte.
+- **Ripristinare la cassaforte.** Funziona solo sullo **stesso backend** sotto cui la cassaforte è stata
+  creata; se il backend è cambiato, VDBackup rifiuta e te lo dice, perché le chiavi non si decifrerebbero più.
+  Il ripristino **si applica al prossimo riavvio** (viene inserito prima che il sistema apra il keystore,
+  così il database vivo non viene mai sovrascritto sotto), e il keystore attuale viene **catturato in uno
+  snapshot prima** così il ripristino può essere annullato.
+- **Salvaguardie automatiche.** Così sei coperto anche senza un backup manuale della cassaforte, VDBackup
+  mantiene un piccolo anello di **snapshot notoriamente validi** del keystore, presi automaticamente al boot
+  (uno nuovo solo quando è cambiato). Se un errore fuori da VDBackup, come cambiare il backend KeyMint,
+  disconnette le tue app, ripristina la salvaguardia di **prima** dell'errore, per data. Disattivalo nelle
+  Impostazioni se preferisci; è leggero (deduplicato, keep-last-N).
+
+Questa è la stessa dottrina di sicurezza che VDBackup applica già agli altri file di sistema sensibili che
+modifica: una copia di backup byte-esatta di `settings_ssaid.xml` e di `packages.xml` viene scritta **prima**
+di qualsiasi modifica, e conservata, così anche quelle modifiche sono reversibili.
 
 ## 6. Ripristinare un backup
 

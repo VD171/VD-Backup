@@ -49,6 +49,10 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   **분리된(detached)** 상태로 실행됩니다(호출자/WebUI가 사라져도 살아남습니다). 그 진행
   상황을 폴링하세요. 호출이 반환되었다고 해서 끝난 것이 아닙니다.
 - `progress`와 `cancel`은 JSON 객체가 아니라 **원시 opid 문자열의 base64**를 받습니다.
+- 완료된 restore는 `ok:true`와 함께 치명적이지 않은 `warn`을 담을 수 있습니다: `WARN_KEYSTORE_SECRETS`
+  (앱이 restore로는 되돌릴 수 없는 KeyStore 기반 비밀을 보관하고 있어, 사용자가 다시 로그인해야 할 수
+  있음) 또는 `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint 백엔드가 백업 이후 바뀌어 그 비밀은 확실히
+  손실됨). 이를 표시하고, 실패로 취급하지 마세요.
 
 셸에서 쓸 작은 헬퍼:
 
@@ -83,7 +87,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (재연결 후 다시 붙기) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | 앱 목록 / 일괄 base64 아이콘 |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음, 예: 다른 기기에서 온 백업, 그래도 암호문으로 복원됩니다) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음, 예: 다른 기기에서 온 백업, 그래도 암호문으로 복원됩니다; `keystore_secrets` = 앱이 어떤 백업도 가져올 수 없는 Android KeyStore 키 뒤에 비밀을 보관함; `keystore_backend` = 백업 시점의 KeyStore/KeyMint 백엔드 서명) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 백업의 사용자 지정 이름(`note`)과 자유 `tags`를 설정하거나 지웁니다. 백업과 함께 이동하는 사이드카에 저장되며 `list-backups`에서 검색할 수 있습니다. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 기기의 Android 사용자(멀티 유저). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 경로의 하위 디렉터리(파일/폴더 선택기); 파일을 선택하는 입력을 위해 `files:true`를 전달하면 파일도 함께 나열합니다. |
@@ -91,6 +95,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 독립 폴더/파일 백업. |
 | `provenance` | `{}` | 번들 바이너리 감사 매니페스트 (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 한 백업의 전체 세부 정보 (버전, 설치 출처, 상태, 날짜, 모드, 크기, 항목, 권한 개수, 기기); 암호화된 백업의 경우 스텁 수준 필드만 포함하여 `encrypted:true`를 반환합니다 (전체 세부 정보는 봉인되어 있으며 암호문과 함께 복원 시 확인됩니다) |
+| `keystore-info` | `{}` | `{ok,backend}` 현재 활성화된 KeyStore/KeyMint 백엔드 서명 (예: `teesim:77+trickystore`, 또는 `stock`). 백엔드를 전환하면 이전 백엔드에서 만든 모든 키가 무효화되므로, KeyStore 기반 비밀(로그인)을 가진 앱은 로그아웃됩니다; 이것으로 그 비밀이 무엇에 의존하는지 사용자에게 보여주세요. |
 | `backup-icon` | `{ref}` | `{ok,icon}` 매니페스트에서 가져온 base64 PNG (앱이 제거된 경우에도 동작) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref는 backups 디렉터리 아래여야 함) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` 패키지의 최신 N개 유지 |
@@ -108,6 +113,14 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` /data/adb 백업을 살아 있는 트리 위에 복원, 전체 또는 선택한 하위 경로, 각 파일의 컨텍스트를 유지하며 (전면적 chcon은 절대 아님), `confirm`이 이를 막음 (detached) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb 파일 시스템 백업. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` 백업의 저장된 상세 파일 목록, 복원 트리 선택기용. |
+| `keystore-backup` | `{password}` | `{ok,opid}` 기기의 KeyStore (`/data/misc/keystore`) + 활성 KeyMint 백엔드의 크립토를 한 단위로 스냅샷, 항상 암호문으로 암호화 (원시 키 자료), `.keystore/` 아래 (detached). 와이프 후에도 KeyStore에 묶인 앱 로그인이 살아남도록 하는 기기 복구 자료. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 금고를 복원. 백엔드가 바뀌었으면 `ERR_KS_BACKEND_MISMATCH`로 거부하고 (키가 복호화되지 않음), 롤백을 위해 현재 keystore를 스냅샷하며, 교체를 다음 reboot에 적용 (post-fs-data, keystore2가 db를 열기 전). `WARN_KS_REBOOT`로 종료. `confirm`이 이를 막음 (detached). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` 로컬 금고 백업 + 지금 실행 중인 백엔드. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ 백엔드 크립토)의 선제적이고 로컬이며 root 전용인 keep-last-N 양호-상태 스냅샷을 만듦, sha로 중복 제거. `service.sh`가 부팅 시 실행; config `keystore_safeguard=false`로 비활성화, 깊이는 `keystore_safeguard_keep` (기본 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 선제적 세이프가드 (최신 순). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` 세이프가드를 복원 (`keystore-restore`와 동일한 백엔드 게이트 + 롤백 + reboot 시 적용). `WARN_KS_REBOOT`로 종료 (detached). |
+| `keystore-info` | `{}` | `{ok,backend}` (위에도 기재됨) 현재 활성화된 KeyStore/KeyMint 백엔드 서명. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` 읽기 전용 사전 점검: 설치된 앱이 KeyStore 기반 비밀을 보관하는지 여부(해당 uid에 대한 `shared_prefs` 마커 또는 `keystore2` 키)를 확인하여, 백업 다이얼로그가 백업 이후 세부 정보에서만이 아니라 백업 전에 경고할 수 있게 합니다. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 설치된 앱을 시스템 앱으로 마운트 (시스템리스 서브모듈, NoMount로 라이브, 아니면 다음 부팅 시); `priv:true`는 `/system/priv-app`에서 제공하고 privapp-permissions 허용 목록을 자동으로 기록합니다. 패키지가 이미 마운트되어 있으면 `ERR_ALREADY_MOUNTED`(`by`와 `sub` 포함)를 반환합니다; `force:true`를 전달하면 교체합니다. |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 각 마운트의 상태 (전체 또는 하나): `ctx_ok`는 PMS가 필요로 하는 SELinux `system_file` 레이블, `mounted_system`은 PMS가 이미 `/system`에서 제공하는지 여부, `reboot_pending`은 재부팅 대기 중인지. 설치 출처(단서)는 `install-source-status`가 확인한다 |
@@ -397,6 +410,26 @@ Mirror 복원)은 먼저 활성 전송 수단을 확인하고, 일치하지 않�
   전적으로 `paths`로 표현됩니다(완전히 체크된 폴더는 하나의 경로, 부분적으로 체크된 폴더는 체크된
   자식으로 내려가므로 exclude 목록이 필요 없습니다).
 - `adb-restore`는 `"confirm": true`가 필요합니다(강한 마찰 장치), 둘 다 detached로 실행되며, `progress`를 폴링하세요.
+
+### `keystore-*` (KeyStore 금고)
+
+앱은 래핑 루트가 KeyMint 백엔드(하드웨어 TEE, 또는 TEESimulator/OhMyKeymint/TrickyStore 같은 소프트웨어 모듈)에
+있는 Android KeyStore 키 뒤에 비밀(로그인, 토큰)을 보관합니다. 그것은 앱 데이터 디렉터리에 **없으므로**, 일반적인
+앱 백업으로는 결코 가져올 수 없습니다. 소프트웨어 백엔드에서는 그 루트가 디스크에 있으므로, `keystore-backup`은
+`/data/misc/keystore` + 활성 백엔드의 크립토를 한 단위로 스냅샷하고, `keystore-restore`는 와이프 후 그 로그인들을
+복구하기 위해 그것들을 같은 백엔드에 되돌려 놓습니다.
+
+- **항상 암호화:** 금고는 원시 키 자료이므로, `keystore-backup`은 암호문 없이는 거부하고 age로 암호화합니다.
+- **백엔드 게이트:** `keystore-restore`는 현재 백엔드(`keystore-info` 참고)가 백업 시점에 기록된 것과 다를 때
+  `ERR_KS_BACKEND_MISMATCH`로 거부합니다. 다른 KeyMint 루트 아래에서는 키가 복호화되지 않기 때문입니다.
+- **되돌릴 수 있음 + 부팅 시 적용:** 무언가 바뀌기 전에 현재 keystore를 `.keystore_rollback/`에 스냅샷하고(자동으로
+  삭제되지 않음), 준비된 db가 열리는지 검증하며(`PRAGMA integrity_check`), `post-fs-data.sh`가 다음 부팅 때
+  keystore2가 db를 열기 **전에** 적용하는 교체를 장전합니다(실행 중에 덮어쓰면 손상됩니다). 작업은 `WARN_KS_REBOOT`로
+  종료됩니다; 적용하려면 재부팅하세요.
+- **선제적 세이프가드:** `keystore-safeguard`(`service.sh`가 부팅 시 실행, config `keystore_safeguard=false`로
+  비활성화)는 sha로 중복 제거된 로컬·root 전용·keep-last-N 양호-상태 스냅샷을 유지하므로, VDBackup **밖에서** 저지른
+  실수(백엔드 전환)를 수동 금고 백업을 먼저 만들지 않았더라도 `keystore-safeguard-restore`로 되돌릴 수 있습니다.
+  `xml_edit`가 모든 시스템 XML 편집 전에 이미 기록하는 `ssaid`/`packages.xml`의 `.bak` 안전 사본과 동일한 교리입니다.
 
 ### `update-check`
 

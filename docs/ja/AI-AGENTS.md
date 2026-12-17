@@ -50,6 +50,10 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   **detached (切り離し)** で実行されます (呼び出し元/WebUI が消えても生き残ります)。その進捗を
   poll してください。呼び出しが返った時点では完了していません。
 - `progress` と `cancel` は JSON オブジェクトではなく、**生の opid 文字列の base64** を受け取ります。
+- 完了した restore は、`ok:true` とともに致命的でない `warn` を伴うことがあります: `WARN_KEYSTORE_SECRETS`
+  (アプリが、restore では戻せない KeyStore ベースのシークレットを保持しており、ユーザーは再度サインインが
+  必要かもしれません) または `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint バックエンドがバックアップ
+  以降に変わったため、それらのシークレットは確実に失われます)。それを提示し、失敗として扱わないでください。
 
 シェル用の小さなヘルパー:
 
@@ -85,7 +89,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (再接続後に再アタッチ) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | アプリ一覧 / バッチの base64 アイコン |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない、例えば別のデバイスからのバックアップ, それでもパスフレーズで復元できます） |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない、例えば別のデバイスからのバックアップ, それでもパスフレーズで復元できます、`keystore_secrets` = アプリがどのバックアップも持ち運べない Android KeyStore 鍵の背後にシークレットを保持している、`keystore_backend` = バックアップ時点での KeyStore/KeyMint バックエンドの署名） |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` バックアップのカスタム名（`note`）と自由な `tags` を設定またはクリアします。バックアップと一緒に移動するサイドカーに保存され、`list-backups` から検索できます。 |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` デバイスの Android ユーザー（マルチユーザー）. |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` パスのサブディレクトリ（ファイル/フォルダ選択）; `files:true` を渡すと、ファイルを選択する入力向けにファイルも一覧します。 |
@@ -93,6 +97,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 単体のフォルダ/ファイルのバックアップ. |
 | `provenance` | `{}` | 同梱バイナリの監査マニフェスト (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 1 つの backup の全詳細 (バージョン, インストール元, 状態, 日付, mode, サイズ, items, 権限数, デバイス); 暗号化されたバックアップでは `encrypted:true` とスタブレベルのフィールドだけを返します（完全な詳細は封印されており、パスフレーズを使った復元時に見られます） |
+| `keystore-info` | `{}` | `{ok,backend}` 現在アクティブな KeyStore/KeyMint バックエンドの署名 (例: `teesim:77+trickystore`、または `stock`)。バックエンドを切り替えると、古いバックエンドの下で作られたすべての鍵が無効になるため、KeyStore ベースのシークレット (ログイン) を持つアプリはログアウトされます; これを使って、それらのシークレットが何に依存しているかをユーザーに示してください。 |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifest からの base64 PNG (アプリがアンインストールされていても動作) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref は backups ディレクトリ配下でなければならない) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` パッケージの最新 N 個を保持 |
@@ -110,6 +115,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` /data/adb backup を稼働中のツリーの上に復元する, 全体または選択したサブパス, 各ファイルのコンテキストを保ちつつ (一括 chcon は決してしない), `confirm` がゲートする (detached) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb ファイルシステムの backup 群。 |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` backup の保存された詳細なファイル一覧、復元ツリーの picker 用。 |
+| `keystore-backup` | `{password}` | `{ok,opid}` デバイスの KeyStore (`/data/misc/keystore`) + アクティブな KeyMint バックエンドのクリプトを一つのまとまりとしてスナップショットする, 常にパスフレーズで暗号化 (生の鍵マテリアル), `.keystore/` の下 (detached)。ワイプを越えて KeyStore に紐づくアプリのログインが生き残れるよう、デバイス復旧用のマテリアル。 |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 保管庫を復元する。バックエンドが変わっていると `ERR_KS_BACKEND_MISMATCH` で拒否し (鍵が復号できないため), ロールバック用に現在の keystore をスナップショットし, 入れ替えを次回の reboot で適用する (post-fs-data, keystore2 が db を開く前)。`WARN_KS_REBOOT` で終了。`confirm` がゲートする (detached)。 |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` ローカルの保管庫バックアップ + 今動いているバックエンド。 |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ バックエンドのクリプト) の、先回りの、ローカルな、root 専用の、keep-last-N の既知の正常スナップショットを作る, sha で重複排除。`service.sh` が起動時に実行; config `keystore_safeguard=false` でオプトアウト, 深さは `keystore_safeguard_keep` (デフォルト 3)。 |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 先回りのセーフガード (新しい順)。 |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` セーフガードを復元する (`keystore-restore` と同じバックエンドのゲート + ロールバック + reboot 時適用)。`WARN_KS_REBOOT` で終了 (detached)。 |
+| `keystore-info` | `{}` | `{ok,backend}` (上にも記載) 現在アクティブな KeyStore/KeyMint バックエンドの署名。 |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` 読み取り専用の事前チェック: インストール済みのアプリが KeyStore ベースのシークレットを保持しているか (その uid 用の `shared_prefs` マーカーまたは `keystore2` キー) を調べ、バックアップダイアログがバックアップ後の詳細だけでなく、バックアップ前に警告できるようにします。 |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | インストール済みアプリをシステムアプリとしてマウント (systemless サブモジュール、NoMount でライブ、なければ次回ブート); `priv:true` は `/system/priv-app` から提供し, privapp-permissions の許可リストを自動的に書き込みます。パッケージが既にマウントされている場合は `ERR_ALREADY_MOUNTED` (`by` と `sub` 付き) を返します; `force:true` を渡すと置き換えます。 |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 各マウントの健全性（すべて、または1つ）: `ctx_ok` は PMS が必要とする SELinux の `system_file` ラベル、`mounted_system` は PMS が既に `/system` から提供しているか、`reboot_pending` はリブート待ちかどうか。インストール元（手がかり）は `install-source-status` が確認する |
@@ -406,6 +419,31 @@ backup / 復元します。遅延ツリー picker で操作します (`adb-list`
   選択は完全に `paths` で表現されます (完全にチェックされたフォルダは 1 つのパス、部分的にチェックされた
   ものはチェックされた子へ降りるため、exclude リストは不要です)。
 - `adb-restore` は `"confirm": true` を必要とします (高い摩擦のゲート)。どちらも detached で実行され、`progress` をポーリングします。
+
+### `keystore-*` (KeyStore 保管庫)
+
+アプリは、ラッピングのルートが KeyMint バックエンド (ハードウェア TEE、あるいは
+TEESimulator/OhMyKeymint/TrickyStore のようなソフトウェアモジュール) にある Android KeyStore 鍵の背後に
+シークレット (ログイン、トークン) を保持します。それはアプリのデータディレクトリには **ない** ので、通常の
+アプリのバックアップでは決して持ち運べません。ソフトウェアバックエンドではそのルートがディスク上にあるため、
+`keystore-backup` は `/data/misc/keystore` + アクティブなバックエンドのクリプトを一つのまとまりとして
+スナップショットし、`keystore-restore` はワイプ後にそれらのログインを回復するために、それらを同じバックエンドに
+戻します。
+
+- **常に暗号化:** 保管庫は生の鍵マテリアルなので、`keystore-backup` はパスフレーズなしでは拒否し、age で
+  暗号化します。
+- **バックエンドのゲート:** `keystore-restore` は、現在のバックエンド (`keystore-info` を参照) がバックアップ
+  時点で記録されたものと異なるとき `ERR_KS_BACKEND_MISMATCH` で拒否します。異なる KeyMint のルートの下では鍵が
+  復号できないためです。
+- **可逆 + 起動時に適用:** 何かが変わる前に、現在の keystore を `.keystore_rollback/` にスナップショットし
+  (自動削除は決してされません)、準備した db が開くことを検証し (`PRAGMA integrity_check`)、`post-fs-data.sh`
+  が次回の起動時、keystore2 が db を開く **前** に適用する入れ替えを仕込みます (稼働中に上書きすると壊れます)。
+  操作は `WARN_KS_REBOOT` で終了します; 適用するには再起動してください。
+- **先回りのセーフガード:** `keystore-safeguard` (`service.sh` が起動時に実行、config `keystore_safeguard=false`
+  でオプトアウト) は、sha で重複排除した、ローカルな、root 専用の、keep-last-N の既知の正常スナップショットを
+  保ちます。そのため VDBackup の **外** で犯したミス (バックエンドの切り替え) を、手動の保管庫バックアップを
+  先に作っていなくても `keystore-safeguard-restore` で元に戻せます。`xml_edit` がすべてのシステム XML 編集の前に
+  すでに書き込む `ssaid`/`packages.xml` の `.bak` 安全コピーと同じ教義です。
 
 ### `update-check`
 

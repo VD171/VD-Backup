@@ -37,7 +37,7 @@ jobs:
       - name: Shell lint
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          shellcheck -S error -s sh module/*.sh
+          shellcheck -S error -s sh module/*.sh module/scripts/*.sh
           shellcheck -S error .github/scripts/*.sh
 
       - name: Validate JSON

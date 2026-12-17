@@ -27,6 +27,14 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.27
+
+New:
+
+- VDBackup now recognises apps that keep their logins behind an Android KeyStore key (AndroidX EncryptedSharedPreferences, flutter_secure_storage, or any app that owns a KeyStore key). Such a backup is marked with a "KeyStore secrets" badge, the backup dialog flags it up front, and restoring one tells you plainly that those logins may not come back because the key that unlocks them lives in the device and cannot be backed up. This is a limitation of Android's KeyStore, not a backup failure.
+- KeyStore vault (advanced): back up and restore the device KeyStore itself, the keys behind your app logins, together with the active KeyMint backend's crypto, so those logins can survive a wipe on a software backend (TEESimulator, OhMyKeymint or TrickyStore). The vault is always passphrase-encrypted; a restore refuses if the backend changed (the keys would not decrypt), snapshots the current keystore first so it can be undone, and applies on the next reboot without ever overwriting the live keystore underneath the system.
+- Automatic KeyStore safeguards: a known-good snapshot of the keystore is kept automatically at boot (deduplicated, keep the last few), so a mistake made outside VDBackup, such as switching the KeyMint backend, can be undone by restoring the one from before it. Turn it off in Settings if you prefer.
+
 ## v1.26
 
 Improved:

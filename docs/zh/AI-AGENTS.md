@@ -48,6 +48,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   **分离（detached）** 方式运行（即使调用方/WebUI 退出它们也会继续）。请轮询其进度；调用返回
   并不代表它们已完成。
 - `progress` 和 `cancel` 接收的是**原始 opid 字符串的 base64**，而不是 JSON 对象。
+- 一次已完成的恢复可能在 `ok:true` 之外携带一个非致命的 `warn`：`WARN_KEYSTORE_SECRETS`（应用保留着由 KeyStore 支撑的机密，恢复无法把它们带回，用户可能需要重新登录）或 `WARN_KEYSTORE_BACKEND_CHANGED`（KeyStore/KeyMint 后端自备份以来已更改，所以那些机密必定已丢失）。把它呈现出来，不要当作一次失败。
 
 供你在 shell 中使用的小助手：
 
@@ -81,7 +82,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}`（重新连接后再挂接） |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | 应用列表 / 批量 base64 图标 |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` （`encrypted` = 元数据已封存；`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原） |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` （`encrypted` = 元数据已封存；`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原；`keystore_secrets` = 应用把机密保存在一个备份无法携带的 Android KeyStore 密钥之后；`keystore_backend` = 备份时的 KeyStore/KeyMint 后端签名） |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`；存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。 |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 设备的 Android 用户（多用户）. |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 某路径的子目录（文件/文件夹选择器）；传入 `files:true` 以同时列出文件，供选择文件的输入使用. |
@@ -89,6 +90,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 独立的文件夹/文件备份. |
 | `provenance` | `{}` | 随附二进制文件的审计清单 (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` 某个备份的完整详情（版本、安装来源、状态、日期、模式、大小、项目、权限计数、设备）；对于加密备份，它返回 `encrypted:true`，仅含存根级字段（完整详情已封存，在还原时凭口令可见） |
+| `keystore-info` | `{}` | `{ok,backend}` 当前活动的 KeyStore/KeyMint 后端签名（例如 `teesim:77+trickystore`，或 `stock`）。切换后端会使在旧后端下铸造的每个密钥失效，因此带有 KeyStore 支撑机密的应用（登录）会被登出；用它向用户展示这些机密依赖于什么。 |
 | `backup-icon` | `{ref}` | `{ok,icon}` 来自清单的 base64 PNG（应用已卸载时仍可用） |
 | `delete-backup` | `{ref}` | `{ok,deleted}`（ref 必须位于 backups 目录之下） |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` 保留某软件包最新的 N 个 |
@@ -106,6 +108,14 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` 将 /data/adb 备份恢复到实时树之上, 全部或所选子路径, 保留每个文件的上下文（绝不做一刀切的 chcon）；`confirm` 把关（detached） |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb 文件系统备份。 |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` 某个备份存储的详尽文件清单，供恢复树选择器使用。 |
+| `keystore-backup` | `{password}` | `{ok,opid}` 将设备的 KeyStore（`/data/misc/keystore`）+ 当前活动的 KeyMint 后端的加密材料作为一个整体做快照，始终用口令短语加密（原始密钥材料），位于 `.keystore/` 下（detached）。设备恢复材料，使绑定到 KeyStore 的应用登录能在抹除后留存。 |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 恢复一个保险库。如果后端已更改则以 `ERR_KS_BACKEND_MISMATCH` 拒绝（密钥将无法解密），为回滚对当前 keystore 做快照，并在下次重启时应用该替换（post-fs-data，在 keystore2 打开数据库之前）。以 `WARN_KS_REBOOT` 结束。`confirm` 对其设关卡（detached）。 |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` 本地保险库备份 + 现在正在运行的后端。 |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` 为 keystore（+ 后端加密材料）制作一个主动的、本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重。由 `service.sh` 在启动时运行；通过配置 `keystore_safeguard=false` 退出，深度通过 `keystore_safeguard_keep`（默认 3）。 |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 主动防护快照（最新的在前）。 |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` 恢复一个防护快照（与 `keystore-restore` 相同的后端关卡 + 回滚 + 重启时应用）。以 `WARN_KS_REBOOT` 结束（detached）。 |
+| `keystore-info` | `{}` | `{ok,backend}`（上面也列出了）当前活动的 KeyStore/KeyMint 后端签名。 |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` 只读预检查：已安装的应用是否保留基于 KeyStore 的机密（针对其 uid 的 `shared_prefs` 标记或 `keystore2` 密钥），以便备份对话框能在备份前警告，而不只是在备份后的详情中。 |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 把已安装的应用挂载为系统应用（无系统修改的子模块；通过 NoMount 实时生效，否则下次开机生效）；`priv:true` 从 `/system/priv-app` 提供它，并自动写入其 privapp-permissions 允许列表。当软件包已挂载时返回 `ERR_ALREADY_MOUNTED`（带 `by` 和 `sub`）；传入 `force:true` 以替换它 |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 每个挂载的健康状况（全部，或某一个）：`ctx_ok` 是 PMS 需要的 SELinux `system_file` 标签，`mounted_system` 是 PMS 是否已从 `/system` 提供它，`reboot_pending` 是正在等待重启。安装来源（破绽）由 `install-source-status` 检查 |
@@ -364,6 +374,15 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 - `adb-index` 返回某个备份存储的文件清单，以便恢复能展示其树；UI 选择完全通过 `paths` 表达（完全勾选
   的文件夹是一个路径；部分勾选的则下降到其已勾选的子项，因此无需 exclude 列表）。
 - `adb-restore` 需要 `"confirm": true`（高摩擦关卡）；两者均以 detached 方式运行，轮询 `progress`。
+
+### `keystore-*`（KeyStore 保险库）
+
+应用把机密（登录、令牌）放在 Android KeyStore 密钥之后，而这些密钥的包装根位于 KeyMint 后端（硬件 TEE，或像 TEESimulator/OhMyKeymint/TrickyStore 这样的软件模块）中，而不在应用的数据目录里，因此普通的应用备份永远无法携带它们。在软件后端上，该根位于磁盘上，因此 `keystore-backup` 将 `/data/misc/keystore` + 当前活动后端的加密材料作为一个整体做快照，而 `keystore-restore` 把它们放回同一个后端，以在抹除后恢复那些登录。
+
+- **始终加密：** 保险库是原始密钥材料，因此 `keystore-backup` 在没有口令短语时会拒绝，并用 age 加密。
+- **后端关卡：** 当当前后端（见 `keystore-info`）与备份时记录的后端不同时，`keystore-restore` 以 `ERR_KS_BACKEND_MISMATCH` 拒绝，因为密钥在不同的 KeyMint 根下将无法解密。
+- **可逆 + 启动时应用：** 在任何更改之前，它把当前 keystore 快照到 `.keystore_rollback/`（绝不自动删除），验证已暂存的数据库能打开（`PRAGMA integrity_check`），并装配一个由 `post-fs-data.sh` 在下次启动时、在 keystore2 打开数据库之前应用的替换（在运行中覆盖它会损坏它）。该操作以 `WARN_KS_REBOOT` 结束；重启以应用。
+- **主动防护快照：** `keystore-safeguard`（由 `service.sh` 在启动时运行，通过配置 `keystore_safeguard=false` 退出）保留一个本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重，这样在 VDBackup 之外犯的错误（切换后端）可以通过 `keystore-safeguard-restore` 撤销，而无需事先做过手动的保险库备份。与 `ssaid`/`packages.xml` 的 `.bak` 安全副本相同的原则，`xml_edit` 已在每次系统 XML 编辑之前写入它们。
 
 ### `update-check`
 

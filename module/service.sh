@@ -55,6 +55,12 @@ mkdir -p "$LOGS"
 "$MODDIR/scripts/helper.sh" sysmount-gc >/dev/null 2>&1
 "$MODDIR/scripts/helper.sh" sysrestore-sweep >/dev/null 2>&1
 
+# proactive KeyStore safeguard: a known-good snapshot of the device keystore (+ active backend crypto)
+# so a mistake made OUTSIDE VDBackup (a KeyMint backend switch, a bad config) is undoable. Opt-out via
+# config .keystore_safeguard=false; deduped by sha (no new copy when unchanged) + keep-last-N, so it is
+# light. Backgrounded so it never delays the boot heartbeat.
+"$MODDIR/scripts/helper.sh" keystore-safeguard >/dev/null 2>&1 &
+
 # honour the skip flag
 [ -f "$MODDIR/.scheduler.skip" ] && exit 0
 

@@ -40,27 +40,41 @@ var DRIVE_CONSENT_CODES = ["ERR_DRIVE_CONSENT", "ERR_NO_CONSENT", "ERR_CONSENT_R
 function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
 function b64(s) { return btoa(unescape(encodeURIComponent(String(s)))); }
 
-function execCommand(cmd) {
+function execCommand(cmd, timeoutMs) {
   return new Promise(function (resolve, reject) {
     try {
+      var done = false, tmr = null;
       var cb = "__vdb_cb_" + Math.random().toString(36).slice(2);
       window[cb] = function (errno, stdout, stderr) {
+        if (done) return; done = true;
+        if (tmr) clearTimeout(tmr);
         delete window[cb];
         resolve({ errno: errno, stdout: stdout || "", stderr: stderr || "" });
       };
-      if (window.ksu && typeof ksu.exec === "function") ksu.exec(cmd, "{}", cb);
-      else reject(new Error("ksu.exec unavailable"));
+      if (window.ksu && typeof ksu.exec === "function") {
+        // Client-side backstop: the exec bridge is single-threaded, so a backend call that never
+        // returns would wedge every later call (app list, icons, nav). The network verbs already
+        // bound themselves server-side; this catches a truly stuck bridge. On expiry resolve with a
+        // timeout result and neuter the callback so a late native fire is swallowed, not thrown.
+        if (timeoutMs > 0) tmr = setTimeout(function () {
+          if (done) return; done = true;
+          window[cb] = function () { delete window[cb]; };
+          resolve({ errno: 124, stdout: "", stderr: "timeout" });
+        }, timeoutMs);
+        ksu.exec(cmd, "{}", cb);
+      } else reject(new Error("ksu.exec unavailable"));
     } catch (e) { reject(e); }
   });
 }
 
 // raw=true sends base64 of the plain string (the contract for progress/cancel,
 // which take the raw opid, not a JSON object); otherwise args is JSON-encoded.
-function helper(verb, args, raw) {
+function helper(verb, args, raw, timeoutMs) {
   var arg = (args === undefined) ? "''"
           : shq(b64(raw ? String(args) : JSON.stringify(args)));
   var cmd = "sh " + MOD + "/scripts/helper.sh " + verb + " " + arg;
-  return execCommand(cmd).then(function (r) {
+  return execCommand(cmd, timeoutMs).then(function (r) {
+    if (r.errno === 124) return { ok: false, code: "ERR_DEST_TIMEOUT" };
     try { return JSON.parse(r.stdout); }
     catch (e) { return { ok: false, code: "ERR_PARSE", raw: r.stdout, stderr: r.stderr }; }
   });
@@ -207,9 +221,16 @@ function switchTab(name) {
 var _tabStack = ["apps"];
 function curTabId() { var p = document.querySelector(".panel.active"); return p ? p.id : "apps"; }
 function openModalEl() {
-  var ms = document.querySelectorAll(".modal");
-  for (var i = ms.length - 1; i >= 0; i--) if (!ms[i].hidden) return ms[i];
-  return null;
+  // The topmost open modal is the one a back press should close. Pick it by effective z-index, not
+  // DOM order: a confirm/alert (#msg-modal, z-index 70) floats above a base modal (z-index 60) even
+  // when it sits earlier in the DOM, so plain DOM order would close the underlying one by mistake.
+  var ms = document.querySelectorAll(".modal"), top = null, topZ = -1;
+  for (var i = 0; i < ms.length; i++) {
+    if (ms[i].hidden) continue;
+    var z = parseInt(getComputedStyle(ms[i]).zIndex, 10); if (isNaN(z)) z = 0;
+    if (z >= topZ) { topZ = z; top = ms[i]; }   // >= so an equal-z element later in the DOM (painted last) wins
+  }
+  return top;
 }
 function navTab(name) {   // forward tab navigation (nav bar + swipe)
   if (!name || name === curTabId()) return;
@@ -650,7 +671,7 @@ function openBackupInfo(b) {
     var renderFull = function (r) {
       var rows = [
         [I18N.t("info_package"), r.package && r.package.name],
-        [I18N.t("info_version"), (r.package && (r.package.versionName || "")) + " (" + (r.package && r.package.versionCode || "") + ")"],
+        [I18N.t("info_version"), r.package ? ((r.package.versionName || "") + " (" + (r.package.versionCode || "") + ")") : ""],
         [I18N.t("info_installer"), r.package && (r.package.installer || I18N.t("info_sideloaded"))],
         [I18N.t("info_enabled"), r.package ? I18N.t((r.package.enabled === 2 || r.package.enabled === 3) ? "info_disabled" : "info_enabled_yes") : ""],
         [I18N.t("info_date"), r.created_at],
@@ -659,8 +680,8 @@ function openBackupInfo(b) {
         [I18N.t("info_items"), (r.items || []).map(function (it) { return it.type; }).join(", ")],
         [I18N.t("info_perms"), (r.permissions ? (r.permissions.granted + "/" + r.permissions.runtime) : "")],
         [I18N.t("info_appops"), r.permissions && r.permissions.appops],
-        ["SDK / ABI", (r.device && r.device.sdk) + " / " + (r.device && r.device.abi)],
-        ["SELinux / root", (r.device && r.device.selinux) + " / " + (r.device && r.device.root)]
+        ["SDK / ABI", r.device ? ((r.device.sdk || "?") + " / " + (r.device.abi || "?")) : ""],
+        ["SELinux / root", r.device ? ((r.device.selinux || "?") + " / " + (r.device.root || "?")) : ""]
       ];
       body.innerHTML = "";
       // scannable summary: mode + (opt-in) SSAID state as status badges
@@ -670,6 +691,7 @@ function openBackupInfo(b) {
       if (modeLabel) badges.appendChild(statusBadge("info", modeLabel));
       if (r.encrypted) badges.appendChild(statusBadge("info", I18N.t("info_encrypted")));
       if (r.permissions && r.permissions.ssaid) badges.appendChild(statusBadge("warn", I18N.t("info_ssaid")));
+      if (r.keystore_secrets) badges.appendChild(statusBadge("warn", I18N.t("info_keystore")));
       if (badges.children.length) body.appendChild(badges);
       rows.forEach(function (kv) {
         if (kv[1] == null || kv[1] === "") return;
@@ -690,6 +712,17 @@ function openBackupInfo(b) {
           body.appendChild(copyRow(label, it.sha256));
         });
       }
+      // this app keeps KeyStore-wrapped secrets (logins) that no backup can carry across a restore
+      if (r.keystore_secrets) {
+        if (r.keystore_backend) {
+          var kb = el("div", "kv");
+          kb.appendChild(el("span", "k", I18N.t("info_keystore_backend")));
+          kb.appendChild(el("span", "v", String(r.keystore_backend)));
+          body.appendChild(kb);
+        }
+        body.appendChild(el("div", "hint", I18N.t("info_keystore_hint")));
+        body.appendChild(el("div", "hint", I18N.t("info_keystore_save")));
+      }
     };
     // an encrypted backup hides its device/items/permissions until unlocked. Show the stub-level
     // fields + a "show details" button that asks for the passphrase and reveals everything here,
@@ -699,6 +732,7 @@ function openBackupInfo(b) {
       var eb = el("div", "badge-row");
       eb.appendChild(statusBadge("info", I18N.t("info_encrypted")));
       if (r.locked) eb.appendChild(statusBadge("warn", I18N.t("info_locked")));
+      if (r.keystore_secrets) eb.appendChild(statusBadge("warn", I18N.t("info_keystore")));
       body.appendChild(eb);
       [[I18N.t("info_package"), r.package && r.package.name],
        [I18N.t("info_version"), (r.package && r.package.versionName) ? (r.package.versionName + " (" + (r.package.versionCode || "") + ")") : ""],
@@ -735,6 +769,10 @@ function openBackupInfo(b) {
         body.appendChild(sd);
       }
       body.appendChild(el("div", "hint", I18N.t(r.locked ? "info_locked_hint" : "info_encrypted_hint")));
+      if (r.keystore_secrets) {
+        body.appendChild(el("div", "hint", I18N.t("info_keystore_hint")));
+        body.appendChild(el("div", "hint", I18N.t("info_keystore_save")));
+      }
       return;
     }
     renderFull(r);
@@ -783,12 +821,16 @@ function renderStorage(used, free, total) {
   wrap.hidden = false;
 }
 function startRestore(ref, pkg, items, mode, dest) {
+  // Snapshot (restic) and Mirror back up data only, never the APK, and their restore engines do not
+  // implement the staging restore-test or the mount-as-system path. Offer those toggles only for a
+  // Full restore so the UI never shows an option the engine would silently ignore.
+  var isFull = !mode || mode === "full";
   openOpModal({
     needPassword: false,
     overwriteAck: true,
-    allowTest: true,
+    allowTest: isFull,
     allowSpoof: true,
-    allowAsSystem: true,
+    allowAsSystem: isFull,
     items: items,
     titleKey: "restore",
     confirmKey: "restore",
@@ -1287,14 +1329,25 @@ function delRemote(name) {
 }
 // Populate a <select> with every destination (local + configured) and preselect
 // `value`. Shared by the Settings default-destination and the per-backup picker.
-function fillDestOptions(sel, value) {
+function fillDestOptions(sel, value, allowTypes) {
   if (!sel) return; sel.innerHTML = "";
-  var o0 = document.createElement("option"); o0.value = "local"; o0.textContent = "local"; sel.appendChild(o0);
+  function okType(t) { return !allowTypes || allowTypes.indexOf(t) >= 0; }
+  if (okType("local")) { var o0 = document.createElement("option"); o0.value = "local"; o0.textContent = "local"; sel.appendChild(o0); }
   DESTS.forEach(function (d) {
-    if (d.id === "local") return;
+    if (d.id === "local" || !okType(d.type)) return;
     var o = document.createElement("option"); o.value = d.id; o.textContent = d.id + " (" + d.type + ")"; sel.appendChild(o);
   });
   sel.value = value || "local";
+  if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;   // chosen value was filtered out: fall back to the first compatible dest
+}
+// which destination types each backup mode can write to (Full tars to any transport; Snapshot needs
+// a restic repo; Mirror syncs to a local path or rclone remote). Keeps the picker honest so a mode
+// and destination can never be combined in a way the engine would reject or silently no-op.
+function destTypesForMode(mode) {
+  if (mode === "snapshot") return ["restic"];
+  if (mode === "mirror") return ["local", "rclone"];
+  if (mode === "differential") return ["local"];   // needs its Full base present in the local store, unencrypted
+  return ["local", "rclone", "gdrive", "telegram"];   // full
 }
 function fillDestSelect() { fillDestOptions($("#set-dest"), CFG.default_dest); }
 function syncDestFields() {
@@ -1412,7 +1465,7 @@ function addDest() {
 function testDest(id) {
   var d = destById(id);
   if (d && d.type === "gdrive") { setupGdrive(id); return; }
-  helper("dest-test", { id: id }).then(function (r) {
+  helper("dest-test", { id: id, timeout: 20 }, false, 30000).then(function (r) {
     modalAlert(id + ": " + ((r && r.reachable) ? I18N.t("dest_ok") : errMsg(r)));
   });
 }
@@ -1547,9 +1600,11 @@ function openTelegramBackups() {
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   if (q) { q.hidden = true; q.value = ""; }
   $("#tg-backups-close").onclick = function () { m.hidden = true; };
-  helper("telegram-check").then(function (c) {
+  helper("telegram-check", undefined, false, 30000).then(function (c) {
+    if (c && c.code === "ERR_DEST_TIMEOUT") { box.innerHTML = "<li class='muted'>" + errMsg(c) + "</li>"; return; }
     if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
-    helper("telegram-list").then(function (r) {
+    helper("telegram-list", undefined, false, 30000).then(function (r) {
+      if (r && !r.ok && r.code) { box.innerHTML = "<li class='muted'>" + errMsg(r) + "</li>"; return; }
       var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb\.tar$/.test(b.name || ""); });
       // group by package, newest backup first inside each group
       var groups = {}, order = [];
@@ -1647,23 +1702,35 @@ function openRcloneBackups() {
   helper("dests-list").then(function (r) {
     var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     if (!rdests.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_dests") + "</li>"; return; }
-    var all = [], pending = rdests.length;
+    var all = [], fails = [], pending = rdests.length;
     rdests.forEach(function (d) {
       var verb = d.type === "gdrive" ? "gdrive-list" : d.type === "restic" ? "snapshot-list" : "rclone-list";
-      helper(verb, { dest: d.id }).then(function (res) {
+      // bound each probe: 20s server-side budget + a 30s client backstop, so one unreachable remote
+      // can never stall the whole list (or wedge the serial exec queue behind it).
+      helper(verb, { dest: d.id, timeout: 20 }, false, 30000).then(function (res) {
         if (res && res.ok && res.backups) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
           all = all.concat(res.backups);
+        } else {
+          fails.push({ name: d.name || d.id, code: (res && res.code) || "ERR_DEST_AUTH" });
         }
-      }).catch(function () {}).then(function () {
-        if (--pending === 0) renderRcloneBackups(box, m, all);
+      }).catch(function () { fails.push({ name: d.name || d.id, code: "ERR_DEST_AUTH" }); }).then(function () {
+        if (--pending === 0) renderRcloneBackups(box, m, all, fails);
       });
     });
   }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
 }
-function renderRcloneBackups(box, m, items) {
+function renderRcloneBackups(box, m, items, fails) {
   box.innerHTML = "";
-  if (!items.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>"; return; }
+  // a dest that could not be reached is surfaced as its own row, never silently folded into "no backups"
+  if (fails && fails.length) fails.forEach(function (f) {
+    var li = el("li", "row warn"); li.appendChild(el("div", "grow", I18N.t("ui_rc_dest_failed", { name: f.name })));
+    box.appendChild(li);
+  });
+  if (!items.length) {
+    if (!(fails && fails.length)) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
+    return;
+  }
   items.forEach(function (b) {
     var li = el("li", "row"), g = el("div", "grow");
     g.appendChild(el("div", "name", b.package || b.rref));
@@ -1674,7 +1741,7 @@ function renderRcloneBackups(box, m, items) {
       var rst = el("button", "btn small go", I18N.t("restore"));
       rst.onclick = function () {
         m.hidden = true;
-        helper("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: 0 }).then(function (op) {
+        helper("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: activeUser }).then(function (op) {
           if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) loadBackups(); } });
           else modalAlert(errMsg(op));
         }).catch(function () { modalAlert(errMsg()); });
@@ -1715,8 +1782,22 @@ function openBackupModal(pkg, label) {
     var m = $("#backup-modal"), pass = $("#backup-pass"), passInfo = $("#backup-pass-info");
     var enc = !!(CFG.encrypt_data || CFG.encrypt_apk);   // encryption needs a passphrase
     $("#backup-title").textContent = label || pkg;
+    // flag up front when the app keeps KeyStore-backed secrets (logins may not survive a restore),
+    // instead of only showing it in the backup's details afterwards.
+    var ksNote = $("#backup-ks-note"); if (ksNote) { ksNote.hidden = true;
+      helper("keystore-app-check", { package: pkg, user: activeUser }).then(function (r) { if (r && r.keystore) ksNote.hidden = false; }).catch(function () {}); }
     pass.value = "";
-    fillDestOptions($("#backup-dest"), CFG.default_dest);   // per-backup destination, defaults to the default
+    var modeSel = $("#backup-mode"); if (modeSel) modeSel.value = CFG.default_mode || "full";
+    // keep the destination list compatible with the chosen backup type, so an incompatible
+    // mode+dest pair can never be submitted (a restic dest only under Snapshot, etc.).
+    function refreshBackupMode() {
+      var mode = modeSel ? modeSel.value : "full";
+      fillDestOptions($("#backup-dest"), CFG.default_dest, destTypesForMode(mode));
+      // Snapshot and Mirror back up data only, never the APK: disable the APK tick off-Full so the
+      // option is never shown as available when the engine would ignore it.
+      var apk = $("#bi-apk"); if (apk) { var full = (mode === "full" || mode === "differential"); apk.disabled = !full; if (!full) apk.checked = false; else if (!apk.checked) apk.checked = true; }
+    }
+    if (modeSel) modeSel.onchange = refreshBackupMode;
     // pre-fill the item ticks: a per-app override (set in Settings) is the default here;
     // a single backup stays editable. Reset to full, then apply the app's override if any.
     var _ov = (CFG.app_items || {})[pkg];
@@ -1725,6 +1806,7 @@ function openBackupModal(pkg, label) {
     });
     var _se = $("#backup-ssaid"); if (_se) _se.checked = !!CFG.ssaid;   // per-backup SSAID opt-in, defaults to the global setting
     fillPresetSelect();   // preset picker (pre-fills the item ticks); hidden when no presets exist
+    refreshBackupMode();   // last: sets the mode-compatible dest list and APK availability after item ticks/preset
     function done(res) {
       m.hidden = true; pass.value = ""; $("#backup-ok").onclick = null; $("#backup-cancel").onclick = null;
       resolve(res);
@@ -1743,6 +1825,7 @@ function openBackupModal(pkg, label) {
         if (enc && !havePass && !pass.value) { pass.focus(); return; }   // require only when nothing is stored
         var destSel = $("#backup-dest");
         done({ items: items, password: (enc && !havePass) ? pass.value : null, dest: destSel ? destSel.value : null,
+               mode: modeSel ? modeSel.value : null,
                ssaid: !!($("#backup-ssaid") && $("#backup-ssaid").checked),
                verify: $("#bi-verify").checked, dry_run: $("#bi-dryrun").checked });
       };
@@ -1755,7 +1838,7 @@ function openBackupModal(pkg, label) {
 function backupArgs(pkg, res, manual) {
   var args = {
     package: pkg, user: activeUser,
-    mode: CFG.default_mode || "full", dest: res.dest || CFG.default_dest || "local",
+    mode: res.mode || CFG.default_mode || "full", dest: res.dest || CFG.default_dest || "local",
     items: res.items, ssaid: (res.ssaid != null ? !!res.ssaid : !!CFG.ssaid), netpolicy: !!CFG.app_netpolicy, verify: res.verify, dry_run: res.dry_run
   };
   if (manual) args.manual = true;   // single interactive backup: keep the user's exact ticks (skip per-app override)
@@ -1952,6 +2035,17 @@ function trackOp(opid, ctx) {
           }
         } else {
           label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
+        }
+        if (p.ok && (p.warn === "WARN_KEYSTORE_SECRETS" || p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" || p.warn === "WARN_KS_REBOOT")) {
+          // non-fatal notices kept visible (card stays open with a Close button): the app's secrets
+          // may not survive a restore (generic / backend-changed), or a KeyStore vault restore is
+          // staged and will apply on the next reboot.
+          var wmsg = p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" ? "msg_warn_keystore_backend"
+                   : p.warn === "WARN_KS_REBOOT" ? "msg_warn_ks_reboot" : "msg_warn_keystore_secrets";
+          box.appendChild(el("div", "op-warn", I18N.t(wmsg)));
+          cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
+          if (ctx && ctx.onDone) ctx.onDone(p);
+          return;
         }
         if (ctx && ctx.onDone) ctx.onDone(p);
         setTimeout(function () { closeCard(box); }, 4000);
@@ -2436,6 +2530,19 @@ function loadSettings() {
     helper("pass-status", {}).then(function (r) { var e = $("#set-gpass-state"); if (e) e.textContent = I18N.t((r && r.global) ? "settings_gpass_set" : "settings_gpass_unset"); }).catch(function () {});
     if ($("#set-gpass-clear")) $("#set-gpass-clear").onclick = function () { helper("pass-set-global", { password: "" }).then(function (r) { if (!r || !r.ok) { modalAlert(errMsg(r)); return; } var e = $("#set-gpass-state"); if (e) e.textContent = I18N.t("settings_gpass_unset"); $("#set-gpass").value = ""; }); };
   }
+  if ($("#set-integrity-run")) $("#set-integrity-run").onclick = function () {
+    helper("integrity-sweep", { user: activeUser }).then(function (op) {
+      if (!op || !op.opid) { modalAlert(errMsg(op)); return; }
+      trackOp(op.opid, { onDone: function () {
+        helper("sweep-result").then(function (r) {
+          var s = r && r.result;
+          if (!s || !s.failed || !s.failed.length) { modalAlert(I18N.t("msg_sweep_ok", { n: (s && s.checked) || 0 })); return; }
+          var list = s.failed.map(function (f) { return f.package + " / " + f.backup; }).join("\n");
+          modalAlert(I18N.t("msg_sweep_bad", { bad: s.failed.length, n: s.checked }) + "\n\n" + list);
+        }).catch(function () { modalAlert(errMsg()); });
+      } });
+    }).catch(function () { modalAlert(errMsg()); });
+  };
   if ($("#set-enc-data")) $("#set-enc-data").checked = !!CFG.encrypt_data;
   if ($("#set-enc-apk"))  $("#set-enc-apk").checked = !!CFG.encrypt_apk;
   if ($("#set-ssaid"))    $("#set-ssaid").checked = !!CFG.ssaid;
@@ -2448,6 +2555,8 @@ function loadSettings() {
   if ($("#set-manual-keep")) $("#set-manual-keep").checked = (CFG.manual_keep === true);
   if ($("#set-thermal"))  $("#set-thermal").checked = (CFG.thermal_throttle !== false);
   if ($("#set-space-preflight")) $("#set-space-preflight").checked = (CFG.space_preflight !== false);
+  if ($("#set-include-cache")) $("#set-include-cache").checked = (CFG.include_cache === true);
+  if ($("#set-batch-timeout")) $("#set-batch-timeout").value = (CFG.batch_app_timeout != null ? CFG.batch_app_timeout : 1800);
   if ($("#set-local-copy")) $("#set-local-copy").checked = (CFG.local_copy === true);
   if ($("#set-spoof"))    $("#set-spoof").checked = (CFG.spoof_installer !== false);
   var bs = $("#block-app-search"); if (bs) bs.value = "";
@@ -2495,6 +2604,8 @@ function saveSettings() {
   if ($("#set-manual-keep")) CFG.manual_keep = $("#set-manual-keep").checked;
   if ($("#set-thermal")) CFG.thermal_throttle = $("#set-thermal").checked;
   if ($("#set-space-preflight")) CFG.space_preflight = $("#set-space-preflight").checked;
+  if ($("#set-include-cache")) CFG.include_cache = $("#set-include-cache").checked;
+  if ($("#set-batch-timeout")) { var _bt = parseInt($("#set-batch-timeout").value, 10); CFG.batch_app_timeout = (isNaN(_bt) || _bt < 0) ? 1800 : _bt; $("#set-batch-timeout").value = CFG.batch_app_timeout; }
   if ($("#set-local-copy")) CFG.local_copy = $("#set-local-copy").checked;
   if ($("#set-spoof")) CFG.spoof_installer = $("#set-spoof").checked;
   CFG.language = $("#set-lang").value;
@@ -2888,6 +2999,73 @@ function loadSpecial() {
   helper("special-list", { user: activeUser }).then(function (r) { renderSpecialList(r && r.backups ? r.backups : []); });
   loadPathBackups();
   loadAdbBackups();
+  loadKeystore();
+}
+// --- KeyStore vault (advanced): key material + active backend crypto ------------------------------
+function ksTsDate(ts) {   // "20261217T141840Z" -> ISO so shortDate can format it
+  var m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(ts || "");
+  return m ? (m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6] + "Z") : (ts || "");
+}
+function loadKeystore() {
+  if (!$("#ks-backend")) return;
+  helper("keystore-info", {}).then(function (r) { var e = $("#ks-backend"); if (e) e.textContent = (r && r.backend) || "-"; });
+  helper("keystore-backups", {}).then(function (o) { renderKsBackups(o && o.backups ? o.backups : []); }).catch(function () { renderKsBackups([]); });
+  helper("keystore-safeguards", {}).then(function (o) { renderKsSafeguards(o && o.safeguards ? o.safeguards : []); }).catch(function () { renderKsSafeguards([]); });
+}
+function renderKsBackups(list) {
+  var ul = $("#ksbk-list"); if (!ul) return; ul.innerHTML = "";
+  $("#ksbk-empty").hidden = !!(list && list.length);
+  (list || []).forEach(function (bk) {
+    var li = el("li", "row"), grow = el("div", "grow");
+    grow.appendChild(el("div", "badge", I18N.t("ui_ks_badge")));
+    grow.appendChild(el("div", "name", bk.keystore_backend || I18N.t("ui_ks_backend")));
+    grow.appendChild(el("div", "sub", shortDate(bk.created_at)));
+    var btn = el("button", "btn go small", I18N.t("restore"));
+    btn.onclick = function () { ksRestore(bk.ref); };
+    var del = el("button", "btn danger small", I18N.t("delete"));
+    del.onclick = function () { deleteBackup(bk.ref, loadKeystore); };
+    li.appendChild(grow); li.appendChild(btn); li.appendChild(del);
+    ul.appendChild(li);
+  });
+}
+function renderKsSafeguards(list) {
+  var ul = $("#kssg-list"); if (!ul) return; ul.innerHTML = "";
+  $("#kssg-empty").hidden = !!(list && list.length);
+  (list || []).forEach(function (sg) {
+    var li = el("li", "row"), grow = el("div", "grow");
+    grow.appendChild(el("div", "badge", I18N.t("ui_ks_sg_badge")));
+    grow.appendChild(el("div", "name", sg.backend || "-"));
+    grow.appendChild(el("div", "sub", shortDate(ksTsDate(sg.ts)) + " · " + fmtSize(sg.size)));
+    var btn = el("button", "btn go small", I18N.t("restore"));
+    btn.onclick = function () { ksSafeguardRestore(sg.ref); };
+    li.appendChild(grow); li.appendChild(btn);
+    ul.appendChild(li);
+  });
+}
+function ksBackupOpen() {
+  openOpModal({ needPassword: true, titleKey: "ui_ks_do", confirmKey: "ui_ks_do", msg: I18N.t("ui_ks_backup_msg") }).then(function (res) {
+    if (res == null) return;
+    if (!res.password) { modalAlert(I18N.t("msg_err_crypto_pass")); return; }
+    helper("keystore-backup", { password: res.password }).then(function (r) {
+      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
+    }).catch(function () { modalAlert(errMsg()); });
+  });
+}
+function ksRestore(ref) {
+  openOpModal({ needPassword: true, titleKey: "ui_ks_restore_title", confirmKey: "restore", msg: I18N.t("ui_ks_restore_msg") }).then(function (res) {
+    if (res == null) return;
+    if (!res.password) { modalAlert(I18N.t("msg_err_crypto_pass")); return; }
+    helper("keystore-restore", { ref: ref, confirm: true, password: res.password }).then(function (r) {
+      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
+    }).catch(function () { modalAlert(errMsg()); });
+  });
+}
+function ksSafeguardRestore(ref) {
+  modalConfirmAction(I18N.t("ui_ks_sg_restore_msg"), I18N.t("ui_ks_restore_title"), function () {
+    return helper("keystore-safeguard-restore", { ref: ref, confirm: true }).then(function (r) {
+      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
+    });
+  });
 }
 function renderSpecialList(list) {
   var ul = $("#special-list"); ul.innerHTML = "";
@@ -2967,6 +3145,31 @@ function openSpecialRestore(bk) {
       if (r && r.opid) trackOp(r.opid, { specialRef: bk.ref, specialCats: cats, specialSysset: ssOn });
       else modalAlert(errMsg(r));
     }).catch(function () { modalAlert(errMsg()); });
+  };
+  // Cross-device import (merge into the live providers) of the selected categories. Additive, so it
+  // is gated by an explicit warning. Shows a per-category tally (imported / skipped / unsupported).
+  $("#special-import").onclick = function () {
+    var cats = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (c) { return c.dataset.cat; });
+    modalConfirmAction(I18N.t("special_import_warn"), I18N.t("special_import"), function () {
+      var a = { ref: bk.ref, categories: cats };
+      if (pass.value) a.password = pass.value;
+      return helper("special-import", a);
+    }).then(function (op) {
+      if (op === null) return;
+      if (!op || !op.opid) { modalAlert(errMsg(op)); return; }
+      m.hidden = true;
+      trackOp(op.opid, { onDone: function () {
+        helper("import-result").then(function (r) {
+          var s = r && r.result;
+          if (!s || !s.imported || !s.imported.length) { modalAlert(I18N.t("special_import_none")); return; }
+          var lines = s.imported.map(function (x) {
+            if (x.status === "imported") return I18N.t("special_import_line", { cat: x.category, n: x.count, skipped: x.skipped });
+            return x.category + ": " + I18N.t("special_import_" + x.status);
+          });
+          modalAlert(I18N.t("special_import_done") + "\n\n" + lines.join("\n"));
+        }).catch(function () {});
+      } });
+    });
   };
 }
 
@@ -3528,6 +3731,10 @@ function boot() {
     var _setSaveT;
     $("#settings").addEventListener("change", function (e) {
       if (!e.target || !/^set-/.test(e.target.id || "")) return;
+      // never auto-persist on the one-shot reset checkboxes (they are actioned by their own button,
+      // not saved) nor the passphrase pair (saving before the confirm is typed flashes a spurious
+      // mismatch); those go through the explicit Save button.
+      if (/^set-(reset|gpass)/.test(e.target.id)) return;
       clearTimeout(_setSaveT); _setSaveT = setTimeout(saveSettings, 250);
     });
   }
@@ -3550,6 +3757,7 @@ function boot() {
     $("#adb-total").onchange = adbTotalToggle;
     $("#adb-filter").oninput = function () { if (ADB) adbRender(); };
   }
+  if ($("#ks-backup-open")) $("#ks-backup-open").onclick = ksBackupOpen;
   $("#r-save").onclick = addRemote;
   $("#r-backend").onchange = syncRemoteFields;
   $("#r-add-param").onclick = addParamRow;

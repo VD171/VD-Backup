@@ -48,6 +48,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   ทันทีและรันแบบ **แยกออก (detached)** (ยังทำงานต่อแม้ผู้เรียก/WebUI จะหายไป) จง poll
   ความคืบหน้าของมัน งานยังไม่เสร็จเมื่อการเรียกคืนค่า
 - `progress` และ `cancel` รับ **base64 ของสตริง opid ดิบ** ไม่ใช่อ็อบเจกต์ JSON
+- การกู้คืนที่เสร็จสิ้นอาจมี `warn` ที่ไม่ร้ายแรงมาพร้อมกับ `ok:true`: `WARN_KEYSTORE_SECRETS` (แอปเก็บความลับที่อิง KeyStore ซึ่งการกู้คืนนำกลับมาไม่ได้ ผู้ใช้อาจต้องลงชื่อเข้าใช้อีกครั้ง) หรือ `WARN_KEYSTORE_BACKEND_CHANGED` (แบ็กเอนด์ KeyStore/KeyMint เปลี่ยนไปตั้งแต่ตอนสำรองข้อมูล ความลับเหล่านั้นจึงสูญหายอย่างแน่นอน) แสดงมันออกมา อย่าถือว่าเป็นความล้มเหลว
 
 ตัวช่วยเล็ก ๆ สำหรับ shell ของคุณ:
 
@@ -82,7 +83,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (เชื่อมต่อใหม่หลังรีคอนเนกต์) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | รายการแอป / ไอคอน base64 แบบกลุ่ม |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = เมทาดาทาถูกผนึก; `locked` = เข้ารหัสและอุปกรณ์นี้อ่านแม้แต่ stub การแสดงรายการไม่ได้ เช่น backup จากอีกอุปกรณ์, มันยังกู้คืนได้ด้วย passphrase) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = เมทาดาทาถูกผนึก; `locked` = เข้ารหัสและอุปกรณ์นี้อ่านแม้แต่ stub การแสดงรายการไม่ได้ เช่น backup จากอีกอุปกรณ์, มันยังกู้คืนได้ด้วย passphrase; `keystore_secrets` = แอปเก็บความลับไว้หลังคีย์ Android KeyStore ที่ไม่มีการสำรองข้อมูลใดนำพาไปได้; `keystore_backend` = ลายเซ็นของแบ็กเอนด์ KeyStore/KeyMint ณ เวลาที่สำรองข้อมูล) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` ตั้งหรือล้างชื่อที่กำหนดเองของการสำรองข้อมูล (`note`) และ `tags` อิสระ จัดเก็บในไฟล์ประกอบที่เดินทางไปพร้อมกับการสำรองข้อมูล ค้นหาได้จาก `list-backups` |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` ผู้ใช้ Android ของอุปกรณ์ (หลายผู้ใช้). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` ไดเรกทอรีย่อยของพาธ (ตัวเลือกไฟล์/โฟลเดอร์); ส่ง `files:true` เพื่อแสดงรายการไฟล์ด้วย สำหรับอินพุตที่เลือกไฟล์. |
@@ -90,6 +91,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `path-list` | `{user?}` | `{ok,backups:[...]}` การสำรองโฟลเดอร์/ไฟล์แบบเดี่ยว. |
 | `provenance` | `{}` | รายการตรวจสอบไบนารีที่มากับแอป (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` รายละเอียดครบของ backup หนึ่งชุด (เวอร์ชัน, แหล่งติดตั้ง, สถานะ, วันที่, mode, ขนาด, items, จำนวนสิทธิ์, อุปกรณ์); สำหรับ backup ที่เข้ารหัส มันคืนค่า `encrypted:true` พร้อมเฉพาะฟิลด์ระดับ stub เท่านั้น (รายละเอียดฉบับเต็มถูกผนึกไว้และเห็นได้ตอนกู้คืน ด้วย passphrase) |
+| `keystore-info` | `{}` | `{ok,backend}` ลายเซ็นของแบ็กเอนด์ KeyStore/KeyMint ที่ใช้งานอยู่ (เช่น `teesim:77+trickystore` หรือ `stock`) การเปลี่ยนแบ็กเอนด์ทำให้คีย์ทุกดอกที่สร้างภายใต้ตัวเก่าใช้ไม่ได้ แอปที่มีความลับอิง KeyStore (การลงชื่อเข้าใช้) จึงถูกออกจากระบบ; ใช้สิ่งนี้เพื่อแสดงให้ผู้ใช้เห็นว่าความลับเหล่านั้นขึ้นอยู่กับอะไร |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG จาก manifest (ใช้ได้แม้แอปถูกถอนการติดตั้ง) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref ต้องอยู่ใต้ไดเรกทอรี backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` เก็บ N ล่าสุดของ package |
@@ -107,6 +109,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` กู้คืนการสำรอง /data/adb ทับต้นไม้ที่ใช้งานอยู่, ทั้งหมดหรือซับพาธที่เลือก, โดยคงบริบทของแต่ละไฟล์ (ไม่เคยใช้ chcon แบบเหมารวม), `confirm` เป็นตัวกั้น (detached) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` การสำรองระบบไฟล์ /data/adb |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` รายการไฟล์แบบละเอียดที่เก็บไว้ของการสำรอง สำหรับตัวเลือกต้นไม้กู้คืน |
+| `keystore-backup` | `{password}` | `{ok,opid}` สแนปช็อตของ KeyStore ของอุปกรณ์ (`/data/misc/keystore`) + คริปโตของแบ็กเอนด์ KeyMint ที่ใช้งานอยู่ เป็นหนึ่งหน่วย เข้ารหัสด้วยวลีรหัสผ่านเสมอ (วัสดุคีย์ดิบ) ใต้ `.keystore/` (detached) วัสดุกู้คืนอุปกรณ์เพื่อให้การลงชื่อเข้าใช้แอปที่ผูกกับ KeyStore รอดจากการล้างเครื่องได้ |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` กู้คืน vault ปฏิเสธด้วย `ERR_KS_BACKEND_MISMATCH` ถ้าแบ็กเอนด์เปลี่ยนไป (คีย์จะถอดรหัสไม่ได้), ถ่ายสแนปช็อต keystore ปัจจุบันไว้สำหรับย้อนกลับ, และใช้การสลับในการรีบูตครั้งถัดไป (post-fs-data, ก่อนที่ keystore2 จะเปิดฐานข้อมูล) จบด้วย `WARN_KS_REBOOT` `confirm` เป็นตัวกั้น (detached) |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` การสำรอง vault ภายในเครื่อง + แบ็กเอนด์ที่กำลังรันอยู่ตอนนี้ |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` สร้างสแนปช็อตที่รู้ว่าดีแบบเชิงรุก ภายในเครื่อง เฉพาะ root เก็บล่าสุด N ชุด ของ keystore (+ คริปโตของแบ็กเอนด์) ขจัดซ้ำด้วย sha รันตอนบูตโดย `service.sh`; เลือกไม่ใช้ผ่านคอนฟิก `keystore_safeguard=false`, ความลึกผ่าน `keystore_safeguard_keep` (ค่าเริ่มต้น 3) |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` สแนปช็อตป้องกันเชิงรุก (ใหม่สุดก่อน) |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` กู้คืนสแนปช็อตป้องกัน (ตัวกั้นแบ็กเอนด์ + ย้อนกลับ + ใช้ตอนรีบูต แบบเดียวกับ `keystore-restore`) จบด้วย `WARN_KS_REBOOT` (detached) |
+| `keystore-info` | `{}` | `{ok,backend}` (ระบุไว้ข้างบนด้วย) ลายเซ็นของแบ็กเอนด์ KeyStore/KeyMint ที่ใช้งานอยู่ |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` การตรวจสอบล่วงหน้าแบบอ่านอย่างเดียว: ว่าแอปที่ติดตั้งไว้เก็บความลับอิง KeyStore หรือไม่ (ตัวบ่งชี้ `shared_prefs` หรือคีย์ `keystore2` สำหรับ uid ของมัน) เพื่อให้ไดอะล็อกสำรองเตือนได้ก่อนการสำรอง ไม่ใช่เฉพาะในรายละเอียดของการสำรองหลังจากนั้น |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | เมานต์แอปที่ติดตั้งให้เป็นแอประบบ (โมดูลย่อยแบบ systemless, มีผลทันทีผ่าน NoMount มิฉะนั้นเมื่อบูตครั้งถัดไป); `priv:true` เสิร์ฟมันจาก `/system/priv-app` และเขียนรายการอนุญาต privapp-permissions ของมันโดยอัตโนมัติ คืนค่า `ERR_ALREADY_MOUNTED` (พร้อม `by` และ `sub`) เมื่อแพ็กเกจถูกเมานต์อยู่แล้ว; ส่ง `force:true` เพื่อแทนที่มัน |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` สุขภาพของการเมานต์แต่ละรายการ (ทั้งหมด หรือรายการเดียว): `ctx_ok` คือป้าย SELinux `system_file` ที่ PMS ต้องการ, `mounted_system` คือว่า PMS เสิร์ฟมันจาก `/system` แล้วหรือไม่, `reboot_pending` คือกำลังรอการรีบูต แหล่งติดตั้ง (ตัวบ่งชี้) ตรวจสอบโดย `install-source-status` |
@@ -389,6 +399,15 @@ VDBackup เอง (ผนึกด้วย SHA-256 พร้อมชุด RE
   ถูกแสดงออกทั้งหมดผ่าน `paths` (โฟลเดอร์ที่ติ๊กเต็มคือหนึ่งพาธ, ที่ติ๊กบางส่วนจะลงไปยังลูกที่ติ๊กไว้
   จึงไม่ต้องใช้รายการ exclude)
 - `adb-restore` ต้องการ `"confirm": true` (ตัวกั้นที่มีแรงเสียดทานสูง), ทั้งคู่รันแบบ detached, poll `progress`
+
+### `keystore-*` (ที่เก็บ KeyStore)
+
+แอปเก็บความลับ (การลงชื่อเข้าใช้, โทเคน) ไว้หลังคีย์ Android KeyStore ซึ่งรากที่ห่อหุ้มคีย์อยู่ในแบ็กเอนด์ KeyMint (TEE ฮาร์ดแวร์ หรือโมดูลซอฟต์แวร์อย่าง TEESimulator/OhMyKeymint/TrickyStore) ไม่ได้อยู่ในโฟลเดอร์ข้อมูลของแอป การสำรองแอปตามปกติจึงไม่มีทางพามันไปได้ บนแบ็กเอนด์ซอฟต์แวร์ รากนั้นอยู่บนดิสก์ ดังนั้น `keystore-backup` จึงถ่ายสแนปช็อต `/data/misc/keystore` + คริปโตของแบ็กเอนด์ที่ใช้งานอยู่เป็นหนึ่งหน่วย และ `keystore-restore` นำกลับไปใส่บนแบ็กเอนด์เดิม เพื่อกู้การลงชื่อเข้าใช้เหล่านั้นหลังการล้างเครื่อง
+
+- **เข้ารหัสเสมอ:** vault คือวัสดุคีย์ดิบ ดังนั้น `keystore-backup` จะปฏิเสธถ้าไม่มีวลีรหัสผ่าน และเข้ารหัสด้วย age
+- **ตัวกั้นแบ็กเอนด์:** `keystore-restore` ปฏิเสธด้วย `ERR_KS_BACKEND_MISMATCH` เมื่อแบ็กเอนด์ปัจจุบัน (ดู `keystore-info`) ต่างจากที่บันทึกไว้ตอนสำรอง เพราะคีย์จะถอดรหัสไม่ได้ภายใต้รากของ KeyMint ที่ต่างกัน
+- **ย้อนกลับได้ + ใช้ตอนบูต:** ก่อนที่อะไรจะเปลี่ยน มันถ่ายสแนปช็อต keystore ปัจจุบันไปที่ `.keystore_rollback/` (ไม่ถูกลบอัตโนมัติ), ตรวจว่าฐานข้อมูลที่จัดเตรียมไว้เปิดได้ (`PRAGMA integrity_check`), และตั้งการสลับที่ `post-fs-data.sh` จะใช้ในการบูตครั้งถัดไป ก่อนที่ keystore2 จะเปิดฐานข้อมูล (การเขียนทับแบบสดจะทำให้มันเสียหาย) การดำเนินการจบด้วย `WARN_KS_REBOOT`; รีบูตเพื่อใช้งาน
+- **สแนปช็อตป้องกันเชิงรุก:** `keystore-safeguard` (รันตอนบูตโดย `service.sh`, เลือกไม่ใช้ผ่านคอนฟิก `keystore_safeguard=false`) เก็บสแนปช็อตที่รู้ว่าดี ภายในเครื่อง เฉพาะ root เก็บล่าสุด N ชุด ขจัดซ้ำด้วย sha ดังนั้นความผิดพลาดที่เกิดขึ้นนอก VDBackup (การสลับแบ็กเอนด์) สามารถย้อนกลับได้ผ่าน `keystore-safeguard-restore` โดยไม่ต้องทำการสำรอง vault ด้วยมือไว้ก่อน หลักการเดียวกับสำเนาความปลอดภัย `.bak` ของ `ssaid`/`packages.xml` ที่ `xml_edit` เขียนไว้แล้วก่อนการแก้ไข system-XML ทุกครั้ง
 
 ### `update-check`
 

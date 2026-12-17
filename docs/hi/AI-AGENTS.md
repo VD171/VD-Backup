@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   और **detached** चलती हैं (कॉल करने वाले/WebUI के चले जाने पर भी वे जीवित रहती हैं)। उनकी
   प्रगति को poll करें, जब कॉल लौटता है तब वे पूरी नहीं हुई होतीं।
 - `progress` और `cancel` एक JSON ऑब्जेक्ट नहीं, बल्कि **कच्चे opid स्ट्रिंग का base64** लेते हैं।
+- एक पूर्ण हुई restore `ok:true` के साथ एक गैर-घातक `warn` ला सकती है: `WARN_KEYSTORE_SECRETS` (ऐप KeyStore-आधारित सीक्रेट्स रखता है जिन्हें restore वापस नहीं ला सकता, उपयोगकर्ता को शायद दोबारा साइन इन करना पड़े) या `WARN_KEYSTORE_BACKEND_CHANGED` (बैकअप के बाद से KeyStore/KeyMint बैकएंड बदल गया, इसलिए वे सीक्रेट्स निश्चित रूप से खो गए हैं)। इसे दिखाएँ, इसे विफलता न मानें।
 
 आपके shell के लिए एक छोटा helper:
 
@@ -83,7 +84,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (पुनः कनेक्ट होने के बाद reattach) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | ऐप सूची / बैच base64 आइकन |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = मेटाडेटा सील किया गया है; `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = मेटाडेटा सील किया गया है; `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है; `keystore_secrets` = ऐप एक Android KeyStore key के पीछे सीक्रेट्स रखता है जिसे कोई भी बैकअप नहीं ले जा सकता; `keystore_backend` = बैकअप के समय का KeyStore/KeyMint बैकएंड हस्ताक्षर) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` किसी बैकअप का कस्टम नाम (`note`) और मुक्त `tags` सेट करता या हटाता है, एक सहायक फ़ाइल में संग्रहीत जो बैकअप के साथ चलती है, `list-backups` से खोजी जा सकती है। |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` डिवाइस के Android उपयोगकर्ता (मल्टी-यूज़र). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` किसी पथ की उप-निर्देशिकाएँ (फ़ाइल/फ़ोल्डर पिकर); फ़ाइलों को भी सूचीबद्ध करने के लिए `files:true` पास करें, उन इनपुट के लिए जो कोई फ़ाइल चुनते हैं. |
@@ -91,6 +92,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `path-list` | `{user?}` | `{ok,backups:[...]}` स्वतंत्र फ़ोल्डर/फ़ाइल बैकअप. |
 | `provenance` | `{}` | बंडल बाइनरी का ऑडिट मैनिफ़ेस्ट (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` एक backup का पूरा विवरण (संस्करण, इंस्टॉल स्रोत, स्थिति, तिथि, mode, आकार, items, अनुमति गणना, डिवाइस); एक एन्क्रिप्टेड बैकअप के लिए यह केवल stub-स्तर के फ़ील्ड के साथ `encrypted:true` लौटाता है (पूरा विवरण सील किया गया है और रिस्टोर पर, पासफ़्रेज़ के साथ दिखता है) |
+| `keystore-info` | `{}` | `{ok,backend}` सक्रिय KeyStore/KeyMint बैकएंड का हस्ताक्षर (उदा. `teesim:77+trickystore`, या `stock`)। बैकएंड बदलने से पुराने के तहत बने हर key अमान्य हो जाती है, इसलिए KeyStore-आधारित सीक्रेट्स (लॉगिन) वाले ऐप लॉग आउट हो जाते हैं; इसका उपयोग उपयोगकर्ता को यह दिखाने के लिए करें कि वे सीक्रेट्स किस पर निर्भर हैं। |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifest से base64 PNG (ऐप अनइंस्टॉल होने पर भी काम करता है) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref का backups निर्देशिका के अंतर्गत होना आवश्यक) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` किसी पैकेज के नवीनतम N रखें |
@@ -108,6 +110,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` /data/adb backup को जीवित ट्री के ऊपर restore करता है, पूर्ण या चुने गए उप-पथ, प्रत्येक फ़ाइल का संदर्भ बनाए रखते हुए (कभी भी सर्वव्यापी chcon नहीं), `confirm` इसे गेट करता है (detached) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb फ़ाइल-सिस्टम के backups। |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` किसी backup की संग्रहीत विस्तृत फ़ाइल सूची, restore ट्री picker के लिए। |
+| `keystore-backup` | `{password}` | `{ok,opid}` डिवाइस KeyStore (`/data/misc/keystore`) + सक्रिय KeyMint बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है, हमेशा पासफ़्रेज़ से एन्क्रिप्टेड (कच्चा key material), `.keystore/` के अंतर्गत (detached)। डिवाइस रिकवरी सामग्री ताकि KeyStore से बंधे ऐप लॉगिन किसी wipe को बचा सकें। |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` एक वॉल्ट restore करता है। यदि बैकएंड बदल गया (keys डिक्रिप्ट नहीं होतीं) तो `ERR_KS_BACKEND_MISMATCH` से मना करता है, rollback के लिए वर्तमान keystore का snapshot लेता है, और स्वैप को अगले रीबूट पर लागू करता है (post-fs-data, keystore2 द्वारा db खोलने से पहले)। `WARN_KS_REBOOT` के साथ समाप्त होता है। `confirm` इसे गेट करता है (detached)। |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` स्थानीय वॉल्ट backups + अभी चल रहा बैकएंड। |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ बैकएंड crypto) का एक सक्रिय, स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot बनाता है, sha द्वारा deduped। `service.sh` द्वारा बूट पर चलाया जाता है; config `keystore_safeguard=false` से ऑप्ट-आउट, गहराई `keystore_safeguard_keep` से (डिफ़ॉल्ट 3)। |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` सक्रिय safeguards (नवीनतम पहले)। |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` एक safeguard restore करता है (`keystore-restore` जैसा ही बैकएंड गेट + rollback + रीबूट-पर-लागू)। `WARN_KS_REBOOT` के साथ समाप्त होता है (detached)। |
+| `keystore-info` | `{}` | `{ok,backend}` (ऊपर भी सूचीबद्ध) सक्रिय KeyStore/KeyMint बैकएंड का हस्ताक्षर। |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` केवल-पढ़ने की पूर्व-जाँच: क्या कोई इंस्टॉल किया गया ऐप KeyStore-आधारित सीक्रेट्स रखता है (उसके uid के लिए एक `shared_prefs` मार्कर या एक `keystore2` key), ताकि backup डायलॉग backup से पहले चेतावनी दे सके, न कि केवल बाद में backup के विवरण में। |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | किसी इंस्टॉल्ड ऐप को सिस्टम ऐप के रूप में माउंट करें (systemless उप-मॉड्यूल, NoMount के ज़रिए live अन्यथा अगले बूट पर); `priv:true` इसे `/system/priv-app` से परोसता है और इसकी privapp-permissions allowlist स्वचालित रूप से लिखता है. जब पैकेज पहले से माउंट हो तो `ERR_ALREADY_MOUNTED` (`by` और `sub` के साथ) लौटाता है; इसे बदलने के लिए `force:true` पास करें |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` हर माउंट की सेहत (सभी, या एक): `ctx_ok` वह SELinux `system_file` लेबल है जो PMS को चाहिए, `mounted_system` यह है कि क्या PMS इसे पहले से `/system` से परोस रहा है, `reboot_pending` रीबूट की प्रतीक्षा है. इंस्टॉल स्रोत (भेद खोलने वाला संकेत) की जाँच `install-source-status` से होती है |
@@ -404,6 +414,15 @@ backup और restore करते हैं, एक lazy ट्री picker �
   चयन पूरी तरह `paths` के माध्यम से व्यक्त होता है (पूरी तरह चिह्नित फ़ोल्डर एक पथ है, आंशिक रूप से
   चिह्नित अपने चिह्नित बच्चों तक उतरता है, इसलिए किसी exclude सूची की आवश्यकता नहीं)।
 - `adb-restore` के लिए `"confirm": true` आवश्यक है (भारी-घर्षण वाला गेट), दोनों detached चलते हैं, `progress` को poll करें।
+
+### `keystore-*` (KeyStore वॉल्ट)
+
+ऐप सीक्रेट्स (लॉगिन, टोकन) को Android KeyStore keys के पीछे रखते हैं जिनकी रैपिंग रूट KeyMint बैकएंड में रहती है (एक हार्डवेयर TEE, या TEESimulator/OhMyKeymint/TrickyStore जैसा कोई सॉफ़्टवेयर मॉड्यूल), ऐप के डेटा dir में नहीं, इसलिए एक साधारण ऐप backup उन्हें कभी नहीं ले जा सकता। किसी सॉफ़्टवेयर बैकएंड पर वह रूट डिस्क पर होती है, इसलिए `keystore-backup` `/data/misc/keystore` + सक्रिय बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है और `keystore-restore` उन्हें उसी बैकएंड पर वापस रखता है ताकि किसी wipe के बाद वे लॉगिन recover हो सकें।
+
+- **हमेशा एन्क्रिप्टेड:** वॉल्ट कच्चा key material है, इसलिए `keystore-backup` बिना पासफ़्रेज़ के मना करता है और age से एन्क्रिप्ट करता है।
+- **बैकएंड गेट:** `keystore-restore` तब `ERR_KS_BACKEND_MISMATCH` से मना करता है जब वर्तमान बैकएंड (`keystore-info` देखें) backup के समय दर्ज किए गए से भिन्न हो, क्योंकि keys एक भिन्न KeyMint रूट के तहत डिक्रिप्ट नहीं होतीं।
+- **प्रतिवर्ती + बूट पर लागू:** कुछ भी बदलने से पहले यह वर्तमान keystore का `.keystore_rollback/` में snapshot लेता है (कभी भी स्वतः नहीं हटाया जाता), जाँचता है कि तैयार की गई db खुलती है (`PRAGMA integrity_check`), और एक स्वैप आर्म करता है जिसे `post-fs-data.sh` अगले बूट पर keystore2 द्वारा db खोलने से पहले लागू करता है (इसे live अधिलेखित करना इसे दूषित कर देगा)। कार्रवाई `WARN_KS_REBOOT` के साथ समाप्त होती है; लागू करने के लिए रीबूट करें।
+- **सक्रिय safeguards:** `keystore-safeguard` (`service.sh` द्वारा बूट पर चलाया जाता है, config `keystore_safeguard=false` से ऑप्ट-आउट) एक स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot रखता है, sha द्वारा deduped, ताकि VDBackup के बाहर की गई कोई गलती (बैकएंड स्विच) बिना पहले मैनुअल वॉल्ट backup बनाए `keystore-safeguard-restore` के ज़रिए पूर्ववत की जा सके। वही सिद्धांत जो `ssaid`/`packages.xml` की `.bak` सुरक्षा प्रतियों का है, जिन्हें `xml_edit` हर सिस्टम-XML संपादन से पहले पहले ही लिखता है।
 
 ### `update-check`
 

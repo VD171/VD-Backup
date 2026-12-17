@@ -50,6 +50,8 @@ lugar, sem nada para "permitir".
   - [5.6 Backups especiais (mensagens, registro de chamadas, Wi-Fi, Bluetooth, agenda, papel de parede, DNS, configurações do sistema)](#56-backups-especiais-mensagens-registro-de-chamadas-wi-fi-bluetooth-agenda-papel-de-parede-dns-configurações-do-sistema)
   - [5.7 Backups avulsos de pastas e arquivos](#57-backups-avulsos-de-pastas-e-arquivos)
   - [5.8 Arquivos de sistema (/data/adb)](#58-arquivos-de-sistema-dataadb)
+  - [5.9 Segredos do app atrelados ao dispositivo (KeyStore)](#59-segredos-do-app-atrelados-ao-dispositivo-keystore)
+  - [5.10 Cofre KeyStore (avançado)](#510-cofre-keystore-avançado)
 - [6. Restaurando um backup](#6-restaurando-um-backup)
 - [7. Destinos: local e remoto](#7-destinos-local-e-remoto)
   - [7.1 Backup das suas configurações](#71-backup-das-suas-configurações)
@@ -188,7 +190,7 @@ A WebUI é organizada em algumas abas:
   transferências de nuvem (veja a [seção 7](#7-destinos-local-e-remoto)), o backup automático e a lista de apps
   excluídos, a opção de fonte de instalação, a chave de criptografia,
   e agendamento. As configurações de ligar/desligar usam interruptores de alternância no estilo Android.
-- **Sobre**: versão, links, os projetos irmãos (See also), o manifesto de auditoria dos binários embarcados, e uma ação **Verificar atualizações** que informa se uma versão mais nova foi publicada (com suas notas de versão). Você instala qualquer atualização pelo seu gerenciador root, do mesmo jeito que você instalou o módulo.
+- **Sobre**: versão, links, os módulos VD relacionados (See also), o manifesto de auditoria dos binários embarcados, e uma ação **Verificar atualizações** que informa se uma versão mais nova foi publicada (com suas notas de versão). Você instala qualquer atualização pelo seu gerenciador root, do mesmo jeito que você instalou o módulo.
 
 O app também verifica por conta própria se há uma versão mais nova toda vez que você o abre (no máximo 1 vez por hora) e mostra o aviso de atualização só quando há uma, fica silencioso se estiver atualizado ou offline.
 
@@ -389,6 +391,53 @@ para que você leve a sua configuração root através de um wipe ou uma troca d
   sobrescrever qualquer coisa, o VDBackup tira um snapshot de rollback exatamente dos caminhos que vai
   tocar, mantido fora de `/data/adb`, então a restauração pode ser desfeita, e se esse snapshot não
   puder ser tirado a restauração para em vez de sobrescrever de forma irrecuperável.
+
+### 5.9 Segredos do app atrelados ao dispositivo (KeyStore)
+
+Alguns apps guardam seus dados mais sensíveis, logins, tokens, chaves de sessão, atrás de uma chave
+**Android KeyStore**. Essa chave vive no hardware seguro do dispositivo (ou no módulo que o fornece),
+**fora da pasta de dados do app**, e não pode ser exportada, então **nenhuma ferramenta de backup consegue
+levá-la**, VDBackup incluído. Os dados de login cifrados estão no backup, mas a chave que os destrava não.
+
+O VDBackup detecta esses apps (ele reconhece AndroidX EncryptedSharedPreferences, flutter_secure_storage e
+qualquer app que possua uma chave KeyStore) e marca o backup com um selo **segredos KeyStore** nos detalhes
+do backup. Quando você restaura um backup assim, tudo é escrito de volta, mas esses segredos específicos
+podem não descriptografar na instalação restaurada, então **você pode precisar entrar no app de novo**. Isto
+é uma limitação do KeyStore do Android, não uma falha de backup.
+
+A chave se perde de vez em dois casos: se o app for **reinstalado**, ou se o **backend KeyStore mudar**. Num
+dispositivo com root o backend pode ser um módulo como TEESimulator, TrickyStore ou OhMyKeymint; **trocar
+entre eles invalida toda chave feita sob o anterior**, o que desloga todo app com segredos baseados em
+KeyStore, não só o que você restaurou. Se isso aconteceu desde o backup, o restore avisa claramente. Para
+manter esses logins através de um wipe ou troca de ROM, **fixe um backend e não o troque**, e faça backup da
+própria configuração do backend e das chaves geradas junto com o keystore do dispositivo.
+
+### 5.10 Cofre KeyStore (avançado)
+
+A seção 5.9 explica por que logins atrelados ao KeyStore não sobrevivem a uma restauração comum: a chave
+que os destranca vive no backend KeyMint do dispositivo, não no app. Num backend KeyMint de **software**
+(um módulo root como TEESimulator, OhMyKeymint ou TrickyStore) esse material de chave fica em disco, então o
+VDBackup consegue tirar um snapshot dele e repô-lo. Esse é o **cofre KeyStore**, na seção avançada junto de
+/data/adb.
+
+- **Fazer backup do cofre.** Ele tira um snapshot do keystore do dispositivo (`/data/misc/keystore`) junto
+  com a cripto do próprio backend ativo. Como isto é material de chave bruto, o cofre é **sempre cifrado**
+  com uma frase-senha que você escolhe. O painel mostra o **backend ativo** para você saber do que o cofre
+  depende.
+- **Restaurar o cofre.** Só funciona no **mesmo backend** sob o qual o cofre foi feito; se o backend mudou,
+  o VDBackup recusa e avisa, porque as chaves não decifrariam mais. A restauração **se aplica no próximo
+  reboot** (ela é trocada antes de o sistema abrir o keystore, então o banco de dados vivo nunca é
+  sobrescrito por baixo), e o keystore atual é **snapshotado primeiro** para que a restauração possa ser
+  desfeita.
+- **Salvaguardas automáticas.** Para você estar coberto mesmo sem um backup manual do cofre, o VDBackup
+  mantém um pequeno anel de **snapshots sabidamente íntegros** do keystore, tirados automaticamente no boot
+  (um novo só quando ele mudou). Se um engano fora do VDBackup, como trocar o backend KeyMint, deslogar seus
+  apps, restaure a salvaguarda de **antes** do engano, por data. Desligue isto em Configurações se preferir;
+  é leve (deduplicado, keep-last-N).
+
+Esta é a mesma doutrina de segurança que o VDBackup já aplica aos outros arquivos de sistema sensíveis que
+edita: uma cópia de backup byte-a-byte de `settings_ssaid.xml` e de `packages.xml` é escrita **antes** de
+qualquer mudança, e mantida, para que essas edições também sejam reversíveis.
 
 ## 6. Restaurando um backup
 

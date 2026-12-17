@@ -49,6 +49,10 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   immediatamente e vengono eseguite **staccate** (sopravvivono alla scomparsa del chiamante/della WebUI).
   Interroga il loro avanzamento, non sono terminate quando la chiamata ritorna.
 - `progress` e `cancel` prendono il **base64 della stringa opid grezza**, non un oggetto JSON.
+- Un ripristino completato può portare un `warn` non fatale insieme a `ok:true`: `WARN_KEYSTORE_SECRETS`
+  (l'app conserva segreti basati su KeyStore che un ripristino non può riportare, l'utente potrebbe dover
+  accedere di nuovo) o `WARN_KEYSTORE_BACKEND_CHANGED` (il backend KeyStore/KeyMint è cambiato dal backup,
+  quindi quei segreti sono di certo persi). Mostralo, non trattarlo come un fallimento.
 
 Un piccolo helper per la tua shell :
 
@@ -83,7 +87,7 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (si riaggancia dopo la riconnessione) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | elenco app / icone base64 in batch |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = i metadati sono sigillati; `locked` = cifrato e questo dispositivo non può leggere nemmeno lo stub di listing, es. un backup da un altro dispositivo, si ripristina comunque con la passphrase) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = i metadati sono sigillati; `locked` = cifrato e questo dispositivo non può leggere nemmeno lo stub di listing, es. un backup da un altro dispositivo, si ripristina comunque con la passphrase; `keystore_secrets` = l'app conserva segreti dietro una chiave Android KeyStore che nessun backup può portare con sé; `keystore_backend` = la firma del backend KeyStore/KeyMint al momento del backup) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` imposta o cancella il nome personalizzato di un backup (`note`) e le `tags` libere, memorizzato in un file affiancato che viaggia con il backup, ricercabile da `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` utenti Android del dispositivo (multi-utente). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sottocartelle di un percorso (il selettore file/cartelle); passa `files:true` per elencare anche i file, per gli input che selezionano un file. |
@@ -91,6 +95,7 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `path-list` | `{user?}` | `{ok,backups:[...]}` backup autonomi di cartella/file. |
 | `provenance` | `{}` | manifesto di audit dei binari inclusi (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` tutti i dettagli di un backup (versione, origine di installazione, stato, data, modalità, dimensione, items, conteggi di permessi, dispositivo); per un backup cifrato restituisce `encrypted:true` con i soli campi a livello di stub (il dettaglio completo è sigillato e si vede al ripristino, con la passphrase) |
+| `keystore-info` | `{}` | `{ok,backend}` la firma del backend KeyStore/KeyMint attivo (es. `teesim:77+trickystore`, o `stock`). Cambiare il backend invalida ogni chiave coniata sotto quello vecchio, quindi le app con segreti basati su KeyStore (login) vengono disconnesse; usalo per mostrare all'utente da cosa dipendono quei segreti. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 dal manifest (funziona quando l'app è disinstallata) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref deve essere sotto la directory dei backup) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` mantiene gli N più recenti di un package |
@@ -108,6 +113,14 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` ripristina un backup /data/adb SOPRA l'albero vivo, totale o sotto-path scelte, mantenendo il contesto di ogni file (mai un chcon generale), `confirm` lo abilita (staccato) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` i backup del filesystem /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` l'elenco file dettagliato memorizzato di un backup, per il selettore dell'albero di ripristino. |
+| `keystore-backup` | `{password}` | `{ok,opid}` cattura uno snapshot del KeyStore del dispositivo (`/data/misc/keystore`) + la crittografia del backend KeyMint attivo come un'unità, SEMPRE cifrato con passphrase (materiale di chiave grezzo), sotto `.keystore/` (staccato). Materiale di ripristino del dispositivo affinché i login delle app legati al KeyStore sopravvivano a un wipe. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` ripristina una cassaforte. Rifiuta con `ERR_KS_BACKEND_MISMATCH` se il backend è cambiato (le chiavi non si decifrerebbero), cattura uno snapshot del keystore attuale per il rollback e applica lo scambio al PROSSIMO riavvio (post-fs-data, prima che keystore2 apra il db). Termina con `WARN_KS_REBOOT`. `confirm` lo abilita (staccato). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` i backup della cassaforte locali + il backend in esecuzione ora. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` crea uno snapshot proattivo, locale, solo-root, keep-last-N e notoriamente valido del keystore (+ crittografia del backend), deduplicato per sha. Eseguito al boot da `service.sh`; disattivabile con la config `keystore_safeguard=false`, profondità con `keystore_safeguard_keep` (predefinito 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` le salvaguardie proattive (dalla più recente). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` ripristina una salvaguardia (stesso gate di backend + rollback + applicazione-al-riavvio di `keystore-restore`). Termina con `WARN_KS_REBOOT` (staccato). |
+| `keystore-info` | `{}` | `{ok,backend}` (elencato anche sopra) la firma del backend KeyStore/KeyMint attivo. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` pre-controllo in sola lettura: se un'app installata conserva segreti basati su KeyStore (un marcatore `shared_prefs` o una chiave `keystore2` per il suo uid), così che il dialogo di backup possa avvisare prima del backup, non solo nei dettagli del backup dopo. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | monta un'app installata come app di sistema (sottomodulo systemless, a caldo tramite NoMount altrimenti al boot successivo); `priv:true` la serve da `/system/priv-app` e scrive automaticamente la sua allowlist privapp-permissions. Restituisce `ERR_ALREADY_MOUNTED` (con `by` e `sub`) quando il pacchetto è già montato; passa `force:true` per sostituirlo. |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` salute di ogni mount (tutti, o uno): `ctx_ok` è l'etichetta SELinux `system_file` di cui PMS ha bisogno, `mounted_system` indica se PMS lo serve già da `/system`, `reboot_pending` è in attesa di un riavvio. L'origine di installazione (indizio) viene controllata da `install-source-status` |
@@ -409,6 +422,32 @@ alla volta, `adb-du` per la dimensione di una cartella su richiesta).
   spuntata è una path, una spuntata parzialmente scende ai suoi figli spuntati, quindi non serve alcuna
   lista di esclusione).
 - `adb-restore` richiede `"confirm": true` (gate ad alto attrito), entrambi vengono eseguiti staccati, interroga `progress`.
+
+### `keystore-*` (cassaforte KeyStore)
+
+Le app conservano segreti (login, token) dietro chiavi Android KeyStore la cui radice di wrapping vive nel
+backend KeyMint (un TEE hardware, o un modulo software come TEESimulator/OhMyKeymint/TrickyStore), NON nella
+cartella dati dell'app, quindi un normale backup dell'app non può mai portarle con sé. Su un backend software
+quella radice è su disco, quindi `keystore-backup` cattura uno snapshot di `/data/misc/keystore` + la
+crittografia del backend attivo come un'unità e `keystore-restore` le rimette sullo STESSO backend per
+recuperare quei login dopo un wipe.
+
+- **Sempre cifrato:** la cassaforte è materiale di chiave grezzo, quindi `keystore-backup` rifiuta senza
+  una passphrase e cifra con age.
+- **Gate di backend:** `keystore-restore` rifiuta con `ERR_KS_BACKEND_MISMATCH` quando il backend attuale
+  (vedi `keystore-info`) differisce da quello registrato al momento del backup, perché le chiavi non si
+  decifrerebbero sotto una radice KeyMint diversa.
+- **Reversibile + applicato al boot:** prima di qualsiasi modifica cattura uno snapshot del keystore attuale
+  in `.keystore_rollback/` (mai rimosso automaticamente), verifica che il db preparato si apra
+  (`PRAGMA integrity_check`) e arma uno scambio che `post-fs-data.sh` applica al boot successivo PRIMA che
+  keystore2 apra il db (sovrascriverlo a caldo lo corromperebbe). L'operazione termina con `WARN_KS_REBOOT`;
+  riavvia per applicare.
+- **Salvaguardie proattive:** `keystore-safeguard` (eseguito al boot da `service.sh`, disattivabile con la
+  config `keystore_safeguard=false`) mantiene uno snapshot locale, solo-root, keep-last-N e notoriamente
+  valido, deduplicato per sha, così che un errore commesso FUORI da VDBackup (un cambio di backend) sia
+  annullabile via `keystore-safeguard-restore` senza aver fatto prima un backup manuale della cassaforte.
+  Stessa dottrina delle copie di sicurezza `.bak` di `ssaid`/`packages.xml`, che `xml_edit` scrive già prima
+  di ogni modifica di XML di sistema.
 
 ### `update-check`
 

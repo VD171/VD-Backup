@@ -50,6 +50,8 @@ ställe, med inget att "tillåta".
   - [5.6 Särskilda säkerhetskopior (meddelanden, samtalslogg, Wi-Fi, Bluetooth, kalender, bakgrundsbild, DNS, systeminställningar)](#56-särskilda-säkerhetskopior-meddelanden-samtalslogg-wi-fi-bluetooth-kalender-bakgrundsbild-dns-systeminställningar)
   - [5.7 Fristående säkerhetskopior av mappar och filer](#57-fristående-säkerhetskopior-av-mappar-och-filer)
   - [5.8 Systemfiler (/data/adb)](#58-systemfiler-dataadb)
+  - [5.9 Appens hemligheter bundna till enheten (KeyStore)](#59-appens-hemligheter-bundna-till-enheten-keystore)
+  - [5.10 KeyStore-valv (avancerat)](#510-keystore-valv-avancerat)
 - [6. Återställa en säkerhetskopia](#6-återställa-en-säkerhetskopia)
 - [7. Destinationer: lokal och fjärr](#7-destinationer-lokal-och-fjärr)
   - [7.1 Säkerhetskopiera dina inställningar](#71-säkerhetskopiera-dina-inställningar)
@@ -184,7 +186,7 @@ WebUI är organiserat i några flikar:
   molnöverföringar (se [avsnitt 7](#7-destinationer-lokal-och-fjärr)), automatisk säkerhetskopiering och listan över
   uteslutna appar, alternativet för installationskälla, krypterings-
   nyckeln, och schemaläggning. Av/på-inställningar använder växlingsbrytare i Android-stil.
-- **Om**: version, länkar, systerprojekten (See also), granskningsmanifestet för de medföljande binärfilerna, och en **Sök efter uppdateringar**-åtgärd som rapporterar om en nyare version har publicerats (med dess versionsanteckningar). Du installerar alla uppdateringar via din root-hanterare, på samma sätt som du flashade modulen.
+- **Om**: version, länkar, de relaterade VD-modulerna (See also), granskningsmanifestet för de medföljande binärfilerna, och en **Sök efter uppdateringar**-åtgärd som rapporterar om en nyare version har publicerats (med dess versionsanteckningar). Du installerar alla uppdateringar via din root-hanterare, på samma sätt som du flashade modulen.
 
 Appen söker också själv efter en nyare version varje gång du öppnar den (högst en gång i timmen) och visar uppdateringsbannern bara när en finns, tyst när uppdaterad eller offline.
 
@@ -385,6 +387,24 @@ du kan ta med din root-uppsättning genom en rensning eller ett ROM-byte.
   tar VDBackup en rollback-ögonblicksbild av exakt de sökvägar den kommer att röra, bevarad utanför
   `/data/adb`, så att återställningen kan ångras, och om den ögonblicksbilden inte kan tas stoppar
   återställningen istället för att skriva över oåterkalleligt.
+
+### 5.9 Appens hemligheter bundna till enheten (KeyStore)
+
+Vissa appar håller sina känsligaste data, inloggningar, token, sessionsnycklar, bakom en **Android KeyStore**-nyckel. Den nyckeln bor i enhetens säkra hårdvara (eller i modulen som tillhandahåller den), **utanför appens datamapp**, och den kan inte exporteras, så **inget säkerhetskopieringsverktyg kan bära den**, VDBackup inräknat. De krypterade inloggningsdata finns i säkerhetskopian, men nyckeln som låser upp dem gör det inte.
+
+VDBackup upptäcker dessa appar (den känner igen AndroidX EncryptedSharedPreferences, flutter_secure_storage och alla appar som äger en KeyStore-nyckel) och märker säkerhetskopian med en **KeyStore-hemligheter**-bricka i säkerhetskopians detaljer. När du återställer en sådan säkerhetskopia skrivs allt tillbaka, men just de hemligheterna kanske inte dekrypteras på den återställda installationen, så **du kan behöva logga in i appen igen**. Detta är en begränsning i Androids KeyStore, inte ett fel i säkerhetskopian.
+
+Nyckeln är förlorad för gott i två fall: om appen **installeras om**, eller om **KeyStore-backenden ändras**. På en rootad enhet kan backenden vara en modul som TEESimulator, TrickyStore eller OhMyKeymint; **att växla mellan dem ogiltigförklarar varje nyckel som gjorts under den föregående**, vilket loggar ut varje app med KeyStore-baserade hemligheter, inte bara den du återställde. Om det hände sedan säkerhetskopian säger återställningen det rakt ut. För att behålla dessa inloggningar över en rensning eller ett ROM-byte, **fäst en backend och växla inte den**, och säkerhetskopiera backendens egen konfiguration och genererade nycklar tillsammans med enhetens keystore.
+
+### 5.10 KeyStore-valv (avancerat)
+
+Avsnitt 5.9 förklarar varför KeyStore-bundna inloggningar inte överlever en vanlig återställning: nyckeln som låser upp dem finns i enhetens KeyMint-backend, inte i appen. På en **mjukvaru**-KeyMint-backend (en root-modul som TEESimulator, OhMyKeymint eller TrickyStore) ligger det nyckelmaterialet på disk, så VDBackup kan ta en ögonblicksbild av det och lägga tillbaka det. Det är **KeyStore-valvet**, under det avancerade avsnittet med /data/adb.
+
+- **Säkerhetskopiera valvet.** Det tar en ögonblicksbild av enhetens keystore (`/data/misc/keystore`) tillsammans med det aktiva backendens egna krypto. Eftersom detta är rått nyckelmaterial är valvet **alltid krypterat** med en lösenfras du väljer. Panelen visar den **aktiva backenden** så att du vet vad valvet beror på.
+- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under; om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så den live databasen skrivs aldrig över under den), och nuvarande keystore **tas en ögonblicksbild av först** så att återställningen kan ångras.
+- **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter datum. Stäng av detta i Inställningar om du föredrar det; det är lätt (deduplicerat, behåll-senaste-N).
+
+Detta är samma säkerhetsdoktrin som VDBackup redan tillämpar på de andra känsliga systemfiler den redigerar: en byte-exakt säkerhetskopia av `settings_ssaid.xml` och av `packages.xml` skrivs **före** varje ändring, och behålls, så att dessa redigeringar också är reversibla.
 
 ## 6. Återställa en säkerhetskopia
 

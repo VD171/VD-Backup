@@ -29,6 +29,18 @@
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
 . "$MODDIR/scripts/common.sh"   # VD-Kit shared SSOT: STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, pm/dumpsys/cmd/fw/exec_ns, sysmount + staging + ABX + audit_line
+
+# A remote list/reachability probe must never hang the manager's single-threaded exec queue (a slow
+# or unreachable remote would otherwise freeze the app list, icons and navigation). Bound every such
+# call with a wall-clock timeout AND run it in init's mount namespace, matching the write path so a
+# local/bind-mounted/FUSE repo is listed in the same view it was written in. The WebUI also races
+# each call client-side. `timeout` is toybox on Android; fall back to a plain ns-exec without it.
+net_ns() {   # <seconds> <cmd...>
+  _nsecs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then exec_ns timeout "$_nsecs" "$@"; else exec_ns "$@"; fi
+}
+# default probe budget (seconds); the WebUI may pass a shorter .timeout on the auto-open path
+arg_timeout() { _at="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.timeout // empty' 2>/dev/null)"; case "$_at" in ''|*[!0-9]*|0) _at=30 ;; esac; printf '%s' "$_at"; }
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
 # A backup sent to a local destination lives at that destination, not duplicated in the internal
 # store (destination-authoritative): the user picks a local dest to keep the backup OFF
@@ -122,17 +134,17 @@ backup_listing() {
     if [ -n "$_bl_s" ]; then
       printf '%s' "$_bl_s" | "$JQ" -c '{package:.package.name, label:(.package.label // .package.name),
         icon:(.package.icon // ""), versionName:(.package.versionName // ""), versionCode:(.package.versionCode // 0),
-        created_at:.created_at, mode:.mode, types:(.types // []), encrypted:true, locked:false}' 2>/dev/null
+        created_at:.created_at, mode:.mode, types:(.types // []), keystore_secrets:(.keystore_secrets // false), keystore_backend:(.keystore_backend // null), encrypted:true, locked:false}' 2>/dev/null
     else
       _bl_pkg="$(basename "$(dirname "$_bl_ref")")"
       "$JQ" -c -n --arg pkg "$_bl_pkg" --slurpfile mm "$_bl_m" \
         '{package:$pkg, label:$pkg, icon:"", versionName:"", versionCode:0,
-          created_at:($mm[0].created_at // null), mode:($mm[0].mode // "full"), types:[], encrypted:true, locked:true}' 2>/dev/null
+          created_at:($mm[0].created_at // null), mode:($mm[0].mode // "full"), types:[], keystore_secrets:false, keystore_backend:null, encrypted:true, locked:true}' 2>/dev/null
     fi
   else
     "$JQ" -c '{package:.package.name, label:(.package.label // .package.name),
       icon:(.package.icon // ""), versionName:.package.versionName, versionCode:.package.versionCode,
-      created_at:.created_at, mode:.mode, types:[.items[].type], encrypted:false, locked:false}' "$_bl_m" 2>/dev/null
+      created_at:.created_at, mode:.mode, types:[.items[].type], keystore_secrets:(.summary.keystore_secrets // false), keystore_backend:(.summary.keystore_backend // null), encrypted:false, locked:false}' "$_bl_m" 2>/dev/null
   fi
 }
 
@@ -164,6 +176,18 @@ read_meta() {
 mkdir -p "$LOGS"
 
 # jstr/ok/err/new_opid come from common.sh (VD-Kit shared SSOT)
+# KeyStore/KeyMint backend signature (mirror of worker.sh): names + versions of the keystore-spoofing
+# backends present, which wrap app KeyStore keys. Switching it invalidates keys minted under the old
+# one. Used by the keystore-info verb and the backup listing so the UI can show what secrets depend on.
+keystore_backend() {
+  _kb=""
+  [ -d /data/adb/modules/teesim ] && [ ! -f /data/adb/modules/teesim/disable ] \
+    && _kb="teesim:$(sed -n 's/^versionCode=//p' /data/adb/modules/teesim/module.prop 2>/dev/null)"
+  { [ -d /data/adb/tricky_store ] || [ -d /data/adb/modules/tricky_store ]; } && _kb="${_kb:+$_kb+}trickystore"
+  { [ -e /data/misc/keystore/omk/config.toml ] || [ -d /data/adb/modules/omk ]; } && _kb="${_kb:+$_kb+}omk"
+  [ -n "$_kb" ] || _kb=stock
+  printf '%s' "$_kb"
+}
 # restic REST repo: http(s)://[user:pass@]host/path, rest: prefix optional. The login moves to
 # RESTIC_REST_USERNAME/PASSWORD (restic >= 0.17): special chars work as typed, never in argv.
 restic_repo() {   # <repo> ; sets RREPO, exports/unsets the REST credentials
@@ -279,6 +303,14 @@ prune_pkg() {                                    # <user> <pkg> <keep>
   _keep="$2"; case "$_keep" in ''|*[!0-9]*) _keep=5 ;; esac
   [ "$_keep" -ge 1 ] || return 0   # keep<1 prunes NOTHING: never wipe every backup (a 0 must not delete the one just made)
   _n=0
+  # a Full that a surviving Differential depends on must never be pruned, or the differential becomes
+  # unrestorable. Collect the base dirs referenced by differential backups and treat them as pinned.
+  _bases=" "
+  for _sub in $(ls -1 "$_d" 2>/dev/null); do
+    _bm="$_d/$_sub/manifest.json"; [ -f "$_bm" ] || continue
+    _bref="$("$JQ" -r 'select(.mode=="differential") | .base // empty' "$_bm" 2>/dev/null)"
+    [ -n "$_bref" ] && _bases="$_bases$_bref "
+  done
   # only finished backups count and get pruned: a dir without manifest.json is a backup still
   # being written (or one that failed), and must neither push a good one out nor be deleted.
   for _sub in $(ls -1 "$_d" 2>/dev/null | sort -r); do
@@ -287,6 +319,7 @@ prune_pkg() {                                    # <user> <pkg> <keep>
     # user can keep a known-good backup forever while newer ones still rotate (a `.pinned` marker
     # file in the backup dir, set via pin-set; it travels with the backup on export/import).
     [ -f "$_d/$_sub/.pinned" ] && continue
+    case "$_bases" in *" $_sub "*) continue ;; esac   # a Full still referenced by a differential is pinned-by-dependency
     _n=$(( _n + 1 ))
     [ "$_n" -gt "$_keep" ] || continue
     case "$_d/$_sub" in
@@ -698,10 +731,25 @@ case "$verb" in
     done
     printf '}}\n' ;;
 
-  backup|backup-batch|restore|restore-batch|import|special-backup|special-restore|cloud-fetch|path-backup|path-restore|adb-backup|adb-restore|config-export|config-import|telegram-pull|rclone-pull|gdrive-pull|install-source)
+  backup|backup-batch|restore|restore-batch|import|special-backup|special-restore|special-import|cloud-fetch|path-backup|path-restore|adb-backup|adb-restore|keystore-backup|keystore-restore|keystore-safeguard-restore|config-export|config-import|telegram-pull|rclone-pull|gdrive-pull|install-source|integrity-sweep)
     opid="$(new_opid)"
     detach "$opid" "$verb" "$ARGS_B64"
     ok "\"opid\":\"$opid\"" ;;
+
+  sweep-result)
+    # the last integrity sweep's tally (checked/ok/failed), written by the detached worker
+    _sr="$STATE/sweep_result.json"
+    if [ -f "$_sr" ]; then printf '{"ok":true,"result":%s}\n' "$(cat "$_sr")"; else ok '"result":null'; fi ;;
+
+  import-result)
+    # the last cross-device special-import tally (per-category imported/locked/unsupported)
+    _ir="$STATE/import_result.json"
+    if [ -f "$_ir" ]; then printf '{"ok":true,"result":%s}\n' "$(cat "$_ir")"; else ok '"result":null'; fi ;;
+
+  keystore-info)
+    # the active KeyStore/KeyMint backend, so the UI can show what KeyStore-backed secrets depend on
+    # and guide the user to preserve it (switching it logs out every app with such secrets).
+    ok "\"backend\":\"$(jstr "$(keystore_backend)")\""  ;;
 
   telegram-list)
     # list backups stored in the Telegram channel (the authoritative offsite index). Pass the
@@ -719,7 +767,9 @@ case "$verb" in
     { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = rclone ]; } || { err ERR_DEST_NONE "no such rclone destination"; exit 0; }
     rem="$("$JQ" -r '.remote // empty' "$f")"; dp="$("$JQ" -r '.path // empty' "$f")"; pfx="${dp:+$dp/}vdbackup"
     _rc="$(command -v "$BIN/rclone" 2>/dev/null || command -v "$STATE/bin/rclone" 2>/dev/null || echo rclone)"
-    _mf="$("$_rc" --config "$SECRETS/rclone.conf" lsf -R --files-only --include manifest.json "$rem:$pfx/" 2>/dev/null)"
+    _lt="$(arg_timeout)"
+    _mf="$(net_ns "$_lt" "$_rc" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsf -R --files-only --include manifest.json "$rem:$pfx/" 2>/dev/null)"; _ec=$?
+    [ "$_ec" = 0 ] || { err ERR_DEST_AUTH "rclone remote unreachable"; exit 0; }   # distinguish an unreachable/timed-out remote from a reachable-but-empty one
     printf '{"ok":true,"dest":"%s","backups":[' "$(jstr "$id")"
     printf '%s\n' "$_mf" | { _first=1; while IFS= read -r _p; do
       case "$_p" in */*/manifest.json) : ;; *) continue ;; esac
@@ -738,8 +788,8 @@ case "$verb" in
     f="$STATE/dests/$id.json"
     { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = restic ]; } || { err ERR_DEST_NONE "no such restic destination"; exit 0; }
     restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
-    mkdir -p "$STATE/cache"
-    _sn="$(XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup --json 2>/dev/null)"
+    mkdir -p "$STATE/cache"; _lt="$(arg_timeout)"
+    _sn="$(net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup --json 2>/dev/null)"
     [ -n "$_sn" ] || { err ERR_DEST_AUTH "restic repo unreachable"; exit 0; }
     printf '%s' "$_sn" | "$JQ" --arg d "$id" '{ok:true,dest:$d,backups:[.[]|{dest:$d,snapshot:.short_id,package:((.tags-["vdbackup"])[0]//"?"),tsvc:((.time|sub("T";" ")|sub("\\..*";""))//""),host:(.hostname//"")}]}' ;;
 
@@ -978,6 +1028,105 @@ case "$verb" in
       printf '%s' "$(read_meta "$_r")" | "$JQ" -c --arg ref "$_r" '{ref:$ref, created_at:.created_at, mode:.mode, paths:(.paths // null), encryption:(.encryption // (if .encrypted then "age" else "none" end)), encrypted:.encrypted, locked:.locked}' 2>/dev/null
     done
     printf ']}\n' ;;
+
+  keystore-backups)
+    # list the KeyStore vault backups (local .keystore store) with the backend each was made under
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    _bk="$(bdir 0)/.keystore"
+    printf '{"ok":true,"backend":"%s","backups":[' "$(jstr "$(keystore_backend)")"
+    first=1
+    for m in "$_bk"/*/manifest.json; do
+      [ -f "$m" ] || continue
+      [ "$first" = 1 ] || printf ','; first=0
+      _r="$(dirname "$m")"
+      "$JQ" -c --arg ref "$_r" '{ref:$ref, created_at:.created_at, keystore_backend:(.keystore_backend // null), sha256:(.sha256 // null)}' "$m" 2>/dev/null
+    done
+    printf ']}\n' ;;
+
+  keystore-app-check)
+    # quick read-only UI pre-check: does this app keep KeyStore-backed secrets? (shared_prefs marker
+    # or a keystore2 key for its uid) so the backup modal can warn before the backup, not only after.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    _d="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
+    _p="$(printf '%s' "$_d" | "$JQ" -r '.package // empty' 2>/dev/null)"
+    _u="$(printf '%s' "$_d" | "$JQ" -r '.user // 0' 2>/dev/null)"; case "$_u" in ''|*[!0-9]*) _u=0 ;; esac
+    valid_pkg "$_p" || { ok '"keystore":false'; exit 0; }
+    _dd="/data/user/$_u/$_p"; _ks=false
+    if [ -d "$_dd/shared_prefs" ] && { ls "$_dd/shared_prefs/"FlutterSecure*.xml >/dev/null 2>&1 \
+         || grep -lqE 'androidx_security_crypto_encrypted_[a-z_]*keyset__' "$_dd/shared_prefs/"*.xml 2>/dev/null; }; then _ks=true; fi
+    if [ "$_ks" = false ]; then
+      _uid="$(stat -c %u "$_dd" 2>/dev/null)"; _SQ="$BIN/sqlite3"
+      if [ -n "$_uid" ] && [ "$_uid" -ge 10000 ] 2>/dev/null && [ -x "$_SQ" ] && [ -f /data/misc/keystore/persistent.sqlite ]; then
+        _n="$("$_SQ" "file:/data/misc/keystore/persistent.sqlite?immutable=1" "SELECT count(*) FROM keyentry WHERE domain=0 AND namespace=$_uid;" 2>/dev/null)"
+        case "$_n" in ''|0) : ;; *) _ks=true ;; esac
+      fi
+    fi
+    ok "\"keystore\":$_ks" ;;
+
+  keystore-safeguard)
+    # proactive, LOCAL, root-only, keep-last-N snapshot of the keystore (+ backend crypto) while it is
+    # known-good, so a mistake made OUTSIDE VDBackup (a backend switch, a bad config) is undoable. Same
+    # doctrine as the ssaid/packages.xml .bak copies: plaintext under $STATE (0700), deduped by sha so
+    # repeated boots in the same state keep only one entry (history survives), keep the last N.
+    [ "$(cfg .keystore_safeguard)" = false ] && { ok '"skipped":"disabled"'; exit 0; }
+    _TAR="$BIN/tar"; _ZSTD="$BIN/zstd"
+    { [ -x "$_TAR" ] && [ -x "$_ZSTD" ]; } || { ok '"skipped":"no-bins"'; exit 0; }
+    _TH="$("$_TAR" --help 2>&1)"; if echo "$_TH" | grep -q -- '--xattrs'; then _TC="--acls --xattrs --selinux -p"; elif echo "$_TH" | grep -q -- '--selinux'; then _TC="--selinux"; else _TC="-p"; fi
+    _sgd="$STATE/keystore_safeguards"; mkdir -p "$_sgd"; chmod 700 "$_sgd" 2>/dev/null
+    _keep="$(cfg .keystore_safeguard_keep)"; case "$_keep" in ''|null|*[!0-9]*) _keep=3 ;; esac; [ "$_keep" -ge 1 ] 2>/dev/null || _keep=3
+    _kssha="$(sha256sum /data/misc/keystore/persistent.sqlite 2>/dev/null | cut -d' ' -f1)"
+    _newest="$(ls -t "$_sgd"/*.sha 2>/dev/null | head -1)"
+    { [ -n "$_newest" ] && [ -n "$_kssha" ] && [ "$_kssha" = "$(cat "$_newest" 2>/dev/null)" ]; } && { ok '"skipped":"unchanged"'; exit 0; }
+    _sgl="$STAGING/ksg.$$"; : > "$_sgl"
+    for _p in data/misc/keystore data/adb/teesim data/adb/tricky_store; do exec_ns test -e "/$_p" && printf '%s\n' "$_p" >> "$_sgl"; done
+    [ -s "$_sgl" ] || { rm -f "$_sgl"; ok '"skipped":"empty"'; exit 0; }
+    _ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    exec_ns "$_TAR" $_TC -C / -c -T "$_sgl" 2>/dev/null | "$_ZSTD" -q -T0 -c > "$_sgd/$_ts.tar.zst" 2>/dev/null
+    rm -f "$_sgl"
+    [ -s "$_sgd/$_ts.tar.zst" ] || { rm -f "$_sgd/$_ts.tar.zst"; err ERR_BACKUP_TAR "safeguard snapshot failed"; exit 0; }
+    [ -n "$_kssha" ] && printf '%s' "$_kssha" > "$_sgd/$_ts.sha"; keystore_backend > "$_sgd/$_ts.backend"
+    chmod 600 "$_sgd/$_ts".* 2>/dev/null
+    _n=0; for f in $(ls -t "$_sgd"/*.tar.zst 2>/dev/null); do _n=$((_n+1)); [ "$_n" -le "$_keep" ] && continue; b="${f%.tar.zst}"; rm -f "$f" "$b.sha" "$b.backend"; done
+    ok "\"saved\":\"$_ts\",\"backend\":\"$(jstr "$(keystore_backend)")\"" ;;
+
+  keystore-safeguards)
+    # list the proactive safeguards (newest first) for the UI
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    _sgd="$STATE/keystore_safeguards"
+    printf '{"ok":true,"backend":"%s","safeguards":[' "$(jstr "$(keystore_backend)")"
+    first=1
+    for f in $(ls -t "$_sgd"/*.tar.zst 2>/dev/null); do
+      [ -f "$f" ] || continue; [ "$first" = 1 ] || printf ','; first=0
+      b="${f%.tar.zst}"
+      printf '{"ref":"%s","ts":"%s","backend":"%s","size":%s}' "$f" "$(basename "$b")" "$(jstr "$(cat "$b.backend" 2>/dev/null)")" "$(stat -c %s "$f" 2>/dev/null || echo 0)"
+    done
+    printf ']}\n' ;;
+
+  keystore-vault-apply)
+    # boot step (post-fs-data): apply a staged KeyStore vault swap BEFORE keystore2 opens the db.
+    # Atomic same-fs mv; the previous keystore is moved aside (kept one boot) as an extra rollback.
+    _pend="$STATE/ksvault.pending"
+    [ -f "$_pend" ] || exit 0
+    _new="$(cat "$_pend" 2>/dev/null)"; rm -f "$_pend"
+    { [ -n "$_new" ] && [ -d "$_new" ]; } || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged dir missing")"; [ -n "$_new" ] && rm -rf "${_new%/data/misc/keystore}" 2>/dev/null; exit 0; }
+    # integrity gate again at boot: never swap in a db that does not open
+    if [ -f "$_new/persistent.sqlite" ] && [ -x "$SQLITE" ]; then
+      [ "$("$SQLITE" "file:$_new/persistent.sqlite?immutable=1" 'PRAGMA integrity_check;' 2>/dev/null | head -1)" = ok ] \
+        || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged db failed integrity_check, not swapping")"; rm -rf "${_new%/data/misc/keystore}" 2>/dev/null; exit 0; }
+    fi
+    rm -rf /data/misc/.vdks_prev.* 2>/dev/null   # clear a previous boot's aside before making a new one
+    _ks=/data/misc/keystore; _aside="/data/misc/.vdks_prev.$(date -u +%s)"
+    if mv "$_ks" "$_aside" 2>/dev/null; then
+      if mv "$_new" "$_ks" 2>/dev/null; then
+        audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "swapped in staged keystore (previous kept at $_aside)")"
+      else
+        mv "$_aside" "$_ks" 2>/dev/null; audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "swap FAILED, restored previous keystore")"
+      fi
+    else
+      audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "could not move current keystore aside, not swapping")"
+    fi
+    rm -rf "${_new%/data/misc/keystore}" 2>/dev/null   # cleanup staging parent
+    exit 0 ;;
 
   adb-index)
     # the stored verbose file listing of one /data/adb backup, for the restore tree picker
@@ -1284,7 +1433,7 @@ EOF
         permissions:{runtime:((.permissions.runtime|length)//0),
                      granted:([.permissions.runtime[]?|select(.granted)]|length),
                      appops:((.permissions.appops|length)//0),
-                     ssaid:((.permissions.ssaid|length)>0)}, encrypted:$enc, locked:false, unlocked:true}'
+                     ssaid:((.permissions.ssaid|length)>0)}, keystore_secrets:(.summary.keystore_secrets // false), keystore_backend:(.summary.keystore_backend // null), encrypted:$enc, locked:false, unlocked:true}'
     # An encrypted backup keeps its device/items/permissions sealed in manifest.full.age. Without
     # the passphrase the panel shows only the stub-level fields and marks it encrypted (locked); WITH
     # the passphrase (the "show details" button) we decrypt the full manifest and reveal everything,
@@ -1300,7 +1449,7 @@ EOF
         printf '%s' "$(backup_listing "$ref")" | "$JQ" -c --argjson size "${size:-0}" --arg ref "$ref" \
           '{ok:true, ref:$ref, created_at:.created_at, mode:.mode, user_id:0, size:$size,
             package:{name:.package, label:.label, versionName:.versionName, versionCode:.versionCode},
-            device:null, items:null, permissions:null, encrypted:true, locked:.locked, unlocked:false}' 2>/dev/null
+            device:null, items:null, permissions:null, keystore_secrets:(.keystore_secrets // false), keystore_backend:(.keystore_backend // null), encrypted:true, locked:.locked, unlocked:false}' 2>/dev/null
       fi
     else
       "$JQ" -c --argjson size "${size:-0}" --arg ref "$ref" --argjson enc false "$_bi_full" "$m" 2>/dev/null
@@ -1513,12 +1662,12 @@ EOF
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     id="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.id // empty' 2>/dev/null)"
     f="$STATE/dests/$id.json"; [ -f "$f" ] || { err ERR_DEST_NONE "no such destination"; exit 0; }
-    t="$("$JQ" -r '.type // "local"' "$f")"
+    t="$("$JQ" -r '.type // "local"' "$f")"; _lt="$(arg_timeout)"
     case "$t" in
       local)  p="$("$JQ" -r '.path // empty' "$f")"; [ -d "${p:-$(bdir 0)}" ] && ok '"reachable":true' || err ERR_DEST_UNREACH "path not found" ;;
-      rclone) rem="$("$JQ" -r '.remote // empty' "$f")"; "$BIN/rclone" --config "$SECRETS/rclone.conf" lsd "$rem:" >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "rclone remote unreachable" ;;
+      rclone) rem="$("$JQ" -r '.remote // empty' "$f")"; net_ns "$_lt" "$BIN/rclone" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsd "$rem:" >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "rclone remote unreachable" ;;
       restic) restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
-        mkdir -p "$STATE/cache"; XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
+        mkdir -p "$STATE/cache"; net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
       gdrive) cp="ru.vd171.vdbackup"; pm path "$cp" >/dev/null 2>&1 || { err ERR_COMPANION "Google Drive companion not installed"; exit 0; }
         drv="/data/data/$cp/files"; au="$(stat -c %u "/data/data/$cp" 2>/dev/null)"; mkdir -p "$drv" 2>/dev/null
         case "$au" in ''|*[!0-9]*) : ;; *) chown "$au:$au" "$drv" 2>/dev/null ;; esac; restorecon "$drv" 2>/dev/null
@@ -1922,7 +2071,10 @@ EOF
     # folder named by package when the caller knows it (consistent with sysmount-add), else
     # the sanitized apk basename.
     if [ -n "$pkg" ] && [ "$pkg" != null ] && valid_pkg "$pkg" 2>/dev/null; then folder="$pkg"
-    else folder="$(basename "$apk" | sed -e 's/\.[Aa][Pp][Kk]$//' -e 's/[^A-Za-z0-9._-]/_/g')"; [ -n "$folder" ] || folder="apk-$$"; fi
+    else folder="$(basename "$apk" | sed -e 's/\.[Aa][Pp][Kk]$//' -e 's/[^A-Za-z0-9._-]/_/g')"; fi
+    # defense-in-depth: the folder feeds mkdir/rm -rf "$MM/system/$sub/$folder"; never let it be empty
+    # or a traversal (. or ..), which would target the parent and wipe every mount in the container.
+    case "$folder" in ''|.|..) folder="apk-$$" ;; esac
     MM="$SMMOD"
     force="$(printf '%s' "$j" | "$JQ" -r '.force // false' 2>/dev/null)"
     if [ "$force" != true ] && _coll="$(_sysmount_collision "$folder")"; then

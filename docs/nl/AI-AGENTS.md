@@ -49,6 +49,10 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   `{"ok":true,"opid":"..."}` terug en draaien **losgekoppeld** (ze overleven het verdwijnen
   van de aanroeper/WebUI). Pol hun voortgang, ze zijn niet klaar wanneer de aanroep terugkeert.
 - `progress` en `cancel` nemen **base64 van de ruwe opid-tekenreeks**, geen JSON-object.
+- Een voltooide restore kan een niet-fatale `warn` naast `ok:true` meedragen: `WARN_KEYSTORE_SECRETS`
+  (de app bewaart op KeyStore gebaseerde geheimen die een restore niet kan terughalen, de gebruiker moet
+  zich mogelijk opnieuw aanmelden) of `WARN_KEYSTORE_BACKEND_CHANGED` (de KeyStore/KeyMint-backend is sinds
+  de back-up veranderd, dus die geheimen zijn zeker verloren). Toon het, behandel het niet als een mislukking.
 
 Een piepkleine helper voor je shell:
 
@@ -83,7 +87,7 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (opnieuw aanhaken na herverbinden) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | app-lijst / batch base64-pictogrammen |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = de metadata is verzegeld; `locked` = versleuteld en dit apparaat kan zelfs de listing-stub niet lezen, bv. een backup van een ander apparaat, het wordt nog steeds hersteld met de wachtwoordzin) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = de metadata is verzegeld; `locked` = versleuteld en dit apparaat kan zelfs de listing-stub niet lezen, bv. een backup van een ander apparaat, het wordt nog steeds hersteld met de wachtwoordzin; `keystore_secrets` = de app bewaart geheimen achter een Android KeyStore-sleutel die geen enkele back-up kan meenemen; `keystore_backend` = de handtekening van de KeyStore/KeyMint-backend op het moment van de back-up) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` stelt de eigen naam van een back-up (`note`) en vrije `tags` in of wist ze, opgeslagen in een begeleidend bestand dat met de back-up meereist, doorzoekbaar vanuit `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` Android-gebruikers van het apparaat (multi-user). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` submappen van een pad (de bestands-/mapkiezer); geef `files:true` door om ook de bestanden op te sommen, voor invoer die een bestand selecteert. |
@@ -91,6 +95,7 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `path-list` | `{user?}` | `{ok,backups:[...]}` losse map-/bestandsback-ups. |
 | `provenance` | `{}` | audit-manifest van de meegeleverde binaries (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` alle details van één backup (versie, installatiebron, staat, datum, modus, grootte, items, machtigingstellingen, apparaat); voor een versleutelde backup geeft het `encrypted:true` terug met alleen de velden op stub-niveau (het volledige detail is verzegeld en wordt bij herstel gezien, met de wachtwoordzin) |
+| `keystore-info` | `{}` | `{ok,backend}` de handtekening van de actieve KeyStore/KeyMint-backend (bijv. `teesim:77+trickystore`, of `stock`). Van backend wisselen maakt elke sleutel die onder de oude is aangemaakt ongeldig, dus apps met op KeyStore gebaseerde geheimen (logins) worden uitgelogd; gebruik dit om de gebruiker te tonen waar die geheimen van afhangen. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64-PNG uit het manifest (werkt wanneer de app is verwijderd) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref moet onder de backups-map liggen) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` bewaar nieuwste N van een pakket |
@@ -108,6 +113,14 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` herstelt een /data/adb-back-up OVER de live boom, volledig of gekozen sub-paden, met behoud van de context van elk bestand (nooit een algemene chcon), `confirm` schermt het af (losgekoppeld) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` de /data/adb-bestandssysteem-back-ups. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` de opgeslagen uitgebreide bestandslijst van een back-up, voor de herstel-boomkiezer. |
+| `keystore-backup` | `{password}` | `{ok,opid}` maakt een momentopname van de KeyStore van het apparaat (`/data/misc/keystore`) + de crypto van de actieve KeyMint-backend als een geheel, ALTIJD met wachtwoordzin versleuteld (ruw sleutelmateriaal), onder `.keystore/` (losgekoppeld). Herstelmateriaal van het apparaat zodat aan KeyStore gebonden app-logins een wipe kunnen overleven. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` herstelt een kluis. Weigert met `ERR_KS_BACKEND_MISMATCH` als de backend veranderde (de sleutels zouden niet ontcijferen), maakt een momentopname van de huidige keystore voor rollback, en past de wissel toe bij de VOLGENDE herstart (post-fs-data, voordat keystore2 de db opent). Eindigt met `WARN_KS_REBOOT`. `confirm` schermt het af (losgekoppeld). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` de lokale kluis-back-ups + de backend die nu draait. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` maakt een proactieve, lokale, alleen-root, keep-last-N bekend-goede momentopname van de keystore (+ backend-crypto), ontdubbeld per sha. Bij het opstarten uitgevoerd door `service.sh`; uit te schakelen via config `keystore_safeguard=false`, diepte via `keystore_safeguard_keep` (standaard 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` de proactieve beveiligingen (nieuwste eerst). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` herstelt een beveiliging (zelfde backend-poort + rollback + herstart-toepassing als `keystore-restore`). Eindigt met `WARN_KS_REBOOT` (losgekoppeld). |
+| `keystore-info` | `{}` | `{ok,backend}` (ook hierboven vermeld) de handtekening van de actieve KeyStore/KeyMint-backend. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` alleen-lezen voorcontrole: of een geïnstalleerde app op KeyStore gebaseerde geheimen bewaart (een `shared_prefs`-markering of een `keystore2`-sleutel voor zijn uid), zodat de back-updialoog kan waarschuwen vóór de back-up, niet alleen achteraf in de details van de back-up. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | koppel een geïnstalleerde app als system-app aan (systemless submodule, live via NoMount anders volgende boot); `priv:true` serveert hem vanuit `/system/priv-app` en schrijft zijn privapp-permissions-allowlist automatisch weg. Geeft `ERR_ALREADY_MOUNTED` terug (met `by` en `sub`) wanneer het pakket al is gekoppeld; geef `force:true` door om het te vervangen. |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` gezondheid van elke mount (alle, of één): `ctx_ok` is het SELinux `system_file`-label dat PMS nodig heeft, `mounted_system` geeft aan of PMS hem al vanuit `/system` serveert, `reboot_pending` is wachten op een herstart. De installatiebron (verrader) wordt gecontroleerd door `install-source-status` |
@@ -411,6 +424,32 @@ keer, `adb-du` voor de grootte van een map op aanvraag).
   tonen, de UI-selectie wordt volledig uitgedrukt via `paths` (een volledig aangevinkte map is één pad;
   een deels aangevinkte daalt af naar zijn aangevinkte kinderen, dus er is geen exclude-lijst nodig).
 - `adb-restore` vereist `"confirm": true` (zware-frictie-afscherming), beide draaien losgekoppeld, pol `progress`.
+
+### `keystore-*` (KeyStore-kluis)
+
+Apps bewaren geheimen (logins, tokens) achter Android KeyStore-sleutels waarvan de wrapping-root in de
+KeyMint-backend leeft (een hardware-TEE, of een softwaremodule zoals TEESimulator/OhMyKeymint/TrickyStore),
+NIET in de datamap van de app, dus een gewone app-back-up kan ze nooit meenemen. Op een software-backend staat
+die root op schijf, dus `keystore-backup` maakt een momentopname van `/data/misc/keystore` + de crypto van de
+actieve backend als een geheel en `keystore-restore` zet ze terug op DEZELFDE backend om die logins na een wipe
+te herstellen.
+
+- **Altijd versleuteld:** de kluis is ruw sleutelmateriaal, dus `keystore-backup` weigert zonder een
+  wachtwoordzin en versleutelt met age.
+- **Backend-poort:** `keystore-restore` weigert met `ERR_KS_BACKEND_MISMATCH` wanneer de huidige backend
+  (zie `keystore-info`) verschilt van die vastgelegd op het moment van de back-up, omdat de sleutels niet
+  zouden ontcijferen onder een andere KeyMint-root.
+- **Omkeerbaar + bij opstart toegepast:** voordat er iets verandert maakt het een momentopname van de huidige
+  keystore naar `.keystore_rollback/` (nooit automatisch verwijderd), controleert dat de klaargezette db opent
+  (`PRAGMA integrity_check`), en wapent een wissel die `post-fs-data.sh` bij de volgende opstart toepast
+  VOORDAT keystore2 de db opent (hem live overschrijven zou hem beschadigen). De operatie eindigt met
+  `WARN_KS_REBOOT`; herstart om toe te passen.
+- **Proactieve beveiligingen:** `keystore-safeguard` (bij het opstarten uitgevoerd door `service.sh`, uit te
+  schakelen via config `keystore_safeguard=false`) bewaart een lokale, alleen-root, keep-last-N bekend-goede
+  momentopname, ontdubbeld per sha, zodat een fout gemaakt BUITEN VDBackup (een backend-wissel) ongedaan te
+  maken is via `keystore-safeguard-restore` zonder eerst een handmatige kluis-back-up te hebben gemaakt.
+  Zelfde doctrine als de `.bak`-veiligheidskopieën van `ssaid`/`packages.xml`, die `xml_edit` al schrijft vóór
+  elke systeem-XML-bewerking.
 
 ### `update-check`
 

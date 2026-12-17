@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   và chạy **tách rời (detached)** (chúng sống sót khi trình gọi/WebUI biến mất). Hãy thăm dò
   tiến trình của chúng, chúng chưa xong khi lệnh trả về.
 - `progress` và `cancel` nhận **base64 của chuỗi opid thô**, không phải một đối tượng JSON.
+- Một lần khôi phục đã hoàn tất có thể mang theo một `warn` không nghiêm trọng bên cạnh `ok:true`: `WARN_KEYSTORE_SECRETS` (ứng dụng giữ các bí mật dựa trên KeyStore mà một lần khôi phục không thể mang về, người dùng có thể cần đăng nhập lại) hoặc `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint đã thay đổi kể từ bản sao lưu, nên các bí mật đó chắc chắn đã mất). Hãy nêu rõ nó ra, đừng coi nó là một thất bại.
 
 Một trình trợ giúp nhỏ cho shell của bạn:
 
@@ -83,7 +84,7 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (gắn lại sau khi kết nối lại) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | danh sách ứng dụng / lô biểu tượng base64 |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = siêu dữ liệu được niêm phong; `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = siêu dữ liệu được niêm phong; `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu; `keystore_secrets` = ứng dụng giữ các bí mật sau một khóa Android KeyStore mà không bản sao lưu nào có thể mang theo; `keystore_backend` = chữ ký của backend KeyStore/KeyMint tại thời điểm sao lưu) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` đặt hoặc xóa tên tùy chỉnh của một bản sao lưu (`note`) và các `tags` tự do, được lưu trong một tệp đi kèm di chuyển cùng bản sao lưu, có thể tìm kiếm từ `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` người dùng Android của thiết bị (đa người dùng). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` thư mục con của một đường dẫn (bộ chọn tệp/thư mục); truyền `files:true` để liệt kê cả các tệp, cho các ô nhập chọn một tệp. |
@@ -91,6 +92,7 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `path-list` | `{user?}` | `{ok,backups:[...]}` sao lưu thư mục/tệp độc lập. |
 | `provenance` | `{}` | tệp kê khai kiểm toán các nhị phân đi kèm (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` toàn bộ chi tiết của một bản sao lưu (phiên bản, nguồn cài đặt, trạng thái, ngày, chế độ, kích thước, mục, số lượng quyền, thiết bị); với một bản sao lưu đã mã hóa, nó trả về `encrypted:true` chỉ với các trường mức stub (chi tiết đầy đủ được niêm phong và thấy khi khôi phục, bằng cụm mật khẩu) |
+| `keystore-info` | `{}` | `{ok,backend}` chữ ký của backend KeyStore/KeyMint đang hoạt động (ví dụ `teesim:77+trickystore`, hoặc `stock`). Việc đổi backend làm vô hiệu mọi khóa được tạo dưới cái cũ, nên các ứng dụng có bí mật dựa trên KeyStore (các lần đăng nhập) bị đăng xuất; dùng cái này để cho người dùng thấy các bí mật đó phụ thuộc vào điều gì. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 từ manifest (hoạt động cả khi ứng dụng đã bị gỡ cài đặt) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref phải nằm dưới thư mục backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` giữ N bản mới nhất của một gói |
@@ -108,6 +110,14 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` khôi phục một bản sao lưu /data/adb ĐÈ LÊN cây đang hoạt động, toàn bộ hoặc các sub-path đã chọn, giữ nguyên ngữ cảnh của từng tệp (không bao giờ dùng chcon toàn cục), `confirm` canh gác nó (tách rời) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` các bản sao lưu hệ thống tệp /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` danh sách tệp chi tiết đã lưu của một bản sao lưu, cho bộ chọn cây khôi phục. |
+| `keystore-backup` | `{password}` | `{ok,opid}` ảnh chụp KeyStore của thiết bị (`/data/misc/keystore`) + crypto của backend KeyMint đang hoạt động như một khối, LUÔN được mã hóa bằng cụm mật khẩu (vật liệu khóa thô), dưới `.keystore/` (tách rời). Vật liệu khôi phục thiết bị để các lần đăng nhập ứng dụng gắn với KeyStore sống sót qua một lần xóa sạch. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` khôi phục một kho. Từ chối với `ERR_KS_BACKEND_MISMATCH` nếu backend đã thay đổi (khóa sẽ không giải mã được), chụp ảnh keystore hiện tại để hoàn tác, và áp dụng việc hoán đổi ở lần khởi động lại TIẾP THEO (post-fs-data, trước khi keystore2 mở cơ sở dữ liệu). Kết thúc với `WARN_KS_REBOOT`. `confirm` kiểm soát nó (tách rời). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` các bản sao lưu kho cục bộ + backend đang chạy bây giờ. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` tạo một ảnh chụp đã-biết-tốt chủ động, cục bộ, chỉ-root, giữ-N-mới-nhất của keystore (+ crypto của backend), khử trùng lặp theo sha. Chạy khi khởi động bởi `service.sh`; tắt qua config `keystore_safeguard=false`, độ sâu qua `keystore_safeguard_keep` (mặc định 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` các bản bảo vệ chủ động (mới nhất trước). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` khôi phục một bản bảo vệ (cùng cổng backend + hoàn tác + áp-dụng-khi-khởi-động như `keystore-restore`). Kết thúc với `WARN_KS_REBOOT` (tách rời). |
+| `keystore-info` | `{}` | `{ok,backend}` (cũng được liệt kê ở trên) chữ ký của backend KeyStore/KeyMint đang hoạt động. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` kiểm tra trước chỉ đọc: liệu một ứng dụng đã cài có giữ bí mật dựa trên KeyStore hay không (một dấu `shared_prefs` hoặc một khóa `keystore2` cho uid của nó), để hộp thoại sao lưu có thể cảnh báo trước khi sao lưu, không chỉ trong chi tiết của bản sao lưu sau đó. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | gắn một ứng dụng đã cài làm ứng dụng hệ thống (mô-đun con không-hệ-thống, trực tiếp qua NoMount, nếu không thì ở lần khởi động kế tiếp); `priv:true` phục vụ nó từ `/system/priv-app` và tự động ghi danh sách cho phép privapp-permissions của nó. Trả về `ERR_ALREADY_MOUNTED` (kèm `by` và `sub`) khi gói đã được gắn; truyền `force:true` để thay thế nó |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` tình trạng của mỗi lần gắn (tất cả, hoặc một): `ctx_ok` là nhãn SELinux `system_file` mà PMS cần, `mounted_system` là liệu PMS đã phục vụ nó từ `/system` hay chưa, `reboot_pending` là đang chờ khởi động lại. Nguồn cài đặt (dấu hiệu nhận biết) được kiểm tra bởi `install-source-status` |
@@ -409,6 +419,15 @@ cấp, `adb-du` cho kích thước của một thư mục theo yêu cầu).
   nó, lựa chọn UI được biểu đạt hoàn toàn qua `paths` (một thư mục được chọn đầy đủ là một path, một
   thư mục được chọn một phần sẽ đi xuống các con được chọn của nó, nên không cần danh sách exclude).
 - `adb-restore` yêu cầu `"confirm": true` (cổng ma sát cao), cả hai đều chạy tách rời, thăm dò `progress`.
+
+### `keystore-*` (kho KeyStore)
+
+Các ứng dụng giữ bí mật (các lần đăng nhập, token) sau những khóa Android KeyStore mà gốc bọc của chúng nằm trong backend KeyMint (một TEE phần cứng, hoặc một module phần mềm như TEESimulator/OhMyKeymint/TrickyStore), KHÔNG nằm trong thư mục dữ liệu của ứng dụng, nên một bản sao lưu ứng dụng thông thường không bao giờ có thể mang chúng theo. Trên một backend phần mềm, gốc đó nằm trên đĩa, nên `keystore-backup` chụp ảnh `/data/misc/keystore` + crypto của backend đang hoạt động như một khối và `keystore-restore` đặt chúng trở lại trên CÙNG một backend để khôi phục các lần đăng nhập đó sau một lần xóa sạch.
+
+- **Luôn được mã hóa:** kho là vật liệu khóa thô, nên `keystore-backup` từ chối nếu không có cụm mật khẩu và mã hóa bằng age.
+- **Cổng backend:** `keystore-restore` từ chối với `ERR_KS_BACKEND_MISMATCH` khi backend hiện tại (xem `keystore-info`) khác với backend được ghi lại lúc sao lưu, vì các khóa sẽ không giải mã được dưới một gốc KeyMint khác.
+- **Có thể hoàn tác + áp dụng khi khởi động:** trước khi bất cứ thứ gì thay đổi, nó chụp ảnh keystore hiện tại vào `.keystore_rollback/` (không bao giờ bị tự động xóa), xác minh rằng cơ sở dữ liệu đã được dàn dựng mở được (`PRAGMA integrity_check`), và chuẩn bị một việc hoán đổi mà `post-fs-data.sh` áp dụng ở lần khởi động tiếp theo TRƯỚC KHI keystore2 mở cơ sở dữ liệu (ghi đè nó khi đang chạy sẽ làm hỏng nó). Thao tác kết thúc với `WARN_KS_REBOOT`; khởi động lại để áp dụng.
+- **Các bản bảo vệ chủ động:** `keystore-safeguard` (chạy khi khởi động bởi `service.sh`, tắt qua config `keystore_safeguard=false`) giữ một ảnh chụp đã-biết-tốt cục bộ, chỉ-root, giữ-N-mới-nhất, khử trùng lặp theo sha, nên một sai lầm thực hiện BÊN NGOÀI VDBackup (một lần đổi backend) có thể hoàn tác qua `keystore-safeguard-restore` mà không cần đã tạo một bản sao lưu kho thủ công trước. Cùng học thuyết với các bản sao an toàn `.bak` của `ssaid`/`packages.xml`, mà `xml_edit` đã ghi trước mỗi lần chỉnh sửa system-XML.
 
 ### `update-check`
 

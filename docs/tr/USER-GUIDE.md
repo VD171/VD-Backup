@@ -50,6 +50,8 @@ gereken hiçbir şey yoktur.
   - [5.6 Özel yedekler (mesajlar, arama günlüğü, Wi-Fi, Bluetooth, takvim, duvar kağıdı, DNS, sistem ayarları)](#56-özel-yedekler-mesajlar-arama-günlüğü-wi-fi-bluetooth-takvim-duvar-kağıdı-dns-sistem-ayarları)
   - [5.7 Bağımsız klasör ve dosya yedekleri](#57-bağımsız-klasör-ve-dosya-yedekleri)
   - [5.8 Sistem dosyaları (/data/adb)](#58-sistem-dosyaları-dataadb)
+  - [5.9 Cihaza bağlı uygulama sırları (KeyStore)](#59-cihaza-bağlı-uygulama-sırları-keystore)
+  - [5.10 KeyStore kasası (gelişmiş)](#510-keystore-kasası-gelişmiş)
 - [6. Bir yedeği geri yükleme](#6-bir-yedeği-geri-yükleme)
 - [7. Hedefler: yerel ve uzak](#7-hedefler-yerel-ve-uzak)
   - [7.1 Ayarlarınızı yedekleme](#71-ayarlarınızı-yedekleme)
@@ -186,7 +188,7 @@ WebUI birkaç sekmeye düzenlenmiştir:
   (varsayılan sıkıştırma, doğrulama açık/kapalı, varsayılan şifreleme), bulut aktarımları
   için ağ politikası (bkz. [bölüm 7](#7-hedefler-yerel-ve-uzak)), otomatik yedekleme ve hariç tutulan
   uygulamalar listesi, kurulum kaynağı seçeneği, şifreleme anahtarı ve zamanlama. Açık/kapalı ayarları Android tarzı aç/kapat anahtarları kullanır.
-- **Hakkında**: sürüm, bağlantılar, kardeş projeler (See also), paketlenmiş ikili dosya
+- **Hakkında**: sürüm, bağlantılar, ilgili VD modülleri (See also), paketlenmiş ikili dosya
   denetim manifestosu ve daha yeni bir sürümün yayınlanıp yayınlanmadığını (sürüm notlarıyla
   birlikte) bildiren bir **Güncellemeleri denetle** eylemi. Her güncellemeyi, modülü flaşladığınız gibi
   root yöneticiniz üzerinden kurarsınız.
@@ -391,6 +393,24 @@ root kurulumunuzu bir silme işlemi veya bir ROM değişikliği boyunca taşıya
   yazmadan önce VDBackup, tam olarak dokunacağı yolların, `/data/adb` dışında tutulan bir geri alma
   anlık görüntüsünü alır, böylece geri yükleme geri alınabilir ve o anlık görüntü alınamazsa geri
   yükleme kurtarılamaz biçimde üzerine yazmak yerine durur.
+
+### 5.9 Cihaza bağlı uygulama sırları (KeyStore)
+
+Bazı uygulamalar en hassas verilerini, oturumları, token'ları, oturum anahtarlarını bir **Android KeyStore** anahtarının arkasında tutar. O anahtar, cihazın güvenli donanımında (veya onu sağlayan modülde), **uygulamanın veri klasörünün dışında** bulunur ve dışa aktarılamaz, dolayısıyla **hiçbir yedekleme aracı onu taşıyamaz**, VDBackup dahil. Şifreli oturum verileri yedektedir, ama onların kilidini açan anahtar değildir.
+
+VDBackup bu uygulamaları algılar (AndroidX EncryptedSharedPreferences'ı, flutter_secure_storage'ı ve bir KeyStore anahtarına sahip her uygulamayı tanır) ve yedeği, yedeğin ayrıntılarında bir **KeyStore sırları** rozetiyle işaretler. Böyle bir yedeği geri yüklediğinizde her şey geri yazılır, ama tam da o sırlar geri yüklenen kurulumda çözülmeyebilir, bu yüzden **uygulamada yeniden oturum açmanız gerekebilir**. Bu, Android'in KeyStore'unun bir sınırlamasıdır, bir yedekleme başarısızlığı değil.
+
+Anahtar iki durumda kalıcı olarak kaybolur: uygulama **yeniden kurulursa** ya da **KeyStore arka ucu değişirse**. Root'lanmış bir cihazda arka uç TEESimulator, TrickyStore veya OhMyKeymint gibi bir modül olabilir; **bunlar arasında geçiş yapmak, bir öncekinin altında yapılan her anahtarı geçersiz kılar**, bu da sadece geri yüklediğinizi değil, KeyStore tabanlı sırları olan her uygulamanın oturumunu kapatır. Bu yedekten bu yana olduysa, geri yükleme bunu açıkça söyler. Bu oturumları bir silme veya ROM değişikliği boyunca korumak için, **bir arka uç sabitleyin ve onu değiştirmeyin** ve arka ucun kendi yapılandırmasını ve ürettiği anahtarları cihazın keystore'uyla birlikte yedekleyin.
+
+### 5.10 KeyStore kasası (gelişmiş)
+
+Bölüm 5.9, KeyStore'a bağlı oturumların neden sıradan bir geri yüklemeyi atlatamadığını açıklar: onları açan anahtar uygulamada değil, cihazın KeyMint arka ucunda bulunur. Bir **yazılım** KeyMint arka ucunda (TEESimulator, OhMyKeymint veya TrickyStore gibi bir root modülü) o anahtar materyali disktedir, bu yüzden VDBackup onun anlık görüntüsünü alıp geri koyabilir. İşte bu **KeyStore kasası**, /data/adb ile birlikte gelişmiş bölümün altında.
+
+- **Kasayı yedekleyin.** Cihazın keystore'unun (`/data/misc/keystore`) etkin arka ucun kendi kriptosuyla birlikte anlık görüntüsünü alır. Bu ham anahtar materyali olduğu için kasa seçtiğiniz bir parola ifadesiyle **her zaman şifrelidir**. Panel, kasanın neye bağlı olduğunu bilmeniz için **etkin arka ucu** gösterir.
+- **Kasayı geri yükleyin.** Yalnızca kasanın oluşturulduğu **aynı arka uçta** çalışır; arka uç değiştiyse VDBackup reddeder ve size söyler, çünkü anahtarların artık şifresi çözülemezdi. Geri yükleme **bir sonraki yeniden başlatmada uygulanır** (sistem keystore'u açmadan önce yerine takılır, böylece canlı veritabanı asla altından üzerine yazılmaz) ve mevcut keystore'un **önce anlık görüntüsü alınır**, böylece geri yükleme geri alınabilir.
+- **Otomatik koruma kopyaları.** Manuel bir kasa yedeği olmadan bile korunmanız için VDBackup, keystore'un önyüklemede otomatik olarak alınan (yalnızca değiştiğinde yenisi) küçük bir **bilinen-iyi anlık görüntü** halkası tutar. VDBackup dışında bir hata, örneğin KeyMint arka ucunu değiştirmek, uygulamalarınızın oturumunu kapatırsa, hatadan **önceki** koruma kopyasını tarihe göre geri yükleyin. Tercih ederseniz bunu Ayarlar'da kapatın; hafiftir (tekilleştirilmiş, son-N-tut).
+
+Bu, VDBackup'ın düzenlediği diğer hassas sistem dosyalarına zaten uyguladığı aynı güvenlik doktrinidir: `settings_ssaid.xml` ve `packages.xml`'in bayt-tam bir yedek kopyası herhangi bir değişiklikten **önce** yazılır ve saklanır, böylece o düzenlemeler de geri alınabilir.
 
 ## 6. Bir yedeği geri yükleme
 

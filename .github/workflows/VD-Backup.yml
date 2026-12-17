@@ -137,22 +137,9 @@ jobs:
       # any version bump), so no manual follow-up is ever pending after a release, including
       # the no-bump path. Authored as github-actions[bot] so every CI-made commit is auditably
       # distinct from a human VD171 commit (owner HARD rule; the gh release is already the bot).
-      - name: Commit release changes
-        run: |
-          git config user.name  'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # Never commit the CI-injected OAuth client id: it belongs only in the built APK,
-          # not in the tree. Restore the placeholder before the blanket artifact commit so
-          # "git commit -am" cannot sweep the real id onto the public branch.
-          git checkout -- companion/app/src/main/res/values/oauth.xml 2>/dev/null || true
-          # Stage NEW screenshot dirs too (git commit -am only catches tracked files): a newly
-          # added language, e.g. uk, has an untracked docs/screenshots/<lang>/ that -am would miss.
-          git add docs/screenshots module/update-mmrl.json \
-                  module/update-universal-lite.json module/update-arm64-v8a.json \
-                  module/update-armeabi-v7a.json module/update-x86.json module/update-x86_64.json 2>/dev/null || true
-          git commit -am "Release ${{ steps.v.outputs.name }} (assets, screenshots, update.json)" || true
-          git push || true
-
+      # Publish the release BEFORE committing the version bump + feeds, so a failed publish can never
+      # leave main advertising a tag whose zipUrl 404s (the in-app updater / MMRL / raw per-ABI feeds
+      # would offer an update that cannot be downloaded). Mirrors the bin-refresh ordering.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,18 +151,24 @@ jobs:
           # the per-file .sha256 companions inside each zip stay the integrity gate). The same
           # generator the notes-refresh workflow calls, so a build and a refresh match.
           sh .github/scripts/release-notes-body.sh "$VER" > release-notes.md
-          # Idempotent: drop any existing release/tag for this version first.
-          gh release delete "$VER" -y --cleanup-tag || true
-          gh release create "$VER" \
-            "VD-Backup-${VER}-universal-full.zip" \
-            "VD-Backup-${VER}-universal-lite.zip" \
-            "VD-Backup-${VER}-arm64-v8a-full.zip" \
-            "VD-Backup-${VER}-armeabi-v7a-full.zip" \
-            "VD-Backup-${VER}-x86-full.zip" \
-            "VD-Backup-${VER}-x86_64-full.zip" \
-            assets-${VER}-*.tar.zst \
-            --title "VDBackup ${VER}" \
-            --notes-file release-notes.md
+          # Idempotent AND immutable-safe: never delete+recreate. With immutable releases a delete
+          # burns the version (the re-create is refused 422 and the tag is gone for good). If this
+          # version is already published (a re-run after a mid-publish failure), leave it untouched;
+          # to ship a fix, bump the patch (vX.Y -> vX.Y.1), never recreate the same tag.
+          if gh release view "$VER" >/dev/null 2>&1; then
+            echo "::notice::release $VER already published; leaving it untouched (bump the patch to republish)"
+          else
+            gh release create "$VER" \
+              "VD-Backup-${VER}-universal-full.zip" \
+              "VD-Backup-${VER}-universal-lite.zip" \
+              "VD-Backup-${VER}-arm64-v8a-full.zip" \
+              "VD-Backup-${VER}-armeabi-v7a-full.zip" \
+              "VD-Backup-${VER}-x86-full.zip" \
+              "VD-Backup-${VER}-x86_64-full.zip" \
+              assets-${VER}-*.tar.zst \
+              --title "VDBackup ${VER}" \
+              --notes-file release-notes.md
+          fi
 
       # Auditability guard (owner HARD rule): every release MUST be
       # published by github-actions[bot], never a human account. GH_TOKEN above is github.token (the
@@ -190,5 +183,29 @@ jobs:
           if [ "$author" != "github-actions[bot]" ]; then
             echo "::error::Release $VER was authored by '$author', not github-actions[bot], auditability rule violated. The release step must use github.token, never a user PAT."
             exit 1
+          fi
+
+      # Commit the release artifacts (regenerated screenshots, filled update.json and any version
+      # bump) AFTER the release is live, so no manual follow-up is ever pending, including the
+      # no-bump path. Authored as github-actions[bot] so every CI-made commit is auditably distinct
+      # from a human VD171 commit (owner HARD rule; the gh release is already the bot).
+      - name: Commit release changes
+        run: |
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Never commit the CI-injected OAuth client id: it belongs only in the built APK,
+          # not in the tree. Restore the placeholder before the blanket artifact commit so
+          # "git commit -am" cannot sweep the real id onto the public branch.
+          git checkout -- companion/app/src/main/res/values/oauth.xml 2>/dev/null || true
+          # Stage NEW screenshot dirs too (git commit -am only catches tracked files): a newly
+          # added language, e.g. uk, has an untracked docs/screenshots/<lang>/ that -am would miss.
+          git add docs/screenshots module/update-mmrl.json \
+                  module/update-universal-lite.json module/update-arm64-v8a.json \
+                  module/update-armeabi-v7a.json module/update-x86.json module/update-x86_64.json 2>/dev/null || true
+          # A no-bump release may have nothing to commit (commit returns non-zero); only then skip the
+          # push. When there IS a commit, the push must fail the job loudly: a swallowed push would
+          # leave the live per-ABI feeds pointing at the old version while the release is already out.
+          if git commit -am "Release ${{ steps.v.outputs.name }} (assets, screenshots, update.json)"; then
+            git push
           fi
           echo "Release author verified: github-actions[bot]"

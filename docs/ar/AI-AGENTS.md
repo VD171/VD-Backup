@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   فورا وتعمل **منفصلة** (تبقى حية حتى لو اختفى المستدعي أو الـ WebUI). استطلع
   تقدمها؛ فهي لم تنتهِ عندما يعود النداء.
 - يأخذ `progress` و`cancel` قيمة **base64 لسلسلة opid الخام**، لا كائن JSON.
+- قد تحمل استعادة منتهية `warn` غير قاتل إلى جانب `ok:true`: `WARN_KEYSTORE_SECRETS` (يحتفظ التطبيق بأسرار مستندة إلى KeyStore لا تستطيع الاستعادة إرجاعها، وقد يحتاج المستخدم إلى تسجيل الدخول من جديد) أو `WARN_KEYSTORE_BACKEND_CHANGED` (تغيّرت واجهة KeyStore/KeyMint الخلفية منذ النسخة الاحتياطية، فتلك الأسرار مفقودة حتماً). أظهِره، ولا تعامله كإخفاق.
 
 مساعد صغير لصدفتك:
 
@@ -83,7 +84,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (إعادة الارتباط بعد إعادة الاتصال) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | قائمة التطبيقات / أيقونات base64 بالدفعة |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = البيانات الوصفية محكمة الإغلاق؛ `locked` = مشفّرة وهذا الجهاز لا يستطيع قراءة حتى كعب السرد، مثل نسخة احتياطية من جهاز آخر, وتظل قابلة للاستعادة بعبارة المرور) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = البيانات الوصفية محكمة الإغلاق؛ `locked` = مشفّرة وهذا الجهاز لا يستطيع قراءة حتى كعب السرد، مثل نسخة احتياطية من جهاز آخر, وتظل قابلة للاستعادة بعبارة المرور؛ `keystore_secrets` = يحتفظ التطبيق بأسرار خلف مفتاح Android KeyStore لا تستطيع أي نسخة احتياطية حمله؛ `keystore_backend` = توقيع واجهة KeyStore/KeyMint الخلفية وقت النسخ الاحتياطي) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` يضبط أو يمسح الاسم المخصّص لنسخة احتياطية (`note`) و`tags` الحرة؛ مُخزَّنة في ملف جانبي يرافق النسخة الاحتياطية، وقابلة للبحث من `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` مستخدمو أندرويد في الجهاز (متعدد المستخدمين). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` المجلدات الفرعية لمسار (منتقي الملفات/المجلدات)؛ مرّر `files:true` لإدراج الملفات أيضا، للمدخلات التي تختار ملفا. |
@@ -91,6 +92,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `path-list` | `{user?}` | `{ok,backups:[...]}` نسخ احتياطية مستقلة لمجلد/ملف. |
 | `provenance` | `{}` | بيان تدقيق الثنائيات المضمَّنة (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` تفاصيل نسخة احتياطية واحدة كاملة (الإصدار، مصدر التثبيت، الحالة، التاريخ، الوضع، الحجم، العناصر، أعداد الأذونات، الجهاز)؛ وبالنسبة لنسخة احتياطية مشفّرة تُرجع `encrypted:true` مع حقول مستوى الكعب فقط (التفاصيل الكاملة محكمة الإغلاق وتظهر عند الاستعادة بعبارة المرور) |
+| `keystore-info` | `{}` | `{ok,backend}` توقيع واجهة KeyStore/KeyMint الخلفية الفعّالة (مثل `teesim:77+trickystore`، أو `stock`). تبديل الواجهة الخلفية يُبطل كل مفتاح سُكّ تحت القديمة، فتُسجَّل التطبيقات ذات الأسرار المستندة إلى KeyStore (تسجيلات الدخول) خروجها؛ استخدم هذا لتُظهر للمستخدم ما تعتمد عليه تلك الأسرار. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG من البيان (يعمل عندما يكون التطبيق غير مثبّت) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (يجب أن يكون ref ضمن دليل النسخ الاحتياطية) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` الاحتفاظ بأحدث N من حزمة |
@@ -108,6 +110,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` استعادة نسخة /data/adb فوق الشجرة الحية, كليا أو المسارات الفرعية المختارة, مع الحفاظ على سياق كل ملف (ليس chcon شاملا أبدا)؛ `confirm` يفعّلها (منفصل) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` نسخ نظام ملفات /data/adb الاحتياطية. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` قائمة ملفات مخزنة مسهبة لنسخة، لمنتقي شجرة الاستعادة. |
+| `keystore-backup` | `{password}` | `{ok,opid}` يأخذ لقطة من KeyStore الجهاز (`/data/misc/keystore`) + تعمية الواجهة الخلفية KeyMint النشطة كوحدة واحدة، مُشفّرة دائما بعبارة مرور (مادة مفاتيح خام)، تحت `.keystore/` (منفصل). مادة استرداد للجهاز كي تنجو تسجيلات دخول التطبيقات المرتبطة بـ KeyStore من المسح. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` يستعيد خزنة. يرفض بـ `ERR_KS_BACKEND_MISMATCH` إذا تغيّرت الواجهة الخلفية (لن تُفكّ المفاتيح)، يأخذ لقطة من مخزن المفاتيح الحالي للتراجع، ويطبّق التبديل عند إعادة التشغيل التالية (post-fs-data، قبل أن يفتح keystore2 قاعدة البيانات db). ينتهي بـ `WARN_KS_REBOOT`. `confirm` يفعّله (منفصل). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` نسخ الخزنة المحلية + الواجهة الخلفية العاملة الآن. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` يصنع لقطة استباقية محلية بصلاحية الروت فقط keep-last-N بحالة جيدة معروفة لمخزن المفاتيح (+ تعمية الواجهة الخلفية)، مُزال التكرار بـ sha. يُشغّل عند الإقلاع بواسطة `service.sh`؛ إلغاء الاشتراك عبر الإعداد `keystore_safeguard=false`، والعمق عبر `keystore_safeguard_keep` (الافتراضي 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` اللقطات الاستباقية (الأحدث أولا). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` يستعيد لقطة استباقية (نفس حاجز الواجهة الخلفية + التراجع + التطبيق عند الإقلاع مثل `keystore-restore`). ينتهي بـ `WARN_KS_REBOOT` (منفصل). |
+| `keystore-info` | `{}` | `{ok,backend}` (مُدرج أيضا أعلاه) توقيع الواجهة الخلفية KeyStore/KeyMint النشطة. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` فحص مسبق للقراءة فقط: ما إذا كان تطبيق مثبّت يحتفظ بأسرار مستندة إلى KeyStore (علامة `shared_prefs` أو مفتاح `keystore2` لـ uid الخاص به)، حتى يتمكّن حوار النسخ الاحتياطي من التحذير قبل النسخ، لا في تفاصيل النسخة بعده فقط. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | تركيب تطبيق مثبّت كتطبيق نظام (وحدة فرعية بلا نظام؛ حي عبر NoMount وإلا في الإقلاع التالي)؛ `priv:true` يخدمه من `/system/priv-app` ويكتب تلقائيا قائمة سماح privapp-permissions الخاصة به. يُرجِع `ERR_ALREADY_MOUNTED` (مع `by` و`sub`) حين تكون الحزمة مُركَّبة بالفعل؛ مرّر `force:true` لاستبدالها |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` صحة كل تركيب (الكل أو واحد): `ctx_ok` هو تسمية SELinux `system_file` التي يحتاجها PMS، و`mounted_system` هو ما إذا كان PMS يخدمه بالفعل من `/system`، و`reboot_pending` هو انتظار إعادة الإقلاع. مصدر التثبيت (العلامة الكاشفة) يُفحَص عبر `install-source-status` |
@@ -395,6 +405,15 @@ Mirror، نسخ/استعادة لقطة `restic` البعيدة، استعادة
   الواجهة بالكامل عبر `paths` (المجلد المحدد بالكامل مسار واحد؛ والمحدد جزئيا ينزل إلى أبنائه
   المحددين، فلا حاجة لقائمة استثناء).
 - يتطلب `adb-restore` القيمة `"confirm": true` (حاجز احتكاك عالٍ)؛ كلاهما يعمل منفصلا، استطلع `progress`.
+
+### `keystore-*` (خزنة KeyStore)
+
+تحتفظ التطبيقات بالأسرار (تسجيلات الدخول والرموز) خلف مفاتيح Android KeyStore التي يعيش جذر تغليفها في الواجهة الخلفية KeyMint (عتاد TEE، أو وحدة برمجية مثل TEESimulator/OhMyKeymint/TrickyStore)، لا في مجلد بيانات التطبيق، لذا لا تستطيع نسخة احتياطية عادية للتطبيق حملها أبدا. على واجهة خلفية برمجية يكون ذلك الجذر على القرص، لذا يأخذ `keystore-backup` لقطة من `/data/misc/keystore` + تعمية الواجهة الخلفية النشطة كوحدة واحدة، ويعيدها `keystore-restore` إلى الواجهة الخلفية نفسها لاسترداد تلك التسجيلات بعد المسح.
+
+- **مُشفّرة دائما:** الخزنة مادة مفاتيح خام، لذا يرفض `keystore-backup` دون عبارة مرور ويُشفّر بـ age.
+- **حاجز الواجهة الخلفية:** يرفض `keystore-restore` بـ `ERR_KS_BACKEND_MISMATCH` عندما تختلف الواجهة الخلفية الحالية (انظر `keystore-info`) عن المسجّلة وقت النسخ، لأن المفاتيح لن تُفكّ تحت جذر KeyMint مختلف.
+- **قابل للتراجع + يُطبّق عند الإقلاع:** قبل أن يتغيّر أي شيء يأخذ لقطة من مخزن المفاتيح الحالي إلى `.keystore_rollback/` (لا يُحذف تلقائيا أبدا)، ويتحقّق من أن قاعدة البيانات db المُجهّزة تفتح (`PRAGMA integrity_check`)، ويُسلّح تبديلا يطبّقه `post-fs-data.sh` عند الإقلاع التالي قبل أن يفتح keystore2 قاعدة البيانات db (الكتابة فوقها حيّة ستفسدها). تنتهي العملية بـ `WARN_KS_REBOOT`؛ أعد التشغيل للتطبيق.
+- **لقطات استباقية:** يحتفظ `keystore-safeguard` (يُشغّل عند الإقلاع بواسطة `service.sh`، إلغاء الاشتراك بالإعداد `keystore_safeguard=false`) بلقطة محلية بصلاحية الروت فقط keep-last-N بحالة جيدة معروفة، مُزال التكرار بـ sha، كي يكون خطأ ارتُكب خارج VDBackup (تبديل الواجهة الخلفية) قابلا للتراجع عبر `keystore-safeguard-restore` دون أن تكون قد صنعت نسخة خزنة يدوية أولا. نفس مبدأ النسخ الأمينة `.bak` لـ `ssaid`/`packages.xml`، التي يكتبها `xml_edit` بالفعل قبل كل تعديل على XML النظام.
 
 ### `update-check`
 

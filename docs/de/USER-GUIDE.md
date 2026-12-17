@@ -50,6 +50,8 @@ Ort geschieht, ohne dass etwas "erlaubt" werden muss.
   - [5.6 Spezial-Backups (Nachrichten, Anrufliste, WLAN, Bluetooth, Kalender, Hintergrund, DNS, Systemeinstellungen)](#56-spezial-backups-nachrichten-anrufliste-wlan-bluetooth-kalender-hintergrund-dns-systemeinstellungen)
   - [5.7 Eigenständige Backups von Ordnern und Dateien](#57-eigenständige-backups-von-ordnern-und-dateien)
   - [5.8 Systemdateien (/data/adb)](#58-systemdateien-dataadb)
+  - [5.9 An das Gerät gebundene App-Geheimnisse (KeyStore)](#59-an-das-gerät-gebundene-app-geheimnisse-keystore)
+  - [5.10 KeyStore-Tresor (fortgeschritten)](#510-keystore-tresor-fortgeschritten)
 - [6. Ein Backup wiederherstellen](#6-ein-backup-wiederherstellen)
 - [7. Ziele: lokal und remote](#7-ziele-lokal-und-remote)
   - [7.1 Ihre Einstellungen sichern](#71-ihre-einstellungen-sichern)
@@ -172,7 +174,7 @@ Die WebUI ist in einige wenige Tabs gegliedert:
   [Abschnitt 7](#7-ziele-lokal-und-remote)), Auto-Backup und die Liste ausgeschlossener Apps, die
   Installationsquellen-Option, der Verschlüsselungsschlüssel und die Planung.
   Ein/Aus-Einstellungen verwenden Umschalter im Android-Stil.
-- **Über**: Version, Links, die Schwesterprojekte (Siehe auch), das Audit-Manifest der
+- **Über**: Version, Links, die zugehörigen VD-Module (Siehe auch), das Audit-Manifest der
   gebündelten Binärdateien und eine Aktion **Nach Updates suchen**, die meldet, ob eine neuere
   Version veröffentlicht wurde (mit ihren Release-Notes). Jedes Update installierst du über deinen
   Root-Manager, genauso wie du das Modul geflasht hast.
@@ -389,6 +391,43 @@ root-Einrichtung über ein Löschen oder einen ROM-Wechsel mitnimmst.
   berührt, außerhalb von `/data/adb` aufbewahrt, sodass die Wiederherstellung rückgängig gemacht werden
   kann, und wenn dieser Snapshot nicht erstellt werden kann, stoppt die Wiederherstellung, statt
   unwiederbringlich zu überschreiben.
+
+### 5.9 An das Gerät gebundene App-Geheimnisse (KeyStore)
+
+Manche Apps bewahren ihre sensibelsten Daten, Anmeldungen, Token, Sitzungsschlüssel, hinter einem **Android-KeyStore**-Schlüssel auf. Dieser Schlüssel lebt in der sicheren Hardware des Geräts (oder in dem Modul, das sie bereitstellt), **außerhalb des Datenordners der App**, und er lässt sich nicht exportieren, sodass **kein Backup-Werkzeug ihn mitnehmen kann**, VDBackup eingeschlossen. Die verschlüsselten Anmeldedaten liegen im Backup, der Schlüssel aber, der sie entsperrt, nicht.
+
+VDBackup erkennt diese Apps (es erkennt AndroidX EncryptedSharedPreferences, flutter_secure_storage und jede App, die einen KeyStore-Schlüssel besitzt) und markiert das Backup mit einem **KeyStore secrets**-Abzeichen in den Details des Backups. Wenn du ein solches Backup wiederherstellst, wird alles zurückgeschrieben, aber diese bestimmten Geheimnisse lassen sich auf der wiederhergestellten Installation vielleicht nicht entschlüsseln, sodass **du dich eventuell erneut bei der App anmelden musst**. Das ist eine Einschränkung von Androids KeyStore, kein Backup-Fehlschlag.
+
+Der Schlüssel ist in zwei Fällen endgültig verloren: wenn die App **neu installiert wird** oder wenn sich das **KeyStore-Backend ändert**. Auf einem gerooteten Gerät kann das Backend ein Modul wie TEESimulator, TrickyStore oder OhMyKeymint sein; **ein Wechsel zwischen ihnen macht jeden Schlüssel ungültig, der unter dem vorherigen erstellt wurde**, was jede App mit KeyStore-gestützten Geheimnissen abmeldet, nicht nur die, die du wiederhergestellt hast. Wenn das seit dem Backup geschehen ist, sagt es die Wiederherstellung klar. Um diese Anmeldungen über einen Wipe oder ROM-Wechsel hinweg zu behalten, **lege ein Backend fest und wechsle es nicht**, und sichere die eigene Konfiguration des Backends und seine erzeugten Schlüssel zusammen mit dem Geräte-Keystore.
+
+### 5.10 KeyStore-Tresor (fortgeschritten)
+
+Abschnitt 5.9 erklärt, warum KeyStore-gestützte Anmeldungen eine gewöhnliche Wiederherstellung nicht
+überleben: der Schlüssel, der sie entsperrt, lebt im KeyMint-Backend des Geräts, nicht in der App. Auf einem
+**Software**-KeyMint-Backend (einem Root-Modul wie TEESimulator, OhMyKeymint oder TrickyStore) liegt dieses
+Schlüsselmaterial auf der Festplatte, sodass VDBackup es als Snapshot sichern und zurückspielen kann. Das ist
+der **KeyStore-Tresor**, im Bereich für Fortgeschrittenes bei /data/adb.
+
+- **Den Tresor sichern.** Er macht einen Snapshot des Geräte-Keystores (`/data/misc/keystore`) zusammen mit
+  der eigenen Krypto des aktiven Backends. Weil dies rohes Schlüsselmaterial ist, ist der Tresor **immer
+  verschlüsselt** mit einer Passphrase, die du wählst. Das Panel zeigt das **aktive Backend**, damit du weißt,
+  wovon der Tresor abhängt.
+- **Den Tresor wiederherstellen.** Das funktioniert nur auf dem **selben Backend**, unter dem der Tresor
+  erstellt wurde; hat sich das Backend geändert, lehnt VDBackup ab und sagt es dir, weil die Schlüssel sich
+  nicht mehr entschlüsseln ließen. Die Wiederherstellung **greift beim nächsten Neustart** (sie wird
+  eingespielt, bevor das System den Keystore öffnet, sodass die Live-Datenbank niemals darunter überschrieben
+  wird), und der aktuelle Keystore wird **zuerst als Snapshot gesichert**, sodass die Wiederherstellung
+  rückgängig gemacht werden kann.
+- **Automatische Sicherungen.** Damit du auch ohne manuelles Tresor-Backup abgesichert bist, hält VDBackup
+  einen kleinen Ring **bekannt-guter Snapshots** des Keystores, automatisch beim Booten aufgenommen (ein neuer
+  nur, wenn er sich geändert hat). Wenn ein Fehler außerhalb von VDBackup, etwa das Wechseln des
+  KeyMint-Backends, deine Apps abmeldet, stelle die Sicherung von **vor** dem Fehler wieder her, nach Datum.
+  Schalte dies in den Einstellungen aus, wenn du es vorziehst; es ist leichtgewichtig (dedupliziert,
+  keep-last-N).
+
+Das ist dieselbe Sicherheitsdoktrin, die VDBackup bereits auf die anderen sensiblen Systemdateien anwendet,
+die es bearbeitet: eine byte-genaue Sicherungskopie von `settings_ssaid.xml` und von `packages.xml` wird
+**vor** jeder Änderung geschrieben und behalten, sodass auch jene Änderungen umkehrbar sind.
 
 ## 6. Ein Backup wiederherstellen
 

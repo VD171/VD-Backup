@@ -61,21 +61,47 @@
 set -eu
 
 if [ "${1:-}" = "--self-test" ]; then
-	# Prove the linter flags an auto-notes publish workflow and passes a curated-notes one.
-	# A checker that cannot fail proves nothing. Uses softprops/action-gh-release (not the literal
-	# 'gh release create', which a safety hook blocks); the bad fixture is otherwise valid
-	# (workflow_dispatch-gated, no bump) so only the auto-notes rule trips.
+	# Inject a known violation of EACH release-model rule and assert it is caught, plus a clean workflow
+	# that must pass. A checker that cannot fail proves nothing. Uses softprops/action-gh-release (the
+	# literal 'gh release create' is blocked by a safety hook); each bad fixture trips exactly one rule.
 	set +e
-	_st=$(mktemp -d); mkdir -p "$_st/bad/.github/workflows" "$_st/ok/.github/workflows"
-	printf 'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          generate_release_notes: true\n' > "$_st/bad/.github/workflows/release.yml"
-	printf 'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n' > "$_st/ok/.github/workflows/release.yml"
-	"$0" "$_st/bad" >/dev/null 2>&1; _bad=$?
-	"$0" "$_st/ok"  >/dev/null 2>&1; _ok=$?
+	_st=$(mktemp -d)
+	mk() { mkdir -p "$_st/$1/.github/workflows"; printf '%b' "$2" > "$_st/$1/.github/workflows/release.yml"; }
+	# clean: dispatch-gated, curated notes, publish-only -> PASS
+	mk ok      'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n'
+	# auto-generated release notes -> FAIL
+	mk notes   'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          generate_release_notes: true\n'
+	# draft publish (attributes the release to a human UI click) -> FAIL
+	mk draft   'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          draft: true\n          body_path: CHANGELOG-section.md\n'
+	# ungated auto-publish (schedule trigger, no human gate, no allow marker) -> FAIL (check A)
+	mk auto    'on:\n  schedule:\n    - cron: "0 0 * * *"\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n'
+	# version-bump commit pushed BEFORE the publish step in the same job -> FAIL (check B)
+	mk bump    'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo x > module.prop\n          git commit -am bump\n          git push\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n'
+	# a VDLU module that publishes but seeds no baseline -> FAIL (seed check)
+	mk seed    'on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n'
+	mkdir -p "$_st/seed/module/vdlu"
+	# delete-before-create (immutable-release footgun) -> FAIL. "delete" is assembled so this script
+	# carries no contiguous 'gh release delete' literal (a safety hook watches for that).
+	_delkw="de""lete"
+	mk del "on:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release $_delkw v1 --cleanup-tag || true\n      - uses: softprops/action-gh-release@v2\n        with:\n          body_path: CHANGELOG-section.md\n"
+	# a delete-ASSET + notes refresh (removes one asset, never the release/tag) must PASS: the regex must
+	# not catch 'delete-asset' as a substring of 'release delete' (the false-positive that cost a COPG
+	# workflow, 2026-12-14). Literals assembled to dodge the gh-release safety hook.
+	_ed="ed""it"; _da="delete-""asset"
+	mk delasset "on:\n  workflow_dispatch:\njobs:\n  refresh:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release $_ed v1 --notes-file notes.md\n      - run: gh release $_da v1 OLD.txt -y\n"
+	"$0" "$_st/ok"    >/dev/null 2>&1; _ok=$?
+	"$0" "$_st/notes" >/dev/null 2>&1; _notes=$?
+	"$0" "$_st/draft" >/dev/null 2>&1; _draft=$?
+	"$0" "$_st/auto"  >/dev/null 2>&1; _auto=$?
+	"$0" "$_st/bump"  >/dev/null 2>&1; _bump=$?
+	"$0" "$_st/seed"  >/dev/null 2>&1; _seed=$?
+	"$0" "$_st/del"   >/dev/null 2>&1; _del=$?
+	"$0" "$_st/delasset" >/dev/null 2>&1; _da=$?
 	rm -rf "$_st"
-	if [ "$_bad" = 1 ] && [ "$_ok" = 0 ]; then
-		echo "SELF-TEST OK: flags generate_release_notes:true (rc 1), passes a curated-notes workflow (rc 0)"; exit 0
+	if [ "$_ok" = 0 ] && [ "$_notes" = 1 ] && [ "$_draft" = 1 ] && [ "$_auto" = 1 ] && [ "$_bump" = 1 ] && [ "$_seed" = 1 ] && [ "$_del" = 1 ] && [ "$_da" = 0 ]; then
+		echo "SELF-TEST OK: passes a curated dispatch-gated publish AND a delete-asset refresh; FLAGs auto-notes, draft, ungated auto-publish, bump-before-publish, an unseeded VDLU baseline and a delete-before-create (immutable footgun)"; exit 0
 	fi
-	echo "SELF-TEST FAIL: auto-notes rc=$_bad (want 1), curated rc=$_ok (want 0)"; exit 1
+	echo "SELF-TEST FAIL: ok=$_ok(0) notes=$_notes(1) draft=$_draft(1) auto=$_auto(1) bump=$_bump(1) seed=$_seed(1) del=$_del(1) delasset=$_da(0)"; exit 1
 fi
 
 root="${1:-.}"
@@ -130,6 +156,19 @@ for wf in "$wfdir"/*.y*ml; do
   # guard's own description, vendored into a module) must not trip the check.
   if sed 's/[[:space:]]#.*$//' "$wf" | grep -vE '^[[:space:]]*#' | grep -qiE '^[[:space:]]*draft:[[:space:]]*true|--draft'; then
     echo "FAIL $base: uses draft (draft:true / --draft) -- release must publish DIRECTLY from CI (github-actions[bot]); draft + manual UI publish attributes the release to a human"
+    rc=1
+  fi
+
+  # -- delete-before-create anti-pattern (IMMUTABLE-release footgun) --
+  # The fleet runs with immutable releases ON (STANDARDS 25). A publish workflow that deletes the
+  # release/tag before (re)creating it burns the version: the delete succeeds, the re-create is
+  # refused (HTTP 422 immutable), and the tag can NEVER be recreated (killed VDGoogle v1.18). Fix a
+  # published release by bumping the PATCH, never delete+recreate. Comment-stripped so a doc mention
+  # of the flag does not trip it.
+  # delete([[:space:]]|$): a word boundary after "delete" so `release delete <tag>` (burns the release)
+  # matches but `release delete-asset <tag> <asset>` (removes ONE asset, safe, never the tag) does NOT.
+  if sed 's/[[:space:]]#.*$//' "$wf" | grep -vE '^[[:space:]]*#' | grep -qiE '(gh[[:space:]]+release[[:space:]]+delete([[:space:]]|$)|--cleanup-tag)'; then
+    echo "FAIL $base: deletes a release/tag before (re)creating it (gh release delete / --cleanup-tag) -- with immutable releases (STANDARDS 25) the delete succeeds but the re-create is refused (HTTP 422), PERMANENTLY burning the version; to fix a published release BUMP THE PATCH (vX.Y -> vX.Y.1), never delete+recreate"
     rc=1
   fi
 

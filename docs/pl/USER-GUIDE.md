@@ -50,6 +50,8 @@ miejscu, bez niczego do "zezwolenia".
   - [5.6 Kopie specjalne (wiadomości, rejestr połączeń, Wi-Fi, Bluetooth, kalendarz, tapeta, DNS, ustawienia systemowe)](#56-kopie-specjalne-wiadomości-rejestr-połączeń-wi-fi-bluetooth-kalendarz-tapeta-dns-ustawienia-systemowe)
   - [5.7 Samodzielne kopie folderów i plików](#57-samodzielne-kopie-folderów-i-plików)
   - [5.8 Pliki systemowe (/data/adb)](#58-pliki-systemowe-dataadb)
+  - [5.9 Sekrety aplikacji powiązane z urządzeniem (KeyStore)](#59-sekrety-aplikacji-powiązane-z-urządzeniem-keystore)
+  - [5.10 Sejf KeyStore (zaawansowane)](#510-sejf-keystore-zaawansowane)
 - [6. Przywracanie kopii](#6-przywracanie-kopii)
 - [7. Cele: lokalne i zdalne](#7-cele-lokalne-i-zdalne)
   - [7.1 Kopia twoich ustawień](#71-kopia-twoich-ustawień)
@@ -187,7 +189,7 @@ WebUI jest zorganizowane w kilka zakładek:
   przesyłów chmurowych (zobacz [sekcja 7](#7-cele-lokalne-i-zdalne)), automatyczna kopia i lista wykluczonych
   aplikacji, opcja źródła instalacji, klucz
   szyfrowania oraz planowanie. Ustawienia wł/wył używają przełączników w stylu Androida.
-- **O aplikacji**: wersja, linki, projekty siostrzane (See also), manifest audytu dołączonych plików binarnych oraz akcja **Sprawdź aktualizacje**, która zgłasza, czy opublikowano nowszą wersję (wraz z jej informacjami o wydaniu). Każdą aktualizację instalujesz przez swojego menedżera roota, tak samo jak flashowałeś moduł.
+- **O aplikacji**: wersja, linki, powiązane moduły VD (See also), manifest audytu dołączonych plików binarnych oraz akcja **Sprawdź aktualizacje**, która zgłasza, czy opublikowano nowszą wersję (wraz z jej informacjami o wydaniu). Każdą aktualizację instalujesz przez swojego menedżera roota, tak samo jak flashowałeś moduł.
 
 Aplikacja sama też sprawdza nowszą wersję przy każdym otwarciu (najwyżej raz na godzinę) i pokazuje baner aktualizacji tylko, gdy jest dostępna, milczy, gdy jest aktualna lub offline.
 
@@ -391,6 +393,54 @@ abyś mógł przenieść swoją konfigurację root przez wyczyszczenie lub zmian
   cokolwiek nadpisze, VDBackup robi migawkę rollbacku dokładnie tych ścieżek, których dotknie,
   przechowywaną poza `/data/adb`, więc przywracanie można cofnąć, a jeśli tej migawki nie da się zrobić,
   przywracanie zatrzymuje się, zamiast nadpisać w sposób nieodwracalny.
+
+### 5.9 Sekrety aplikacji powiązane z urządzeniem (KeyStore)
+
+Niektóre aplikacje trzymają swoje najbardziej wrażliwe dane, logowania, tokeny, klucze sesji, za kluczem
+**Android KeyStore**. Ten klucz żyje w bezpiecznym sprzęcie urządzenia (lub w module, który go dostarcza),
+**poza folderem danych aplikacji**, i nie da się go wyeksportować, więc **żadne narzędzie do kopii nie może
+go przenieść**, łącznie z VDBackup. Zaszyfrowane dane logowania są w kopii, ale klucz, który je odblokowuje,
+już nie.
+
+VDBackup wykrywa te aplikacje (rozpoznaje AndroidX EncryptedSharedPreferences, flutter_secure_storage oraz
+każdą aplikację, która posiada klucz KeyStore) i oznacza kopię plakietką **sekrety KeyStore** w szczegółach
+kopii. Gdy przywracasz taką kopię, wszystko jest zapisywane z powrotem, ale te konkretne sekrety mogą się nie
+odszyfrować na przywróconej instalacji, więc **możesz musieć zalogować się do aplikacji ponownie**. To
+ograniczenie KeyStore Androida, nie błąd kopii.
+
+Klucz jest tracony na dobre w dwóch przypadkach: jeśli aplikacja zostanie **zainstalowana ponownie**, albo
+jeśli **zmieni się backend KeyStore**. Na urządzeniu z rootem backendem może być moduł taki jak TEESimulator,
+TrickyStore lub OhMyKeymint; **przełączanie się między nimi unieważnia każdy klucz utworzony pod poprzednim**,
+co wylogowuje każdą aplikację z sekretami opartymi na KeyStore, nie tylko tę, którą przywróciłeś. Jeśli to się
+stało od czasu kopii, przywracanie mówi o tym wprost. Aby zachować te logowania przez wyczyszczenie lub zmianę
+ROM-u, **ustal jeden backend i nie zmieniaj go**, oraz zrób kopię samej konfiguracji backendu i wygenerowanych
+kluczy razem z keystore urządzenia.
+
+### 5.10 Sejf KeyStore (zaawansowane)
+
+Sekcja 5.9 wyjaśnia, dlaczego loginy powiązane z KeyStore nie przeżywają zwykłego przywracania: klucz, który
+je odblokowuje, żyje w backendzie KeyMint urządzenia, nie w aplikacji. Na **programowym** backendzie KeyMint
+(moduł root taki jak TEESimulator, OhMyKeymint lub TrickyStore) ten materiał klucza jest na dysku, więc
+VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**, w sekcji zaawansowanej razem z
+/data/adb.
+
+- **Zrób kopię sejfu.** Robi migawkę keystore urządzenia (`/data/misc/keystore`) razem z własną kryptografią
+  aktywnego backendu. Ponieważ to surowy materiał klucza, sejf jest **zawsze szyfrowany** hasłem, które
+  wybierasz. Panel pokazuje **aktywny backend**, więc wiesz, od czego sejf zależy.
+- **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał; jeśli backend się
+  zmienił, VDBackup odmawia i ci to mówi, ponieważ klucze już by się nie odszyfrowały. Przywracanie
+  **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy keystore, więc żywa baza
+  danych nigdy nie jest nadpisywana pod spodem), a bieżący keystore jest **najpierw zrzucany do migawki**, aby
+  przywracanie dało się cofnąć.
+- **Automatyczne zabezpieczenia.** Abyś był zabezpieczony nawet bez ręcznej kopii sejfu, VDBackup utrzymuje
+  mały pierścień **znanych-dobrych migawek** keystore, robionych automatycznie przy rozruchu (nowa tylko, gdy
+  się zmienił). Jeśli błąd poza VDBackup, taki jak zamiana backendu KeyMint, wyloguje twoje aplikacje,
+  przywróć zabezpieczenie **sprzed** błędu, po dacie. Wyłącz to w Ustawieniach, jeśli wolisz; jest
+  lekkie (deduplikowane, keep-last-N).
+
+To ta sama doktryna bezpieczeństwa, którą VDBackup już stosuje do innych wrażliwych plików systemowych, które
+edytuje: dokładna co do bajtu kopia zapasowa `settings_ssaid.xml` i `packages.xml` jest zapisywana **przed**
+każdą zmianą i zachowywana, aby te edycje też były odwracalne.
 
 ## 6. Przywracanie kopii
 

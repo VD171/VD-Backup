@@ -50,6 +50,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      HAS_COMPANION: ${{ secrets.VDB_COMPANION_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -107,7 +109,7 @@ jobs:
         run: bash dex/build.sh
 
       - name: Build Google Drive companion (if signing secret present)
-        if: steps.chk.outputs.state == 'changed' && env.KS != ''
+        if: ${{ steps.chk.outputs.state == 'changed' && env.HAS_COMPANION == 'true' }}
         env:
           KS: ${{ secrets.VDB_COMPANION_KEYSTORE_B64 }}
           VDB_COMPANION_STORE_PASS: ${{ secrets.VDB_COMPANION_STORE_PASS }}
@@ -150,25 +152,28 @@ jobs:
       # Publish the release BEFORE committing the version bump: a failed publish must never leave the
       # branch bumped with update.json pointing at a 404 release. This runs on a schedule with no human
       # watching, so the commit only happens after the publish step succeeds (a failed step fails the
-      # job and skips the rest). gh release create is made idempotent so a re-run can't fail on an
-      # existing release/tag.
+      # job and skips the rest). A re-run is safe: if this version is already published the step skips
+      # the create and leaves it untouched, never deleting or recreating a tag (immutable-safe).
       - name: Create GitHub release
         if: steps.chk.outputs.state == 'changed'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${{ steps.v.outputs.name }}"
-          gh release delete "$VER" -y --cleanup-tag || true
-          gh release create "$VER" \
-            "VD-Backup-${VER}-universal-full.zip" \
-            "VD-Backup-${VER}-universal-lite.zip" \
-            "VD-Backup-${VER}-arm64-v8a-full.zip" \
-            "VD-Backup-${VER}-armeabi-v7a-full.zip" \
-            "VD-Backup-${VER}-x86-full.zip" \
-            "VD-Backup-${VER}-x86_64-full.zip" \
-            assets-${VER}-*.tar.zst \
-            --title "VDBackup ${VER} (binary refresh)" \
-            --notes "Automated refresh of the bundled, pre-compiled upstream tools (Termux + ABX) to their latest versions. Source and SHA-256 of every binary are in bin/<abi>/PROVENANCE.json; see docs/BINARIES.md."
+          if gh release view "$VER" >/dev/null 2>&1; then
+            echo "::notice::release $VER already published; leaving it untouched (bump the patch to republish)"
+          else
+            gh release create "$VER" \
+              "VD-Backup-${VER}-universal-full.zip" \
+              "VD-Backup-${VER}-universal-lite.zip" \
+              "VD-Backup-${VER}-arm64-v8a-full.zip" \
+              "VD-Backup-${VER}-armeabi-v7a-full.zip" \
+              "VD-Backup-${VER}-x86-full.zip" \
+              "VD-Backup-${VER}-x86_64-full.zip" \
+              assets-${VER}-*.tar.zst \
+              --title "VDBackup ${VER} (binary refresh)" \
+              --notes "Automated refresh of the bundled, pre-compiled upstream tools (Termux + ABX) to their latest versions. Source and SHA-256 of every binary are in bin/<abi>/PROVENANCE.json; see docs/BINARIES.md."
+          fi
 
       - name: Commit bump + lock
         if: steps.chk.outputs.state == 'changed'

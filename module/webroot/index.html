@@ -192,6 +192,20 @@
       </div>
       <ul id="adbbk-list" class="list"></ul>
       <p id="adbbk-empty" class="muted" data-i18n="ui_adb_empty" hidden>No /data/adb backups yet.</p>
+
+      <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="1.6"/><path d="M8.2 10.5V7.5a3.8 3.8 0 0 1 7.6 0v3"/></svg></span><span class="sh-t" data-i18n="ui_ks_title">KeyStore vault (advanced)</span></h2>
+      <div class="muted" data-i18n="ui_ks_hint">App logins protected by an Android KeyStore key are not carried by an ordinary backup. On a software KeyMint backend this vault snapshots the device keystore and the active backend's crypto together, and restores them onto the SAME backend to bring those logins back after a wipe. Advanced; the restore applies on the next reboot.</div>
+      <div class="card">
+        <div class="ks-backend"><span class="muted" data-i18n="ui_ks_backend">Active backend</span><code id="ks-backend">-</code></div>
+        <button id="ks-backup-open" class="btn go block" data-i18n="ui_ks_do">Back up the KeyStore vault</button>
+      </div>
+      <div class="muted" data-i18n="ui_ks_note">Keeping these logins needs the SAME backend after a wipe. Switching the backend (TEESimulator / TrickyStore / OhMyKeymint) makes the keys unreadable.</div>
+      <div class="grp-lab" data-i18n="ui_ks_vaults">Vault backups</div>
+      <ul id="ksbk-list" class="list"></ul>
+      <p id="ksbk-empty" class="muted" data-i18n="ui_ks_empty" hidden>No vault backups yet.</p>
+      <div class="grp-lab" data-i18n="ui_ks_safeguards">Automatic safeguards (known-good, taken at boot)</div>
+      <ul id="kssg-list" class="list"></ul>
+      <p id="kssg-empty" class="muted" data-i18n="ui_ks_sg_empty" hidden>No safeguards yet.</p>
     </section>
 
     <section id="dests" class="panel">
@@ -401,6 +415,20 @@
           <input type="checkbox" class="switch" id="set-space-preflight"><span data-i18n="settings_space_preflight">Check free space before a batch backup</span>
         </div>
         <div class="muted" data-i18n="settings_space_preflight_hint">Before backing up many apps to local storage, VDBackup estimates whether they fit and stops up front with a clear message if not, instead of filling the disk partway through. On by default.</div>
+        <div class="field check">
+          <input type="checkbox" class="switch" id="set-include-cache"><span data-i18n="settings_include_cache">Include app caches in backups</span>
+        </div>
+        <div class="muted" data-i18n="settings_include_cache_hint">By default the cache and code_cache folders are skipped: they are rebuildable and only bloat the backup. Turn this on to include them for an exact copy. Off by default.</div>
+        <div class="field">
+          <label for="set-batch-timeout" data-i18n="settings_batch_timeout">Per-app time limit in a batch (seconds)</label>
+          <input type="number" id="set-batch-timeout" min="0" step="60" inputmode="numeric">
+        </div>
+        <div class="muted" data-i18n="settings_batch_timeout_hint">In a bulk or scheduled backup, an app that runs longer than this is skipped so the rest of the batch keeps going. 0 turns the limit off. Default 1800 (30 minutes).</div>
+      </div>
+
+      <div class="card">
+        <div class="field"><button class="btn" id="set-integrity-run" data-i18n="settings_integrity">Check backups for corruption</button></div>
+        <div class="muted" data-i18n="settings_integrity_hint">Re-checks every local backup against the checksums it was saved with, so silent corruption (bit rot, a disk that filled up mid-copy) is found before you ever need to restore. Encrypted backups are checked for presence; a full hash of their contents needs the passphrase.</div>
       </div>
 
       <div class="card">
@@ -817,9 +845,22 @@
   <div id="backup-modal" class="modal" hidden role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-title" id="backup-title"></div>
+      <div class="notice warn" id="backup-ks-note" hidden>
+        <div class="notice-toggle"><span data-i18n="info_keystore">KeyStore secrets</span><span class="tag" data-i18n="ui_ks_badge">KeyStore</span></div>
+        <div class="notice-msg" data-i18n="info_keystore_hint">This app stores secrets (such as logins) with a hardware KeyStore key that stays on the device and can't be backed up. After restore you may need to sign in again. This is an Android limitation, not a backup problem.</div>
+      </div>
       <div class="field" id="backup-preset-row" hidden>
         <label for="backup-preset" data-i18n="ui_preset">Preset</label>
         <select id="backup-preset"></select>
+      </div>
+      <div class="field">
+        <label for="backup-mode" data-i18n="ui_backup_mode">Backup type</label>
+        <select id="backup-mode">
+          <option value="full" data-i18n="opt_mode_full">Full (tar.zst)</option>
+          <option value="differential" data-i18n="opt_mode_differential">Differential (changed files)</option>
+          <option value="snapshot" data-i18n="opt_mode_snapshot">Snapshot (restic)</option>
+          <option value="mirror" data-i18n="opt_mode_mirror">Mirror (sync)</option>
+        </select>
       </div>
       <div class="modal-msg" data-i18n="backup_what">What to include in this backup</div>
       <div class="checks">
@@ -1019,6 +1060,7 @@
       <div class="modal-actions">
         <button class="btn" id="special-cancel" data-i18n="ui_import_cancel">Cancel</button>
         <button class="btn danger" id="special-delete" data-i18n="delete">Delete</button>
+        <button class="btn" id="special-import" data-i18n="special_import">Import (merge)</button>
         <button class="btn go" id="special-ok" data-i18n="restore">Restore</button>
       </div>
     </div>

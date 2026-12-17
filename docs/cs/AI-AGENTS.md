@@ -49,6 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   okamžitě a běží **oddělené** (přežijí odchod volajícího/WebUI). Dotazujte se
   na jejich průběh, nejsou dokončené, když se volání vrátí.
 - `progress` a `cancel` berou **base64 surového řetězce opid**, ne JSON objekt.
+- Dokončená obnova může nést nefatální `warn` vedle `ok:true`: `WARN_KEYSTORE_SECRETS` (aplikace má tajemství uložená v KeyStore, která obnova nedokáže vrátit, uživatel se možná bude muset znovu přihlásit) nebo `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint se od zálohy změnil, takže tato tajemství jsou s jistotou ztracena). Zobrazte to, neberte to jako selhání.
 
 Malý pomocník pro váš shell:
 
@@ -83,7 +84,7 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (znovupřipojení po opětovném připojení) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | seznam aplikací / dávkové base64 ikony |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,items}]}` (`encrypted` = metadata jsou zapečetěná; `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslovou frází) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadata jsou zapečetěná; `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslovou frází; `keystore_secrets` = aplikace drží tajemství za klíčem Android KeyStore, který žádná záloha nedokáže přenést; `keystore_backend` = podpis backendu KeyStore/KeyMint v době zálohy) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` nastaví nebo zruší vlastní název zálohy (`note`) a volné `tags`, uloženo v průvodním souboru, který cestuje se zálohou, prohledatelné z `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` uživatelé Androidu v zařízení (více uživatelů). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` podadresáře cesty (výběr souboru/složky); předejte `files:true` pro výpis i souborů, pro vstupy, které vybírají soubor. |
@@ -91,6 +92,7 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `path-list` | `{user?}` | `{ok,backups:[...]}` samostatné zálohy složky/souboru. |
 | `provenance` | `{}` | auditní manifest přibalených binárek (`PROVENANCE.json`). |
 | `backup-info` | `{ref}` | `{ok,...}` úplné detaily jedné zálohy (verze, zdroj instalace, stav, datum, režim, velikost, položky, počty oprávnění, zařízení); u šifrované zálohy vrací `encrypted:true` pouze s poli na úrovni stubu (úplné detaily jsou zapečetěné a zobrazí se při obnově, s heslovou frází) |
+| `keystore-info` | `{}` | `{ok,backend}` podpis aktivního backendu KeyStore/KeyMint (např. `teesim:77+trickystore`, nebo `stock`). Přepnutí backendu zneplatní každý klíč vytvořený pod tím starým, takže aplikace s tajemstvími uloženými v KeyStore (přihlášení) se odhlásí; použijte to k tomu, abyste uživateli ukázali, na čem tato tajemství závisejí. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG z manifestu (funguje, když je aplikace odinstalována) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref musí být pod adresářem záloh) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` ponechá N nejnovějších záloh balíčku |
@@ -108,6 +110,14 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` obnoví zálohu /data/adb PŘES živý strom, celý nebo zvolené pod-cesty, se zachováním kontextu každého souboru (nikdy plošný chcon), `confirm` to chrání (oddělené) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` zálohy souborového systému /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` uložený podrobný výpis souborů zálohy, pro výběr stromu obnovy. |
+| `keystore-backup` | `{password}` | `{ok,opid}` pořídí snapshot KeyStore zařízení (`/data/misc/keystore`) + krypto aktivního backendu KeyMint jako jeden celek, VŽDY šifrovaný heslovou frází (surový klíčový materiál), pod `.keystore/` (oddělené). Materiál pro obnovu zařízení, aby přihlášení aplikací vázaná na KeyStore přežila wipe. |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` obnoví trezor. Odmítne s `ERR_KS_BACKEND_MISMATCH`, pokud se backend změnil (klíče by se nedešifrovaly), pořídí snapshot aktuálního keystore pro rollback a provede výměnu až při PŘÍŠTÍM restartu (post-fs-data, než keystore2 otevře db). Končí s `WARN_KS_REBOOT`. `confirm` to chrání (oddělené). |
+| `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` místní zálohy trezoru + backend běžící nyní. |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` pořídí proaktivní, místní, pouze-root, keep-last-N snapshot keystore v známém dobrém stavu (+ krypto backendu), deduplikovaný podle sha. Spouští se při startu přes `service.sh`; vypnutelné přes konfiguraci `keystore_safeguard=false`, hloubka přes `keystore_safeguard_keep` (výchozí 3). |
+| `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` proaktivní pojistky (nejnovější první). |
+| `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` obnoví pojistku (stejná zábrana backendu + rollback + aplikace při startu jako `keystore-restore`). Končí s `WARN_KS_REBOOT` (oddělené). |
+| `keystore-info` | `{}` | `{ok,backend}` (také uvedeno výše) podpis aktivního backendu KeyStore/KeyMint. |
+| `keystore-app-check` | `{package,user?}` | `{ok,keystore}` kontrola jen pro čtení předem: zda si nainstalovaná aplikace drží tajemství založená na KeyStore (značka `shared_prefs` nebo klíč `keystore2` pro její uid), aby mohl dialog zálohy varovat před zálohou, ne až v detailech zálohy poté. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
 | `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | připojí nainstalovanou aplikaci jako systémovou (bezsystémový podmodul, živě přes NoMount, jinak při příštím bootu); `priv:true` jej podává z `/system/priv-app` a automaticky zapíše jeho seznam povolení privapp-permissions. Vrací `ERR_ALREADY_MOUNTED` (s `by` a `sub`), když je balíček již připojen; předejte `force:true` pro jeho nahrazení |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` zdraví každého připojení (všech, nebo jednoho): `ctx_ok` je SELinux popisek `system_file`, který PMS potřebuje, `mounted_system` je, zda jej PMS již podává z `/system`, `reboot_pending` je čekání na restart. Zdroj instalace (prozrazující znak) se kontroluje přes `install-source-status` |
@@ -404,6 +414,31 @@ pro velikost složky na vyžádání).
   je vyjádřen zcela přes `paths` (plně zaškrtnutá složka je jedna cesta, částečně zaškrtnutá
   sestupuje ke svým zaškrtnutým potomkům, takže seznam vyloučení není potřeba).
 - `adb-restore` vyžaduje `"confirm": true` (silně frikční zábrana), oba běží odděleně, dotazujte se na `progress`.
+
+### `keystore-*` (trezor KeyStore)
+
+Aplikace drží tajemství (přihlášení, tokeny) za klíči Android KeyStore, jejichž obalový kořen žije v backendu
+KeyMint (hardwarový TEE, nebo softwarový modul jako TEESimulator/OhMyKeymint/TrickyStore), NE v datové složce
+aplikace, takže je běžná záloha aplikace nikdy nepřenese. Na softwarovém backendu je tento kořen na disku,
+takže `keystore-backup` pořídí snapshot `/data/misc/keystore` + krypto aktivního backendu jako jeden celek a
+`keystore-restore` je vrátí zpět na STEJNÝ backend, aby po wipe obnovil tato přihlášení.
+
+- **Vždy šifrováno:** trezor je surový klíčový materiál, takže `keystore-backup` bez heslové fráze odmítne a
+  šifruje pomocí age.
+- **Zábrana backendu:** `keystore-restore` odmítne s `ERR_KS_BACKEND_MISMATCH`, když se aktuální backend
+  (viz `keystore-info`) liší od toho zaznamenaného v čase zálohy, protože klíče by se pod jiným kořenem KeyMint
+  nedešifrovaly.
+- **Vratné + aplikované při startu:** než se cokoli změní, pořídí snapshot aktuálního keystore do
+  `.keystore_rollback/` (nikdy automaticky neodstraněný), ověří, že se připravená db otevře
+  (`PRAGMA integrity_check`), a nastaví výměnu, kterou `post-fs-data.sh` provede při příštím startu PŘED tím,
+  než keystore2 otevře db (přepsání za běhu by ji poškodilo). Operace končí s `WARN_KS_REBOOT`; pro aplikaci
+  restartujte.
+- **Proaktivní pojistky:** `keystore-safeguard` (spouštěné při startu přes `service.sh`, vypnutí konfigurací
+  `keystore_safeguard=false`) udržuje místní, pouze-root, keep-last-N snapshot v známém dobrém stavu,
+  deduplikovaný podle sha, takže chyba udělaná MIMO VDBackup (přepnutí backendu) je vratná přes
+  `keystore-safeguard-restore`, aniž byste nejdřív udělali ruční zálohu trezoru. Stejná doktrína jako
+  bezpečnostní kopie `.bak` souborů `ssaid`/`packages.xml`, které `xml_edit` už zapisuje před každou úpravou
+  systémového XML.
 
 ### `update-check`
 

@@ -124,13 +124,15 @@ build_abi() {
   done
   local U="$prefix/data/data/com.termux/files/usr"
 
-  # copy wanted binaries (follow symlinks; warn, do not silently skip)
+  # copy wanted binaries (follow symlinks). A missing core tool is FATAL: shipping a module that
+  # silently lacks rclone/restic/tar/zstd (e.g. after an upstream rename) with only a log warning
+  # is worse than failing the build. Every name in WANT_BINS is required in every ABI.
   local missing=""
   for b in $WANT_BINS; do
     if [ -e "$U/bin/$b" ]; then cp -Lf "$U/bin/$b" "$out/$b"
     else missing="$missing $b"; fi
   done
-  [ -n "$missing" ] && echo "  WARN missing bins:$missing"
+  [ -z "$missing" ] || { echo "::error::build_abi $abi: required upstream binaries not found:$missing" >&2; exit 1; }
 
   # shared-library closure (skip Go static tools with no NEEDED; skip bionic libs)
   local lqueue="" seenlib=""

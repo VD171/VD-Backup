@@ -24,54 +24,74 @@
 set -u
 
 if [ "${1:-}" = "--self-test" ]; then
-	# A /data/adb APK read on the SAME line as an install must FAIL; staging in /data/local/tmp first
-	# (two lines) must PASS. (SELinux: system_server cannot read /data/adb -> silent install failure.)
-	st=$(mktemp -d); mkdir -p "$st/good/module" "$st/bad/module"
-	printf '#!/system/bin/sh\ncp /data/adb/modules/x/app.apk /data/local/tmp/app.apk\npm install -r /data/local/tmp/app.apk\n' > "$st/good/module/install.sh"
+	# Every pm install source must resolve to /data/local/tmp. PASS: staged-in-tmp, literal AND via a
+	# $VAR assigned a tmp path. FAIL: /data/adb on the install line, AND the two-line
+	# APK=/data/adb/...; pm install "$APK" form (same-file variable resolution - the P-1 regression).
+	st=$(mktemp -d); mkdir -p "$st/ok/module" "$st/okvar/module" "$st/bad/module" "$st/badvar/module"
+	printf '#!/system/bin/sh\ncp /data/adb/modules/x/app.apk /data/local/tmp/app.apk\npm install -r /data/local/tmp/app.apk\n' > "$st/ok/module/install.sh"
+	printf '#!/system/bin/sh\nAPK=/data/local/tmp/app.apk\npm install -r "$APK"\n' > "$st/okvar/module/install.sh"
 	printf '#!/system/bin/sh\npm install -r /data/adb/modules/x/app.apk\n' > "$st/bad/module/install.sh"
-	"$0" "$st/good" >/dev/null 2>&1 && _ok=0 || _ok=$?
-	"$0" "$st/bad"  >/dev/null 2>&1 && _bad=0 || _bad=$?
+	printf '#!/system/bin/sh\nAPK=/data/adb/modules/x/app.apk\npm install -r "$APK"\n' > "$st/badvar/module/install.sh"
+	"$0" "$st/ok"     >/dev/null 2>&1 && _ok=0  || _ok=$?
+	"$0" "$st/okvar"  >/dev/null 2>&1 && _okv=0 || _okv=$?
+	"$0" "$st/bad"    >/dev/null 2>&1 && _bad=0 || _bad=$?
+	"$0" "$st/badvar" >/dev/null 2>&1 && _badv=0 || _badv=$?
 	rm -rf "$st"
-	if [ "${_ok:-9}" = 0 ] && [ "${_bad:-9}" = 1 ]; then
-		echo "SELF-TEST OK: staged-in-tmp install passes, /data/adb direct install FAILs"; exit 0
+	if [ "${_ok:-9}" = 0 ] && [ "${_okv:-9}" = 0 ] && [ "${_bad:-9}" = 1 ] && [ "${_badv:-9}" = 1 ]; then
+		echo "SELF-TEST OK: tmp-staged (literal and via var) pass; /data/adb literal and the 2-line var form FAIL"; exit 0
 	fi
-	echo "SELF-TEST FAIL: good=$_ok (want 0), bad=$_bad (want 1)"; exit 1
+	echo "SELF-TEST FAIL: ok=$_ok(0) okvar=$_okv(0) bad=$_bad(1) badvar=$_badv(1)"; exit 1
 fi
 
 ROOT="${1:?usage: selinux-pm-stage-lint.sh <module-root>}"
 [ -d "$ROOT" ] || { echo "not a directory: $ROOT" >&2; exit 2; }
 
-hits=0
 # Scripts that could run an install: shell + WebUI JS. Scan the module's RUNTIME scripts only
 # (module/, webroot, root helpers); skip .git and CI tooling (.github/, tooling/), those are
 # build-time, and this guard's own vendored copy lives there and would self-match its examples.
 files="$(find "$ROOT" -type f \( -name '*.sh' -o -name '*.js' \) ! -path '*/.git/*' ! -path '*/.github/*' ! -path '*/tooling/*' 2>/dev/null)"
 
+errs="$(mktemp)"; trap 'rm -f "$errs"' EXIT INT TERM
 OIFS=$IFS; IFS='
 '   # split the find list on newline only, so a space in the module-root path cannot break it
 for f in $files; do
 	[ -f "$f" ] || continue
-	# A line that BOTH invokes an install AND names a /data/adb APK source:
-	#   - pm install-write ... /data/adb/foo.apk
-	#   - cat /data/adb/foo.apk | pm install -S ... -
-	#   - pm install -r /data/adb/foo.apk
-	# Require the /data/adb path to end in an APK-ish extension so plain state
-	# paths under /data/adb (config, baseline) never false-positive.
-	matches="$(grep -nE 'install' "$f" 2>/dev/null \
-		| grep -E '(pm|cmd[[:space:]]+package)[[:space:]]+install' \
-		| grep -E '/data/adb/[^"'"'"' ]*\.(apk|apks|xapk|apkm|apex)')" || true
-	[ -z "$matches" ] && continue
-	printf '%s\n' "$matches" | while IFS= read -r m; do
-		ln="${m%%:*}"
-		echo "::error::$f:$ln pm install reads an APK from /data/adb, system_server cannot read adb_data_file under SELinux strict and the install aborts SILENTLY; stage the APK in /data/local/tmp first"
-	done
-	n="$(printf '%s\n' "$matches" | grep -c .)"
-	hits=$((hits + n))
+	# Positive rule: every pm/cmd-package install source MUST resolve to /data/local/tmp. On an install
+	# line, flag any ABSOLUTE APK-ish path not under /data/local/tmp (literal, piped `cat` source, or
+	# install-write redirect), and any $VAR used there whose same-file assignment is such a path (the
+	# APK=/data/adb/x.apk ; pm install "$APK" two-line form). Conservative on what is not statically
+	# resolvable: a bare relative path (may follow a `cd /data/local/tmp`) and a cross-file/command-
+	# substitution variable are NOT flagged, so a correct staged install never false-positives.
+	awk -v F="$f" '
+		function is_tmp(p){ return (p ~ /^\/data\/local\/tmp\//) }
+		function emit(ln,src,how){ print "::error::" F ":" ln " pm install reads [" src "] not under /data/local/tmp (" how "): system_server cannot read it under SELinux strict and the install aborts SILENTLY; stage the APK in /data/local/tmp first" }
+		{
+			a=$0; sub(/^[[:space:]]+/,"",a); sub(/^(local|export|readonly)[[:space:]]+/,"",a)
+			if (a ~ /^[A-Za-z_][A-Za-z0-9_]*=/){
+				nm=a; sub(/=.*/,"",nm); vl=a; sub(/^[A-Za-z_][A-Za-z0-9_]*=/,"",vl); sub(/[[:space:]].*$/,"",vl); gsub(/^"|"$/,"",vl)
+				if (vl ~ /^\// && vl !~ /[$]/) assign[nm]=vl
+			}
+			if ($0 ~ /(pm|cmd[[:space:]]+package)[[:space:]]+install/){
+				t=$0
+				while (match(t,/\/[^[:space:]"|<>=]*[.](apk|apks|xapk|apkm|apex)/)){
+					p=substr(t,RSTART,RLENGTH); t=substr(t,RSTART+RLENGTH)
+					if (!is_tmp(p)) emit(NR,p,"literal path")
+				}
+				t=$0
+				while (match(t,/[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?/)){
+					v=substr(t,RSTART,RLENGTH); t=substr(t,RSTART+RLENGTH); gsub(/[${}]/,"",v)
+					if (v in assign){ pv=assign[v]; if (pv ~ /[.](apk|apks|xapk|apkm|apex)$/ && !is_tmp(pv)) emit(NR,"$" v "=" pv,"variable to non-tmp path") }
+				}
+			}
+		}
+	' "$f" >> "$errs"
 done
 IFS=$OIFS
 
-if [ "$hits" -gt 0 ]; then
-	echo "FAIL: $hits pm-install path(s) read an APK from /data/adb (silent avc-denied abort on device)"
+if [ -s "$errs" ]; then
+	cat "$errs"
+	hits="$(grep -c '^::error::' "$errs")"
+	echo "FAIL: $hits pm-install source(s) outside /data/local/tmp (silent avc-denied abort on device)"
 	exit 1
 fi
-echo "OK: no pm install reads an APK from /data/adb (staging in /data/local/tmp respected)"
+echo "OK: every pm install reads from /data/local/tmp (no /data/adb or other unstaged source)"

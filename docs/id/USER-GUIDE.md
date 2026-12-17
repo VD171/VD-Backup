@@ -50,6 +50,8 @@ tempat, tanpa ada yang perlu "diizinkan".
   - [5.6 Backup khusus (pesan, log panggilan, Wi-Fi, Bluetooth, kalender, wallpaper, DNS, pengaturan sistem)](#56-backup-khusus-pesan-log-panggilan-wi-fi-bluetooth-kalender-wallpaper-dns-pengaturan-sistem)
   - [5.7 Backup folder dan file mandiri](#57-backup-folder-dan-file-mandiri)
   - [5.8 File sistem (/data/adb)](#58-file-sistem-dataadb)
+  - [5.9 Rahasia aplikasi yang terikat ke perangkat (KeyStore)](#59-rahasia-aplikasi-yang-terikat-ke-perangkat-keystore)
+  - [5.10 Brankas KeyStore (lanjutan)](#510-brankas-keystore-lanjutan)
 - [6. Merestore backup](#6-merestore-backup)
 - [7. Tujuan: lokal dan remote](#7-tujuan-lokal-dan-remote)
   - [7.1 Mencadangkan pengaturan Anda](#71-mencadangkan-pengaturan-anda)
@@ -168,7 +170,7 @@ WebUI diatur dalam beberapa tab:
   baru (kompresi default, verify aktif/mati, enkripsi default), kebijakan jaringan untuk
   transfer cloud (lihat [bagian 7](#7-tujuan-lokal-dan-remote)), pencadangan otomatis dan daftar aplikasi
   yang dikecualikan, opsi sumber pemasangan, kunci enkripsi, dan penjadwalan. Pengaturan aktif/mati memakai sakelar bergaya Android.
-- **Tentang**: versi, tautan, proyek saudara (See also), manifest audit biner yang dibundel, dan aksi **Periksa pembaruan** yang melaporkan apakah versi yang lebih baru telah dirilis (beserta catatan rilisnya). Anda memasang pembaruan apa pun melalui manajer root Anda, sama seperti saat Anda mem-flash modul.
+- **Tentang**: versi, tautan, modul VD terkait (See also), manifest audit biner yang dibundel, dan aksi **Periksa pembaruan** yang melaporkan apakah versi yang lebih baru telah dirilis (beserta catatan rilisnya). Anda memasang pembaruan apa pun melalui manajer root Anda, sama seperti saat Anda mem-flash modul.
 
 Aplikasi juga memeriksa sendiri versi yang lebih baru setiap kali kamu membukanya (paling banyak sekali per jam) dan menampilkan banner pembaruan hanya ketika ada, tetap diam jika sudah terbaru atau luring.
 
@@ -367,6 +369,54 @@ sebagian, sehingga Anda dapat membawa setup root Anda melintasi wipe atau pengga
   menimpa apa pun, VDBackup mengambil snapshot rollback persis dari path yang akan disentuhnya,
   disimpan di luar `/data/adb`, sehingga restore dapat dibatalkan, dan jika snapshot itu tidak dapat
   diambil restore berhenti alih-alih menimpa secara tak terpulihkan.
+
+### 5.9 Rahasia aplikasi yang terikat ke perangkat (KeyStore)
+
+Beberapa aplikasi menyimpan data mereka yang paling sensitif, login, token, kunci sesi, di balik sebuah
+kunci **Android KeyStore**. Kunci itu berada di dalam perangkat keras aman perangkat (atau di modul yang
+menyediakannya), **di luar folder data aplikasi**, dan tidak dapat diekspor, sehingga **tidak ada alat
+backup yang bisa membawanya**, termasuk VDBackup. Data login terenkripsi ada di dalam backup, tetapi kunci
+yang membukanya tidak.
+
+VDBackup mendeteksi aplikasi-aplikasi ini (ia mengenali AndroidX EncryptedSharedPreferences,
+flutter_secure_storage, dan aplikasi apa pun yang memiliki kunci KeyStore) dan menandai backup dengan lencana
+**rahasia KeyStore** di detail backup. Saat Anda merestore backup semacam itu, semuanya ditulis kembali,
+tetapi rahasia-rahasia spesifik tersebut mungkin tidak terdekripsi pada instalasi yang dipulihkan, jadi
+**Anda mungkin perlu masuk ke aplikasi lagi**. Ini adalah keterbatasan KeyStore Android, bukan kegagalan
+backup.
+
+Kunci itu hilang selamanya dalam dua kasus: jika aplikasi **dipasang ulang**, atau jika **backend KeyStore
+berubah**. Pada perangkat yang di-root, backend bisa berupa modul seperti TEESimulator, TrickyStore, atau
+OhMyKeymint; **beralih di antaranya membatalkan setiap kunci yang dibuat di bawah backend sebelumnya**, yang
+me-logout setiap aplikasi dengan rahasia berbasis KeyStore, bukan hanya yang Anda restore. Jika itu terjadi
+sejak backup, restore akan mengatakannya dengan jelas. Untuk mempertahankan login-login ini melintasi wipe
+atau penggantian ROM, **patok satu backend dan jangan menggantinya**, dan backup konfigurasi backend itu
+sendiri dan kunci-kunci yang dihasilkannya bersama dengan keystore perangkat.
+
+### 5.10 Brankas KeyStore (lanjutan)
+
+Bagian 5.9 menjelaskan mengapa login yang terikat ke KeyStore tidak bertahan dari restore biasa: kunci yang
+membukanya berada di backend KeyMint perangkat, bukan di aplikasi. Pada backend KeyMint **perangkat lunak**
+(modul root seperti TEESimulator, OhMyKeymint atau TrickyStore) materi kunci itu ada di disk, jadi VDBackup
+bisa mengambil snapshot-nya dan mengembalikannya. Itulah **brankas KeyStore**, di bawah bagian lanjutan
+bersama /data/adb.
+
+- **Backup brankas.** Ia mengambil snapshot keystore perangkat (`/data/misc/keystore`) bersama kripto milik
+  backend aktif. Karena ini materi kunci mentah, brankas **selalu dienkripsi** dengan frasa-sandi yang Anda
+  pilih. Panel menampilkan **backend aktif** agar Anda tahu brankas bergantung pada apa.
+- **Restore brankas.** Hanya bekerja pada **backend yang sama** tempat brankas dibuat; jika backend berubah,
+  VDBackup menolak dan memberi tahu Anda, karena kunci tidak akan terdekripsi lagi. Restore **diterapkan pada
+  reboot berikutnya** (ia ditukar masuk sebelum sistem membuka keystore, jadi basis data hidup tidak pernah
+  ditimpa di bawahnya), dan keystore saat ini **di-snapshot lebih dulu** agar restore dapat dibatalkan.
+- **Pengaman otomatis.** Agar Anda tetap terlindungi bahkan tanpa backup brankas manual, VDBackup menjaga
+  cincin kecil berisi **snapshot yang diketahui-baik** dari keystore, diambil otomatis saat boot (yang baru
+  hanya ketika ia berubah). Jika kesalahan di luar VDBackup, seperti mengganti backend KeyMint, membuat
+  aplikasi Anda ter-logout, restore pengaman dari **sebelum** kesalahan itu, berdasarkan tanggal. Matikan ini
+  di Pengaturan jika Anda mau; ia ringan (dideduplikasi, keep-last-N).
+
+Ini adalah doktrin keamanan yang sama yang sudah VDBackup terapkan pada berkas sistem sensitif lain yang
+disuntingnya: salinan backup `settings_ssaid.xml` dan `packages.xml` yang sama persis byte-nya ditulis
+**sebelum** perubahan apa pun, dan disimpan, sehingga penyuntingan itu juga dapat dibalik.
 
 ## 6. Merestore backup
 

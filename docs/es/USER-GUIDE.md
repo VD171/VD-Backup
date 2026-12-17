@@ -50,6 +50,8 @@ Android-DataBackup, esto te resultará familiar, solo que todo ocurre en un
   - [5.6 Copias especiales (mensajes, registro de llamadas, Wi-Fi, Bluetooth, calendario, fondo de pantalla, DNS, ajustes del sistema)](#56-copias-especiales-mensajes-registro-de-llamadas-wi-fi-bluetooth-calendario-fondo-de-pantalla-dns-ajustes-del-sistema)
   - [5.7 Copias independientes de carpetas y archivos](#57-copias-independientes-de-carpetas-y-archivos)
   - [5.8 Archivos de sistema (/data/adb)](#58-archivos-de-sistema-dataadb)
+  - [5.9 Secretos de la app ligados al dispositivo (KeyStore)](#59-secretos-de-la-app-ligados-al-dispositivo-keystore)
+  - [5.10 Bóveda KeyStore (avanzado)](#510-bóveda-keystore-avanzado)
 - [6. Restaurar un backup](#6-restaurar-un-backup)
 - [7. Destinos: local y remoto](#7-destinos-local-y-remoto)
   - [7.1 Copia de tu configuración](#71-copia-de-tu-configuración)
@@ -169,7 +171,7 @@ La WebUI está organizada en unas cuantas pestañas:
   transferencias de nube (ve la [sección 7](#7-destinos-local-y-remoto)), la copia automática y la lista de apps excluidas,
   la opción de origen de instalación, la clave de cifrado,
   y la programación. Los ajustes de activado/desactivado usan interruptores de estilo Android.
-- **Acerca de**: versión, enlaces, los proyectos hermanos (Ver también), el manifiesto de auditoría de los binarios empaquetados, y una acción **Buscar actualizaciones** que informa si se ha publicado una versión más nueva (con sus notas de versión). Instalas cualquier actualización a través de tu gestor root, igual que como instalaste el módulo.
+- **Acerca de**: versión, enlaces, los módulos VD relacionados (Ver también), el manifiesto de auditoría de los binarios empaquetados, y una acción **Buscar actualizaciones** que informa si se ha publicado una versión más nueva (con sus notas de versión). Instalas cualquier actualización a través de tu gestor root, igual que como instalaste el módulo.
 
 La app también busca por su cuenta una versión más nueva cada vez que la abres (como máximo una vez por hora) y muestra el aviso de actualización solo cuando hay una, permanece en silencio si está al día o sin conexión.
 
@@ -369,6 +371,41 @@ root a través de un borrado o un cambio de ROM.
   VDBackup toma un snapshot de rollback exactamente de las rutas que va a tocar, guardado fuera de
   `/data/adb`, así que la restauración puede deshacerse, y si ese snapshot no se puede tomar, la
   restauración se detiene en lugar de sobrescribir de forma irrecuperable.
+
+### 5.9 Secretos de la app ligados al dispositivo (KeyStore)
+
+Algunas apps guardan sus datos más sensibles, inicios de sesión, tokens, claves de sesión, tras una clave de **Android KeyStore**. Esa clave vive en el hardware seguro del dispositivo (o en el módulo que lo provee), **fuera de la carpeta de datos de la app**, y no se puede exportar, así que **ninguna herramienta de backup puede llevarla**, VDBackup incluido. Los datos de inicio de sesión cifrados están en el backup, pero la clave que los abre no.
+
+VDBackup detecta estas apps (reconoce AndroidX EncryptedSharedPreferences, flutter_secure_storage y cualquier app que posea una clave KeyStore) y marca el backup con una insignia **KeyStore secrets** en los detalles del backup. Cuando restauras un backup así, todo se vuelve a escribir, pero esos secretos concretos pueden no descifrarse en la instalación restaurada, así que **puede que tengas que iniciar sesión en la app de nuevo**. Esto es una limitación del KeyStore de Android, no un fallo del backup.
+
+La clave se pierde para siempre en dos casos: si la app se **reinstala**, o si **cambia el backend de KeyStore**. En un dispositivo con root el backend puede ser un módulo como TEESimulator, TrickyStore u OhMyKeymint; **cambiar entre ellos invalida cada clave hecha bajo el anterior**, lo que cierra la sesión de cada app con secretos respaldados por KeyStore, no solo la que restauraste. Si eso ocurrió desde el backup, la restauración lo dice con claridad. Para conservar estos inicios de sesión a través de un wipe o un cambio de ROM, **fija un backend y no lo cambies**, y haz copia de la propia configuración del backend y de las claves que genera junto con el keystore del dispositivo.
+
+### 5.10 Bóveda KeyStore (avanzado)
+
+La sección 5.9 explica por qué los inicios de sesión respaldados por KeyStore no sobreviven a una
+restauración corriente: la clave que los desbloquea vive en el backend KeyMint del dispositivo, no en la app.
+En un backend KeyMint de **software** (un módulo root como TEESimulator, OhMyKeymint o TrickyStore) ese
+material de clave está en disco, así que VDBackup puede tomar una instantánea de él y devolverlo. Esa es la
+**bóveda KeyStore**, en la sección avanzada junto con /data/adb.
+
+- **Respaldar la bóveda.** Toma una instantánea del keystore del dispositivo (`/data/misc/keystore`) junto con
+  la propia cripto del backend activo. Como esto es material de clave crudo, la bóveda está **siempre cifrada**
+  con una frase de contraseña que tú eliges. El panel muestra el **backend activo** para que sepas de qué
+  depende la bóveda.
+- **Restaurar la bóveda.** Solo funciona sobre el **mismo backend** bajo el que se hizo la bóveda; si el
+  backend cambió, VDBackup rechaza y te lo dice, porque las claves ya no se descifrarían. La restauración **se
+  aplica en el próximo reinicio** (se intercambia antes de que el sistema abra el keystore, de modo que la base
+  de datos en vivo nunca se sobrescribe por debajo), y el keystore actual se **instantánea primero** para que
+  la restauración pueda deshacerse.
+- **Salvaguardas automáticas.** Para que estés cubierto incluso sin un backup manual de bóveda, VDBackup
+  mantiene un pequeño anillo de **instantáneas de buen estado conocido** del keystore, tomadas automáticamente
+  en el arranque (una nueva solo cuando cambió). Si un error fuera de VDBackup, como cambiar el backend KeyMint,
+  cierra la sesión de tus apps, restaura la salvaguarda de **antes** del error, por fecha. Desactiva esto en
+  Ajustes si lo prefieres; es ligero (deduplicado, keep-last-N).
+
+Esta es la misma doctrina de seguridad que VDBackup ya aplica a los otros archivos de sistema sensibles que
+edita: una copia de seguridad byte a byte de `settings_ssaid.xml` y de `packages.xml` se escribe **antes** de
+cualquier cambio, y se conserva, de modo que esas ediciones también son reversibles.
 
 ## 6. Restaurar un backup
 

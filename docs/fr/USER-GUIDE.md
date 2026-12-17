@@ -50,6 +50,8 @@ endroit, sans rien à "autoriser".
   - [5.6 Sauvegardes spéciales (messages, journal d'appels, Wi-Fi, Bluetooth, calendrier, fond d'écran, DNS, réglages système)](#56-sauvegardes-spéciales-messages-journal-dappels-wi-fi-bluetooth-calendrier-fond-décran-dns-réglages-système)
   - [5.7 Sauvegardes autonomes de dossiers et de fichiers](#57-sauvegardes-autonomes-de-dossiers-et-de-fichiers)
   - [5.8 Fichiers système (/data/adb)](#58-fichiers-système-dataadb)
+  - [5.9 Secrets d'application liés à l'appareil (KeyStore)](#59-secrets-dapplication-liés-à-lappareil-keystore)
+  - [5.10 Coffre KeyStore (avancé)](#510-coffre-keystore-avancé)
 - [6. Restaurer une sauvegarde](#6-restaurer-une-sauvegarde)
 - [7. Destinations : locale et distante](#7-destinations--locale-et-distante)
   - [7.1 Sauvegarder vos réglages](#71-sauvegarder-vos-réglages)
@@ -169,7 +171,7 @@ La WebUI est organisée en quelques onglets :
   transferts cloud (voir la [section 7](#7-destinations--locale-et-distante)), la sauvegarde automatique et la liste des apps exclues,
   l'option de source d'installation, la clé de chiffrement,
   et la planification. Les réglages activé/désactivé utilisent des interrupteurs à bascule de style Android.
-- **À propos**: version, liens, les projets frères (Voir aussi), le manifeste d'audit des binaires empaquetés, et une action **Rechercher des mises à jour** qui indique si une version plus récente a été publiée (avec ses notes de version). Vous installez toute mise à jour via votre gestionnaire root, de la même façon que vous avez flashé le module.
+- **À propos**: version, liens, les modules VD associés (Voir aussi), le manifeste d'audit des binaires empaquetés, et une action **Rechercher des mises à jour** qui indique si une version plus récente a été publiée (avec ses notes de version). Vous installez toute mise à jour via votre gestionnaire root, de la même façon que vous avez flashé le module.
 
 L'app vérifie aussi d'elle-même s'il existe une version plus récente à chaque ouverture (au plus une fois par heure) et n'affiche la bannière de mise à jour que s'il y en a une, elle reste silencieuse si à jour ou hors ligne.
 
@@ -374,6 +376,41 @@ afin que vous emportiez votre configuration root à travers un effacement ou un 
   d'écraser quoi que ce soit, VDBackup prend un snapshot de retour en arrière exactement des chemins
   qu'il va toucher, conservé hors de `/data/adb`, de sorte que la restauration peut être annulée, et si
   ce snapshot ne peut pas être pris, la restauration s'arrête plutôt que d'écraser de façon irrécupérable.
+
+### 5.9 Secrets d'application liés à l'appareil (KeyStore)
+
+Certaines apps gardent leurs données les plus sensibles, connexions, jetons, clés de session, derrière une clé **Android KeyStore**. Cette clé vit dans le matériel sécurisé de l'appareil (ou dans le module qui le fournit), **en dehors du dossier de données de l'app**, et elle ne peut pas être exportée, donc **aucun outil de sauvegarde ne peut l'emporter**, VDBackup compris. Les données de connexion chiffrées sont dans la sauvegarde, mais la clé qui les déverrouille ne l'est pas.
+
+VDBackup détecte ces apps (il reconnaît AndroidX EncryptedSharedPreferences, flutter_secure_storage et toute app qui possède une clé KeyStore) et marque la sauvegarde d'un badge **KeyStore secrets** dans les détails de la sauvegarde. Quand vous restaurez une telle sauvegarde, tout est réécrit, mais ces secrets précis peuvent ne pas se déchiffrer sur l'installation restaurée, donc **vous devrez peut-être vous reconnecter à l'app**. C'est une limite du KeyStore d'Android, pas un échec de sauvegarde.
+
+La clé est perdue pour de bon dans deux cas : si l'app est **réinstallée**, ou si le **backend KeyStore change**. Sur un appareil rooté, le backend peut être un module comme TEESimulator, TrickyStore ou OhMyKeymint ; **passer de l'un à l'autre invalide toute clé créée sous le précédent**, ce qui déconnecte toute app ayant des secrets adossés à KeyStore, pas seulement celle que vous avez restaurée. Si cela s'est produit depuis la sauvegarde, la restauration le dit clairement. Pour garder ces connexions à travers un effacement ou un changement de ROM, **fixez un backend et n'en changez pas**, et sauvegardez la configuration propre du backend et les clés qu'il génère en même temps que le keystore de l'appareil.
+
+### 5.10 Coffre KeyStore (avancé)
+
+La section 5.9 explique pourquoi les connexions adossées à KeyStore ne survivent pas à une restauration
+ordinaire : la clé qui les déverrouille vit dans le backend KeyMint de l'appareil, pas dans l'app. Sur un
+backend KeyMint **logiciel** (un module root comme TEESimulator, OhMyKeymint ou TrickyStore), ce matériel de
+clé est sur le disque, donc VDBackup peut en prendre un instantané et le remettre. C'est le **coffre
+KeyStore**, dans la section avancée avec /data/adb.
+
+- **Sauvegarder le coffre.** Il prend un instantané du keystore de l'appareil (`/data/misc/keystore`) avec la
+  propre crypto du backend actif. Comme c'est du matériel de clé brut, le coffre est **toujours chiffré** avec
+  une phrase secrète que vous choisissez. Le panneau montre le **backend actif** pour que vous sachiez de quoi
+  dépend le coffre.
+- **Restaurer le coffre.** Cela ne fonctionne que sur le **même backend** sous lequel le coffre a été fait ; si
+  le backend a changé, VDBackup refuse et vous le dit, parce que les clés ne se déchiffreraient plus. La
+  restauration **s'applique au prochain redémarrage** (elle est échangée avant que le système ouvre le keystore,
+  de sorte que la base de données en direct n'est jamais écrasée en dessous), et le keystore actuel est
+  **instantané d'abord** pour que la restauration puisse être annulée.
+- **Sauvegardes automatiques.** Pour que vous soyez couvert même sans sauvegarde manuelle de coffre, VDBackup
+  conserve un petit anneau d'**instantanés de bon état connu** du keystore, pris automatiquement au démarrage
+  (un nouveau seulement quand il a changé). Si une erreur en dehors de VDBackup, comme changer le backend
+  KeyMint, déconnecte vos apps, restaurez la sauvegarde d'**avant** l'erreur, par date. Désactivez ceci dans les
+  Réglages si vous préférez ; c'est léger (dédupliqué, keep-last-N).
+
+C'est la même doctrine de sécurité que VDBackup applique déjà aux autres fichiers système sensibles qu'il
+modifie : une copie de sauvegarde exacte à l'octet de `settings_ssaid.xml` et de `packages.xml` est écrite
+**avant** tout changement, et conservée, de sorte que ces modifications sont réversibles elles aussi.
 
 ## 6. Restaurer une sauvegarde
 

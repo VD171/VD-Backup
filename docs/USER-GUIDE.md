@@ -50,6 +50,8 @@ place, with nothing to "allow".
   - [5.6 Special backups (messages, call log, Wi-Fi, Bluetooth, calendar, wallpaper, DNS, system settings)](#56-special-backups-messages-call-log-wi-fi-bluetooth-calendar-wallpaper-dns-system-settings)
   - [5.7 Standalone folder and file backups](#57-standalone-folder-and-file-backups)
   - [5.8 System files (/data/adb)](#58-system-files-dataadb)
+  - [5.9 App secrets tied to the device (KeyStore)](#59-app-secrets-tied-to-the-device-keystore)
+  - [5.10 KeyStore vault (advanced)](#510-keystore-vault-advanced)
 - [6. Restoring a backup](#6-restoring-a-backup)
 - [7. Destinations: local and remote](#7-destinations-local-and-remote)
   - [7.1 Backing up your settings](#71-backing-up-your-settings)
@@ -391,6 +393,54 @@ so you can carry your root setup across a wipe or a ROM change.
   anything, VDBackup takes a rollback snapshot of exactly the paths it will touch, kept outside
   `/data/adb`, so the restore can be undone, and if that snapshot cannot be taken the restore stops
   rather than overwrite unrecoverably.
+
+### 5.9 App secrets tied to the device (KeyStore)
+
+Some apps keep their most sensitive data, logins, tokens, session keys, behind an **Android
+KeyStore** key. That key lives in the device's secure hardware (or in the module that provides
+it), **outside the app's data folder**, and it cannot be exported, so **no backup tool can carry
+it**, VDBackup included. The encrypted login data is in the backup, but the key that unlocks it is
+not.
+
+VDBackup detects these apps (it recognises AndroidX EncryptedSharedPreferences, flutter_secure_storage,
+and any app that owns a KeyStore key) and marks the backup with a **KeyStore secrets** badge in the
+backup's details. When you restore such a backup, everything is written back, but those specific
+secrets may not decrypt on the restored install, so **you may need to sign in to the app again**.
+This is a limitation of Android's KeyStore, not a backup failure.
+
+The key is lost for good in two cases: if the app is **reinstalled**, or if the **KeyStore backend
+changes**. On a rooted device the backend can be a module like TEESimulator, TrickyStore or
+OhMyKeymint; **switching between them invalidates every key made under the previous one**, which logs
+out every app with KeyStore-backed secrets, not just the one you restored. If that happened since the
+backup, the restore says so plainly. To keep these logins across a wipe or ROM change, **pin one
+backend and don't switch it**, and back up the backend's own configuration and generated keys
+together with the device keystore.
+
+### 5.10 KeyStore vault (advanced)
+
+Section 5.9 explains why KeyStore-backed logins do not survive an ordinary restore: the key that
+unlocks them lives in the device's KeyMint backend, not in the app. On a **software** KeyMint backend
+(a root module such as TEESimulator, OhMyKeymint or TrickyStore) that key material is on disk, so
+VDBackup can snapshot it and put it back. That is the **KeyStore vault**, under the advanced section
+with /data/adb.
+
+- **Back up the vault.** It snapshots the device keystore (`/data/misc/keystore`) together with the
+  active backend's own crypto. Because this is raw key material, the vault is **always encrypted** with
+  a passphrase you choose. The panel shows the **active backend** so you know what the vault depends on.
+- **Restore the vault.** It only works onto the **same backend** the vault was made under; if the
+  backend changed, VDBackup refuses and tells you, because the keys would no longer decrypt. The restore
+  **applies on the next reboot** (it is swapped in before the system opens the keystore, so the live
+  database is never overwritten underneath it), and the current keystore is **snapshotted first** so the
+  restore can be undone.
+- **Automatic safeguards.** So you are covered even without a manual vault backup, VDBackup keeps a
+  small ring of **known-good snapshots** of the keystore, taken automatically at boot (a new one only
+  when it changed). If a mistake outside VDBackup, such as switching the KeyMint backend, logs your apps
+  out, restore the safeguard from **before** the mistake, by date. Turn this off in Settings if you
+  prefer; it is light (deduplicated, keep-last-N).
+
+This is the same safety doctrine VDBackup already applies to the other sensitive system files it edits:
+a byte-exact backup copy of `settings_ssaid.xml` and of `packages.xml` is written **before** any change,
+and kept, so those edits are reversible too.
 
 ## 6. Restoring a backup
 

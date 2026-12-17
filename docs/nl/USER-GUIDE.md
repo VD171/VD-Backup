@@ -50,6 +50,8 @@ plek, met niets om te "toestaan".
   - [5.6 Speciale back-ups (berichten, belgeschiedenis, Wi-Fi, Bluetooth, agenda, achtergrond, DNS, systeeminstellingen)](#56-speciale-back-ups-berichten-belgeschiedenis-wi-fi-bluetooth-agenda-achtergrond-dns-systeeminstellingen)
   - [5.7 Zelfstandige back-ups van mappen en bestanden](#57-zelfstandige-back-ups-van-mappen-en-bestanden)
   - [5.8 Systeembestanden (/data/adb)](#58-systeembestanden-dataadb)
+  - [5.9 App-geheimen gebonden aan het apparaat (KeyStore)](#59-app-geheimen-gebonden-aan-het-apparaat-keystore)
+  - [5.10 KeyStore-kluis (geavanceerd)](#510-keystore-kluis-geavanceerd)
 - [6. Een backup herstellen](#6-een-backup-herstellen)
 - [7. Bestemmingen: lokaal en op afstand](#7-bestemmingen-lokaal-en-op-afstand)
   - [7.1 Je instellingen back-uppen](#71-je-instellingen-back-uppen)
@@ -187,7 +189,7 @@ De WebUI is georganiseerd in enkele tabbladen:
   voor cloudoverdrachten (zie [sectie 7](#7-bestemmingen-lokaal-en-op-afstand)), automatische back-up en de lijst met uitgesloten
   apps, de installatiebron-optie, de
   versleutelingssleutel en het inplannen. Aan/uit-instellingen gebruiken schakelaars in Android-stijl.
-- **Over**: versie, links, de zusterprojecten (Zie ook), het auditmanifest van de gebundelde binaries, en een actie **Controleren op updates** die meldt of er een nieuwere versie is gepubliceerd (met de bijbehorende release-notes). Elke update installeer je via je root-manager, net zoals je de module hebt geflasht.
+- **Over**: versie, links, de gerelateerde VD-modules (Zie ook), het auditmanifest van de gebundelde binaries, en een actie **Controleren op updates** die meldt of er een nieuwere versie is gepubliceerd (met de bijbehorende release-notes). Elke update installeer je via je root-manager, net zoals je de module hebt geflasht.
 
 De app controleert ook zelf op een nieuwere versie telkens als je hem opent (hooguit eens per uur) en toont de updatebanner alleen als er een is, blijft stil als up-to-date of offline.
 
@@ -397,6 +399,55 @@ zodat je je root-setup kunt meenemen over een wipe of een ROM-wissel heen.
   het iets overschrijft, maakt VDBackup een rollback-momentopname van precies de paden die het zal
   aanraken, bewaard buiten `/data/adb`, zodat het herstel ongedaan kan worden gemaakt, en als die
   momentopname niet gemaakt kan worden stopt het herstel in plaats van onherstelbaar te overschrijven.
+
+### 5.9 App-geheimen gebonden aan het apparaat (KeyStore)
+
+Sommige apps bewaren hun meest gevoelige gegevens, logins, tokens, sessiesleutels, achter een **Android
+KeyStore**-sleutel. Die sleutel leeft in de beveiligde hardware van het apparaat (of in de module die deze
+levert), **buiten de datamap van de app**, en kan niet worden geëxporteerd, dus **geen enkel back-uphulpmiddel
+kan hem meenemen**, VDBackup inbegrepen. De versleutelde login-gegevens staan in de back-up, maar de sleutel
+die ze ontgrendelt niet.
+
+VDBackup detecteert deze apps (het herkent AndroidX EncryptedSharedPreferences, flutter_secure_storage, en
+elke app die een KeyStore-sleutel bezit) en markeert de back-up met een **KeyStore-geheimen**-badge in de
+details van de back-up. Wanneer je zo'n back-up herstelt, wordt alles teruggeschreven, maar die specifieke
+geheimen ontsleutelen mogelijk niet op de herstelde installatie, dus **moet je je misschien opnieuw bij de
+app aanmelden**. Dit is een beperking van Android's KeyStore, geen mislukte back-up.
+
+De sleutel is voorgoed verloren in twee gevallen: als de app opnieuw wordt **geïnstalleerd**, of als de
+**KeyStore-backend verandert**. Op een geroot apparaat kan de backend een module zijn zoals TEESimulator,
+TrickyStore of OhMyKeymint; **tussen deze wisselen maakt elke sleutel die onder de vorige is gemaakt
+ongeldig**, wat elke app met op KeyStore gebaseerde geheimen uitlogt, niet alleen degene die je hebt hersteld.
+Als dat sinds de back-up is gebeurd, zegt de restore dat ronduit. Om deze logins te behouden over een wipe of
+ROM-wissel heen, **leg één backend vast en wissel niet**, en maak een back-up van de configuratie van de
+backend zelf en de gegenereerde sleutels samen met de keystore van het apparaat.
+
+### 5.10 KeyStore-kluis (geavanceerd)
+
+Sectie 5.9 legt uit waarom aan KeyStore gebonden logins een gewoon herstel niet overleven: de sleutel die ze
+ontgrendelt leeft in de KeyMint-backend van het apparaat, niet in de app. Op een **software**-KeyMint-backend
+(een root-module zoals TEESimulator, OhMyKeymint of TrickyStore) staat dat sleutelmateriaal op schijf, dus kan
+VDBackup er een momentopname van maken en het terugzetten. Dat is de **KeyStore-kluis**, onder de geavanceerde
+sectie bij /data/adb.
+
+- **Back-up van de kluis maken.** Het maakt een momentopname van de keystore van het apparaat
+  (`/data/misc/keystore`) samen met de eigen crypto van de actieve backend. Omdat dit ruw sleutelmateriaal is,
+  is de kluis **altijd versleuteld** met een wachtwoordzin die jij kiest. Het paneel toont de **actieve
+  backend** zodat je weet waar de kluis van afhangt.
+- **De kluis herstellen.** Het werkt alleen op **dezelfde backend** waaronder de kluis is gemaakt; als de
+  backend veranderde, weigert VDBackup en vertelt het je, omdat de sleutels niet meer zouden ontcijferen. Het
+  herstel **wordt bij de volgende herstart toegepast** (het wordt ingewisseld voordat het systeem de keystore
+  opent, zodat de live database er nooit onder wordt overschreven), en van de huidige keystore wordt **eerst
+  een momentopname gemaakt** zodat het herstel ongedaan kan worden gemaakt.
+- **Automatische beveiligingen.** Zodat je gedekt bent zelfs zonder een handmatige kluis-back-up, bewaart
+  VDBackup een kleine ring van **bekend-goede momentopnamen** van de keystore, automatisch genomen bij het
+  opstarten (een nieuwe alleen wanneer hij veranderde). Als een fout buiten VDBackup, zoals het wisselen van
+  de KeyMint-backend, je apps uitlogt, herstel dan de beveiliging van **vóór** de fout, op datum. Schakel dit
+  uit in Instellingen als je dat liever hebt; het is licht (ontdubbeld, keep-last-N).
+
+Dit is dezelfde veiligheidsdoctrine die VDBackup al toepast op de andere gevoelige systeembestanden die het
+bewerkt: een byte-exacte back-upkopie van `settings_ssaid.xml` en van `packages.xml` wordt **voor** elke
+wijziging geschreven, en bewaard, zodat die bewerkingen ook omkeerbaar zijn.
 
 ## 6. Een backup herstellen
 

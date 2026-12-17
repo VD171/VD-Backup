@@ -49,6 +49,8 @@ này sẽ thấy quen thuộc, chỉ là mọi thứ diễn ra ở một nơi, k
   - [5.6 Sao lưu đặc biệt (tin nhắn, nhật ký cuộc gọi, Wi-Fi, Bluetooth, lịch, hình nền, DNS, cài đặt hệ thống)](#56-sao-lưu-đặc-biệt-tin-nhắn-nhật-ký-cuộc-gọi-wi-fi-bluetooth-lịch-hình-nền-dns-cài-đặt-hệ-thống)
   - [5.7 Sao lưu thư mục và tệp độc lập](#57-sao-lưu-thư-mục-và-tệp-độc-lập)
   - [5.8 Tệp hệ thống (/data/adb)](#58-tệp-hệ-thống-dataadb)
+  - [5.9 Bí mật ứng dụng gắn với thiết bị (KeyStore)](#59-bí-mật-ứng-dụng-gắn-với-thiết-bị-keystore)
+  - [5.10 Kho KeyStore (nâng cao)](#510-kho-keystore-nâng-cao)
 - [6. Khôi phục một bản sao lưu](#6-khôi-phục-một-bản-sao-lưu)
 - [7. Đích: cục bộ và từ xa](#7-đích-cục-bộ-và-từ-xa)
   - [7.1 Sao lưu cài đặt của bạn](#71-sao-lưu-cài-đặt-của-bạn)
@@ -180,7 +182,7 @@ WebUI được tổ chức thành một vài tab:
   giao diện (đầu trang, nội dung và thanh điều hướng dưới cùng cùng nhau) từ 85% đến 120% (100% là mặc định), cho các màn hình có mật độ điểm ảnh khác nhau, các mặc định cho công việc mới (nén mặc định, bật/tắt xác minh,
   mã hóa mặc định), chính sách mạng cho các lần truyền đám mây (xem [phần 7](#7-đích-cục-bộ-và-từ-xa)), sao lưu tự động
   và danh sách ứng dụng loại trừ, tùy chọn nguồn cài đặt, khóa mã hóa, và lập lịch. Các thiết lập bật/tắt dùng công tắc gạt kiểu Android.
-- **Giới thiệu**: phiên bản, liên kết, các dự án anh em (See also), tệp kê khai kiểm toán nhị phân đi kèm, và một hành động **Kiểm tra cập nhật** báo cáo liệu một phiên bản mới hơn đã được phát hành hay chưa (cùng với ghi chú phát hành của nó). Bạn cài đặt mọi bản cập nhật thông qua trình quản lý root của mình, giống như cách bạn đã flash mô-đun.
+- **Giới thiệu**: phiên bản, liên kết, các mô-đun VD liên quan (See also), tệp kê khai kiểm toán nhị phân đi kèm, và một hành động **Kiểm tra cập nhật** báo cáo liệu một phiên bản mới hơn đã được phát hành hay chưa (cùng với ghi chú phát hành của nó). Bạn cài đặt mọi bản cập nhật thông qua trình quản lý root của mình, giống như cách bạn đã flash mô-đun.
 
 Ứng dụng cũng tự kiểm tra phiên bản mới hơn mỗi khi bạn mở (nhiều nhất một lần mỗi giờ) và chỉ hiển thị biểu ngữ cập nhật khi có, im lặng khi đã mới nhất hoặc ngoại tuyến.
 
@@ -382,6 +384,24 @@ thể mang theo thiết lập root của mình qua một lần xóa sạch hoặ
   bất cứ thứ gì, VDBackup chụp một ảnh rollback của đúng các đường dẫn mà nó sẽ chạm tới, được giữ
   bên ngoài `/data/adb`, nên việc khôi phục có thể được hoàn tác, và nếu không chụp được ảnh đó thì
   việc khôi phục dừng lại thay vì ghi đè không thể phục hồi.
+
+### 5.9 Bí mật ứng dụng gắn với thiết bị (KeyStore)
+
+Một số ứng dụng giữ dữ liệu nhạy cảm nhất của chúng, các lần đăng nhập, token, khóa phiên, sau một khóa **Android KeyStore**. Khóa đó nằm trong phần cứng bảo mật của thiết bị (hoặc trong mô-đun cung cấp nó), **bên ngoài thư mục dữ liệu của ứng dụng**, và không thể xuất ra, nên **không công cụ sao lưu nào có thể mang nó theo**, kể cả VDBackup. Dữ liệu đăng nhập đã mã hóa thì nằm trong bản sao lưu, nhưng khóa mở nó thì không.
+
+VDBackup phát hiện các ứng dụng này (nó nhận ra AndroidX EncryptedSharedPreferences, flutter_secure_storage, và bất kỳ ứng dụng nào sở hữu một khóa KeyStore) và đánh dấu bản sao lưu bằng một huy hiệu **bí mật KeyStore** trong chi tiết của bản sao lưu. Khi bạn khôi phục một bản sao lưu như vậy, mọi thứ được ghi trở lại, nhưng chính các bí mật đó có thể không giải mã được trên bản cài đặt đã khôi phục, nên **bạn có thể cần đăng nhập lại vào ứng dụng**. Đây là một giới hạn của KeyStore của Android, không phải một lỗi sao lưu.
+
+Khóa mất vĩnh viễn trong hai trường hợp: nếu ứng dụng được **cài đặt lại**, hoặc nếu **backend KeyStore thay đổi**. Trên một thiết bị đã root, backend có thể là một mô-đun như TEESimulator, TrickyStore hoặc OhMyKeymint; **việc chuyển đổi giữa chúng làm vô hiệu mọi khóa được tạo dưới cái trước đó**, điều này đăng xuất mọi ứng dụng có bí mật dựa trên KeyStore, không chỉ cái bạn đã khôi phục. Nếu điều đó đã xảy ra kể từ bản sao lưu, lần khôi phục sẽ nói rõ như vậy. Để giữ các lần đăng nhập này qua một lần xóa sạch hoặc đổi ROM, **hãy ghim một backend và đừng chuyển đổi nó**, và sao lưu cấu hình riêng của backend và các khóa đã tạo cùng với keystore của thiết bị.
+
+### 5.10 Kho KeyStore (nâng cao)
+
+Mục 5.9 giải thích vì sao các lần đăng nhập gắn với KeyStore không sống sót qua một lần khôi phục thông thường: khóa mở chúng nằm trong backend KeyMint của thiết bị, không nằm trong ứng dụng. Trên một backend KeyMint **phần mềm** (một module root như TEESimulator, OhMyKeymint hoặc TrickyStore) vật liệu khóa đó nằm trên đĩa, nên VDBackup có thể chụp ảnh nó và đặt lại. Đó là **kho KeyStore**, dưới mục nâng cao cùng với /data/adb.
+
+- **Sao lưu kho.** Nó chụp ảnh keystore của thiết bị (`/data/misc/keystore`) cùng với crypto riêng của backend đang hoạt động. Vì đây là vật liệu khóa thô, kho **luôn được mã hóa** bằng một cụm mật khẩu do bạn chọn. Bảng điều khiển hiển thị **backend đang hoạt động** để bạn biết kho phụ thuộc vào điều gì.
+- **Khôi phục kho.** Nó chỉ hoạt động trên **cùng backend** mà kho đã được tạo dưới đó; nếu backend đã thay đổi, VDBackup từ chối và báo cho bạn, vì các khóa sẽ không còn giải mã được. Việc khôi phục **áp dụng ở lần khởi động lại tiếp theo** (nó được hoán đổi vào trước khi hệ thống mở keystore, nên cơ sở dữ liệu đang chạy không bao giờ bị ghi đè bên dưới), và keystore hiện tại **được chụp ảnh trước** để có thể hoàn tác việc khôi phục.
+- **Các bản bảo vệ tự động.** Để bạn được bảo vệ ngay cả khi không có bản sao lưu kho thủ công, VDBackup giữ một vòng nhỏ các **ảnh chụp đã-biết-tốt** của keystore, được chụp tự động khi khởi động (một bản mới chỉ khi nó thay đổi). Nếu một sai lầm bên ngoài VDBackup, chẳng hạn như đổi backend KeyMint, làm đăng xuất các ứng dụng của bạn, hãy khôi phục bản bảo vệ từ **trước** sai lầm đó, theo ngày. Tắt tính năng này trong Cài đặt nếu bạn muốn; nó nhẹ (đã khử trùng lặp, giữ-N-mới-nhất).
+
+Đây là cùng học thuyết an toàn mà VDBackup đã áp dụng cho các tệp hệ thống nhạy cảm khác mà nó chỉnh sửa: một bản sao lưu chính xác từng byte của `settings_ssaid.xml` và của `packages.xml` được ghi **trước** bất kỳ thay đổi nào, và được giữ lại, nên các chỉnh sửa đó cũng có thể hoàn tác.
 
 ## 6. Khôi phục một bản sao lưu
 
