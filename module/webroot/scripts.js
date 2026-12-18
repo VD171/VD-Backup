@@ -3638,8 +3638,24 @@ function autoCheckUpdates() {
 }
 
 // --- boot ---------------------------------------------------------------
+// Themed <select> via the shared cs-dropdown.js shell: enhance every data-cs select. csEnhance is
+// idempotent (dataset.csOn), so the scan and the observer never double-wrap one.
+function csEnhanceAll(root) {
+  if (typeof csEnhance !== "function") return;
+  (root || document).querySelectorAll("select[data-cs]").forEach(function (s) { csEnhance(s); });
+}
 function boot() {
   if (I18N.primeFromCache) I18N.primeFromCache();   // paint the saved language before the async config-get (no English flash)
+  // enhance data-cs selects added later (a modal rebuilt in JS); existing/static ones are done after render
+  try {
+    new MutationObserver(function (ms) {
+      for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
+        var n = ms[i].addedNodes[j]; if (!n || n.nodeType !== 1) continue;
+        if (n.matches && n.matches("select[data-cs]") && typeof csEnhance === "function") csEnhance(n);
+        if (n.querySelectorAll) csEnhanceAll(n);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
   applyTheme(getTheme());
   applyAccent(getAccent());
   applyDensity(getDensity());
@@ -3785,6 +3801,7 @@ function boot() {
   helper("config-get").then(function (c) { CFG = c || {}; activeUser = (CFG.user != null) ? (CFG.user | 0) : 0; return I18N.init(CFG.language || "auto"); })
     .then(function () {
       I18N.apply();
+      csEnhanceAll();   // theme every data-cs select now that the UI is painted
       // The bridge runs one exec at a time, so call order is load order. The app list is the
       // first screen: ask for it first, and queue what the other tabs need only behind it.
       var rest = function () {

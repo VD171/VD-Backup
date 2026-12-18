@@ -410,7 +410,7 @@ This is a limitation of Android's KeyStore, not a backup failure.
 
 The key is lost for good in two cases: if the app is **reinstalled**, or if the **KeyStore backend
 changes**. On a rooted device the backend can be a module like TEESimulator, TrickyStore or
-OhMyKeymint; **switching between them invalidates every key made under the previous one**, which logs
+OhMyKeymint. **Switching between them invalidates every key made under the previous one**, which logs
 out every app with KeyStore-backed secrets, not just the one you restored. If that happened since the
 backup, the restore says so plainly. To keep these logins across a wipe or ROM change, **pin one
 backend and don't switch it**, and back up the backend's own configuration and generated keys
@@ -427,7 +427,7 @@ with /data/adb.
 - **Back up the vault.** It snapshots the device keystore (`/data/misc/keystore`) together with the
   active backend's own crypto. Because this is raw key material, the vault is **always encrypted** with
   a passphrase you choose. The panel shows the **active backend** so you know what the vault depends on.
-- **Restore the vault.** It only works onto the **same backend** the vault was made under; if the
+- **Restore the vault.** It only works onto the **same backend** the vault was made under. If the
   backend changed, VDBackup refuses and tells you, because the keys would no longer decrypt. The restore
   **applies on the next reboot** (it is swapped in before the system opens the keystore, so the live
   database is never overwritten underneath it), and the current keystore is **snapshotted first** so the
@@ -436,7 +436,7 @@ with /data/adb.
   small ring of **known-good snapshots** of the keystore, taken automatically at boot (a new one only
   when it changed). If a mistake outside VDBackup, such as switching the KeyMint backend, logs your apps
   out, restore the safeguard from **before** the mistake, by date. Turn this off in Settings if you
-  prefer; it is light (deduplicated, keep-last-N).
+  prefer. It is light (deduplicated, keep-last-N).
 
 This is the same safety doctrine VDBackup already applies to the other sensitive system files it edits:
 a byte-exact backup copy of `settings_ssaid.xml` and of `packages.xml` is written **before** any change,

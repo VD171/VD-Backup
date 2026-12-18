@@ -22,6 +22,7 @@
  *  E-mail         : vd.priv8@pm.me
  * ======================================================================
  */
+
 (function (w) {
   "use strict";
   var NS = w.__WEBUI_NS || "webui";
@@ -45,6 +46,11 @@
     root.querySelectorAll("[data-i18n]").forEach(function (e) { e.textContent = t(e.getAttribute("data-i18n")); });
     root.querySelectorAll("[data-i18n-ph]").forEach(function (e) { e.setAttribute("placeholder", t(e.getAttribute("data-i18n-ph"))); });
     root.querySelectorAll("[data-i18n-title]").forEach(function (e) { e.setAttribute("title", t(e.getAttribute("data-i18n-title"))); });
+    // Notify embedded widgets (e.g. the VDLU updater) that the language repainted, so they re-render
+    // their own nodes without a re-init. Full-document apply only (a scoped root apply is a sub-paint).
+    // A module's glue listens and maps the shell strings to the widget: e.g.
+    //   document.addEventListener("webui:i18n-applied", function(){ if (window.VDLU) VDLU.applyI18n(vdluStrings()); });
+    if (root === document) { try { document.dispatchEvent(new CustomEvent("webui:i18n-applied")); } catch (e) {} }
   }
 
   function setDir(code) {
@@ -63,6 +69,10 @@
   }
 
   function set(code) {
+    // "auto" (a common config sentinel) or any unrecognized code means DETECT, never a silent English
+    // fallback that strands the translations (a module passing init("auto") rendered English on every
+    // non-English device). A real available code - including an explicit "en" - is honored as a choice.
+    if (code !== "en" && AVAILABLE.indexOf(code) < 0) code = detect();
     if (code === "en" || AVAILABLE.indexOf(code) < 0) {
       strings = Object.assign({}, EN); setDir("en"); lsSet(NS + "_i18n_last", "en"); apply();
       return Promise.resolve();
