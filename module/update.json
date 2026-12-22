@@ -1,9 +1,9 @@
 {
-  "version": "v1.28.1",
-  "versionCode": 102801,
-  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.28.1/VD-Backup-v1.28.1-universal-full.zip",
+  "version": "v1.26",
+  "versionCode": 102600,
+  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.26/VD-Backup-v1.26-universal-full.zip",
   "changelog": "https://raw.githubusercontent.com/VD171/VD-Backup/main/CHANGELOG.md",
-  "notes": "Binary refresh: the bundled, pre-compiled upstream tools (rclone, restic, tar, ...) were updated to their latest versions. No app or feature changes from the previous release; per-binary source and SHA-256 are in bin/<abi>/PROVENANCE.json (see docs/BINARIES.md).",
-  "size": 267101616,
-  "sha256": "cebea1216de06c0c5dc9502722a2b9d3eb6c61292fb53f2786fd4c4b209677af"
+  "notes": "",
+  "size": 0,
+  "sha256": ""
 }

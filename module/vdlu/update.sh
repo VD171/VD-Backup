@@ -21,7 +21,7 @@
 # POSIX sh (mksh/busybox/toybox). Env in: VDLU_DIR, MODULE_DIR, MODID.
 # Contract: docs/INTERFACES.md (CLI/layout/JSON keys = immutable).
 
-ENGINE_VERSION=10            # 9->10: clear_stale_journal also runs at the start of cmd_run/cmd_resume (not only cmd_boot), so a module reflashed to a higher versionCode cannot resume a stale target<=0 / downgrade plan when run/resume fires before a reboot (closes the pre-reboot revert-ahead-of-feed window); 8->9: cmd_check ALWAYS returns parseable JSON on stdout (busy/offline/check_failed, exit 0) + a bounded manifest-fetch time, so the WebUI never JSON.parses an empty response and a concurrent check is not blocked; bumped 7->8 (ABI-aware plan reduction: a pruned/per-ABI install drops other-ABI adds instead of re-fetching the universal-full tree; pure REDUCTION, runs AFTER validate_plan, fail-safe when the ABI is unknown); 6->7 was: never revert a module ahead of the feed (installed versionCode floors FROMVER; boot self-heal of a stale downgrade plan); ANY engine logic change (verify/apply/path rules) bumps this, keep engine_min honest
+ENGINE_VERSION=11            # 10->11: same-version is NEVER applied over the installed tree (validate_meta rc5 "up to date", BOTH profiles incl trusted) - releases are immutable and always bump the versionCode, so ver==installed is always a same-version repair that would re-hash the live tree and stomp a dev hot-sync; never-regress lets dev debug auto-update without disabling it; same-version repair, if ever wanted, is an explicit opt-in, never check/run/boot. 9->10: clear_stale_journal also runs at the start of cmd_run/cmd_resume (not only cmd_boot), so a module reflashed to a higher versionCode cannot resume a stale target<=0 / downgrade plan when run/resume fires before a reboot (closes the pre-reboot revert-ahead-of-feed window); 8->9: cmd_check ALWAYS returns parseable JSON on stdout (busy/offline/check_failed, exit 0) + a bounded manifest-fetch time, so the WebUI never JSON.parses an empty response and a concurrent check is not blocked; bumped 7->8 (ABI-aware plan reduction: a pruned/per-ABI install drops other-ABI adds instead of re-fetching the universal-full tree; pure REDUCTION, runs AFTER validate_plan, fail-safe when the ABI is unknown); 6->7 was: never revert a module ahead of the feed (installed versionCode floors FROMVER; boot self-heal of a stale downgrade plan); ANY engine logic change (verify/apply/path rules) bumps this, keep engine_min honest
 MAX_FILE_BYTES=134217728     # 128 MiB per-file ceiling: anti decompression-bomb / disk DoS
 MAX_MANIFEST_BYTES=2097152   # 2 MiB manifest ceiling: anti OOM
 TAB=$(printf '\t')
@@ -427,6 +427,15 @@ validate_meta() {
 	isnum "$ver" || { echo "VDLU: manifest version not numeric" >&2; return 1; }
 	wantch=$(cfg channel stable)
 	[ -z "$ch" ] || [ "$ch" = "$wantch" ] || { echo "VDLU: channel mismatch ($ch != $wantch)" >&2; return 1; }
+	# Never re-apply the SAME versionCode over the installed tree (BOTH profiles, universal). Our releases
+	# are immutable and always bump the versionCode, so a feed at ver == installed is never a legit forward
+	# update; applying it would re-hash the live tree against the manifest and overwrite any divergence (a
+	# dev hot-sync) = a revert. Dev runs `trusted` with a file:// feed and must debug auto-update without its
+	# hot-syncs being reverted. Same-version REPAIR (on-disk corruption), if ever wanted, is an explicit
+	# opt-in, never this auto path. rc5 = up to date (distinct from rc4 = ahead/downgrade-blocked).
+	if [ -f "$CURRENT" ] && isnum "$FROMVER" && [ "$ver" -eq "$FROMVER" ]; then
+		echo "VDLU: up to date (feed $ver == installed $FROMVER); no same-version apply" >&2; return 5
+	fi
 	prof=$(cfg profile hardened | tr -d '[:space:]')   # fail-closed (see verify_manifest): anything != trusted = hardened
 	if [ "$prof" != trusted ] && [ -f "$CURRENT" ] && isnum "$FROMVER"; then
 		[ "$ver" -ge "$FROMVER" ] || { echo "VDLU: downgrade blocked ($ver < $FROMVER)" >&2; return 4; }
@@ -939,7 +948,7 @@ do_diff() { # persist(0|1); rc: 2 fetch/parse, 3 verify/meta fail, 4 device AHEA
 		isnum "$FROMVER" || FROMVER=0
 	fi
 	fromver_floor   # live installed versionCode floors FROMVER: a manager-updated module reads as AHEAD, never reverted
-	validate_meta || { _vr=$?; [ "$_vr" = 4 ] && return 4; return 3; }
+	validate_meta || { _vr=$?; [ "$_vr" = 4 ] && return 4; [ "$_vr" = 5 ] && return 5; return 3; }
 	build_plan "$WORK/manifest.flat" >"$WORK/plan.raw"
 	finalize_plan "$WORK/plan.raw" >"$WORK/plan.work"
 	grep "^delete/[0-9]" "$WORK/manifest.flat" 2>/dev/null | cut -f2 >"$WORK/plan.del"
@@ -982,6 +991,7 @@ cmd_check() {
 	if ! acquire_lock_try; then printf '{"ok":false,"error":"busy"}\n'; return 0; fi
 	do_diff 0 || { _dr=$?; release_lock; case "$_dr" in
 		4) printf '{"update":false,"ahead":true,"from":%s,"to":%s}\n' "$FROMVER" "$TGTVER" ;;
+		5) printf '{"update":false,"from":%s,"to":%s}\n' "$FROMVER" "$TGTVER" ;;
 		2) if fetch_offline; then printf '{"ok":false,"error":"offline"}\n'; else printf '{"ok":false,"error":"check_failed"}\n'; fi ;;
 		*) printf '{"ok":false,"error":"check_failed"}\n' ;;
 	esac; return 0; }

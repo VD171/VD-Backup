@@ -455,7 +455,7 @@ a wipe.
 - **Reversible + boot-applied:** before anything changes it snapshots the current keystore to
   `.keystore_rollback/` (never auto-removed), verifies the staged db opens (`PRAGMA integrity_check`),
   and arms a swap that `post-fs-data.sh` applies on the next boot BEFORE keystore2 opens the db
-  (overwriting it live would corrupt it). The op finishes `WARN_KS_REBOOT`; reboot to apply.
+  (overwriting it live would corrupt it). The op finishes `WARN_KS_REBOOT`. Reboot to apply.
 - **Proactive safeguards:** `keystore-safeguard` (run at boot by `service.sh`, opt-out config
   `keystore_safeguard=false`) keeps a local, root-only, keep-last-N known-good snapshot, deduped by
   sha, so a mistake made OUTSIDE VDBackup (a backend switch) is undoable via `keystore-safeguard-restore`

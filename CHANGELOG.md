@@ -27,6 +27,16 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.28.2
+
+Fixed:
+
+- The update check no longer freezes the WebUI. When the app checks for an update as it opens, that check now runs in the background, so the interface stays responsive instead of blocking until it returns.
+
+Improved:
+
+- The update engine never re-applies a build the device already has, so a device on the current version is left untouched instead of being needlessly re-synced.
+
 ## v1.28
 
 Improved:
