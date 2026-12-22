@@ -78,7 +78,7 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `keygen` | `{}` | membuat keypair `age` untuk enkripsi |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, fallback shell) |
 | `label` | `{package,user?}` | `{ok,label}` (nama aplikasi terlokalisasi asli, bebas konteks) |
-| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64; di-cache per package+`vc`) |
+| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64, di-cache per package+`vc`) |
 | `backup` | lihat di bawah | `{ok,opid}` (terlepas) |
 | `restore` | lihat di bawah | `{ok,opid}` (terlepas) |
 | `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (terlepas) |
@@ -87,15 +87,15 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (reattach setelah tersambung kembali) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | daftar aplikasi / ikon base64 batch |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadata tersegel; `locked` = terenkripsi dan perangkat ini tidak bisa membaca bahkan stub daftarnya, mis. sebuah backup dari perangkat lain, ia tetap dipulihkan dengan frasa-sandi; `keystore_secrets` = aplikasi menyimpan rahasia di balik kunci Android KeyStore yang tidak dapat dibawa oleh backup mana pun; `keystore_backend` = tanda tangan backend KeyStore/KeyMint pada saat backup) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadata tersegel, `locked` = terenkripsi dan perangkat ini tidak bisa membaca bahkan stub daftarnya, mis. sebuah backup dari perangkat lain, ia tetap dipulihkan dengan frasa-sandi, `keystore_secrets` = aplikasi menyimpan rahasia di balik kunci Android KeyStore yang tidak dapat dibawa oleh backup mana pun, `keystore_backend` = tanda tangan backend KeyStore/KeyMint pada saat backup) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` menetapkan atau menghapus nama khusus cadangan (`note`) dan `tags` bebas, disimpan dalam berkas pendamping yang ikut bersama cadangan, dapat dicari dari `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` pengguna Android perangkat (multi-pengguna). |
-| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` subdirektori dari sebuah path (pemilih berkas/folder); berikan `files:true` untuk juga mencantumkan berkas, untuk input yang memilih sebuah berkas. |
-| `make-dir` | `{path, name}` | `{ok,path}` membuat subfolder dalam sebuah path penyimpanan (aksi Folder baru dari pemilih); dibatasi pada penyimpanan, menolak nama yang mengandung garis miring. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` subdirektori dari sebuah path (pemilih berkas/folder), berikan `files:true` untuk juga mencantumkan berkas, untuk input yang memilih sebuah berkas. |
+| `make-dir` | `{path, name}` | `{ok,path}` membuat subfolder dalam sebuah path penyimpanan (aksi Folder baru dari pemilih), dibatasi pada penyimpanan, menolak nama yang mengandung garis miring. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` cadangan folder/berkas mandiri. |
 | `provenance` | `{}` | manifes audit biner bawaan (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` detail lengkap satu backup (versi, sumber pemasangan, keadaan, tanggal, mode, ukuran, item, jumlah izin, perangkat); untuk backup terenkripsi ia mengembalikan `encrypted:true` dengan field tingkat-stub saja (detail lengkap tersegel dan terlihat saat restore, dengan frasa-sandi) |
-| `keystore-info` | `{}` | `{ok,backend}` tanda tangan backend KeyStore/KeyMint yang aktif (mis. `teesim:77+trickystore`, atau `stock`). Mengganti backend membatalkan setiap kunci yang dibuat di bawah backend lama, sehingga aplikasi dengan rahasia berbasis KeyStore (login) ter-logout; gunakan ini untuk menunjukkan kepada pengguna apa yang bergantung pada rahasia tersebut. |
+| `backup-info` | `{ref}` | `{ok,...}` detail lengkap satu backup (versi, sumber pemasangan, keadaan, tanggal, mode, ukuran, item, jumlah izin, perangkat), untuk backup terenkripsi ia mengembalikan `encrypted:true` dengan field tingkat-stub saja (detail lengkap tersegel dan terlihat saat restore, dengan frasa-sandi) |
+| `keystore-info` | `{}` | `{ok,backend}` tanda tangan backend KeyStore/KeyMint yang aktif (mis. `teesim:77+trickystore`, atau `stock`). Mengganti backend membatalkan setiap kunci yang dibuat di bawah backend lama, sehingga aplikasi dengan rahasia berbasis KeyStore (login) ter-logout, gunakan ini untuk menunjukkan kepada pengguna apa yang bergantung pada rahasia tersebut. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 dari manifest (berfungsi saat aplikasi sudah dicopot) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref harus berada di bawah direktori backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` simpan N terbaru dari sebuah paket |
@@ -116,22 +116,22 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `keystore-backup` | `{password}` | `{ok,opid}` mengambil snapshot KeyStore perangkat (`/data/misc/keystore`) + kripto backend KeyMint aktif sebagai satu kesatuan, SELALU dienkripsi dengan frasa-sandi (materi kunci mentah), di bawah `.keystore/` (terlepas). Materi pemulihan perangkat agar login aplikasi yang terikat ke KeyStore dapat bertahan dari wipe. |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` merestore sebuah brankas. Menolak dengan `ERR_KS_BACKEND_MISMATCH` jika backend berubah (kunci tidak akan terdekripsi), mengambil snapshot keystore saat ini untuk rollback, dan menerapkan pertukaran pada reboot BERIKUTNYA (post-fs-data, sebelum keystore2 membuka db). Selesai dengan `WARN_KS_REBOOT`. `confirm` membatasinya (terlepas). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` backup brankas lokal + backend yang berjalan sekarang. |
-| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` membuat snapshot keystore (+ kripto backend) yang proaktif, lokal, hanya-root, keep-last-N dan diketahui-baik, dideduplikasi berdasarkan sha. Dijalankan saat boot oleh `service.sh`; dapat dinonaktifkan via config `keystore_safeguard=false`, kedalaman via `keystore_safeguard_keep` (default 3). |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` membuat snapshot keystore (+ kripto backend) yang proaktif, lokal, hanya-root, keep-last-N dan diketahui-baik, dideduplikasi berdasarkan sha. Dijalankan saat boot oleh `service.sh`, dapat dinonaktifkan via config `keystore_safeguard=false`, kedalaman via `keystore_safeguard_keep` (default 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` pengaman proaktif (terbaru dulu). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` merestore sebuah pengaman (gerbang backend + rollback + penerapan-saat-reboot yang sama dengan `keystore-restore`). Selesai dengan `WARN_KS_REBOOT` (terlepas). |
 | `keystore-info` | `{}` | `{ok,backend}` (juga tercantum di atas) tanda tangan backend KeyStore/KeyMint yang aktif. |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` pra-pemeriksaan hanya-baca: apakah aplikasi yang terpasang menyimpan rahasia berbasis KeyStore (penanda `shared_prefs` atau kunci `keystore2` untuk uid-nya), sehingga dialog backup dapat memperingatkan sebelum backup, bukan hanya di detail backup setelahnya. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | pasang aplikasi terpasang sebagai aplikasi sistem (sub-modul systemless, live via NoMount jika tidak maka boot berikutnya); `priv:true` menyajikannya dari `/system/priv-app` dan menulis daftar izin privapp-permissions-nya secara otomatis. Mengembalikan `ERR_ALREADY_MOUNTED` (dengan `by` dan `sub`) ketika paket sudah terpasang; berikan `force:true` untuk menggantinya. |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | pasang aplikasi terpasang sebagai aplikasi sistem (sub-modul systemless, live via NoMount jika tidak maka boot berikutnya), `priv:true` menyajikannya dari `/system/priv-app` dan menulis daftar izin privapp-permissions-nya secara otomatis. Mengembalikan `ERR_ALREADY_MOUNTED` (dengan `by` dan `sub`) ketika paket sudah terpasang, berikan `force:true` untuk menggantinya. |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` kesehatan setiap mount (semua, atau satu): `ctx_ok` adalah label SELinux `system_file` yang dibutuhkan PMS, `mounted_system` adalah apakah PMS sudah menyajikannya dari `/system`, `reboot_pending` adalah menunggu reboot. Sumber pemasangan (petunjuk) diperiksa oleh `install-source-status` |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` penyembuhan-diri: menghapus kontainer mount jika tidak ada mount tersisa (mis. pengguna menghapus aplikasi yang terpasang secara manual). Berjalan saat boot dan dapat dipanggil dari UI |
-| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` hanya-baca: apakah paket yang diberikan dikonfigurasi untuk disembunyikan di HMA-OSS? Sebuah paket `hidden` jika ada di `appList` dari template blacklist atau di `extraAppList` per-target mana pun dari konfigurasi live. Tidak pernah mengubah HMA-OSS (menyembunyikan tetap tugas pengguna); dipakai untuk memverifikasi dan mengingatkan, bukan untuk bertindak |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` sekali-saja, idempoten: memindahkan mount dari modul per-alat lama ke modul armada bersama `vdsysmount` (kedua modul VD memasang di sini). Transisi NoMount berlangsung live; sebuah metamodul overlay mengambil alih pada reboot berikutnya (modul lama ditandai untuk dihapus). Berjalan saat boot |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` hanya-baca: apakah paket yang diberikan dikonfigurasi untuk disembunyikan di HMA-OSS? Sebuah paket `hidden` jika ada di `appList` dari template blacklist atau di `extraAppList` per-target mana pun dari konfigurasi live. Tidak pernah mengubah HMA-OSS (menyembunyikan tetap tugas pengguna), dipakai untuk memverifikasi dan mengingatkan, bukan untuk bertindak |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` sekali-saja, idempoten: memindahkan mount dari modul per-alat lama ke modul armada bersama `vdsysmount` (kedua modul VD memasang di sini). Transisi NoMount berlangsung live, sebuah metamodul overlay mengambil alih pada reboot berikutnya (modul lama ditandai untuk dihapus). Berjalan saat boot |
 
 > Mount aplikasi sistem berada di modul armada bersama `/data/adb/modules/vdsysmount` (sebuah modul payload netral yang di-seed byte-identik oleh modul VD mana pun yang memasang lebih dulu). Asal-usul setiap mount disimpan di bawah `vdsysmount/.vdmeta/<sub>/<pkg>` (di luar pohon `system/` yang di-overlay), dan modul menghancurkan dirinya sendiri begitu tidak ada mount tersisa, dari alat mana pun.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | memasang file APK sideload langsung sebagai aplikasi sistem tanpa memasangnya terlebih dahulu (`splits` adalah array jalur split-APK yang dipasang bersama base; `force:true` menggantikan mount yang sudah ada, jika tidak mengembalikan `ERR_ALREADY_MOUNTED` dengan `by` dan `sub`) (tanpa pm-install, tanpa entri /data); mount yang baru tidak mencatat sumber pemasangan, jadi tampak bawaan; `priv:true` menyajikannya dari `/system/priv-app` tetapi TIDAK membuat daftar izin privapp-permissions secara otomatis (paket tidak dipasang terlebih dahulu); folder mount dinamai menurut `package` jika diberikan, jika tidak menurut basename APK. Mengembalikan `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` meminta UI menyarankan menyembunyikan aplikasi sistem baru dengan HMA-OSS dan jalur mount-nya dengan SUSFS |
-| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` sumber pemasangan live sebuah aplikasi dan apakah itu sebuah petunjuk yang membongkar (aplikasi sistem yang masih membawa installer toko); hanya-baca, sama untuk setiap pengguna |
-| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` menyetel atau membersihkan sumber pemasangan tercatat dari aplikasi terpasang (terlepas). `clear` membuatnya tampak seperti aplikasi sistem, `store` menyetel installer dan paket penginisiasi ke Play Store. Basis data paket dibackup terlebih dahulu; berlaku setelah reboot |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | memasang file APK sideload langsung sebagai aplikasi sistem tanpa memasangnya terlebih dahulu (`splits` adalah array jalur split-APK yang dipasang bersama base, `force:true` menggantikan mount yang sudah ada, jika tidak mengembalikan `ERR_ALREADY_MOUNTED` dengan `by` dan `sub`) (tanpa pm-install, tanpa entri /data), mount yang baru tidak mencatat sumber pemasangan, jadi tampak bawaan, `priv:true` menyajikannya dari `/system/priv-app` tetapi TIDAK membuat daftar izin privapp-permissions secara otomatis (paket tidak dipasang terlebih dahulu), folder mount dinamai menurut `package` jika diberikan, jika tidak menurut basename APK. Mengembalikan `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` meminta UI menyarankan menyembunyikan aplikasi sistem baru dengan HMA-OSS dan jalur mount-nya dengan SUSFS |
+| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` sumber pemasangan live sebuah aplikasi dan apakah itu sebuah petunjuk yang membongkar (aplikasi sistem yang masih membawa installer toko), hanya-baca, sama untuk setiap pengguna |
+| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` menyetel atau membersihkan sumber pemasangan tercatat dari aplikasi terpasang (terlepas). `clear` membuatnya tampak seperti aplikasi sistem, `store` menyetel installer dan paket penginisiasi ke Play Store. Basis data paket dibackup terlebih dahulu, berlaku setelah reboot |
 | `companion-status` / `companion-install` | `{}` | status pendamping Google Drive / pemasangan sesuai permintaan |
 | `telegram-check` | `{}` | status sesi Telegram (`user` null = belum masuk) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | login Telegram, `sign-in` mengembalikan `2FA_REQUIRED` jika akun punya 2FA dan `password` tidak ada |
@@ -355,7 +355,7 @@ mencoba lagi.
 
 ### Kategori backup khusus
 
-`special-categories` melaporkan kategori sistem-wide mana yang dimiliki sebuah perangkat;
+`special-categories` melaporkan kategori sistem-wide mana yang dimiliki sebuah perangkat,
 `special-backup` menangkap kategori yang Anda berikan di `categories` dan `special-restore`
 menerapkannya kembali. Kategorinya adalah:
 
@@ -417,8 +417,8 @@ data dan konfigurasinya), digerakkan oleh pemilih pohon lazy (`adb-list` satu le
   diambil ia membatalkan alih-alih menimpa secara tak terpulihkan.
 - Referensi-diri: keluaran backup itu sendiri dan staging modul dikecualikan, sehingga sebuah backup
   tidak pernah memuat dirinya sendiri.
-- `adb-index` mengembalikan daftar file tersimpan sebuah backup agar restore dapat menampilkan pohonnya;
-  pilihan UI diekspresikan sepenuhnya melalui `paths` (folder yang tercentang penuh adalah satu path;
+- `adb-index` mengembalikan daftar file tersimpan sebuah backup agar restore dapat menampilkan pohonnya,
+  pilihan UI diekspresikan sepenuhnya melalui `paths` (folder yang tercentang penuh adalah satu path,
   yang tercentang sebagian turun ke anak-anaknya yang tercentang, jadi tidak perlu daftar exclude).
 - `adb-restore` membutuhkan `"confirm": true` (gate berfriksi tinggi), keduanya berjalan terlepas, poll `progress`.
 
@@ -440,7 +440,7 @@ memulihkan login tersebut setelah wipe.
   `.keystore_rollback/` (tidak pernah dihapus otomatis), memverifikasi bahwa db yang disiapkan terbuka
   (`PRAGMA integrity_check`), dan mempersiapkan pertukaran yang diterapkan oleh `post-fs-data.sh` pada boot
   berikutnya SEBELUM keystore2 membuka db (menimpanya secara langsung akan merusaknya). Operasi selesai dengan
-  `WARN_KS_REBOOT`; reboot untuk menerapkan.
+  `WARN_KS_REBOOT`. Reboot untuk menerapkan.
 - **Pengaman proaktif:** `keystore-safeguard` (dijalankan saat boot oleh `service.sh`, dapat dinonaktifkan via
   config `keystore_safeguard=false`) menjaga snapshot lokal, hanya-root, keep-last-N dan diketahui-baik,
   dideduplikasi berdasarkan sha, sehingga kesalahan yang dibuat DI LUAR VDBackup (pergantian backend) dapat

@@ -78,7 +78,7 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `keygen` | `{}` | genera la coppia di chiavi `age` per la cifratura |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, ripiego shell) |
 | `label` | `{package,user?}` | `{ok,label}` (vero nome localizzato dell'app, senza contesto) |
-| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64 ; in cache per package+`vc`) |
+| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64 , in cache per package+`vc`) |
 | `backup` | vedi sotto | `{ok,opid}` (staccato) |
 | `restore` | vedi sotto | `{ok,opid}` (staccato) |
 | `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (staccato) |
@@ -87,15 +87,15 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (si riaggancia dopo la riconnessione) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | elenco app / icone base64 in batch |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = i metadati sono sigillati; `locked` = cifrato e questo dispositivo non può leggere nemmeno lo stub di listing, es. un backup da un altro dispositivo, si ripristina comunque con la passphrase; `keystore_secrets` = l'app conserva segreti dietro una chiave Android KeyStore che nessun backup può portare con sé; `keystore_backend` = la firma del backend KeyStore/KeyMint al momento del backup) |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = i metadati sono sigillati, `locked` = cifrato e questo dispositivo non può leggere nemmeno lo stub di listing, es. un backup da un altro dispositivo, si ripristina comunque con la passphrase, `keystore_secrets` = l'app conserva segreti dietro una chiave Android KeyStore che nessun backup può portare con sé, `keystore_backend` = la firma del backend KeyStore/KeyMint al momento del backup) |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` imposta o cancella il nome personalizzato di un backup (`note`) e le `tags` libere, memorizzato in un file affiancato che viaggia con il backup, ricercabile da `list-backups`. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` utenti Android del dispositivo (multi-utente). |
-| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sottocartelle di un percorso (il selettore file/cartelle); passa `files:true` per elencare anche i file, per gli input che selezionano un file. |
-| `make-dir` | `{path, name}` | `{ok,path}` crea una sottocartella in un percorso di archiviazione (l'azione Nuova cartella del selettore); confinata all'archiviazione, rifiuta un nome che contiene una barra. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sottocartelle di un percorso (il selettore file/cartelle), passa `files:true` per elencare anche i file, per gli input che selezionano un file. |
+| `make-dir` | `{path, name}` | `{ok,path}` crea una sottocartella in un percorso di archiviazione (l'azione Nuova cartella del selettore), confinata all'archiviazione, rifiuta un nome che contiene una barra. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` backup autonomi di cartella/file. |
 | `provenance` | `{}` | manifesto di audit dei binari inclusi (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` tutti i dettagli di un backup (versione, origine di installazione, stato, data, modalità, dimensione, items, conteggi di permessi, dispositivo); per un backup cifrato restituisce `encrypted:true` con i soli campi a livello di stub (il dettaglio completo è sigillato e si vede al ripristino, con la passphrase) |
-| `keystore-info` | `{}` | `{ok,backend}` la firma del backend KeyStore/KeyMint attivo (es. `teesim:77+trickystore`, o `stock`). Cambiare il backend invalida ogni chiave coniata sotto quello vecchio, quindi le app con segreti basati su KeyStore (login) vengono disconnesse; usalo per mostrare all'utente da cosa dipendono quei segreti. |
+| `backup-info` | `{ref}` | `{ok,...}` tutti i dettagli di un backup (versione, origine di installazione, stato, data, modalità, dimensione, items, conteggi di permessi, dispositivo), per un backup cifrato restituisce `encrypted:true` con i soli campi a livello di stub (il dettaglio completo è sigillato e si vede al ripristino, con la passphrase) |
+| `keystore-info` | `{}` | `{ok,backend}` la firma del backend KeyStore/KeyMint attivo (es. `teesim:77+trickystore`, o `stock`). Cambiare il backend invalida ogni chiave coniata sotto quello vecchio, quindi le app con segreti basati su KeyStore (login) vengono disconnesse, usalo per mostrare all'utente da cosa dipendono quei segreti. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 dal manifest (funziona quando l'app è disinstallata) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref deve essere sotto la directory dei backup) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` mantiene gli N più recenti di un package |
@@ -116,22 +116,22 @@ destinazioni cloud (`rclone`/`restic`/ssh) comunicano con la rete.
 | `keystore-backup` | `{password}` | `{ok,opid}` cattura uno snapshot del KeyStore del dispositivo (`/data/misc/keystore`) + la crittografia del backend KeyMint attivo come un'unità, SEMPRE cifrato con passphrase (materiale di chiave grezzo), sotto `.keystore/` (staccato). Materiale di ripristino del dispositivo affinché i login delle app legati al KeyStore sopravvivano a un wipe. |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` ripristina una cassaforte. Rifiuta con `ERR_KS_BACKEND_MISMATCH` se il backend è cambiato (le chiavi non si decifrerebbero), cattura uno snapshot del keystore attuale per il rollback e applica lo scambio al PROSSIMO riavvio (post-fs-data, prima che keystore2 apra il db). Termina con `WARN_KS_REBOOT`. `confirm` lo abilita (staccato). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` i backup della cassaforte locali + il backend in esecuzione ora. |
-| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` crea uno snapshot proattivo, locale, solo-root, keep-last-N e notoriamente valido del keystore (+ crittografia del backend), deduplicato per sha. Eseguito al boot da `service.sh`; disattivabile con la config `keystore_safeguard=false`, profondità con `keystore_safeguard_keep` (predefinito 3). |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` crea uno snapshot proattivo, locale, solo-root, keep-last-N e notoriamente valido del keystore (+ crittografia del backend), deduplicato per sha. Eseguito al boot da `service.sh`, disattivabile con la config `keystore_safeguard=false`, profondità con `keystore_safeguard_keep` (predefinito 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` le salvaguardie proattive (dalla più recente). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` ripristina una salvaguardia (stesso gate di backend + rollback + applicazione-al-riavvio di `keystore-restore`). Termina con `WARN_KS_REBOOT` (staccato). |
 | `keystore-info` | `{}` | `{ok,backend}` (elencato anche sopra) la firma del backend KeyStore/KeyMint attivo. |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` pre-controllo in sola lettura: se un'app installata conserva segreti basati su KeyStore (un marcatore `shared_prefs` o una chiave `keystore2` per il suo uid), così che il dialogo di backup possa avvisare prima del backup, non solo nei dettagli del backup dopo. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | monta un'app installata come app di sistema (sottomodulo systemless, a caldo tramite NoMount altrimenti al boot successivo); `priv:true` la serve da `/system/priv-app` e scrive automaticamente la sua allowlist privapp-permissions. Restituisce `ERR_ALREADY_MOUNTED` (con `by` e `sub`) quando il pacchetto è già montato; passa `force:true` per sostituirlo. |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | monta un'app installata come app di sistema (sottomodulo systemless, a caldo tramite NoMount altrimenti al boot successivo), `priv:true` la serve da `/system/priv-app` e scrive automaticamente la sua allowlist privapp-permissions. Restituisce `ERR_ALREADY_MOUNTED` (con `by` e `sub`) quando il pacchetto è già montato, passa `force:true` per sostituirlo. |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` salute di ogni mount (tutti, o uno): `ctx_ok` è l'etichetta SELinux `system_file` di cui PMS ha bisogno, `mounted_system` indica se PMS lo serve già da `/system`, `reboot_pending` è in attesa di un riavvio. L'origine di installazione (indizio) viene controllata da `install-source-status` |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` auto-riparazione: rimuove il container dei mount se non resta alcun mount (es. l'utente ha eliminato a mano le app montate). Viene eseguito al boot ed è richiamabile dalla UI |
-| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` sola lettura: i pacchetti indicati sono configurati per essere nascosti in HMA-OSS? Un pacchetto è `hidden` se è nell'`appList` di un template blacklist o in un qualsiasi `extraAppList` per-target della configurazione live. Non modifica mai HMA-OSS (nascondere resta compito dell'utente); serve a verificare e sollecitare, non ad agire |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` una tantum, idempotente: sposta i mount dal vecchio modulo per-strumento al modulo di flotta condiviso `vdsysmount` (entrambi i moduli VD montano qui). Le transizioni NoMount avvengono live; un metamodulo overlay subentra al prossimo riavvio (il vecchio modulo viene contrassegnato per la rimozione). Viene eseguito al boot |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` sola lettura: i pacchetti indicati sono configurati per essere nascosti in HMA-OSS? Un pacchetto è `hidden` se è nell'`appList` di un template blacklist o in un qualsiasi `extraAppList` per-target della configurazione live. Non modifica mai HMA-OSS (nascondere resta compito dell'utente), serve a verificare e sollecitare, non ad agire |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` una tantum, idempotente: sposta i mount dal vecchio modulo per-strumento al modulo di flotta condiviso `vdsysmount` (entrambi i moduli VD montano qui). Le transizioni NoMount avvengono live, un metamodulo overlay subentra al prossimo riavvio (il vecchio modulo viene contrassegnato per la rimozione). Viene eseguito al boot |
 
 > I mount delle app di sistema risiedono nel modulo di flotta condiviso `/data/adb/modules/vdsysmount` (un modulo payload neutro, inizializzato in modo byte-identico dal primo modulo VD che monta). La provenienza di ogni mount è conservata sotto `vdsysmount/.vdmeta/<sub>/<pkg>` (fuori dall'albero `system/` sovrapposto), e il modulo si autodistrugge non appena non resta alcun mount, da uno qualsiasi degli strumenti.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | monta un file APK sideloaded direttamente come app di sistema senza installarlo prima (`splits` è un array di percorsi di split-APK montati accanto al base; `force:true` sostituisce un mount esistente, altrimenti restituisce `ERR_ALREADY_MOUNTED` con `by` e `sub`) (niente pm-install, nessuna voce in /data); un mount nuovo non registra alcuna origine di installazione, quindi sembra preinstallato; `priv:true` lo serve da `/system/priv-app` ma NON genera automaticamente una allowlist privapp-permissions (il pacchetto non viene installato prima); la cartella del mount prende il nome da `package` se fornito, altrimenti dal basename dell'APK. Restituisce `{ok,folder,location,live,reboot_needed,hide_hint}`; `hide_hint` chiede alla UI di suggerire di nascondere la nuova app di sistema con HMA-OSS e il suo percorso di mount con SUSFS |
-| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` l'origine di installazione live di un'app e se è un indizio rivelatore (un'app di sistema che porta ancora un installer dello store); sola lettura, uguale per ogni utente |
-| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` imposta o cancella l'origine di installazione registrata di un'app installata (staccato). `clear` la fa sembrare un'app di sistema, `store` imposta l'installer e il pacchetto iniziatore sul Play Store. Prima viene eseguito il backup del database dei pacchetti; si applica dopo un riavvio |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | monta un file APK sideloaded direttamente come app di sistema senza installarlo prima (`splits` è un array di percorsi di split-APK montati accanto al base, `force:true` sostituisce un mount esistente, altrimenti restituisce `ERR_ALREADY_MOUNTED` con `by` e `sub`) (niente pm-install, nessuna voce in /data), un mount nuovo non registra alcuna origine di installazione, quindi sembra preinstallato, `priv:true` lo serve da `/system/priv-app` ma NON genera automaticamente una allowlist privapp-permissions (il pacchetto non viene installato prima), la cartella del mount prende il nome da `package` se fornito, altrimenti dal basename dell'APK. Restituisce `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` chiede alla UI di suggerire di nascondere la nuova app di sistema con HMA-OSS e il suo percorso di mount con SUSFS |
+| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` l'origine di installazione live di un'app e se è un indizio rivelatore (un'app di sistema che porta ancora un installer dello store), sola lettura, uguale per ogni utente |
+| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` imposta o cancella l'origine di installazione registrata di un'app installata (staccato). `clear` la fa sembrare un'app di sistema, `store` imposta l'installer e il pacchetto iniziatore sul Play Store. Prima viene eseguito il backup del database dei pacchetti, si applica dopo un riavvio |
 | `companion-status` / `companion-install` | `{}` | stato del companion Google Drive / installazione su richiesta |
 | `telegram-check` | `{}` | stato della sessione Telegram (`user` null = non connesso) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | accesso a Telegram, `sign-in` restituisce `2FA_REQUIRED` se l'account ha la 2FA e manca `password` |
@@ -355,7 +355,7 @@ binari siano presenti, fallisce con `ERR_CLOUD_FETCHABLE`, il client dovrebbe pr
 
 ### Categorie di backup speciale
 
-`special-categories` riporta quali categorie a livello di sistema un dispositivo possiede ;
+`special-categories` riporta quali categorie a livello di sistema un dispositivo possiede,
 `special-backup` cattura quelle che passi in `categories` e `special-restore` le riapplica. Le
 categorie sono :
 
@@ -373,7 +373,7 @@ categorie sono :
 
 **`system_settings` è rigorosamente opt-in e distruttivo al ripristino.** Come `ssaid`, esso
 sovrascrive le impostazioni a livello di dispositivo quando viene ripristinato, quindi è protetto dal
-consenso esplicito dell'utente e scritto nella traccia di audit. Non selezionarlo mai per default ;
+consenso esplicito dell'utente e scritto nella traccia di audit. Non selezionarlo mai per default,
 solo su una richiesta diretta e deliberata dell'utente.
 
 ### Backup di percorso autonomo
@@ -440,8 +440,8 @@ recuperare quei login dopo un wipe.
 - **Reversibile + applicato al boot:** prima di qualsiasi modifica cattura uno snapshot del keystore attuale
   in `.keystore_rollback/` (mai rimosso automaticamente), verifica che il db preparato si apra
   (`PRAGMA integrity_check`) e arma uno scambio che `post-fs-data.sh` applica al boot successivo PRIMA che
-  keystore2 apra il db (sovrascriverlo a caldo lo corromperebbe). L'operazione termina con `WARN_KS_REBOOT`;
-  riavvia per applicare.
+  keystore2 apra il db (sovrascriverlo a caldo lo corromperebbe). L'operazione termina con `WARN_KS_REBOOT`.
+  Riavvia per applicare.
 - **Salvaguardie proattive:** `keystore-safeguard` (eseguito al boot da `service.sh`, disattivabile con la
   config `keystore_safeguard=false`) mantiene uno snapshot locale, solo-root, keep-last-N e notoriamente
   valido, deduplicato per sha, così che un errore commesso FUORI da VDBackup (un cambio di backend) sia

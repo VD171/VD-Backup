@@ -394,15 +394,15 @@ Vissa appar håller sina känsligaste data, inloggningar, token, sessionsnycklar
 
 VDBackup upptäcker dessa appar (den känner igen AndroidX EncryptedSharedPreferences, flutter_secure_storage och alla appar som äger en KeyStore-nyckel) och märker säkerhetskopian med en **KeyStore-hemligheter**-bricka i säkerhetskopians detaljer. När du återställer en sådan säkerhetskopia skrivs allt tillbaka, men just de hemligheterna kanske inte dekrypteras på den återställda installationen, så **du kan behöva logga in i appen igen**. Detta är en begränsning i Androids KeyStore, inte ett fel i säkerhetskopian.
 
-Nyckeln är förlorad för gott i två fall: om appen **installeras om**, eller om **KeyStore-backenden ändras**. På en rootad enhet kan backenden vara en modul som TEESimulator, TrickyStore eller OhMyKeymint; **att växla mellan dem ogiltigförklarar varje nyckel som gjorts under den föregående**, vilket loggar ut varje app med KeyStore-baserade hemligheter, inte bara den du återställde. Om det hände sedan säkerhetskopian säger återställningen det rakt ut. För att behålla dessa inloggningar över en rensning eller ett ROM-byte, **fäst en backend och växla inte den**, och säkerhetskopiera backendens egen konfiguration och genererade nycklar tillsammans med enhetens keystore.
+Nyckeln är förlorad för gott i två fall: om appen **installeras om**, eller om **KeyStore-backenden ändras**. På en rootad enhet kan backenden vara en modul som TEESimulator, TrickyStore eller OhMyKeymint. **Att växla mellan dem ogiltigförklarar varje nyckel som gjorts under den föregående**, vilket loggar ut varje app med KeyStore-baserade hemligheter, inte bara den du återställde. Om det hände sedan säkerhetskopian säger återställningen det rakt ut. För att behålla dessa inloggningar över en rensning eller ett ROM-byte, **fäst en backend och växla inte den**, och säkerhetskopiera backendens egen konfiguration och genererade nycklar tillsammans med enhetens keystore.
 
 ### 5.10 KeyStore-valv (avancerat)
 
 Avsnitt 5.9 förklarar varför KeyStore-bundna inloggningar inte överlever en vanlig återställning: nyckeln som låser upp dem finns i enhetens KeyMint-backend, inte i appen. På en **mjukvaru**-KeyMint-backend (en root-modul som TEESimulator, OhMyKeymint eller TrickyStore) ligger det nyckelmaterialet på disk, så VDBackup kan ta en ögonblicksbild av det och lägga tillbaka det. Det är **KeyStore-valvet**, under det avancerade avsnittet med /data/adb.
 
 - **Säkerhetskopiera valvet.** Det tar en ögonblicksbild av enhetens keystore (`/data/misc/keystore`) tillsammans med det aktiva backendens egna krypto. Eftersom detta är rått nyckelmaterial är valvet **alltid krypterat** med en lösenfras du väljer. Panelen visar den **aktiva backenden** så att du vet vad valvet beror på.
-- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under; om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så den live databasen skrivs aldrig över under den), och nuvarande keystore **tas en ögonblicksbild av först** så att återställningen kan ångras.
-- **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter datum. Stäng av detta i Inställningar om du föredrar det; det är lätt (deduplicerat, behåll-senaste-N).
+- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under. Om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så den live databasen skrivs aldrig över under den), och nuvarande keystore **tas en ögonblicksbild av först** så att återställningen kan ångras.
+- **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter datum. Stäng av detta i Inställningar om du föredrar det. Det är lätt (deduplicerat, behåll-senaste-N).
 
 Detta är samma säkerhetsdoktrin som VDBackup redan tillämpar på de andra känsliga systemfiler den redigerar: en byte-exakt säkerhetskopia av `settings_ssaid.xml` och av `packages.xml` skrivs **före** varje ändring, och behålls, så att dessa redigeringar också är reversibla.
 
@@ -480,7 +480,7 @@ Som standard skrivs säkerhetskopior till **lokal** lagring under modulens tills
 katalog. Du kan också lägga till fjärrdestinationer i **Mål**-fliken. För en lokal
 destination öppnar **Bläddra** en mappväljare så att du kan välja en undermapp i stället för
 att skriva in sökvägen. Väljaren visar en genväg till varje lagringsvolym, så att du kan
-säkerhetskopiera till intern lagring eller till ett flyttbart **SD-kort eller USB-minne**;
+säkerhetskopiera till intern lagring eller till ett flyttbart **SD-kort eller USB-minne**,
 destinationer som inte skulle förbli krypterade i vila (systemsökvägar som `/data/adb`)
 avvisas. För en **fjärr**-destination (ett moln eller en rclone-fjärr) är det valfria **path**-fältet en undermapp på fjärren där säkerhetskopiorna ska förvaras, till exempel `Backups/Phone`, i stället för dess rot. Lämna det tomt för att använda roten. Varje app får ändå sin egen mapp inuti.
 
@@ -691,7 +691,7 @@ körande operation och visar aktuellt förlopp.
 - `ERR_UNSAFE_ARCHIVE`, ett arkiv avvisades för att det försökte skriva utanför sin målkatalog
   (absoluta sökvägar eller `..`). Detta skyddar dig från en manipulerad säkerhetskopia, ingenting
   skrevs.
-- `ERR_QUOTA`, en moln-fjärr hade inte tillräckligt med ledigt utrymme för en Full-uppladdning;
+- `ERR_QUOTA`, en moln-fjärr hade inte tillräckligt med ledigt utrymme för en Full-uppladdning,
   säkerhetskopian stoppades innan något laddades upp.
 
 **Min fjärrdestination misslyckas.** Använd destinations-**testet** i Destinations-fliken

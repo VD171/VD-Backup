@@ -33,7 +33,7 @@
 #  restored; verify, dry-run and restore-test are supported.
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
-. "$MODDIR/scripts/common.sh"   # VD-Kit shared SSOT (STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, wrappers, sysmount + staging + ABX + audit_line)
+. "$MODDIR/scripts/common.sh"   # shared backend SSOT (STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, wrappers, sysmount + staging + ABX + audit_line)
 # Secrets (remote credentials, the age keypair, the rclone config) live on CREDENTIAL-
 # ENCRYPTED storage, locked until first unlock (BFU), NOT in /data/adb (device-encrypted,
 # readable before first unlock). secrets_init MOVES any legacy secrets out of the DE tree
@@ -221,6 +221,9 @@ else TARC="-p"; fi
 # it), so use it only when this tar actually lists it; empty otherwise. TARX =
 # preserve + (optional) hardening; NAN = just the optional hardening for staging.
 if echo "$TARHELP" | grep -q -- '--no-absolute-names'; then NAN="--no-absolute-names"; else NAN=""; fi
+# incremental snapshots (differential + the full-local .snar) need GNU tar; toybox tar lacks it, so
+# probe once and never pass --listed-incremental when unsupported (it would fail every full-local backup).
+SNAR_OK=0; echo "$TARHELP" | grep -q -- '--listed-incremental' && SNAR_OK=1
 TARX="$TARC $NAN"
 
 VERB="$1"; OPID="$2"; ARGS_B64="$3"
@@ -285,7 +288,7 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 trap 'exit 129' HUP
 
-# jstr/jget/cfg/valid_pkg come from common.sh (VD-Kit shared SSOT)
+# jstr/jget/cfg/valid_pkg come from common.sh (shared backend SSOT)
 # progx: progress with optional rich fields (speed/ETA/N-of-M/current item) for the
 # WebUI. The first five JSON fields (opid/percent/phase/item/done) are unchanged; rate/
 # eta/n/of/cur are extra and optional (empty string / 0 = unknown).
@@ -815,7 +818,7 @@ comp_ext() { case "$1" in none) echo tar ;; gzip) echo tar.gz ;; lz4) echo tar.l
 # decompress by filename (lz4 via zstd, so DataBackup imports also work).
 # package names are [A-Za-z0-9._] and never start with a dot, so "." / ".." or a
 # slash can't turn "/data/user/$U/$PKG" or "$BACKUPS/$PKG" into a parent path.
-# valid_pkg comes from common.sh (VD-Kit shared SSOT)
+# valid_pkg comes from common.sh (shared backend SSOT)
 decomp() { case "$1" in
   *.tar.gz*) "$GZIP" -dc "$1" ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c "$1" ;;
   *.tar.zst*) "$ZSTD" -dqc "$1" ;; *.tar*) cat "$1" ;; *) "$ZSTD" -dqc "$1" ;; esac; }
@@ -1363,7 +1366,7 @@ backup() {
       DIFF_BASE="$BACKUPS/$PKG/$_bd"; break
     done
     [ -n "$DIFF_BASE" ] || { finish false ERR_NO_BASE; return; }
-  elif [ "$MODE" = full ] && [ "$DTYPE" = local ] && [ -z "$DPATH" ] && ! remote_only && ! use_data_age; then
+  elif [ "$MODE" = full ] && [ "$DTYPE" = local ] && [ -z "$DPATH" ] && ! remote_only && ! use_data_age && [ "${SNAR_OK:-0}" = 1 ]; then
     MK_SNAR=1
   fi
 
@@ -2186,7 +2189,7 @@ restore() {
         # context (user_profile_data_file) carries no per-install category, so restorecon
         # re-derives it portably. ART ignores a profile it cannot trust, so this is safe.
         if [ "$LIVEU" != 0 ]; then
-          _sgid=$(( LIVEU - U * 100000 + 40000 ))   # app shared gid (50000 + appid)
+          _sgid=$(( LIVEU - U * 100000 + 40000 ))   # app shared gid = appId + 40000 (AID_SHARED_GID_START 50000 - AID_APP_START 10000)
           exec_ns chown -R "1000:$_sgid" "/data/misc/profiles/ref/$PKG" 2>/dev/null
           exec_ns chown -R "$LIVEU:$LIVEU" "/data/misc/profiles/cur/$U/$PKG" 2>/dev/null
         fi
@@ -3201,7 +3204,9 @@ _ks_stage_arm() {
     audit "$_kslbl: rollback snapshot $_rb written before swap"
   fi
   rm -f "$_rbl"
-  _sdir="/data/misc/.vdks_staged.$OPID"; exec_ns rm -rf "$_sdir" 2>/dev/null; exec_ns mkdir -p "$_sdir"
+  # reap any earlier staged vault (this opid's leftover, or an orphan from a restore superseded before
+  # reboot): it holds decrypted key material, and only the newest ksvault.pending is ever applied.
+  _sdir="/data/misc/.vdks_staged.$OPID"; exec_ns rm -rf /data/misc/.vdks_staged.* 2>/dev/null; exec_ns mkdir -p "$_sdir"
   prog 40 extracting "keystore"
   "$_ksdec" | exec_ns "$TAR" $TARX -x -C "$_sdir" 2>/dev/null; _rc=$?
   { [ "$_rc" -eq 0 ] && exec_ns test -d "$_sdir/data/misc/keystore"; } || { exec_ns rm -rf "$_sdir"; audit "$_kslbl extract failed"; finish false ERR_RESTORE; return 1; }

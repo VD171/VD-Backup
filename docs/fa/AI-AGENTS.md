@@ -74,13 +74,13 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | فعل | آرگومان‌ها (JSON) | بازگشتی |
 |------|-------------|---------|
 | `ping` | `{}` | `{ok,version,abi}` |
-| `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` شمارها (اندازه‌ها به بایت): برنامه‌های دارای پشتیبان، کل نمونه‌های پشتیبان، پشتیبان‌های مسیر مستقل، کارهای زمان‌بندی‌شده، اندازهٔ کل پشتیبان‌ها، و آزاد/کل سیستم‌فایل پشتیبان‌ها. غیرمنفصل، فورا بازمی‌گردد؛ توسط نمای کلی خانهٔ WebUI استفاده می‌شود. |
+| `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` شمارها (اندازه‌ها به بایت): برنامه‌های دارای پشتیبان، کل نمونه‌های پشتیبان، پشتیبان‌های مسیر مستقل، کارهای زمان‌بندی‌شده، اندازهٔ کل پشتیبان‌ها، و آزاد/کل سیستم‌فایل پشتیبان‌ها. غیرمنفصل، فورا بازمی‌گردد، توسط نمای کلی خانهٔ WebUI استفاده می‌شود. |
 | `config-get` | `{}` | `{ok,config}` |
 | `config-set` | شیء پیکربندی (یا `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | جفت‌کلید `age` را برای رمزگذاری تولید می‌کند |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex، با بازگشت به پوسته) |
 | `label` | `{package,user?}` | `{ok,label}` (نام محلی‌شده واقعی برنامه، بدون زمینه) |
-| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG؛ برای هر package+`vc` کَش می‌شود) |
+| `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG، برای هر package+`vc` کَش می‌شود) |
 | `backup` | پایین را ببینید | `{ok,opid}` (جدا) |
 | `restore` | پایین را ببینید | `{ok,opid}` (جدا) |
 | `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (جدا) |
@@ -89,15 +89,15 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (پیوند دوباره پس از اتصال مجدد) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | فهرست برنامه‌ها / آیکون‌های base64 به‌صورت دسته‌ای |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = فراداده مهروموم است؛ `locked` = رمزنگاری‌شده و این دستگاه حتی stub فهرست‌سازی را هم نمی‌تواند بخواند، مثلاً پشتیبانی از دستگاهی دیگر, با عبارت‌عبور هنوز بازیابی می‌شود؛ `keystore_secrets` = برنامه رازهایی را پشت یک کلید Android KeyStore نگه می‌دارد که هیچ پشتیبانی نمی‌تواند حملش کند؛ `keystore_backend` = امضای backend مربوط به KeyStore/KeyMint در زمان پشتیبان‌گیری) |
-| `note-set` | `{ref,note?,tags?}` | `{ok}` نام سفارشی یک پشتیبان (`note`) و `tags` آزاد را تنظیم یا پاک می‌کند؛ در یک فایل جانبی که همراه پشتیبان حرکت می‌کند ذخیره می‌شود و از `list-backups` قابل جست‌وجو است. |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = فراداده مهروموم است، `locked` = رمزنگاری‌شده و این دستگاه حتی stub فهرست‌سازی را هم نمی‌تواند بخواند، مثلاً پشتیبانی از دستگاهی دیگر, با عبارت‌عبور هنوز بازیابی می‌شود، `keystore_secrets` = برنامه رازهایی را پشت یک کلید Android KeyStore نگه می‌دارد که هیچ پشتیبانی نمی‌تواند حملش کند، `keystore_backend` = امضای backend مربوط به KeyStore/KeyMint در زمان پشتیبان‌گیری) |
+| `note-set` | `{ref,note?,tags?}` | `{ok}` نام سفارشی یک پشتیبان (`note`) و `tags` آزاد را تنظیم یا پاک می‌کند، در یک فایل جانبی که همراه پشتیبان حرکت می‌کند ذخیره می‌شود و از `list-backups` قابل جست‌وجو است. |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` کاربران اندروید دستگاه (چندکاربره). |
-| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` زیرشاخه‌های یک مسیر (انتخابگر فایل/پوشه)؛ `files:true` را پاس دهید تا فایل‌ها نیز فهرست شوند، برای ورودی‌هایی که یک فایل را برمی‌گزینند. |
-| `make-dir` | `{path, name}` | `{ok,path}` یک زیرپوشه در یک مسیر ذخیره‌سازی می‌سازد (کنش «پوشه جدید» در انتخابگر)؛ محدود به ذخیره‌سازی است و نامی که شامل یک اسلش باشد را رد می‌کند. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` زیرشاخه‌های یک مسیر (انتخابگر فایل/پوشه)، `files:true` را پاس دهید تا فایل‌ها نیز فهرست شوند، برای ورودی‌هایی که یک فایل را برمی‌گزینند. |
+| `make-dir` | `{path, name}` | `{ok,path}` یک زیرپوشه در یک مسیر ذخیره‌سازی می‌سازد (کنش «پوشه جدید» در انتخابگر)، محدود به ذخیره‌سازی است و نامی که شامل یک اسلش باشد را رد می‌کند. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` پشتیبان‌های مستقل پوشه/فایل. |
 | `provenance` | `{}` | مانیفست حسابرسی باینری‌های همراه (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` جزئیات کامل یک پشتیبان (نسخه، منبع نصب، وضعیت، تاریخ، حالت، اندازه، اقلام، شمار مجوزها، دستگاه)؛ برای یک پشتیبان رمزنگاری‌شده مقدار `encrypted:true` را فقط با فیلدهای سطحِ stub بازمی‌گرداند (جزئیات کامل مهروموم است و هنگام بازیابی، با عبارت‌عبور، دیده می‌شود) |
-| `keystore-info` | `{}` | `{ok,backend}` امضای backend فعال KeyStore/KeyMint (مثلاً `teesim:77+trickystore`، یا `stock`). تعویض backend هر کلیدی را که زیر backend قدیمی ساخته شده باطل می‌کند، پس برنامه‌هایی که رازهایشان بر پایه KeyStore است (ورودها) از حساب خارج می‌شوند؛ از این برای نشان‌دادن به کاربر که آن رازها به چه وابسته‌اند استفاده کنید. |
+| `backup-info` | `{ref}` | `{ok,...}` جزئیات کامل یک پشتیبان (نسخه، منبع نصب، وضعیت، تاریخ، حالت، اندازه، اقلام، شمار مجوزها، دستگاه)، برای یک پشتیبان رمزنگاری‌شده مقدار `encrypted:true` را فقط با فیلدهای سطحِ stub بازمی‌گرداند (جزئیات کامل مهروموم است و هنگام بازیابی، با عبارت‌عبور، دیده می‌شود) |
+| `keystore-info` | `{}` | `{ok,backend}` امضای backend فعال KeyStore/KeyMint (مثلاً `teesim:77+trickystore`، یا `stock`). تعویض backend هر کلیدی را که زیر backend قدیمی ساخته شده باطل می‌کند، پس برنامه‌هایی که رازهایشان بر پایه KeyStore است (ورودها) از حساب خارج می‌شوند، از این برای نشان‌دادن به کاربر که آن رازها به چه وابسته‌اند استفاده کنید. |
 | `backup-icon` | `{ref}` | `{ok,icon}` ‏base64 PNG از مانیفست (حتی وقتی برنامه حذف نصب شده کار می‌کند) |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref باید زیر دایرکتوری پشتیبان‌ها باشد) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` ‏N تای جدیدترینِ یک بسته را نگه می‌دارد |
@@ -105,65 +105,65 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `log-export` | `{user?}` | `{ok:true,path}` (مسیر مطلق یک فایل `.txt` نوشته‌شده در فهرست پشتیبان‌ها) یا `{ok:false,code:"ERR_LOG_EXPORT"}`. گزارش فعالیت (`audit.jsonl`) به‌علاوهٔ یک سرایند کوتاه ساخت/دستگاه را در یک فایل متنی واحد قابل‌مشاهده برای کاربر می‌نویسد تا بتوان آن را به گزارش اشکال پیوست کرد. غیرمنفصل، فورا بازمی‌گردد. |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` پشتیبان سیستم‌گستر (جدا) |
-| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (نیازمند راه‌اندازی مجدد؛ `confirm` آن را مهار می‌کند) |
+| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (نیازمند راه‌اندازی مجدد، `confirm` آن را مهار می‌کند) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` پشتیبان‌گیری از هر مسیر مطلق به‌صورت `tar.zst`+`manifest.json` زیر `.paths/` (جدا) |
-| `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` بازگرداندن یک پشتیبان مسیر به مکان اصلی‌اش (`confirm` آن را مهار می‌کند؛ جدا) |
+| `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` بازگرداندن یک پشتیبان مسیر به مکان اصلی‌اش (`confirm` آن را مهار می‌کند، جدا) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` یک سطح تنبل از درخت /data/adb (پیش‌فرض `/data/adb`)، برای انتخابگر. |
 | `adb-du` | `{path}` | `{ok,size}` اندازه بازگشتی بر حسب بایت یک زیردرخت /data/adb، به‌هنگام درخواست. |
 | `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?}` | `{ok,opid}` پشتیبان‌گیری از /data/adb, کامل (`paths` را حذف کنید) یا زیرمسیرهای انتخاب‌شده, با وفاداری SELinux/مالک برای هر فایل، زیر `.adb/` (جدا) |
-| `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` بازگرداندن یک پشتیبان /data/adb روی درخت زنده, کامل یا زیرمسیرهای انتخاب‌شده, با حفظ زمینه هر فایل (هرگز یک chcon فراگیر)؛ `confirm` آن را مهار می‌کند (جدا) |
+| `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` بازگرداندن یک پشتیبان /data/adb روی درخت زنده, کامل یا زیرمسیرهای انتخاب‌شده, با حفظ زمینه هر فایل (هرگز یک chcon فراگیر)، `confirm` آن را مهار می‌کند (جدا) |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` پشتیبان‌های سیستم‌فایل /data/adb. |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` فهرست فایل‌های مفصل ذخیره‌شده یک پشتیبان، برای انتخابگر درخت بازگردانی. |
 | `keystore-backup` | `{password}` | `{ok,opid}` از KeyStore دستگاه (`/data/misc/keystore`) + رمزنگاری backend فعال KeyMint به‌عنوان یک واحد snapshot می‌گیرد، همیشه با عبارت عبور رمزنگاری‌شده (مادهٔ کلید خام)، زیر `.keystore/` (جدا). مادهٔ بازیابی دستگاه تا ورودهای برنامه‌های گره‌خورده به KeyStore از یک wipe جان به‌در برند. |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` یک خزانه را بازیابی می‌کند. اگر backend تغییر کرده باشد (کلیدها رمزگشایی نمی‌شوند) با `ERR_KS_BACKEND_MISMATCH` رد می‌کند، از keystore کنونی برای بازگشت snapshot می‌گیرد، و جابه‌جایی را در راه‌اندازی بعدی اعمال می‌کند (post-fs-data، پیش از آنکه keystore2 پایگاه‌داده db را باز کند). با `WARN_KS_REBOOT` پایان می‌یابد. `confirm` آن را مهار می‌کند (جدا). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` پشتیبان‌های خزانه محلی + backend در حال اجرا اکنون. |
-| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` یک snapshot پیش‌دستانه، محلی، فقط-root، keep-last-N با وضعیت خوب شناخته‌شده از keystore (+ رمزنگاری backend) می‌سازد، با sha حذف تکراری‌شده. در بوت توسط `service.sh` اجرا می‌شود؛ انصراف از طریق پیکربندی `keystore_safeguard=false`، ژرفا از طریق `keystore_safeguard_keep` (پیش‌فرض 3). |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` یک snapshot پیش‌دستانه، محلی، فقط-root، keep-last-N با وضعیت خوب شناخته‌شده از keystore (+ رمزنگاری backend) می‌سازد، با sha حذف تکراری‌شده. در بوت توسط `service.sh` اجرا می‌شود، انصراف از طریق پیکربندی `keystore_safeguard=false`، ژرفا از طریق `keystore_safeguard_keep` (پیش‌فرض 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` پاس‌بان‌های پیش‌دستانه (تازه‌ترین نخست). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` یک پاس‌بان را بازیابی می‌کند (همان مهار backend + بازگشت + اعمال در بوت مانند `keystore-restore`). با `WARN_KS_REBOOT` پایان می‌یابد (جدا). |
 | `keystore-info` | `{}` | `{ok,backend}` (در بالا نیز فهرست شده) امضای backend فعال KeyStore/KeyMint. |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` بررسی پیش از اجرا فقط-خواندنی: اینکه آیا یک برنامه نصب‌شده رازهای مبتنی بر KeyStore نگه می‌دارد (یک نشانگر `shared_prefs` یا یک کلید `keystore2` برای uid آن)، تا دیالوگ پشتیبان بتواند پیش از پشتیبان هشدار دهد، نه فقط بعد از آن در جزئیات پشتیبان. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | سوار کردن یک برنامه نصب‌شده به‌عنوان برنامه سیستمی (زیرماژول بدون‌سیستم؛ زنده از طریق NoMount وگرنه در راه‌اندازی بعدی)؛ `priv:true` آن را از `/system/priv-app` سرو می‌کند و فهرست مجاز privapp-permissions آن را به‌طور خودکار می‌نویسد. اگر بسته از پیش سوار شده باشد `ERR_ALREADY_MOUNTED` (با `by` و `sub`) برمی‌گرداند؛ برای جایگزینی آن `force:true` را پاس دهید |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | سوار کردن یک برنامه نصب‌شده به‌عنوان برنامه سیستمی (زیرماژول بدون‌سیستم، زنده از طریق NoMount وگرنه در راه‌اندازی بعدی)، `priv:true` آن را از `/system/priv-app` سرو می‌کند و فهرست مجاز privapp-permissions آن را به‌طور خودکار می‌نویسد. اگر بسته از پیش سوار شده باشد `ERR_ALREADY_MOUNTED` (با `by` و `sub`) برمی‌گرداند، برای جایگزینی آن `force:true` را پاس دهید |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` سلامت هر سوارسازی (همه، یا یکی): `ctx_ok` همان برچسب SELinux به نام `system_file` است که PMS نیاز دارد، `mounted_system` یعنی آیا PMS پیش‌تر آن را از `/system` سرو می‌کند، `reboot_pending` یعنی در انتظار راه‌اندازی مجدد. منبع نصب (نشانهٔ لودهنده) از طریق `install-source-status` بررسی می‌شود |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` خوددرمانی: اگر هیچ سوارسازی باقی نماند ظرف سوارسازی را حذف می‌کند (مثلا کاربر برنامه‌های سوارشده را دستی پاک کرده است). در راه‌اندازی اجرا می‌شود و از رابط کاربری قابل فراخوانی است |
-| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` فقط‌خواندنی: آیا بسته‌های داده‌شده برای پنهان‌شدن در HMA-OSS پیکربندی شده‌اند؟ یک بسته `hidden` است اگر در `appList` یک قالب فهرست سیاه یا در هر `extraAppList` ویژهٔ یک هدف از پیکربندی زنده باشد. هرگز HMA-OSS را تغییر نمی‌دهد (پنهان‌سازی کار کاربر می‌ماند)؛ برای تأیید و یادآوری به کار می‌رود، نه برای اقدام |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` یک‌بار و خنثی‌اثر: سوارسازی‌ها را از ماژول قدیمی ویژهٔ هر ابزار به ماژول ناوگان مشترک `vdsysmount` منتقل می‌کند (هر دو ماژول VD اینجا سوار می‌کنند). گذارهای NoMount زنده‌اند؛ یک متاماژول هم‌پوشان راه‌اندازی بعدی را می‌گیرد (ماژول قدیمی برای حذف نشانه‌گذاری شده است). در راه‌اندازی اجرا می‌شود |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` فقط‌خواندنی: آیا بسته‌های داده‌شده برای پنهان‌شدن در HMA-OSS پیکربندی شده‌اند؟ یک بسته `hidden` است اگر در `appList` یک قالب فهرست سیاه یا در هر `extraAppList` ویژهٔ یک هدف از پیکربندی زنده باشد. هرگز HMA-OSS را تغییر نمی‌دهد (پنهان‌سازی کار کاربر می‌ماند)، برای تأیید و یادآوری به کار می‌رود، نه برای اقدام |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` یک‌بار و خنثی‌اثر: سوارسازی‌ها را از ماژول قدیمی ویژهٔ هر ابزار به ماژول ناوگان مشترک `vdsysmount` منتقل می‌کند (هر دو ماژول VD اینجا سوار می‌کنند). گذارهای NoMount زنده‌اند، یک متاماژول هم‌پوشان راه‌اندازی بعدی را می‌گیرد (ماژول قدیمی برای حذف نشانه‌گذاری شده است). در راه‌اندازی اجرا می‌شود |
 
 > سوارسازی‌های برنامه‌های سیستمی در ماژول ناوگان مشترک `/data/adb/modules/vdsysmount` زندگی می‌کنند (یک ماژول بار خنثی که هر ماژول VD که زودتر سوار کند آن را بایت‌به‌بایت یکسان می‌کارد). منشأ هر سوارسازی زیر `vdsysmount/.vdmeta/<sub>/<pkg>` (بیرون از درخت هم‌پوشان `system/`) نگه داشته می‌شود، و ماژول به‌محض آنکه هیچ سوارسازی باقی نماند خود را نابود می‌کند، از هر یک از دو ابزار.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | یک فایل APK سایدلودشده را مستقیما به‌عنوان برنامه سیستمی سوار می‌کند بدون آنکه نخست آن را نصب کند (`splits` آرایه‌ای از مسیرهای APK تکه‌تکه است که کنار پایه سوار می‌شوند؛ `force:true` یک سوارسازی موجود را جایگزین می‌کند وگرنه `ERR_ALREADY_MOUNTED` را با `by` و `sub` برمی‌گرداند) (بدون pm-install، بدون ورودی در /data)؛ یک سوارسازی تازه هیچ منبع نصبی ثبت نمی‌کند، پس داخلی به نظر می‌رسد؛ `priv:true` آن را از `/system/priv-app` سرو می‌کند اما فهرست مجاز privapp-permissions را به‌طور خودکار تولید نمی‌کند (بسته نخست نصب نمی‌شود)؛ پوشهٔ سوارسازی در صورت داده‌شدن با `package` نام‌گذاری می‌شود وگرنه با نام پایهٔ APK. `{ok,folder,location,live,reboot_needed,hide_hint}` را برمی‌گرداند؛ `hide_hint` از رابط کاربری می‌خواهد پنهان‌کردن برنامهٔ سیستمی جدید با HMA-OSS و مسیر سوارسازی آن با SUSFS را پیشنهاد دهد |
-| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` منبع نصب زندهٔ یک برنامه و اینکه آیا یک نشانهٔ لودهنده است (یک برنامهٔ سیستمی که هنوز نصب‌کنندهٔ یک فروشگاه را حمل می‌کند)؛ فقط‌خواندنی، برای هر کاربر یکسان |
-| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` تنظیم یا پاک‌کردن منبع نصب ثبت‌شدهٔ یک برنامهٔ نصب‌شده (جدا). `clear` آن را شبیه یک برنامهٔ سیستمی نشان می‌دهد، `store` نصب‌کننده و بستهٔ آغازگر را روی Play Store تنظیم می‌کند. پایگاه‌دادهٔ بسته‌ها نخست پشتیبان گرفته می‌شود؛ پس از یک راه‌اندازی مجدد اعمال می‌شود |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | یک فایل APK سایدلودشده را مستقیما به‌عنوان برنامه سیستمی سوار می‌کند بدون آنکه نخست آن را نصب کند (`splits` آرایه‌ای از مسیرهای APK تکه‌تکه است که کنار پایه سوار می‌شوند، `force:true` یک سوارسازی موجود را جایگزین می‌کند وگرنه `ERR_ALREADY_MOUNTED` را با `by` و `sub` برمی‌گرداند) (بدون pm-install، بدون ورودی در /data)، یک سوارسازی تازه هیچ منبع نصبی ثبت نمی‌کند، پس داخلی به نظر می‌رسد، `priv:true` آن را از `/system/priv-app` سرو می‌کند اما فهرست مجاز privapp-permissions را به‌طور خودکار تولید نمی‌کند (بسته نخست نصب نمی‌شود)، پوشهٔ سوارسازی در صورت داده‌شدن با `package` نام‌گذاری می‌شود وگرنه با نام پایهٔ APK. `{ok,folder,location,live,reboot_needed,hide_hint}` را برمی‌گرداند، `hide_hint` از رابط کاربری می‌خواهد پنهان‌کردن برنامهٔ سیستمی جدید با HMA-OSS و مسیر سوارسازی آن با SUSFS را پیشنهاد دهد |
+| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` منبع نصب زندهٔ یک برنامه و اینکه آیا یک نشانهٔ لودهنده است (یک برنامهٔ سیستمی که هنوز نصب‌کنندهٔ یک فروشگاه را حمل می‌کند)، فقط‌خواندنی، برای هر کاربر یکسان |
+| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` تنظیم یا پاک‌کردن منبع نصب ثبت‌شدهٔ یک برنامهٔ نصب‌شده (جدا). `clear` آن را شبیه یک برنامهٔ سیستمی نشان می‌دهد، `store` نصب‌کننده و بستهٔ آغازگر را روی Play Store تنظیم می‌کند. پایگاه‌دادهٔ بسته‌ها نخست پشتیبان گرفته می‌شود، پس از یک راه‌اندازی مجدد اعمال می‌شود |
 | `companion-status` / `companion-install` | `{}` | وضعیت همراه Google Drive / نصب درخواستی |
 | `telegram-check` | `{}` | وضعیت نشست تلگرام (`user` تهی = وارد نشده) |
-| `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | ورود به تلگرام؛ اگر حساب 2FA داشته باشد و `password` نباشد، `sign-in` مقدار `2FA_REQUIRED` برمی‌گرداند |
+| `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | ورود به تلگرام، اگر حساب 2FA داشته باشد و `password` نباشد، `sign-in` مقدار `2FA_REQUIRED` برمی‌گرداند |
 | `telegram-logout` | `{}` | نشست تلگرام را می‌بندد |
 | `telegram-list` | `{}` | پشتیبان‌ها در کانال تلگرام (نام‌ها `<pkg>__<ts>_<vc>.vdb.tar`) |
-| `telegram-pull` | `{message_id,name}` | `{ok,opid}` یک پشتیبان را از تلگرام به حافظهٔ محلی دانلود می‌کند (detached)؛ سپس با جریان عادی `restore` بازیابی می‌شود |
+| `telegram-pull` | `{message_id,name}` | `{ok,opid}` یک پشتیبان را از تلگرام به حافظهٔ محلی دانلود می‌کند (detached)، سپس با جریان عادی `restore` بازیابی می‌شود |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` یک پشتیبان را از کانال تلگرام با `message_id` حذف می‌کند (دسته‌ای: جداشده با کاما) |
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` پشتیبان‌های Full که فقط روی ریموت در یک مقصد rclone ذخیره شده‌اند (‏`dest` شناسهٔ مقصد است و `rref` برابر `<pkg>/<ts_vc>` است) |
-| `rclone-pull` | `{dest,rref}` | `{ok,opid}` یک پشتیبان rclone که فقط روی ریموت ذخیره شده را به حافظهٔ محلی دانلود می‌کند (detached)؛ سپس با جریان عادی `restore` بازیابی می‌شود |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` یک پشتیبان را از یک ریموت rclone حذف می‌کند؛ `rref` باید دقیقاً `<pkg>/<ts_vc>` باشد |
+| `rclone-pull` | `{dest,rref}` | `{ok,opid}` یک پشتیبان rclone که فقط روی ریموت ذخیره شده را به حافظهٔ محلی دانلود می‌کند (detached)، سپس با جریان عادی `restore` بازیابی می‌شود |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` یک پشتیبان را از یک ریموت rclone حذف می‌کند، `rref` باید دقیقاً `<pkg>/<ts_vc>` باشد |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | مدیریت مقصد |
-| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | مدیریت ریموت rclone (ورودی `rclone.conf` را می‌سازد که مقصدی از نوع `type:"rclone"` به آن اشاره می‌کند)؛ `backend` می‌تواند هر backendِ rclone باشد، بدون فهرست سفید |
+| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | مدیریت ریموت rclone (ورودی `rclone.conf` را می‌سازد که مقصدی از نوع `type:"rclone"` به آن اشاره می‌کند)، `backend` می‌تواند هر backendِ rclone باشد، بدون فهرست سفید |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (موتور همین حالا مرورگر گوشی را از طریق یک Intent از نوع VIEW در اندروید روی آن URLِ رضایت باز کرده است) یا `{ok:false,code:"ERR_AUTHORIZE"}`. برای OAuthِ روی‌دستگاه، `rclone authorize <backend>` را روی یک سرور callback محلی (`127.0.0.1:53682`) اجرا می‌کند. |
 | `remote-authorize-poll` | `{}` | در حال انتظار `{ok:true,done:false,url}`، پس از آنکه کاربر رضایت داد `{ok:true,done:true,token}` (همان `token` که باید به `remote-add` پاس داده شود)، یا `{ok:false,code:"ERR_AUTHORIZE"}`. |
-| `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`؛ یک مجوزدهی در حال انتظار را متوقف می‌کند. |
+| `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`، یک مجوزدهی در حال انتظار را متوقف می‌کند. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (آیا فایل‌های اجرایی `rclone`/`restic` موجودند، آیا این نسخه `lite` می‌تواند آن‌ها را بیاورد، و حجم دانلود به بایت) |
 | `cloud-fetch` | `{}` | `{ok,opid}` (جدا) دانلود+راستی‌آزمایی+نصب افزونه `rclone`/`restic` روی نسخه `lite` |
-| `schedule-set` / `schedule-list` / `schedule-delete` | پایین را ببینید | کارهای زمان‌بندی‌شده (یک پشتیبان یا یک بازیابی؛ هدف‌گیری یک برنامه، یک مجموعه، یا همهٔ برنامه‌ها) |
+| `schedule-set` / `schedule-list` / `schedule-delete` | پایین را ببینید | کارهای زمان‌بندی‌شده (یک پشتیبان یا یک بازیابی، هدف‌گیری یک برنامه، یک مجموعه، یا همهٔ برنامه‌ها) |
 | `scheduler-tick` | `{}` | کارهای سررسیده را اجرا می‌کند + نگه‌داشت را اعمال می‌کند + ناظر پشتیبان‌گیری خودکار را اجرا می‌کند (ضربان راه‌اندازی این را فرا می‌خواند) |
-| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (جدا نیست؛ بی‌درنگ برمی‌گردد؛ در صورت شکست `ERR_UPDATE_CHECK`, پایین را ببینید) |
-| `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) چندین برنامه را در یک عملیات جدا پشتیبان‌گیری می‌کند؛ پیشرفت `n`/`of` را حمل می‌کند. شکست یک برنامه دسته را متوقف نمی‌کند. |
-| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) چندین پشتیبان را در یک عملیات جدا بازیابی می‌کند؛ پیشرفت `n`/`of` را حمل می‌کند. شکست یک برنامه دسته را متوقف نمی‌کند. |
+| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (جدا نیست، بی‌درنگ برمی‌گردد، در صورت شکست `ERR_UPDATE_CHECK`, پایین را ببینید) |
+| `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) چندین برنامه را در یک عملیات جدا پشتیبان‌گیری می‌کند، پیشرفت `n`/`of` را حمل می‌کند. شکست یک برنامه دسته را متوقف نمی‌کند. |
+| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) چندین پشتیبان را در یک عملیات جدا بازیابی می‌کند، پیشرفت `n`/`of` را حمل می‌کند. شکست یک برنامه دسته را متوقف نمی‌کند. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` حجم‌های ذخیره‌سازی برای انتخابگر پوشه: داخلی به‌علاوه کارت SD / USB جداشدنی. |
 | `config-export` | `{password}` | `{ok,opid}` (detached) تنظیمات، کارها، مقصدها، اعتبارنامه‌ها و کلیدها را به یک فایل رمزگذاری‌شده با عبارت عبور در پوشه پشتیبان‌ها برون‌بری می‌کند. |
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) یک فایل تنظیمات برون‌بری‌شده را دوباره در این دستگاه ادغام می‌کند (هرگز کورکورانه بازنویسی نمی‌کند). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` فایل‌های تنظیمات رمزگذاری‌شده موجود برای درون‌ریزی را فهرست می‌کند. |
-| `wipe-credentials` | `{}` | `{ok,wiped}` گذرواژه‌های راه دور ذخیره‌شده و کلید رمزگذاری دستگاه را حذف می‌کند؛ مقصدها، کارها و پشتیبان‌ها می‌مانند. |
+| `wipe-credentials` | `{}` | `{ok,wiped}` گذرواژه‌های راه دور ذخیره‌شده و کلید رمزگذاری دستگاه را حذف می‌کند، مقصدها، کارها و پشتیبان‌ها می‌مانند. |
 | `log-prune` | `{}` | `{ok}` گزارش‌های عملیات مدت‌ها پیش پایان‌یافته را هرس می‌کند، دنباله ممیزی را محدود می‌کند و آیکون‌های کهنه را حذف می‌کند (سرویس بوت آن را فرا می‌خواند). |
 | `sanitize` | `{}` | `{ok}` نمایانی پوشه‌های پشتیبان (0755) را برای هر کاربر اندروید دوباره اعمال می‌کند، تا یک مدیر فایل بتواند پوشه‌هایی را باز کند که یک کپی خام root یا یک پشتیبان پیش از v1.03.2 تنها برای مالک قابل دسترسی گذاشته است. |
-| `boot-sweep` | `{}` | `{ok,reaped}` باقی‌مانده‌های یک پشتیبان را که قطع یا به‌اجبار متوقف شده جمع می‌کند (سرویس بوت آن را فرا می‌خواند)؛ پشتیبانی که شکست می‌خورد یا لغو می‌شود پیش‌تر توسط کارگر خودش پاک‌سازی شده است. |
+| `boot-sweep` | `{}` | `{ok,reaped}` باقی‌مانده‌های یک پشتیبان را که قطع یا به‌اجبار متوقف شده جمع می‌کند (سرویس بوت آن را فرا می‌خواند)، پشتیبانی که شکست می‌خورد یا لغو می‌شود پیش‌تر توسط کارگر خودش پاک‌سازی شده است. |
 
 ### میدان‌های `progress`
 
@@ -365,11 +365,11 @@ Full با `rclone`/Drive، همگام‌سازی Mirror، پشتیبان/باز�
 | دسته | چیست | معنای بازیابی |
 |----------|-----------|-------------------|
 | `messages` | SMS/MMS | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
-| `rcs` | گفتگوی RCS (Google Messages، `bugle_db`)؛ همچنین به‌صورت قابل‌حمل به `rcs.json` صادر می‌شود | جایگزینی داده‌های برنامه (پاک‌سازی + استخراج)، همان دستگاه |
+| `rcs` | گفتگوی RCS (Google Messages، `bugle_db`)، همچنین به‌صورت قابل‌حمل به `rcs.json` صادر می‌شود | جایگزینی داده‌های برنامه (پاک‌سازی + استخراج)، همان دستگاه |
 | `contacts` | مخاطبان و گزارش تماس | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
 | `wifi` | شبکه‌های Wi-Fi ذخیره‌شده | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
 | `bluetooth` | جفت‌شدن‌های Bluetooth | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
-| `calendar` | ارائه‌دهنده تقویم (`com.android.providers.calendar`، برنامه + داده)؛ همچنین به‌صورت قابل‌حمل به `calendar.json` صادر می‌شود | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
+| `calendar` | ارائه‌دهنده تقویم (`com.android.providers.calendar`، برنامه + داده)، همچنین به‌صورت قابل‌حمل به `calendar.json` صادر می‌شود | جایگزینی ارائه‌دهنده (پاک‌سازی + استخراج) |
 | `wallpaper` | کاغذدیواری صفحه خانه و قفل به‌علاوه `wallpaper_info.xml`، خام (دودویی) ذخیره‌شده | فایل‌ها جایگزین می‌شوند |
 | `dns` | حالت و مشخص‌گر DNS خصوصی، خوانده‌شده از تنظیمات | `settings put` خنثی‌پذیر |
 | `system_settings` | تخلیه کامل تنظیمات system/global/secure | **انتخابی**، `settings put` خنثی‌پذیر، تنظیمات دستگاه را بازنویسی می‌کند |

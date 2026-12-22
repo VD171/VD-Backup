@@ -27,15 +27,21 @@
 
 All notable changes to VDBackup are documented here. English only.
 
-## v1.28.2
+## v1.29
 
 Fixed:
 
 - The update check no longer freezes the WebUI. When the app checks for an update as it opens, that check now runs in the background, so the interface stays responsive instead of blocking until it returns.
+- The update status no longer gets stuck after a check finds nothing to apply. A check on a device that is already current now clears its working state instead of leaving the WebUI showing a lingering progress status.
 
 Improved:
 
 - The update engine never re-applies a build the device already has, so a device on the current version is left untouched instead of being needlessly re-synced.
+
+Hardened:
+
+- Full local backups work even on a ROM whose only tar lacks incremental-snapshot support, instead of failing. The incremental snapshot is simply skipped when the tool cannot make one.
+- Decrypted KeyStore vault staging is no longer left behind when a vault restore is superseded or interrupted before the reboot that applies it, so no key material lingers on disk.
 
 ## v1.28
 

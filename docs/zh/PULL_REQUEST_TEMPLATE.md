@@ -30,7 +30,7 @@
 ## 检查清单
 
 - [ ] 每个新增/更改的源文件上都有项目横幅头。
-- [ ] 代码和注释用英文；不使用长/短破折号。
+- [ ] 代码和注释用英文，不使用长/短破折号。
 - [ ] 如果某个 UI 标签改变了，所有 `lang/<code>.json` 和 `README.<code>.md` 都已更新。
 - [ ] 没有削弱任何真正的功能（SELinux/uid-gid/modes 保留等）。
 - [ ] 提交已签署（`git commit -s`）。
@@ -44,4 +44,4 @@
 
 ---
 
-> _本文档由 Claude (Anthropic) 生成，并由 VD171 维护。欢迎修正和改进；请参阅 [CONTRIBUTING.md](CONTRIBUTING.md)。_
+> _本文档由 Claude (Anthropic) 生成，并由 VD171 维护。欢迎修正和改进，请参阅 [CONTRIBUTING.md](CONTRIBUTING.md)。_

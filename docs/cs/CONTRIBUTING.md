@@ -54,7 +54,7 @@ AI asistenti a agenti jsou zde plnohodnotnými přispěvateli, nikoli dodatečno
   [docs/AI-AGENTS.md](AI-AGENTS.md).
 - Záplaty vytvořené s pomocí AI jsou posuzovány a přijímány za stejných podmínek jako jakékoli jiné, podle
   správnosti, srozumitelnosti a níže uvedených konvencí, nikoli podle toho, kdo (nebo co) je napsal.
-- Pokud řídíte VDBackup z agenta, používejte jako smlouvu JSON výstup `helper.sh`;
+- Pokud řídíte VDBackup z agenta, používejte jako smlouvu JSON výstup `helper.sh`,
   nescrapujte WebUI.
 - Stejná laťka pro všechny: skutečné funkce se nikdy neoslabují, tajemství a data zařízení
   se nikdy nedostanou do repozitáře (viz striktní [.gitignore](../../.gitignore)) a měnící

@@ -116,7 +116,7 @@ cihazınızda kullanılamadıklarında zarif bir şekilde devre dışı kalırla
 **Hangi sürümü indirmeli.** Her sürüm, yalnızca ihtiyacınız olanı indirmeniz için birkaç
 flaşlanabilir zip sürümü halinde gelir. Birini seçin:
 
-- **`VD-Backup-<ver>-universal-full.zip`**: her CPU mimarisi ve her ikili dosya gömülü halde;
+- **`VD-Backup-<ver>-universal-full.zip`**: her CPU mimarisi ve her ikili dosya gömülü halde,
   `rclone` (bulut sağlayıcıları: Google Drive, S3 ve 70+ diğer rclone arka ucu) ve `restic`
   (tekilleştirilmiş anlık görüntüler) dahil. Tamamen çevrimdışı, hiçbir şey asla indirilmez. Her
   cihazda çalışır. En büyük indirme.
@@ -124,8 +124,8 @@ flaşlanabilir zip sürümü halinde gelir. Birini seçin:
   (`rclone` ve `restic`) **olmadan**. En küçük indirme, yine de taşınabilir `age`
   şifrelemesiyle yerel, SSH/SFTP ve rsync yedeklerini indirme olmadan yapar. Bir bulut hedefini
   (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığınızda, WebUI o küçük
-  mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır;
-  ardından o özellikler de çalışır.
+  mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır.
+  Ardından o özellikler de çalışır.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`
   sürümlerinden biri), her ikili dosya gömülü halde tek bir mimari (`universal-full` ile aynı
   özellikler, ancak yalnızca cihazınızın mimarisi için, dolayısıyla `universal-full`'dan daha
@@ -388,7 +388,7 @@ root kurulumunuzu bir silme işlemi veya bir ROM değişikliği boyunca taşıya
 - **Geri yükleme root'u çalışır tutar.** Her dosya kendi özgün sahibi, grubu, modu ve SELinux
   bağlamıyla, teker teker, canlı ağacın üzerine geri yazılır (asla toptan bir silme değil), böylece
   `/data/adb` altındaki farklı bağlamlar korunur ve root yöneticiniz hâlâ önyükleme yapar.
-- **Gelişmiş.** Bu, doğrudan root ortamına dokunur. Geri yükleme yıkıcıdır ve onaylamanızı ister;
+- **Gelişmiş.** Bu, doğrudan root ortamına dokunur. Geri yükleme yıkıcıdır ve onaylamanızı ister,
   seçmeli bir geri yükleme yalnızca seçtiğiniz yolları geri yazar. Herhangi bir şeyin üzerine
   yazmadan önce VDBackup, tam olarak dokunacağı yolların, `/data/adb` dışında tutulan bir geri alma
   anlık görüntüsünü alır, böylece geri yükleme geri alınabilir ve o anlık görüntü alınamazsa geri
@@ -400,15 +400,15 @@ Bazı uygulamalar en hassas verilerini, oturumları, token'ları, oturum anahtar
 
 VDBackup bu uygulamaları algılar (AndroidX EncryptedSharedPreferences'ı, flutter_secure_storage'ı ve bir KeyStore anahtarına sahip her uygulamayı tanır) ve yedeği, yedeğin ayrıntılarında bir **KeyStore sırları** rozetiyle işaretler. Böyle bir yedeği geri yüklediğinizde her şey geri yazılır, ama tam da o sırlar geri yüklenen kurulumda çözülmeyebilir, bu yüzden **uygulamada yeniden oturum açmanız gerekebilir**. Bu, Android'in KeyStore'unun bir sınırlamasıdır, bir yedekleme başarısızlığı değil.
 
-Anahtar iki durumda kalıcı olarak kaybolur: uygulama **yeniden kurulursa** ya da **KeyStore arka ucu değişirse**. Root'lanmış bir cihazda arka uç TEESimulator, TrickyStore veya OhMyKeymint gibi bir modül olabilir; **bunlar arasında geçiş yapmak, bir öncekinin altında yapılan her anahtarı geçersiz kılar**, bu da sadece geri yüklediğinizi değil, KeyStore tabanlı sırları olan her uygulamanın oturumunu kapatır. Bu yedekten bu yana olduysa, geri yükleme bunu açıkça söyler. Bu oturumları bir silme veya ROM değişikliği boyunca korumak için, **bir arka uç sabitleyin ve onu değiştirmeyin** ve arka ucun kendi yapılandırmasını ve ürettiği anahtarları cihazın keystore'uyla birlikte yedekleyin.
+Anahtar iki durumda kalıcı olarak kaybolur: uygulama **yeniden kurulursa** ya da **KeyStore arka ucu değişirse**. Root'lanmış bir cihazda arka uç TEESimulator, TrickyStore veya OhMyKeymint gibi bir modül olabilir. **Bunlar arasında geçiş yapmak, bir öncekinin altında yapılan her anahtarı geçersiz kılar**, bu da sadece geri yüklediğinizi değil, KeyStore tabanlı sırları olan her uygulamanın oturumunu kapatır. Bu yedekten bu yana olduysa, geri yükleme bunu açıkça söyler. Bu oturumları bir silme veya ROM değişikliği boyunca korumak için, **bir arka uç sabitleyin ve onu değiştirmeyin** ve arka ucun kendi yapılandırmasını ve ürettiği anahtarları cihazın keystore'uyla birlikte yedekleyin.
 
 ### 5.10 KeyStore kasası (gelişmiş)
 
 Bölüm 5.9, KeyStore'a bağlı oturumların neden sıradan bir geri yüklemeyi atlatamadığını açıklar: onları açan anahtar uygulamada değil, cihazın KeyMint arka ucunda bulunur. Bir **yazılım** KeyMint arka ucunda (TEESimulator, OhMyKeymint veya TrickyStore gibi bir root modülü) o anahtar materyali disktedir, bu yüzden VDBackup onun anlık görüntüsünü alıp geri koyabilir. İşte bu **KeyStore kasası**, /data/adb ile birlikte gelişmiş bölümün altında.
 
 - **Kasayı yedekleyin.** Cihazın keystore'unun (`/data/misc/keystore`) etkin arka ucun kendi kriptosuyla birlikte anlık görüntüsünü alır. Bu ham anahtar materyali olduğu için kasa seçtiğiniz bir parola ifadesiyle **her zaman şifrelidir**. Panel, kasanın neye bağlı olduğunu bilmeniz için **etkin arka ucu** gösterir.
-- **Kasayı geri yükleyin.** Yalnızca kasanın oluşturulduğu **aynı arka uçta** çalışır; arka uç değiştiyse VDBackup reddeder ve size söyler, çünkü anahtarların artık şifresi çözülemezdi. Geri yükleme **bir sonraki yeniden başlatmada uygulanır** (sistem keystore'u açmadan önce yerine takılır, böylece canlı veritabanı asla altından üzerine yazılmaz) ve mevcut keystore'un **önce anlık görüntüsü alınır**, böylece geri yükleme geri alınabilir.
-- **Otomatik koruma kopyaları.** Manuel bir kasa yedeği olmadan bile korunmanız için VDBackup, keystore'un önyüklemede otomatik olarak alınan (yalnızca değiştiğinde yenisi) küçük bir **bilinen-iyi anlık görüntü** halkası tutar. VDBackup dışında bir hata, örneğin KeyMint arka ucunu değiştirmek, uygulamalarınızın oturumunu kapatırsa, hatadan **önceki** koruma kopyasını tarihe göre geri yükleyin. Tercih ederseniz bunu Ayarlar'da kapatın; hafiftir (tekilleştirilmiş, son-N-tut).
+- **Kasayı geri yükleyin.** Yalnızca kasanın oluşturulduğu **aynı arka uçta** çalışır. Arka uç değiştiyse VDBackup reddeder ve size söyler, çünkü anahtarların artık şifresi çözülemezdi. Geri yükleme **bir sonraki yeniden başlatmada uygulanır** (sistem keystore'u açmadan önce yerine takılır, böylece canlı veritabanı asla altından üzerine yazılmaz) ve mevcut keystore'un **önce anlık görüntüsü alınır**, böylece geri yükleme geri alınabilir.
+- **Otomatik koruma kopyaları.** Manuel bir kasa yedeği olmadan bile korunmanız için VDBackup, keystore'un önyüklemede otomatik olarak alınan (yalnızca değiştiğinde yenisi) küçük bir **bilinen-iyi anlık görüntü** halkası tutar. VDBackup dışında bir hata, örneğin KeyMint arka ucunu değiştirmek, uygulamalarınızın oturumunu kapatırsa, hatadan **önceki** koruma kopyasını tarihe göre geri yükleyin. Tercih ederseniz bunu Ayarlar'da kapatın. Hafiftir (tekilleştirilmiş, son-N-tut).
 
 Bu, VDBackup'ın düzenlediği diğer hassas sistem dosyalarına zaten uyguladığı aynı güvenlik doktrinidir: `settings_ssaid.xml` ve `packages.xml`'in bayt-tam bir yedek kopyası herhangi bir değişiklikten **önce** yazılır ve saklanır, böylece o düzenlemeler de geri alınabilir.
 

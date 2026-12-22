@@ -28,7 +28,6 @@
 // shell.js, loaded just before this file). This module keeps its own Settings UI and
 // aliases the shell behaviors under the names its call sites already use.
 var getTheme = Shell.getTheme, applyTheme = Shell.applyTheme, effectiveTheme = Shell.effectiveTheme,
-    getDensity = Shell.getScale, applyDensity = Shell.applyScale,
     getAccent = Shell.getAccent, applyAccent = Shell.applyAccent;
 
 var MOD = "/data/adb/modules/vdbackup";
@@ -2567,8 +2566,6 @@ function loadSettings() {
   fillDestSelect();
   if (sel)                sel.value = CFG.language || "auto";
   if ($("#set-theme"))    $("#set-theme").value = getTheme();
-  var ds = $("#set-density");
-  if (ds) { var pct = Math.round(getDensity() * 100); ds.value = pct; updateDensityLabel(pct); }
   buildAccentSwatches();
   syncSegments();
   if ($("#verifier-residue")) {
@@ -3536,9 +3533,8 @@ function buildAccentSwatches() {
 }
 
 // Theme (auto|dark|light), interface scale and accent live in window.Shell (shell.js);
-// the aliases at the top of this file map them to the names used below. This module
-// keeps only its own Settings-UI helpers.
-function updateDensityLabel(pct) { var e = $("#set-density-val"); if (e) e.textContent = Math.round(pct) + "%"; }
+// the aliases at the top of this file map them to the names used below. The scale control
+// is auto-wired by shell.js (<input data-scale> + [data-scale-readout]); nothing to do here.
 
 // --- segmented controls (small 2-3 option selects) ----------------------
 // Render an inline Material segmented button group for a <select>, keeping the
@@ -3638,27 +3634,15 @@ function autoCheckUpdates() {
 }
 
 // --- boot ---------------------------------------------------------------
-// Themed <select> via the shared cs-dropdown.js shell: enhance every data-cs select. csEnhance is
-// idempotent (dataset.csOn), so the scan and the observer never double-wrap one.
-function csEnhanceAll(root) {
-  if (typeof csEnhance !== "function") return;
-  (root || document).querySelectorAll("select[data-cs]").forEach(function (s) { csEnhance(s); });
-}
 function boot() {
   if (I18N.primeFromCache) I18N.primeFromCache();   // paint the saved language before the async config-get (no English flash)
-  // enhance data-cs selects added later (a modal rebuilt in JS); existing/static ones are done after render
-  try {
-    new MutationObserver(function (ms) {
-      for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
-        var n = ms[i].addedNodes[j]; if (!n || n.nodeType !== 1) continue;
-        if (n.matches && n.matches("select[data-cs]") && typeof csEnhance === "function") csEnhance(n);
-        if (n.querySelectorAll) csEnhanceAll(n);
-      }
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  } catch (e) {}
+  // cs-dropdown.js (shell) auto-enhances every static <select data-cs> on load; re-sync the themed
+  // triggers whenever i18n (re)applies, since that rewrites <option> text the per-select observer misses.
+  document.addEventListener("webui:i18n-applied", function () {
+    if (typeof csEnhanceAll === "function") csEnhanceAll();
+  });
   applyTheme(getTheme());
   applyAccent(getAccent());
-  applyDensity(getDensity());
   document.querySelectorAll(".tab").forEach(function (t) {
     t.onclick = function () { navTab(t.dataset.tab); };
   });
@@ -3790,9 +3774,6 @@ function boot() {
     if ($("#set-theme")) { $("#set-theme").value = getTheme(); syncSegments(); }
   };
   if ($("#set-theme")) $("#set-theme").onchange = function () { applyTheme(this.value); };
-  if ($("#set-density")) $("#set-density").oninput = function () {
-    var pct = +this.value; applyDensity(pct / 100); updateDensityLabel(pct);
-  };
   setupSegments();
   setupSwipe();
   setupBackNav();
@@ -3801,7 +3782,6 @@ function boot() {
   helper("config-get").then(function (c) { CFG = c || {}; activeUser = (CFG.user != null) ? (CFG.user | 0) : 0; return I18N.init(CFG.language || "auto"); })
     .then(function () {
       I18N.apply();
-      csEnhanceAll();   // theme every data-cs select now that the UI is painted
       // The bridge runs one exec at a time, so call order is load order. The app list is the
       // first screen: ask for it first, and queue what the other tabs need only behind it.
       var rest = function () {

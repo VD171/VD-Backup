@@ -322,7 +322,7 @@ meio. (A checagem de espaço é para uploads Full, o Mirror é um delta sync e e
 ### 5.6 Backups especiais (mensagens, registro de chamadas, Wi-Fi, Bluetooth, agenda, papel de parede, DNS, configurações do sistema)
 
 Abaixo das listas de apps na aba **Backups**, os **Backups especiais** cobrem dados de todo
-o sistema que não estão atrelados a um único app. Escolha as categorias e faça backup delas;
+o sistema que não estão atrelados a um único app. Escolha as categorias e faça backup delas,
 elas são arquivadas com a mesma preservação de SELinux/xattr e criptografia opcional dos
 backups de app. As categorias são:
 
@@ -406,7 +406,7 @@ podem não descriptografar na instalação restaurada, então **você pode preci
 é uma limitação do KeyStore do Android, não uma falha de backup.
 
 A chave se perde de vez em dois casos: se o app for **reinstalado**, ou se o **backend KeyStore mudar**. Num
-dispositivo com root o backend pode ser um módulo como TEESimulator, TrickyStore ou OhMyKeymint; **trocar
+dispositivo com root o backend pode ser um módulo como TEESimulator, TrickyStore ou OhMyKeymint. **Trocar
 entre eles invalida toda chave feita sob o anterior**, o que desloga todo app com segredos baseados em
 KeyStore, não só o que você restaurou. Se isso aconteceu desde o backup, o restore avisa claramente. Para
 manter esses logins através de um wipe ou troca de ROM, **fixe um backend e não o troque**, e faça backup da
@@ -424,7 +424,7 @@ VDBackup consegue tirar um snapshot dele e repô-lo. Esse é o **cofre KeyStore*
   com a cripto do próprio backend ativo. Como isto é material de chave bruto, o cofre é **sempre cifrado**
   com uma frase-senha que você escolhe. O painel mostra o **backend ativo** para você saber do que o cofre
   depende.
-- **Restaurar o cofre.** Só funciona no **mesmo backend** sob o qual o cofre foi feito; se o backend mudou,
+- **Restaurar o cofre.** Só funciona no **mesmo backend** sob o qual o cofre foi feito. Se o backend mudou,
   o VDBackup recusa e avisa, porque as chaves não decifrariam mais. A restauração **se aplica no próximo
   reboot** (ela é trocada antes de o sistema abrir o keystore, então o banco de dados vivo nunca é
   sobrescrito por baixo), e o keystore atual é **snapshotado primeiro** para que a restauração possa ser
@@ -432,8 +432,8 @@ VDBackup consegue tirar um snapshot dele e repô-lo. Esse é o **cofre KeyStore*
 - **Salvaguardas automáticas.** Para você estar coberto mesmo sem um backup manual do cofre, o VDBackup
   mantém um pequeno anel de **snapshots sabidamente íntegros** do keystore, tirados automaticamente no boot
   (um novo só quando ele mudou). Se um engano fora do VDBackup, como trocar o backend KeyMint, deslogar seus
-  apps, restaure a salvaguarda de **antes** do engano, por data. Desligue isto em Configurações se preferir;
-  é leve (deduplicado, keep-last-N).
+  apps, restaure a salvaguarda de **antes** do engano, por data. Desligue isto em Configurações se preferir.
+  É leve (deduplicado, keep-last-N).
 
 Esta é a mesma doutrina de segurança que o VDBackup já aplica aos outros arquivos de sistema sensíveis que
 edita: uma cópia de backup byte-a-byte de `settings_ssaid.xml` e de `packages.xml` é escrita **antes** de

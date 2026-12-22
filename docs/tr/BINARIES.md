@@ -44,7 +44,7 @@ sokulmadığını nasıl doğrulayacağınızı belgeler.
   deposundan gelir (`packages.termux.dev/apt` adresindeki imzalı `.deb` dosyaları), asla
   bir telefona kurulu bir Termux'tan kopyalanmaz. Derleme yüksek sesle başarısız olur,
   asla doğaçlama yapmaz.
-- **Yeniden üretilebilir.** Derlemeyi tekrar çalıştırın, aynı dosyaları alırsınız;
+- **Yeniden üretilebilir.** Derlemeyi tekrar çalıştırın, aynı dosyaları alırsınız,
    sabitlenmiş kaynakları tekrar çekin, SHA-256 değerleri eşleşir.
 - **Denetim izi modülle birlikte gelir.** Sadece web sitesinde değil, kurulu modülün
   içinde, cihazınızda yolculuk eder, böylece çevrimdışı denetim yapabilirsiniz.
@@ -101,7 +101,7 @@ sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
 3. **Sıfırdan yeniden derleyin.** `.github/scripts/build_bin.sh` betiğini kendiniz
    çalıştırın (yalnızca `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` gerekir) ve çıktıyı
    sevk edilenle karşılaştırın.
-4. **Yardımcı ve dex.** `companion/` ve `dex/` dizinlerini kaynaktan yeniden derleyin;
+4. **Yardımcı ve dex.** `companion/` ve `dex/` dizinlerini kaynaktan yeniden derleyin,
    yardımcının imzası proje anahtarı 'dir (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`).
 

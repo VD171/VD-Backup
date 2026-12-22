@@ -398,7 +398,7 @@ Manche Apps bewahren ihre sensibelsten Daten, Anmeldungen, Token, Sitzungsschlü
 
 VDBackup erkennt diese Apps (es erkennt AndroidX EncryptedSharedPreferences, flutter_secure_storage und jede App, die einen KeyStore-Schlüssel besitzt) und markiert das Backup mit einem **KeyStore secrets**-Abzeichen in den Details des Backups. Wenn du ein solches Backup wiederherstellst, wird alles zurückgeschrieben, aber diese bestimmten Geheimnisse lassen sich auf der wiederhergestellten Installation vielleicht nicht entschlüsseln, sodass **du dich eventuell erneut bei der App anmelden musst**. Das ist eine Einschränkung von Androids KeyStore, kein Backup-Fehlschlag.
 
-Der Schlüssel ist in zwei Fällen endgültig verloren: wenn die App **neu installiert wird** oder wenn sich das **KeyStore-Backend ändert**. Auf einem gerooteten Gerät kann das Backend ein Modul wie TEESimulator, TrickyStore oder OhMyKeymint sein; **ein Wechsel zwischen ihnen macht jeden Schlüssel ungültig, der unter dem vorherigen erstellt wurde**, was jede App mit KeyStore-gestützten Geheimnissen abmeldet, nicht nur die, die du wiederhergestellt hast. Wenn das seit dem Backup geschehen ist, sagt es die Wiederherstellung klar. Um diese Anmeldungen über einen Wipe oder ROM-Wechsel hinweg zu behalten, **lege ein Backend fest und wechsle es nicht**, und sichere die eigene Konfiguration des Backends und seine erzeugten Schlüssel zusammen mit dem Geräte-Keystore.
+Der Schlüssel ist in zwei Fällen endgültig verloren: wenn die App **neu installiert wird** oder wenn sich das **KeyStore-Backend ändert**. Auf einem gerooteten Gerät kann das Backend ein Modul wie TEESimulator, TrickyStore oder OhMyKeymint sein. **Ein Wechsel zwischen ihnen macht jeden Schlüssel ungültig, der unter dem vorherigen erstellt wurde**, was jede App mit KeyStore-gestützten Geheimnissen abmeldet, nicht nur die, die du wiederhergestellt hast. Wenn das seit dem Backup geschehen ist, sagt es die Wiederherstellung klar. Um diese Anmeldungen über einen Wipe oder ROM-Wechsel hinweg zu behalten, **lege ein Backend fest und wechsle es nicht**, und sichere die eigene Konfiguration des Backends und seine erzeugten Schlüssel zusammen mit dem Geräte-Keystore.
 
 ### 5.10 KeyStore-Tresor (fortgeschritten)
 
@@ -413,7 +413,7 @@ der **KeyStore-Tresor**, im Bereich für Fortgeschrittenes bei /data/adb.
   verschlüsselt** mit einer Passphrase, die du wählst. Das Panel zeigt das **aktive Backend**, damit du weißt,
   wovon der Tresor abhängt.
 - **Den Tresor wiederherstellen.** Das funktioniert nur auf dem **selben Backend**, unter dem der Tresor
-  erstellt wurde; hat sich das Backend geändert, lehnt VDBackup ab und sagt es dir, weil die Schlüssel sich
+  erstellt wurde. Hat sich das Backend geändert, lehnt VDBackup ab und sagt es dir, weil die Schlüssel sich
   nicht mehr entschlüsseln ließen. Die Wiederherstellung **greift beim nächsten Neustart** (sie wird
   eingespielt, bevor das System den Keystore öffnet, sodass die Live-Datenbank niemals darunter überschrieben
   wird), und der aktuelle Keystore wird **zuerst als Snapshot gesichert**, sodass die Wiederherstellung
@@ -422,7 +422,7 @@ der **KeyStore-Tresor**, im Bereich für Fortgeschrittenes bei /data/adb.
   einen kleinen Ring **bekannt-guter Snapshots** des Keystores, automatisch beim Booten aufgenommen (ein neuer
   nur, wenn er sich geändert hat). Wenn ein Fehler außerhalb von VDBackup, etwa das Wechseln des
   KeyMint-Backends, deine Apps abmeldet, stelle die Sicherung von **vor** dem Fehler wieder her, nach Datum.
-  Schalte dies in den Einstellungen aus, wenn du es vorziehst; es ist leichtgewichtig (dedupliziert,
+  Schalte dies in den Einstellungen aus, wenn du es vorziehst. Es ist leichtgewichtig (dedupliziert,
   keep-last-N).
 
 Das ist dieselbe Sicherheitsdoktrin, die VDBackup bereits auf die anderen sensiblen Systemdateien anwendet,

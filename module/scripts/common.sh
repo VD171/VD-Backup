@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ======================================================================
-#  VD BACKUP  ::  shared backend library (VD-Kit COMMON SSOT)
+#  VD BACKUP  ::  shared backend library (COMMON SSOT)
 #  Full app/data backup & restore as root: KernelSU/APatch/Magisk WebUI.
 #
 #  Copyright (C) 2026  VD171
@@ -22,14 +22,14 @@
 #  E-mail         : vd.priv8@pm.me
 # ======================================================================
 #
-#  Vendored from VD-Kit (templates/scripts/common.sh); the region between the
+#  A vendored copy of the shared backend library. The region between the
 #  markers is fleet-canonical (tooling/common-parity.sh enforces it byte-for-byte).
 #  MODDIR must be set before sourcing; STATE + VDTOOL are the only lines outside
 #  the region a module may change.
 STATE=/data/adb/vdbackup
 VDTOOL=vdbackup
 
-# >>> VD-KIT COMMON SSOT >>>  (common-parity: byte-identical to templates/scripts/common.sh)
+# >>> COMMON SSOT >>>  (common-parity: byte-identical to the canonical scripts/common.sh)
 LOGS="$STATE/logs"
 STAGING="$STATE/staging"
 CONFIG="$STATE/config.json"
@@ -191,4 +191,4 @@ xml_edit() {  # <file> <editor> <count-pat> <verify> <bakdir>
   rm -f "$_xi" "$_xo" "$_xn" "$_xc"
   return 0
 }
-# <<< VD-KIT COMMON SSOT <<<
+# <<< COMMON SSOT <<<

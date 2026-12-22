@@ -298,7 +298,7 @@ Esegue un passo finale **verificato con checksum** che ricontrolla la copia cari
 all'originale sul remote, e fa fallire il lavoro (invece di lasciare una copia corrotta nel cloud)
 se non corrispondono. E prima di un caricamento Full controlla lo **spazio libero** del remote e si
 ferma per tempo con un chiaro errore di **"spazio insufficiente"** se il backup non ci sta, invece
-di riempire il remote e fallire a metà strada. (Il controllo dello spazio è per i caricamenti Full ;
+di riempire il remote e fallire a metà strada. (Il controllo dello spazio è per i caricamenti Full,
 il Mirror è un delta sync ed è esente.)
 
 ### 5.6 Backup speciali (messaggi, registro chiamate, Wi-Fi, Bluetooth, calendario, sfondo, DNS, impostazioni di sistema)
@@ -390,7 +390,7 @@ nuovo all'app**. Questo è un limite del KeyStore di Android, non un fallimento 
 
 La chiave è persa per sempre in due casi: se l'app viene **reinstallata**, o se il **backend KeyStore
 cambia**. Su un dispositivo con root il backend può essere un modulo come TEESimulator, TrickyStore o
-OhMyKeymint; **passare dall'uno all'altro invalida ogni chiave creata sotto il precedente**, il che
+OhMyKeymint. **Passare dall'uno all'altro invalida ogni chiave creata sotto il precedente**, il che
 disconnette ogni app con segreti basati su KeyStore, non solo quella che hai ripristinato. Se è successo dopo
 il backup, il ripristino lo dice chiaramente. Per mantenere questi login attraverso un wipe o un cambio di
 ROM, **fissa un backend e non cambiarlo**, e fai il backup della configurazione del backend stesso e delle
@@ -409,7 +409,7 @@ a /data/adb.
   chiave grezzo, la cassaforte è **sempre cifrata** con una passphrase che scegli tu. Il pannello mostra il
   **backend attivo** così sai da cosa dipende la cassaforte.
 - **Ripristinare la cassaforte.** Funziona solo sullo **stesso backend** sotto cui la cassaforte è stata
-  creata; se il backend è cambiato, VDBackup rifiuta e te lo dice, perché le chiavi non si decifrerebbero più.
+  creata. Se il backend è cambiato, VDBackup rifiuta e te lo dice, perché le chiavi non si decifrerebbero più.
   Il ripristino **si applica al prossimo riavvio** (viene inserito prima che il sistema apra il keystore,
   così il database vivo non viene mai sovrascritto sotto), e il keystore attuale viene **catturato in uno
   snapshot prima** così il ripristino può essere annullato.
@@ -417,7 +417,7 @@ a /data/adb.
   mantiene un piccolo anello di **snapshot notoriamente validi** del keystore, presi automaticamente al boot
   (uno nuovo solo quando è cambiato). Se un errore fuori da VDBackup, come cambiare il backend KeyMint,
   disconnette le tue app, ripristina la salvaguardia di **prima** dell'errore, per data. Disattivalo nelle
-  Impostazioni se preferisci; è leggero (deduplicato, keep-last-N).
+  Impostazioni se preferisci. È leggero (deduplicato, keep-last-N).
 
 Questa è la stessa dottrina di sicurezza che VDBackup applica già agli altri file di sistema sensibili che
 modifica: una copia di backup byte-esatta di `settings_ssaid.xml` e di `packages.xml` viene scritta **prima**
@@ -468,8 +468,8 @@ ripristinali tutti in una volta. Un'unica finestra di opzioni copre l'intera sel
 sovrascrittura, il restore-test e la scelta della sorgente di installazione si applicano a ogni backup scelto, e
 vengono ripristinati uno dopo l'altro.
 
-**Eliminare un backup.** Apri i dettagli di un backup (o la cronologia di un'app) e usa **Elimina** ;
-ti viene chiesto di confermare, e l'eliminazione viene scritta nel log di attività. Puoi anche
+**Eliminare un backup.** Apri i dettagli di un backup (o la cronologia di un'app) e usa **Elimina**.
+Ti viene chiesto di confermare, e l'eliminazione viene scritta nel log di attività. Puoi anche
 limitare quanti backup mantenere per app (retention) così che quelli vecchi vengano potati automaticamente.
 
 **Montare un'app installata come app di sistema.** Dalla cronologia di backup di un'app, **Mount as
@@ -709,8 +709,8 @@ comuni :
 - `ERR_RESTORE_TEST`, un test di ripristino è fallito, il backup non si è estratto/verificato
   in modo pulito e la tua app in uso è rimasta intatta.
 - `ERR_UNSAFE_ARCHIVE`, un archivio è stato rifiutato perché cercava di scrivere fuori dalla sua
-  directory di destinazione (percorsi assoluti o `..`). Questo ti protegge da un backup manomesso ;
-  non è stato scritto nulla.
+  directory di destinazione (percorsi assoluti o `..`). Questo ti protegge da un backup manomesso.
+  Non è stato scritto nulla.
 - `ERR_QUOTA`, un remote cloud non aveva spazio libero sufficiente per un caricamento Full, il
   backup è stato interrotto prima di caricare qualsiasi cosa.
 

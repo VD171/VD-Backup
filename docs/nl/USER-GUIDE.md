@@ -416,7 +416,7 @@ app aanmelden**. Dit is een beperking van Android's KeyStore, geen mislukte back
 
 De sleutel is voorgoed verloren in twee gevallen: als de app opnieuw wordt **geïnstalleerd**, of als de
 **KeyStore-backend verandert**. Op een geroot apparaat kan de backend een module zijn zoals TEESimulator,
-TrickyStore of OhMyKeymint; **tussen deze wisselen maakt elke sleutel die onder de vorige is gemaakt
+TrickyStore of OhMyKeymint. **Tussen deze wisselen maakt elke sleutel die onder de vorige is gemaakt
 ongeldig**, wat elke app met op KeyStore gebaseerde geheimen uitlogt, niet alleen degene die je hebt hersteld.
 Als dat sinds de back-up is gebeurd, zegt de restore dat ronduit. Om deze logins te behouden over een wipe of
 ROM-wissel heen, **leg één backend vast en wissel niet**, en maak een back-up van de configuratie van de
@@ -434,7 +434,7 @@ sectie bij /data/adb.
   (`/data/misc/keystore`) samen met de eigen crypto van de actieve backend. Omdat dit ruw sleutelmateriaal is,
   is de kluis **altijd versleuteld** met een wachtwoordzin die jij kiest. Het paneel toont de **actieve
   backend** zodat je weet waar de kluis van afhangt.
-- **De kluis herstellen.** Het werkt alleen op **dezelfde backend** waaronder de kluis is gemaakt; als de
+- **De kluis herstellen.** Het werkt alleen op **dezelfde backend** waaronder de kluis is gemaakt. Als de
   backend veranderde, weigert VDBackup en vertelt het je, omdat de sleutels niet meer zouden ontcijferen. Het
   herstel **wordt bij de volgende herstart toegepast** (het wordt ingewisseld voordat het systeem de keystore
   opent, zodat de live database er nooit onder wordt overschreven), en van de huidige keystore wordt **eerst
@@ -443,7 +443,7 @@ sectie bij /data/adb.
   VDBackup een kleine ring van **bekend-goede momentopnamen** van de keystore, automatisch genomen bij het
   opstarten (een nieuwe alleen wanneer hij veranderde). Als een fout buiten VDBackup, zoals het wisselen van
   de KeyMint-backend, je apps uitlogt, herstel dan de beveiliging van **vóór** de fout, op datum. Schakel dit
-  uit in Instellingen als je dat liever hebt; het is licht (ontdubbeld, keep-last-N).
+  uit in Instellingen als je dat liever hebt. Het is licht (ontdubbeld, keep-last-N).
 
 Dit is dezelfde veiligheidsdoctrine die VDBackup al toepast op de andere gevoelige systeembestanden die het
 bewerkt: een byte-exacte back-upkopie van `settings_ssaid.xml` en van `packages.xml` wordt **voor** elke
@@ -503,7 +503,7 @@ activiteitenlogboek geschreven. Je kunt ook begrenzen hoeveel backups per app be
 **Een geïnstalleerde app als system-app aankoppelen.** Vanuit de backup-geschiedenis van een app
 stageert **Als systeem aankoppelen** de APK('s) van de app in een VDBackup-overlay-submodule,
 zodat de root-beheerder hem vanuit `/system/app` (of `/system/priv-app`) serveert, de echte
-`/system`-partitie wordt nooit aangeraakt. Een bevoorrechte app krijgt ook automatisch zijn privapp-permissions-allowlist weggeschreven, zodat zijn bevoorrechte permissies worden verleend op ROM's die ze afdwingen. Met **NoMount** op KernelSU wordt het live toegepast;
+`/system`-partitie wordt nooit aangeraakt. Een bevoorrechte app krijgt ook automatisch zijn privapp-permissions-allowlist weggeschreven, zodat zijn bevoorrechte permissies worden verleend op ROM's die ze afdwingen. Met **NoMount** op KernelSU wordt het live toegepast,
 anders wordt het na een herstart toegepast. Dit hangt nooit af van of NoMount geïnstalleerd is. De lijst
 **Aangekoppelde system-apps** op het **Back-ups**-tabblad toont elke app die op deze manier is aangekoppeld,
 laat je er een **ontkoppelen**, en controleert of elke daadwerkelijk in HMA-OSS verborgen is. Na een
@@ -700,7 +700,7 @@ Om er een op een pc te openen, kort gezegd:
 
 - **Ontsleutelen** (alleen als het bestand eindigt op `.age`) met het standaard `age`-gereedschap
   en je wachtwoordzin of sleutelbestand.
-- **Decomprimeren en uitpakken**: `.tar.zst` met `zstd` dan `tar`, `.tar.gz` met `tar` direct;
+- **Decomprimeren en uitpakken**: `.tar.zst` met `zstd` dan `tar`, `.tar.gz` met `tar` direct,
   `.tar.lz4` via `zstd --format=lz4`. Een APK is gewoon een zstd-gecomprimeerd APK, dus het
   decomprimeren van `base.apk.zst` geeft je een normaal installeerbaar `base.apk`.
 

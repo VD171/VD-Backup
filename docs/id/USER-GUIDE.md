@@ -387,7 +387,7 @@ backup.
 
 Kunci itu hilang selamanya dalam dua kasus: jika aplikasi **dipasang ulang**, atau jika **backend KeyStore
 berubah**. Pada perangkat yang di-root, backend bisa berupa modul seperti TEESimulator, TrickyStore, atau
-OhMyKeymint; **beralih di antaranya membatalkan setiap kunci yang dibuat di bawah backend sebelumnya**, yang
+OhMyKeymint. **Beralih di antaranya membatalkan setiap kunci yang dibuat di bawah backend sebelumnya**, yang
 me-logout setiap aplikasi dengan rahasia berbasis KeyStore, bukan hanya yang Anda restore. Jika itu terjadi
 sejak backup, restore akan mengatakannya dengan jelas. Untuk mempertahankan login-login ini melintasi wipe
 atau penggantian ROM, **patok satu backend dan jangan menggantinya**, dan backup konfigurasi backend itu
@@ -404,7 +404,7 @@ bersama /data/adb.
 - **Backup brankas.** Ia mengambil snapshot keystore perangkat (`/data/misc/keystore`) bersama kripto milik
   backend aktif. Karena ini materi kunci mentah, brankas **selalu dienkripsi** dengan frasa-sandi yang Anda
   pilih. Panel menampilkan **backend aktif** agar Anda tahu brankas bergantung pada apa.
-- **Restore brankas.** Hanya bekerja pada **backend yang sama** tempat brankas dibuat; jika backend berubah,
+- **Restore brankas.** Hanya bekerja pada **backend yang sama** tempat brankas dibuat. Jika backend berubah,
   VDBackup menolak dan memberi tahu Anda, karena kunci tidak akan terdekripsi lagi. Restore **diterapkan pada
   reboot berikutnya** (ia ditukar masuk sebelum sistem membuka keystore, jadi basis data hidup tidak pernah
   ditimpa di bawahnya), dan keystore saat ini **di-snapshot lebih dulu** agar restore dapat dibatalkan.
@@ -412,7 +412,7 @@ bersama /data/adb.
   cincin kecil berisi **snapshot yang diketahui-baik** dari keystore, diambil otomatis saat boot (yang baru
   hanya ketika ia berubah). Jika kesalahan di luar VDBackup, seperti mengganti backend KeyMint, membuat
   aplikasi Anda ter-logout, restore pengaman dari **sebelum** kesalahan itu, berdasarkan tanggal. Matikan ini
-  di Pengaturan jika Anda mau; ia ringan (dideduplikasi, keep-last-N).
+  di Pengaturan jika Anda mau. Ia ringan (dideduplikasi, keep-last-N).
 
 Ini adalah doktrin keamanan yang sama yang sudah VDBackup terapkan pada berkas sistem sensitif lain yang
 disuntingnya: salinan backup `settings_ssaid.xml` dan `packages.xml` yang sama persis byte-nya ditulis
@@ -461,7 +461,7 @@ massal. Aktifkan **Pilih**, centang backup yang Anda inginkan dengan kotak centa
 sekaligus. Satu dialog opsi mencakup seluruh pilihan, pengakuan penimpaan, restore-test dan pilihan sumber-instal
 berlaku untuk setiap backup yang Anda pilih, dan mereka direstore satu demi satu.
 
-**Menghapus backup.** Buka detail sebuah backup (atau riwayat sebuah aplikasi) dan gunakan **Hapus**;
+**Menghapus backup.** Buka detail sebuah backup (atau riwayat sebuah aplikasi) dan gunakan **Hapus**.
 Anda diminta mengonfirmasi, dan penghapusan dicatat ke log aktivitas. Anda juga bisa membatasi
 berapa banyak backup yang disimpan per aplikasi (retensi) sehingga yang lama dipangkas secara otomatis.
 

@@ -378,7 +378,7 @@ Algunas apps guardan sus datos más sensibles, inicios de sesión, tokens, clave
 
 VDBackup detecta estas apps (reconoce AndroidX EncryptedSharedPreferences, flutter_secure_storage y cualquier app que posea una clave KeyStore) y marca el backup con una insignia **KeyStore secrets** en los detalles del backup. Cuando restauras un backup así, todo se vuelve a escribir, pero esos secretos concretos pueden no descifrarse en la instalación restaurada, así que **puede que tengas que iniciar sesión en la app de nuevo**. Esto es una limitación del KeyStore de Android, no un fallo del backup.
 
-La clave se pierde para siempre en dos casos: si la app se **reinstala**, o si **cambia el backend de KeyStore**. En un dispositivo con root el backend puede ser un módulo como TEESimulator, TrickyStore u OhMyKeymint; **cambiar entre ellos invalida cada clave hecha bajo el anterior**, lo que cierra la sesión de cada app con secretos respaldados por KeyStore, no solo la que restauraste. Si eso ocurrió desde el backup, la restauración lo dice con claridad. Para conservar estos inicios de sesión a través de un wipe o un cambio de ROM, **fija un backend y no lo cambies**, y haz copia de la propia configuración del backend y de las claves que genera junto con el keystore del dispositivo.
+La clave se pierde para siempre en dos casos: si la app se **reinstala**, o si **cambia el backend de KeyStore**. En un dispositivo con root el backend puede ser un módulo como TEESimulator, TrickyStore u OhMyKeymint. **Cambiar entre ellos invalida cada clave hecha bajo el anterior**, lo que cierra la sesión de cada app con secretos respaldados por KeyStore, no solo la que restauraste. Si eso ocurrió desde el backup, la restauración lo dice con claridad. Para conservar estos inicios de sesión a través de un wipe o un cambio de ROM, **fija un backend y no lo cambies**, y haz copia de la propia configuración del backend y de las claves que genera junto con el keystore del dispositivo.
 
 ### 5.10 Bóveda KeyStore (avanzado)
 
@@ -392,7 +392,7 @@ material de clave está en disco, así que VDBackup puede tomar una instantánea
   la propia cripto del backend activo. Como esto es material de clave crudo, la bóveda está **siempre cifrada**
   con una frase de contraseña que tú eliges. El panel muestra el **backend activo** para que sepas de qué
   depende la bóveda.
-- **Restaurar la bóveda.** Solo funciona sobre el **mismo backend** bajo el que se hizo la bóveda; si el
+- **Restaurar la bóveda.** Solo funciona sobre el **mismo backend** bajo el que se hizo la bóveda. Si el
   backend cambió, VDBackup rechaza y te lo dice, porque las claves ya no se descifrarían. La restauración **se
   aplica en el próximo reinicio** (se intercambia antes de que el sistema abra el keystore, de modo que la base
   de datos en vivo nunca se sobrescribe por debajo), y el keystore actual se **instantánea primero** para que
@@ -401,7 +401,7 @@ material de clave está en disco, así que VDBackup puede tomar una instantánea
   mantiene un pequeño anillo de **instantáneas de buen estado conocido** del keystore, tomadas automáticamente
   en el arranque (una nueva solo cuando cambió). Si un error fuera de VDBackup, como cambiar el backend KeyMint,
   cierra la sesión de tus apps, restaura la salvaguarda de **antes** del error, por fecha. Desactiva esto en
-  Ajustes si lo prefieres; es ligero (deduplicado, keep-last-N).
+  Ajustes si lo prefieres. Es ligero (deduplicado, keep-last-N).
 
 Esta es la misma doctrina de seguridad que VDBackup ya aplica a los otros archivos de sistema sensibles que
 edita: una copia de seguridad byte a byte de `settings_ssaid.xml` y de `packages.xml` se escribe **antes** de
@@ -452,8 +452,8 @@ quieras con sus casillas, y restáuralos todos de una vez. Un único diálogo de
 toda la selección, el reconocimiento de sobrescritura, el restore-test y la opción de origen
 de instalación se aplican a cada backup que elegiste, y se restauran uno tras otro.
 
-**Borrar un backup.** Abre los detalles de un backup (o el historial de una app) y usa **Eliminar**;
-se te pide confirmar, y el borrado se escribe en el registro de actividad. También puedes
+**Borrar un backup.** Abre los detalles de un backup (o el historial de una app) y usa **Eliminar**.
+Se te pide confirmar, y el borrado se escribe en el registro de actividad. También puedes
 limitar cuántos backups mantener por app (retención) para que los viejos se poden automáticamente.
 
 **Montar una app instalada como app de sistema.** Desde el historial de backups de una app, **Mount as
@@ -688,8 +688,8 @@ curso y muestra el progreso actual.
 - `ERR_RESTORE_TEST`, un restore-test falló, el backup no extrajo/verificó
   limpiamente y tu app viva quedó intacta.
 - `ERR_UNSAFE_ARCHIVE`, un archive fue rechazado porque intentó escribir fuera de su
-  directorio objetivo (rutas absolutas o con `..`). Esto te protege de una copia manipulada;
-  no se escribió nada.
+  directorio objetivo (rutas absolutas o con `..`). Esto te protege de una copia manipulada.
+  No se escribió nada.
 - `ERR_QUOTA`, un remoto de nube no tenía suficiente espacio libre para un upload Full, el backup
   se detuvo antes de subir nada.
 

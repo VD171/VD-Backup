@@ -410,7 +410,7 @@ ograniczenie KeyStore Androida, nie błąd kopii.
 
 Klucz jest tracony na dobre w dwóch przypadkach: jeśli aplikacja zostanie **zainstalowana ponownie**, albo
 jeśli **zmieni się backend KeyStore**. Na urządzeniu z rootem backendem może być moduł taki jak TEESimulator,
-TrickyStore lub OhMyKeymint; **przełączanie się między nimi unieważnia każdy klucz utworzony pod poprzednim**,
+TrickyStore lub OhMyKeymint. **Przełączanie się między nimi unieważnia każdy klucz utworzony pod poprzednim**,
 co wylogowuje każdą aplikację z sekretami opartymi na KeyStore, nie tylko tę, którą przywróciłeś. Jeśli to się
 stało od czasu kopii, przywracanie mówi o tym wprost. Aby zachować te logowania przez wyczyszczenie lub zmianę
 ROM-u, **ustal jeden backend i nie zmieniaj go**, oraz zrób kopię samej konfiguracji backendu i wygenerowanych
@@ -427,7 +427,7 @@ VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**,
 - **Zrób kopię sejfu.** Robi migawkę keystore urządzenia (`/data/misc/keystore`) razem z własną kryptografią
   aktywnego backendu. Ponieważ to surowy materiał klucza, sejf jest **zawsze szyfrowany** hasłem, które
   wybierasz. Panel pokazuje **aktywny backend**, więc wiesz, od czego sejf zależy.
-- **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał; jeśli backend się
+- **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał. Jeśli backend się
   zmienił, VDBackup odmawia i ci to mówi, ponieważ klucze już by się nie odszyfrowały. Przywracanie
   **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy keystore, więc żywa baza
   danych nigdy nie jest nadpisywana pod spodem), a bieżący keystore jest **najpierw zrzucany do migawki**, aby
@@ -435,7 +435,7 @@ VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**,
 - **Automatyczne zabezpieczenia.** Abyś był zabezpieczony nawet bez ręcznej kopii sejfu, VDBackup utrzymuje
   mały pierścień **znanych-dobrych migawek** keystore, robionych automatycznie przy rozruchu (nowa tylko, gdy
   się zmienił). Jeśli błąd poza VDBackup, taki jak zamiana backendu KeyMint, wyloguje twoje aplikacje,
-  przywróć zabezpieczenie **sprzed** błędu, po dacie. Wyłącz to w Ustawieniach, jeśli wolisz; jest
+  przywróć zabezpieczenie **sprzed** błędu, po dacie. Wyłącz to w Ustawieniach, jeśli wolisz. Jest
   lekkie (deduplikowane, keep-last-N).
 
 To ta sama doktryna bezpieczeństwa, którą VDBackup już stosuje do innych wrażliwych plików systemowych, które
@@ -487,8 +487,8 @@ je wszystkie naraz. Jedno okno opcji obejmuje cały wybór, potwierdzenie nadpis
 wybór źródła instalacji dotyczą każdej wybranej przez ciebie kopii, a są one przywracane jedna po
 drugiej.
 
-**Usuwanie kopii.** Otwórz szczegóły kopii (lub historię aplikacji) i użyj **Usuń**;
-zostaniesz poproszony o potwierdzenie, a usunięcie jest zapisywane w dzienniku aktywności.
+**Usuwanie kopii.** Otwórz szczegóły kopii (lub historię aplikacji) i użyj **Usuń**.
+Zostaniesz poproszony o potwierdzenie, a usunięcie jest zapisywane w dzienniku aktywności.
 Możesz też ograniczyć, ile kopii zachować na aplikację (retencja), aby stare były przycinane
 automatycznie.
 
@@ -730,8 +730,8 @@ działającej operacji i pokaże bieżący postęp.
 - `ERR_RESTORE_TEST`, restore-test się nie powiódł, kopia nie rozpakowała/zweryfikowała się
   czysto, a twoja żywa aplikacja pozostała nietknięta.
 - `ERR_UNSAFE_ARCHIVE`, archiwum zostało odrzucone, ponieważ próbowało zapisać poza swoim
-  katalogiem docelowym (ścieżki bezwzględne lub z `..`). To chroni cię przed zmanipulowaną kopią;
-  nic nie zostało zapisane.
+  katalogiem docelowym (ścieżki bezwzględne lub z `..`). To chroni cię przed zmanipulowaną kopią.
+  Nic nie zostało zapisane.
 - `ERR_QUOTA`, zdalny cel w chmurze nie miał dość wolnego miejsca na wysyłkę Full, kopia została
   zatrzymana, zanim cokolwiek wysłano.
 

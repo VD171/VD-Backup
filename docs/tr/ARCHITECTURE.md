@@ -100,7 +100,7 @@ derlemeleri kapsanmaz. İlk genel sürümden itibaren, aşağıdaki söz mutlakt
   şekli varsaymaz.
 - **Şifrelendiğinde mühürlenen üst veri.** Veri şifrelendiğinde, tam manifesto
   `manifest.full.age` içinde parolayla şifrelenir, dolayısıyla bir yedek yalnızca dosyalara
-  sahip olana hiçbir üst veri (izinler, uygulama etiketi, boyutlar, dosya listesi) sızdırmaz;
+  sahip olana hiçbir üst veri (izinler, uygulama etiketi, boyutlar, dosya listesi) sızdırmaz,
   `manifest.json` küçük, hassas olmayan bir işaretçi olarak kalır, böylece her "burada bir yedek
   var" yolu hâlâ çalışır. Küçücük bir listeleme saplaması iki kez tutulur, bir cihaz anahtarıyla
   şifrelenir (WebUI parola olmadan hızlıca listeler) ve parolayla (başka bir cihaza taşınan bir

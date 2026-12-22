@@ -30,7 +30,7 @@
 # 通过 AI 智能体驱动 VDBackup
 
 VDBackup 的设计让 AI 助手或智能体能够以无界面的方式管理模块的**每一项**内容和操作，方式与人
-通过 WebUI 操作完全一致。WebUI 只是一个小型 JSON API 的其中一个客户端；你的智能体是另一个
+通过 WebUI 操作完全一致。WebUI 只是一个小型 JSON API 的其中一个客户端，你的智能体是另一个
 客户端。请使用该 API，不要抓取 WebUI。
 
 ## 约定
@@ -45,7 +45,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
 - 命令在 stdout 上输出**一个 JSON 对象**：`{"ok":true,...}` 或
   `{"ok":false,"code":"ERR_...","message":"..."}`。请解析它，切勿抓取文本。
 - 长时间操作（`backup`、`restore`、`import`）会立即返回 `{"ok":true,"opid":"..."}`，并以
-  **分离（detached）** 方式运行（即使调用方/WebUI 退出它们也会继续）。请轮询其进度；调用返回
+  **分离（detached）** 方式运行（即使调用方/WebUI 退出它们也会继续）。请轮询其进度，调用返回
   并不代表它们已完成。
 - `progress` 和 `cancel` 接收的是**原始 opid 字符串的 base64**，而不是 JSON 对象。
 - 一次已完成的恢复可能在 `ok:true` 之外携带一个非致命的 `warn`：`WARN_KEYSTORE_SECRETS`（应用保留着由 KeyStore 支撑的机密，恢复无法把它们带回，用户可能需要重新登录）或 `WARN_KEYSTORE_BACKEND_CHANGED`（KeyStore/KeyMint 后端自备份以来已更改，所以那些机密必定已丢失）。把它呈现出来，不要当作一次失败。
@@ -60,20 +60,20 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 
 若要从工作站驱动它，请通过你惯用的设备 root 通道（以 root 运行的 adb shell，或某种
 SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件，因此一旦安装，本地备份/恢复**无需
-联网**；只有云端目标（`rclone`/`restic`/ssh）才与网络通信。
+联网**，只有云端目标（`rclone`/`restic`/ssh）才与网络通信。
 
 ## 动词（Verb）
 
 | Verb | Args (JSON) | Returns |
 |------|-------------|---------|
 | `ping` | `{}` | `{ok,version,abi}` |
-| `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` 计数（大小以字节为单位）：有备份的应用、备份实例总数、独立的 path 备份、计划任务、备份总大小，以及备份文件系统的剩余/总量。非 detached，立即返回；由 WebUI 主页概览使用。 |
+| `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` 计数（大小以字节为单位）：有备份的应用、备份实例总数、独立的 path 备份、计划任务、备份总大小，以及备份文件系统的剩余/总量。非 detached，立即返回，由 WebUI 主页概览使用。 |
 | `config-get` | `{}` | `{ok,config}` |
 | `config-set` | config 对象（或 `{key,value}`） | `{ok}` |
 | `keygen` | `{}` | 生成用于加密的 `age` 密钥对 |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}`（dex，shell 回退） |
 | `label` | `{package,user?}` | `{ok,label}`（真实的本地化应用名称，与上下文无关） |
-| `icon` | `{package,user?,vc?}` | `{ok,package,icon}`（base64 PNG；按 package+`vc` 缓存） |
+| `icon` | `{package,user?,vc?}` | `{ok,package,icon}`（base64 PNG，按 package+`vc` 缓存） |
 | `backup` | 见下文 | `{ok,opid}`（detached） |
 | `restore` | 见下文 | `{ok,opid}`（detached） |
 | `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}`（detached） |
@@ -82,15 +82,15 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}`（重新连接后再挂接） |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | 应用列表 / 批量 base64 图标 |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` （`encrypted` = 元数据已封存；`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原；`keystore_secrets` = 应用把机密保存在一个备份无法携带的 Android KeyStore 密钥之后；`keystore_backend` = 备份时的 KeyStore/KeyMint 后端签名） |
-| `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`；存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。 |
+| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` （`encrypted` = 元数据已封存，`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原，`keystore_secrets` = 应用把机密保存在一个备份无法携带的 Android KeyStore 密钥之后，`keystore_backend` = 备份时的 KeyStore/KeyMint 后端签名） |
+| `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`，存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。 |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 设备的 Android 用户（多用户）. |
-| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 某路径的子目录（文件/文件夹选择器）；传入 `files:true` 以同时列出文件，供选择文件的输入使用. |
-| `make-dir` | `{path, name}` | `{ok,path}` 在某个存储路径中创建一个子文件夹（选择器的"新建文件夹"操作）；限定于存储，拒绝含斜杠的名称. |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 某路径的子目录（文件/文件夹选择器），传入 `files:true` 以同时列出文件，供选择文件的输入使用. |
+| `make-dir` | `{path, name}` | `{ok,path}` 在某个存储路径中创建一个子文件夹（选择器的"新建文件夹"操作），限定于存储，拒绝含斜杠的名称. |
 | `path-list` | `{user?}` | `{ok,backups:[...]}` 独立的文件夹/文件备份. |
 | `provenance` | `{}` | 随附二进制文件的审计清单 (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` 某个备份的完整详情（版本、安装来源、状态、日期、模式、大小、项目、权限计数、设备）；对于加密备份，它返回 `encrypted:true`，仅含存根级字段（完整详情已封存，在还原时凭口令可见） |
-| `keystore-info` | `{}` | `{ok,backend}` 当前活动的 KeyStore/KeyMint 后端签名（例如 `teesim:77+trickystore`，或 `stock`）。切换后端会使在旧后端下铸造的每个密钥失效，因此带有 KeyStore 支撑机密的应用（登录）会被登出；用它向用户展示这些机密依赖于什么。 |
+| `backup-info` | `{ref}` | `{ok,...}` 某个备份的完整详情（版本、安装来源、状态、日期、模式、大小、项目、权限计数、设备），对于加密备份，它返回 `encrypted:true`，仅含存根级字段（完整详情已封存，在还原时凭口令可见） |
+| `keystore-info` | `{}` | `{ok,backend}` 当前活动的 KeyStore/KeyMint 后端签名（例如 `teesim:77+trickystore`，或 `stock`）。切换后端会使在旧后端下铸造的每个密钥失效，因此带有 KeyStore 支撑机密的应用（登录）会被登出，用它向用户展示这些机密依赖于什么。 |
 | `backup-icon` | `{ref}` | `{ok,icon}` 来自清单的 base64 PNG（应用已卸载时仍可用） |
 | `delete-backup` | `{ref}` | `{ok,deleted}`（ref 必须位于 backups 目录之下） |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` 保留某软件包最新的 N 个 |
@@ -98,65 +98,65 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `log-export` | `{user?}` | `{ok:true,path}`（写入备份目录下的 `.txt` 的绝对路径）或 `{ok:false,code:"ERR_LOG_EXPORT"}`。将活动日志（`audit.jsonl`）加上简短的构建/设备头写入单个用户可见的文本文件，以便附加到错误报告。非 detached，立即返回。 |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}`（messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings） |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` 系统级备份（detached） |
-| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}`（需要重启；由 `confirm` 把关） |
+| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}`（需要重启，由 `confirm` 把关） |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` 将任意绝对路径备份为 `tar.zst`+`manifest.json`，存于 `.paths/` 下（detached） |
-| `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` 将路径备份恢复到其原始位置（`confirm` 把关；detached） |
+| `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` 将路径备份恢复到其原始位置（`confirm` 把关，detached） |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb 树的一个惰性层级（默认 `/data/adb`），供选择器使用。 |
 | `adb-du` | `{path}` | `{ok,size}` 一个 /data/adb 子树的递归字节大小，按需。 |
 | `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?}` | `{ok,opid}` 备份 /data/adb, 全部（省略 `paths`）或所选子路径, 以每文件的 SELinux/属主保真度，存于 `.adb/` 下（detached） |
-| `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` 将 /data/adb 备份恢复到实时树之上, 全部或所选子路径, 保留每个文件的上下文（绝不做一刀切的 chcon）；`confirm` 把关（detached） |
+| `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` 将 /data/adb 备份恢复到实时树之上, 全部或所选子路径, 保留每个文件的上下文（绝不做一刀切的 chcon），`confirm` 把关（detached） |
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb 文件系统备份。 |
 | `adb-index` | `{ref}` | `{ok,lines:[...]}` 某个备份存储的详尽文件清单，供恢复树选择器使用。 |
 | `keystore-backup` | `{password}` | `{ok,opid}` 将设备的 KeyStore（`/data/misc/keystore`）+ 当前活动的 KeyMint 后端的加密材料作为一个整体做快照，始终用口令短语加密（原始密钥材料），位于 `.keystore/` 下（detached）。设备恢复材料，使绑定到 KeyStore 的应用登录能在抹除后留存。 |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 恢复一个保险库。如果后端已更改则以 `ERR_KS_BACKEND_MISMATCH` 拒绝（密钥将无法解密），为回滚对当前 keystore 做快照，并在下次重启时应用该替换（post-fs-data，在 keystore2 打开数据库之前）。以 `WARN_KS_REBOOT` 结束。`confirm` 对其设关卡（detached）。 |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` 本地保险库备份 + 现在正在运行的后端。 |
-| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` 为 keystore（+ 后端加密材料）制作一个主动的、本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重。由 `service.sh` 在启动时运行；通过配置 `keystore_safeguard=false` 退出，深度通过 `keystore_safeguard_keep`（默认 3）。 |
+| `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` 为 keystore（+ 后端加密材料）制作一个主动的、本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重。由 `service.sh` 在启动时运行，通过配置 `keystore_safeguard=false` 退出，深度通过 `keystore_safeguard_keep`（默认 3）。 |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 主动防护快照（最新的在前）。 |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` 恢复一个防护快照（与 `keystore-restore` 相同的后端关卡 + 回滚 + 重启时应用）。以 `WARN_KS_REBOOT` 结束（detached）。 |
 | `keystore-info` | `{}` | `{ok,backend}`（上面也列出了）当前活动的 KeyStore/KeyMint 后端签名。 |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` 只读预检查：已安装的应用是否保留基于 KeyStore 的机密（针对其 uid 的 `shared_prefs` 标记或 `keystore2` 密钥），以便备份对话框能在备份前警告，而不只是在备份后的详情中。 |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 把已安装的应用挂载为系统应用（无系统修改的子模块；通过 NoMount 实时生效，否则下次开机生效）；`priv:true` 从 `/system/priv-app` 提供它，并自动写入其 privapp-permissions 允许列表。当软件包已挂载时返回 `ERR_ALREADY_MOUNTED`（带 `by` 和 `sub`）；传入 `force:true` 以替换它 |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | 把已安装的应用挂载为系统应用（无系统修改的子模块，通过 NoMount 实时生效，否则下次开机生效），`priv:true` 从 `/system/priv-app` 提供它，并自动写入其 privapp-permissions 允许列表。当软件包已挂载时返回 `ERR_ALREADY_MOUNTED`（带 `by` 和 `sub`），传入 `force:true` 以替换它 |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` 每个挂载的健康状况（全部，或某一个）：`ctx_ok` 是 PMS 需要的 SELinux `system_file` 标签，`mounted_system` 是 PMS 是否已从 `/system` 提供它，`reboot_pending` 是正在等待重启。安装来源（破绽）由 `install-source-status` 检查 |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` 自愈：如果没有挂载剩余，则移除挂载容器（例如用户手动删除了已挂载的应用）。在开机时运行，并可从 UI 调用 |
-| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` 只读：给定的软件包是否配置为在 HMA-OSS 中被隐藏？如果软件包位于黑名单模板的 `appList` 中，或实时配置的任何按目标 `extraAppList` 中，则该软件包为 `hidden`。从不更改 HMA-OSS（隐藏仍是用户的工作）；用于验证和催促，而非采取行动 |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` 一次性、幂等：把挂载从旧的按工具模块迁移到共享的舰队模块 `vdsysmount`（两个 VD 模块都挂载到这里）。NoMount 过渡实时生效；覆盖元模块在下次重启时接管（旧模块被标记为移除）。在开机时运行 |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` 只读：给定的软件包是否配置为在 HMA-OSS 中被隐藏？如果软件包位于黑名单模板的 `appList` 中，或实时配置的任何按目标 `extraAppList` 中，则该软件包为 `hidden`。从不更改 HMA-OSS（隐藏仍是用户的工作），用于验证和催促，而非采取行动 |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` 一次性、幂等：把挂载从旧的按工具模块迁移到共享的舰队模块 `vdsysmount`（两个 VD 模块都挂载到这里）。NoMount 过渡实时生效，覆盖元模块在下次重启时接管（旧模块被标记为移除）。在开机时运行 |
 
 > 系统应用挂载位于共享的舰队模块 `/data/adb/modules/vdsysmount` 中（一个中立的载荷模块，由最先挂载的任一 VD 模块按字节完全相同地播种）。每个挂载的来源保存在 `vdsysmount/.vdmeta/<sub>/<pkg>` 下（在被覆盖的 `system/` 树之外），一旦没有挂载剩余，模块就会自毁，由任一工具触发。
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 把一个旁加载的 APK 文件直接挂载为系统应用，而无需先安装它（`splits` 是与基础 APK 一起挂载的 split-APK 路径数组；`force:true` 替换现有挂载，否则返回带 `by` 和 `sub` 的 `ERR_ALREADY_MOUNTED`）（无 pm-install，无 /data 条目）；全新挂载不记录安装来源，所以看起来是内置的；`priv:true` 从 `/system/priv-app` 提供它，但不会自动生成 privapp-permissions 允许列表（软件包未被先安装）；挂载文件夹在给定时按 `package` 命名，否则按 APK 基本名命名。返回 `{ok,folder,location,live,reboot_needed,hide_hint}`；`hide_hint` 请求 UI 建议用 HMA-OSS 隐藏新的系统应用，并用 SUSFS 隐藏其挂载路径 |
-| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 应用的实时安装来源以及它是否为破绽（一个仍然带有商店安装器的系统应用）；只读，对每个用户都相同 |
-| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 设置或清除已安装应用记录的安装来源（detached）。`clear` 使其看起来像系统应用，`store` 把安装器和发起方软件包设置为 Play Store。系统软件包数据库会先备份；在重启后生效 |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 把一个旁加载的 APK 文件直接挂载为系统应用，而无需先安装它（`splits` 是与基础 APK 一起挂载的 split-APK 路径数组，`force:true` 替换现有挂载，否则返回带 `by` 和 `sub` 的 `ERR_ALREADY_MOUNTED`）（无 pm-install，无 /data 条目），全新挂载不记录安装来源，所以看起来是内置的，`priv:true` 从 `/system/priv-app` 提供它，但不会自动生成 privapp-permissions 允许列表（软件包未被先安装），挂载文件夹在给定时按 `package` 命名，否则按 APK 基本名命名。返回 `{ok,folder,location,live,reboot_needed,hide_hint}`，`hide_hint` 请求 UI 建议用 HMA-OSS 隐藏新的系统应用，并用 SUSFS 隐藏其挂载路径 |
+| `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 应用的实时安装来源以及它是否为破绽（一个仍然带有商店安装器的系统应用），只读，对每个用户都相同 |
+| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 设置或清除已安装应用记录的安装来源（detached）。`clear` 使其看起来像系统应用，`store` 把安装器和发起方软件包设置为 Play Store。系统软件包数据库会先备份，在重启后生效 |
 | `companion-status` / `companion-install` | `{}` | Google Drive 配套应用状态 / 按需安装 |
 | `telegram-check` | `{}` | Telegram 会话状态（`user` 为 null = 未登录） |
-| `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram 登录；若账号启用 2FA 且缺少 `password`，`sign-in` 返回 `2FA_REQUIRED` |
+| `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram 登录，若账号启用 2FA 且缺少 `password`，`sign-in` 返回 `2FA_REQUIRED` |
 | `telegram-logout` | `{}` | 结束 Telegram 会话 |
 | `telegram-list` | `{}` | Telegram 频道中的备份（名称 `<pkg>__<ts>_<vc>.vdb.tar`） |
-| `telegram-pull` | `{message_id,name}` | `{ok,opid}` 将 Telegram 备份下载到本地存储（detached）；随后通过正常的 `restore` 流程还原 |
+| `telegram-pull` | `{message_id,name}` | `{ok,opid}` 将 Telegram 备份下载到本地存储（detached），随后通过正常的 `restore` 流程还原 |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` 按 `message_id` 从 Telegram 频道删除备份（批量：逗号分隔） |
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` 在某个 rclone 目标上仅存于远端的 Full 备份（`dest` 是目标 id，`rref` 是 `<pkg>/<ts_vc>`） |
-| `rclone-pull` | `{dest,rref}` | `{ok,opid}` 将仅存于远端的 rclone 备份下载到本地存储（detached）；随后通过正常的 `restore` 流程还原 |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` 从 rclone 远端删除一个备份；`rref` 必须正好是 `<pkg>/<ts_vc>` |
+| `rclone-pull` | `{dest,rref}` | `{ok,opid}` 将仅存于远端的 rclone 备份下载到本地存储（detached），随后通过正常的 `restore` 流程还原 |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` 从 rclone 远端删除一个备份，`rref` 必须正好是 `<pkg>/<ts_vc>` |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | 目标管理 |
-| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 远端管理（创建 `type:"rclone"` 目标所指向的 `rclone.conf` 条目）；`backend` 可以是任意 rclone 后端，无白名单 |
+| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 远端管理（创建 `type:"rclone"` 目标所指向的 `rclone.conf` 条目），`backend` 可以是任意 rclone 后端，无白名单 |
 | `remote-authorize` | `{backend}` | `{ok:true,url}`（引擎已通过 Android VIEW intent 将手机浏览器打开到该同意 URL）或 `{ok:false,code:"ERR_AUTHORIZE"}`。在本地回调服务器（`127.0.0.1:53682`）上运行 `rclone authorize <backend>` 以进行设备端 OAuth。 |
 | `remote-authorize-poll` | `{}` | 等待时返回 `{ok:true,done:false,url}`，用户同意后返回 `{ok:true,done:true,token}`（传给 `remote-add` 的 `token`），或 `{ok:false,code:"ERR_AUTHORIZE"}`。 |
-| `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`；停止一个待处理的授权。 |
+| `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`，停止一个待处理的授权。 |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}`（`rclone`/`restic` 二进制文件是否就位、此 `lite` 版本能否获取它们、下载大小（字节）） |
 | `cloud-fetch` | `{}` | `{ok,opid}`（detached）在 `lite` 版本上下载+校验+安装 `rclone`/`restic` 附加包 |
-| `schedule-set` / `schedule-list` / `schedule-delete` | 见下文 | 计划任务（备份或恢复；针对单个应用、一组应用，或所有应用） |
+| `schedule-set` / `schedule-list` / `schedule-delete` | 见下文 | 计划任务（备份或恢复，针对单个应用、一组应用，或所有应用） |
 | `scheduler-tick` | `{}` | 运行到期任务 + 应用保留策略 + 自动备份观察器（开机心跳会调用它） |
-| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}`（非 detached；立即返回；失败时返回 `ERR_UPDATE_CHECK`, 见下文） |
-| `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) 在单个分离的操作中备份多个应用；进度包含 `n`/`of`。单个应用失败不会中止批处理。 |
-| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) 在单个分离的操作中恢复多个备份；进度包含 `n`/`of`。单个应用失败不会中止批处理。 |
+| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}`（非 detached，立即返回，失败时返回 `ERR_UPDATE_CHECK`, 见下文） |
+| `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) 在单个分离的操作中备份多个应用，进度包含 `n`/`of`。单个应用失败不会中止批处理。 |
+| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) 在单个分离的操作中恢复多个备份，进度包含 `n`/`of`。单个应用失败不会中止批处理。 |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` 文件夹选择器的存储卷：内部以及可移动的 SD 卡/USB。 |
 | `config-export` | `{password}` | `{ok,opid}` (detached) 将配置、任务、目标位置、凭据和密钥导出到备份目录下的单个密码短语加密文件。 |
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) 将导出的配置文件合并回本设备（绝不盲目覆盖）。 |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` 列出可供导入的加密配置文件。 |
-| `wipe-credentials` | `{}` | `{ok,wiped}` 删除已保存的远程密码和设备加密密钥；目标位置、任务和备份保留。 |
+| `wipe-credentials` | `{}` | `{ok,wiped}` 删除已保存的远程密码和设备加密密钥，目标位置、任务和备份保留。 |
 | `log-prune` | `{}` | `{ok}` 修剪早已完成的操作日志，限制审计记录，并清除过时图标（由启动服务调用）。 |
 | `sanitize` | `{}` | `{ok}` 在每个 Android 用户下重新确立备份文件夹的可见性 (0755)，使文件管理器能够打开那些被原始 root 副本或 v1.03.2 之前的备份遗留为仅所有者可访问的文件夹。 |
-| `boot-sweep` | `{}` | `{ok,reaped}` 回收被中断或被强制终止的备份所遗留的残余（由启动服务调用）；失败或被取消的备份已由其自身的 worker 清理。 |
+| `boot-sweep` | `{}` | `{ok,reaped}` 回收被中断或被强制终止的备份所遗留的残余（由启动服务调用），失败或被取消的备份已由其自身的 worker 清理。 |
 
 ### `progress` 字段
 
@@ -180,7 +180,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `of` | int | item 总数（0 = 未知） |
 | `cur` | string | 当前 item 名称（空 = 无） |
 
-云端传输会填充 `rate`/`eta`（percent 来自 rclone）；本地 Full 备份会填充 `n`/`of`/`cur`。阶段标签包括校验和封印阶段 **`verified`**，以及对于云端传输的 **`transfer`** 和 **`mirror <item>`**。
+云端传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备份会填充 `n`/`of`/`cur`。阶段标签包括校验和封印阶段 **`verified`**，以及对于云端传输的 **`transfer`** 和 **`mirror <item>`**。
 
 ### `backup` 参数
 
@@ -204,10 +204,10 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 ```
 
 `restore`/`import` 接收 `{ref}`（备份目录 / 扫描 ref）。`restore` 还接受：`"items"`（要还原的
-备份项目类型的子集；省略则全部还原）、`"test": true`（提取到临时目录并验证，而不触碰正在运行的
+备份项目类型的子集，省略则全部还原）、`"test": true`（提取到临时目录并验证，而不触碰正在运行的
 应用）、用于 snapshot/mirror 的 `"mode"`、用于加密备份的 `"password"`、`"ssaid"`（选用），以及
 安装来源选项 `"spoof_installer"`（默认取自配置，在安装时把安装器设置为 Play Store）和
-`"deep_spoof": true`（高级选用项；还会通过编辑软件包数据库来伪造发起方软件包和软件包来源，重启后
+`"deep_spoof": true`（高级选用项，还会通过编辑软件包数据库来伪造发起方软件包和软件包来源，重启后
 生效）、`"as_system": true`（将备份的 APK 挂载为系统应用，而不是安装它们。应用会在下次重启时成为
 系统应用，届时一个 boot hook 会把备份的数据作为仅数据（data-only）还原来应用。加密数据不会被延后，
 而是在重启后手动还原）和 `"data_only": true`（仅把数据还原到一个已存在的应用，由该 boot hook 使用）。
@@ -264,11 +264,11 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 - **`batch_app_timeout`**（配置，秒，默认 `1800`，`0` 表示禁用）：如果某个应用耗时超过此值，其进程树会被终止，记录为 `ERR_TIMEOUT`，然后批处理继续，这样一个卡住的应用永远不会冻结整个运行。
 - **部分结果**：结束写入包含 `ok`、`of` 中的 `n`、说明失败原因的 `fails` 统计 `{code:count}`（例如 `{"ERR_NO_SPACE":24}`），以及 `free`（备份文件系统的剩余字节）。部分批处理为 `ERR_BATCH_PARTIAL`，绝不是无缘由的错误。
 - **热调度**（配置 `thermal_throttle`，默认开启）：在应用之间，当设备发热时 worker 会暂停以降温，并发出 `cooling` 进度阶段，这样长时间运行不会使设备过热。
-- **运行前空间估算**（配置 `space_preflight`，默认开启）：在批量操作发送到本地目标之前，会汇总所选应用的未压缩大小；如果它已经超过目标的可用空间，批量操作会预先以 `ERR_NO_SPACE`（以及一个 `need` 字段）停止，而不是把磁盘填到一半。对于流式远程目标则跳过。
+- **运行前空间估算**（配置 `space_preflight`，默认开启）：在批量操作发送到本地目标之前，会汇总所选应用的未压缩大小，如果它已经超过目标的可用空间，批量操作会预先以 `ERR_NO_SPACE`（以及一个 `need` 字段）停止，而不是把磁盘填到一半。对于流式远程目标则跳过。
 
 ### `remote-add` 参数
 
-云端目标是一个指定某个 `rclone` 远端的 `type:"rclone"` 目标；请先用 `remote-add` 创建该远端。
+云端目标是一个指定某个 `rclone` 远端的 `type:"rclone"` 目标，请先用 `remote-add` 创建该远端。
 `backend` 可以是**任意 rclone 后端**: 没有白名单。`remote-add` 接受任意后端名称（`dropbox`、
 `onedrive`、`box`、`pcloud`、`mega`、`b2`、`s3`、`sftp`、`smb`、`webdav`、`ftp`、`drive` 以及
 rclone 支持的另外约 ~70 个），而 `params` 会作为 `key=value` 对直接传递给 `rclone` 配置。
@@ -303,7 +303,7 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 
 ### 云端完整性与配额
 
-- **校验和封印（云端）** 一次成功的云端复制之后，引擎会运行一次远端校验和检查（`rclone check`）；不匹配会使该操作以 `ERR_VERIFY` 失败。与本地侧没有共同哈希的后端会被跳过（不算失败）。
+- **校验和封印（云端）** 一次成功的云端复制之后，引擎会运行一次远端校验和检查（`rclone check`），不匹配会使该操作以 `ERR_VERIFY` 失败。与本地侧没有共同哈希的后端会被跳过（不算失败）。
 - **配额检查（云端，Full 模式）** 在向 `rclone` 远端进行 Full 模式上传之前，引擎会查询远端的可用空间（`rclone about --json`），若备份放不下则以 `ERR_QUOTA` 拒绝。不报告配额信息的远端会被跳过。Mirror 模式是增量同步，因此豁免。
 
 ### 云端二进制文件（`lite` 版本）
@@ -312,30 +312,30 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 并在你第一次执行云端或快照操作时按需获取它们。`cloud-status` 报告它们是否已就位、此版本能否获取
 它们，以及下载大小（字节）。`cloud-fetch` 以**分离（detached）**方式运行（用它的 `opid` 轮询
 `progress`）：它下载按架构划分的 `rclone`+`restic` 附加包，对照烧录在模块中的 SHA-256 进行校验，
-并将其安装到运行时缓存。其进度阶段为 `downloading`、`verifying` 和 `installing`；最终代码在成功
+并将其安装到运行时缓存。其进度阶段为 `downloading`、`verifying` 和 `installing`，最终代码在成功
 时为 `ERR_NONE`，失败时为 `ERR_FETCH`（下载失败）/ `ERR_FETCH_VERIFY`（校验和不匹配，已丢弃）。
 在 `full` 版本上它是多余的。在 `lite` 版本上，当二进制文件尚未就位时，对云端或快照目标的
-`backup`/`restore` 会以 `ERR_CLOUD_FETCHABLE` 失败；客户端应提示运行 `cloud-fetch`，然后重试。
+`backup`/`restore` 会以 `ERR_CLOUD_FETCHABLE` 失败，客户端应提示运行 `cloud-fetch`，然后重试。
 
 ### 特殊备份类别
 
-`special-categories` 报告某设备拥有哪些系统级类别；`special-backup` 捕获你在 `categories` 中传入的
+`special-categories` 报告某设备拥有哪些系统级类别，`special-backup` 捕获你在 `categories` 中传入的
 类别，`special-restore` 则重新应用它们。类别如下：
 
 | 类别 | 它是什么 | 恢复语义 |
 |------|----------|----------|
 | `messages` | SMS/MMS | 通过 provider 替换（清除 + 提取） |
-| `rcs` | RCS 聊天 (Google Messages，`bugle_db`)；也可移植导出为 `rcs.json` | 替换应用数据（清除 + 解压），同一设备 |
+| `rcs` | RCS 聊天 (Google Messages，`bugle_db`)，也可移植导出为 `rcs.json` | 替换应用数据（清除 + 解压），同一设备 |
 | `contacts` | 联系人和通话记录 | 通过 provider 替换（清除 + 提取） |
 | `wifi` | 已保存的 Wi-Fi 网络 | 通过 provider 替换（清除 + 提取） |
 | `bluetooth` | 蓝牙配对 | 通过 provider 替换（清除 + 提取） |
-| `calendar` | 日历 provider（`com.android.providers.calendar`，应用 + 数据）；还会可移植地导出到 `calendar.json` | 通过 provider 替换（清除 + 提取） |
+| `calendar` | 日历 provider（`com.android.providers.calendar`，应用 + 数据），还会可移植地导出到 `calendar.json` | 通过 provider 替换（清除 + 提取） |
 | `wallpaper` | 主屏和锁屏壁纸以及 `wallpaper_info.xml`，以原始（二进制）形式存储 | 文件被替换 |
 | `dns` | 从设置读取的私有 DNS 模式和指定符 | 幂等的 `settings put` |
 | `system_settings` | system/global/secure 设置的完整转储 | **选用**，幂等的 `settings put`，覆盖设备设置 |
 
 **`system_settings` 严格为选用，且在恢复时具有破坏性。** 与 `ssaid` 一样，它在恢复时会覆盖设备全局
-设置，因此被置于用户明确同意之后，并写入审计轨迹。绝不要默认选择它；仅在用户直接、审慎地提出请求时
+设置，因此被置于用户明确同意之后，并写入审计轨迹。绝不要默认选择它，仅在用户直接、审慎地提出请求时
 才选择。
 
 ### 独立路径备份
@@ -352,28 +352,28 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 ```
 
 - 源路径必须是**绝对的**，且位于允许的根之一下：`/storage/emulated`、`/data/media`、`/sdcard`、
-  `/data`。不存在的路径会以 `ERR_NO_PATH` 失败；位于允许的根之外、或包含 `..` 的路径会以
+  `/data`。不存在的路径会以 `ERR_NO_PATH` 失败，位于允许的根之外、或包含 `..` 的路径会以
   `ERR_BAD_PATH` 失败。
 - `path-restore` 写回原始位置，因此具有破坏性并要求 `"confirm": true`, 一道高摩擦的关卡，就像
   `special-restore`。不是有效路径备份的 `ref` 会以 `ERR_BAD_REF` 失败。
-- 两者都以 **detached** 方式运行；用返回的 `opid` 轮询 `progress`。
+- 两者都以 **detached** 方式运行，用返回的 `opid` 轮询 `progress`。
 
 ### /data/adb 文件系统备份
 
 `adb-backup` / `adb-restore` 备份并恢复 /data/adb 下的 root 环境（模块及其数据和配置），由惰性树
 选择器驱动（`adb-list` 一次一层，`adb-du` 按需给出某个文件夹的大小）。
 
-- 两端均可全部或选择性：省略 `paths` 表示全部，或传入所选子路径（相对于 /data/adb）；恢复取相同的
+- 两端均可全部或选择性：省略 `paths` 表示全部，或传入所选子路径（相对于 /data/adb），恢复取相同的
   `paths`。
 - **每文件保真：** 归档保留每个文件的 SELinux 上下文、属主和 xattrs，恢复依赖于此, 它绝不施加一刀切
-  的 `chcon`，那会抹平 /data/adb 异构的上下文并破坏 root。`adb-restore` 在实时树之上解压；它绝不清空它。
+  的 `chcon`，那会抹平 /data/adb 异构的上下文并破坏 root。`adb-restore` 在实时树之上解压，它绝不清空它。
 - **可逆：** 在覆盖任何东西之前，`adb-restore` 会把它将要覆盖的那些路径（以同样的每文件保真）精确地拍一份
   回滚快照到 /data/adb 之外的 `.adb_rollback/`，并且绝不自动删除，因此这次恢复可以撤销，而如果无法拍下
   该快照，它会中止，而不是不可恢复地覆盖。
 - 自引用：备份自身的输出和模块的 staging 被排除，因此备份绝不包含自身。
-- `adb-index` 返回某个备份存储的文件清单，以便恢复能展示其树；UI 选择完全通过 `paths` 表达（完全勾选
-  的文件夹是一个路径；部分勾选的则下降到其已勾选的子项，因此无需 exclude 列表）。
-- `adb-restore` 需要 `"confirm": true`（高摩擦关卡）；两者均以 detached 方式运行，轮询 `progress`。
+- `adb-index` 返回某个备份存储的文件清单，以便恢复能展示其树，UI 选择完全通过 `paths` 表达（完全勾选
+  的文件夹是一个路径，部分勾选的则下降到其已勾选的子项，因此无需 exclude 列表）。
+- `adb-restore` 需要 `"confirm": true`（高摩擦关卡），两者均以 detached 方式运行，轮询 `progress`。
 
 ### `keystore-*`（KeyStore 保险库）
 
@@ -381,7 +381,7 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 
 - **始终加密：** 保险库是原始密钥材料，因此 `keystore-backup` 在没有口令短语时会拒绝，并用 age 加密。
 - **后端关卡：** 当当前后端（见 `keystore-info`）与备份时记录的后端不同时，`keystore-restore` 以 `ERR_KS_BACKEND_MISMATCH` 拒绝，因为密钥在不同的 KeyMint 根下将无法解密。
-- **可逆 + 启动时应用：** 在任何更改之前，它把当前 keystore 快照到 `.keystore_rollback/`（绝不自动删除），验证已暂存的数据库能打开（`PRAGMA integrity_check`），并装配一个由 `post-fs-data.sh` 在下次启动时、在 keystore2 打开数据库之前应用的替换（在运行中覆盖它会损坏它）。该操作以 `WARN_KS_REBOOT` 结束；重启以应用。
+- **可逆 + 启动时应用：** 在任何更改之前，它把当前 keystore 快照到 `.keystore_rollback/`（绝不自动删除），验证已暂存的数据库能打开（`PRAGMA integrity_check`），并装配一个由 `post-fs-data.sh` 在下次启动时、在 keystore2 打开数据库之前应用的替换（在运行中覆盖它会损坏它）。该操作以 `WARN_KS_REBOOT` 结束。重启以应用。
 - **主动防护快照：** `keystore-safeguard`（由 `service.sh` 在启动时运行，通过配置 `keystore_safeguard=false` 退出）保留一个本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重，这样在 VDBackup 之外犯的错误（切换后端）可以通过 `keystore-safeguard-restore` 撤销，而无需事先做过手动的保险库备份。与 `ssaid`/`packages.xml` 的 `.bak` 安全副本相同的原则，`xml_edit` 已在每次系统 XML 编辑之前写入它们。
 
 ### `update-check`
@@ -409,19 +409,19 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 如果没有 `updateJson` URL、网络请求失败，或清单无法解析，它会返回
 `{"ok":false,"code":"ERR_UPDATE_CHECK"}`。
 
-`update-check` 只**报告**可用性和发布说明；更新本身由你的 root 管理器（KernelSU / APatch / Magisk）
+`update-check` 只**报告**可用性和发布说明，更新本身由你的 root 管理器（KernelSU / APatch / Magisk）
 通过模块的 `updateJson` 执行，绝不由此 verb 执行。
 
 ## 你的智能体必须遵守的安全护栏
 
 - **`ssaid` 严格为选用（默认关闭）。** 它通过改写一个系统文件来备份/恢复设备
-  ANDROID_ID；恢复仅在重启后生效，并且为便于回滚，总会先保存原文件。只有在用户直接、
+  ANDROID_ID，恢复仅在重启后生效，并且为便于回滚，总会先保存原文件。只有在用户直接、
   审慎地提出请求时才发送 `"ssaid": true`, 绝不要默认发送。
 - **变更性操作（restore、delete、import）具有破坏性**，并会记录到本地审计轨迹
   （`logs/audit.jsonl`）。恢复是忠实的（wipe-then-extract），会把应用还原到备份所捕获的确切
   状态。调用它们之前请先确认意图。
 - **`system_settings` 是选用的且具有破坏性，与 `ssaid` 完全一样。** 恢复它会覆盖设备全局设置，因此
-  仅在用户直接请求时才发送它；它由明确同意把关，并记录到审计轨迹中。
+  仅在用户直接请求时才发送它，它由明确同意把关，并记录到审计轨迹中。
 - **恢复是幂等的。** 原始 provider 恢复（messages/contacts/wifi/bluetooth/calendar）是**替换**而非
   合并, provider 数据被清除，归档在其上提取, 因此重新恢复同一个备份不会产生重复行。`dns` 和
   `system_settings` 以幂等的 `settings put` 重新应用。
@@ -431,7 +431,7 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
   被篡改的归档永远无法逃出其目标目录。
 - **绝不要削弱**保留项（SELinux/uid/gid/modes/xattr）或 APK 规则（APK 始终压缩，除非设置了
   `encrypt_apk`，否则绝不加密）。
-- 把 JSON 输出当作真实来源；检查 `ok`/`code`，轮询 `progress`，并把 `ERR_*` 代码呈现出来，
+- 把 JSON 输出当作真实来源，检查 `ok`/`code`，轮询 `progress`，并把 `ERR_*` 代码呈现出来，
   而不是靠猜测。
 
 内部实现请参见 [ARCHITECTURE.md](ARCHITECTURE.md) 和

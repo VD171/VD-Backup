@@ -28,7 +28,7 @@
 #  are detached (setsid) so closing the WebUI never interrupts them.
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
-. "$MODDIR/scripts/common.sh"   # VD-Kit shared SSOT: STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, pm/dumpsys/cmd/fw/exec_ns, sysmount + staging + ABX + audit_line
+. "$MODDIR/scripts/common.sh"   # shared backend SSOT: STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, pm/dumpsys/cmd/fw/exec_ns, sysmount + staging + ABX + audit_line
 
 # A remote list/reachability probe must never hang the manager's single-threaded exec queue (a slow
 # or unreachable remote would otherwise freeze the app list, icons and navigation). Bound every such
@@ -175,7 +175,7 @@ read_meta() {
 
 mkdir -p "$LOGS"
 
-# jstr/ok/err/new_opid come from common.sh (VD-Kit shared SSOT)
+# jstr/ok/err/new_opid come from common.sh (shared backend SSOT)
 # KeyStore/KeyMint backend signature (mirror of worker.sh): names + versions of the keystore-spoofing
 # backends present, which wrap app KeyStore keys. Switching it invalidates keys minted under the old
 # one. Used by the keystore-info verb and the backup listing so the UI can show what secrets depend on.
@@ -489,7 +489,7 @@ sched_too_hot() {
 
 # The shared fleet mount module (SMMOD/SMLOCK) and its helpers - _sysmount_seed/_meta/
 # _collision/_prune_if_empty and the cross-tool lock _sysmount_lock/_unlock - come from
-# common.sh (VD-Kit shared SSOT). _sysmount_collision now echoes "<by> <sub>" + rc 0 on a hit.
+# common.sh (shared backend SSOT). _sysmount_collision now echoes "<by> <sub>" + rc 0 on a hit.
 
 verb="$1"; ARGS_B64="$2"
 JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"   # global default; some verbs still redefine it locally
@@ -541,6 +541,10 @@ case "$verb" in
     for _m in "$STAGEREG"/*; do [ -e "$_m" ] || continue; rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null; done
     rm -rf /data/local/tmp/.sx7.* "$_sd/.sx7.stage" 2>/dev/null   # migration: drop any leftover fixed-name staging
     rm -rf "$STATE/staging"/* 2>/dev/null   # orphan restore/decrypt transients from an uncatchable kill: no decrypted data lingers in DE storage
+    # KeyStore vault: reap orphan decrypted staging (a restore superseded or killed before the boot swap).
+    # Keep the one ksvault.pending still references so post-fs-data can apply it.
+    _kspend="$(cat "$STATE/ksvault.pending" 2>/dev/null)"; _kskeep="${_kspend%/data/misc/keystore}"
+    for _ksd in /data/misc/.vdks_staged.*; do [ -d "$_ksd" ] || continue; [ -n "$_kspend" ] && [ "$_ksd" = "$_kskeep" ] && continue; rm -rf "$_ksd" 2>/dev/null; done
     rm -f /data/system/.xe.* /data/system/users/*/.xe.* 2>/dev/null   # orphan xml_edit swap temps left by a -9 between the copy and the atomic rename
     rmdir "$SMLOCK" 2>/dev/null   # clear a cross-tool sysmount lock a -9 kill left held
     rm -f "$STATE/apply.busy" 2>/dev/null   # VDLU apply-busy: a -9'd op can leave this; clear at boot so the boot update is not wrongly deferred
@@ -1104,7 +1108,7 @@ case "$verb" in
 
   keystore-vault-apply)
     # boot step (post-fs-data): apply a staged KeyStore vault swap BEFORE keystore2 opens the db.
-    # Atomic same-fs mv; the previous keystore is moved aside (kept one boot) as an extra rollback.
+    # Atomic same-fs mv; the previous keystore is moved aside (kept until the next vault restore) as an extra rollback.
     _pend="$STATE/ksvault.pending"
     [ -f "$_pend" ] || exit 0
     _new="$(cat "$_pend" 2>/dev/null)"; rm -f "$_pend"
