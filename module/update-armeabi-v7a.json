@@ -1,9 +1,9 @@
 {
-  "version": "v1.10",
-  "versionCode": 11000,
-  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.10/VD-Backup-v1.10-armeabi-v7a-full.zip",
+  "version": "v1.29",
+  "versionCode": 102900,
+  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.29/VD-Backup-v1.29-armeabi-v7a-full.zip",
   "changelog": "https://raw.githubusercontent.com/VD171/VD-Backup/main/CHANGELOG.md",
   "notes": "",
-  "size": 0,
-  "sha256": ""
+  "size": 61872011,
+  "sha256": "37bd930c9d3fb9ba5f51c1056d254c602a4d0283c7d02f36b4e89a493b07f630"
 }
