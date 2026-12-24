@@ -33,56 +33,56 @@
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # โมดูลที่แฟลชได้ (นี่คือ root ของ zip)
+│   ├── module.prop                 # id, ชื่อ, เวอร์ชัน (v1.0, v1.01...), versionCode, ผู้เขียน
+│   ├── customize.sh                # ติดตั้ง: การ์ด, สร้างคอนฟิกเริ่มต้น, ตั้งค่าสิทธิ์
+│   ├── service.sh                  # บูตฮุก: รอการบูต แล้วเริ่มตัวจัดกำหนดการ
+│   ├── uninstall.sh                # เก็บข้อมูลผู้ใช้ไว้ ลบเฉพาะสถานะชั่วคราว
+│   ├── sepolicy.rule               # กฎ SELinux (ยังไม่จำเป็นต้องมี)
+│   ├── update.json                 # มานิเฟสต์ตัวอัปเดตในแอป
+│   ├── scripts/                    # แบ็กเอนด์ shell (ตัวจัดส่ง + เอนจินที่แยกออก)
+│   │   ├── common.sh               # SSOT ของแบ็กเอนด์ที่ใช้ร่วมกัน, source โดย helper + worker
+│   │   ├── helper.sh               # ตัวจัดส่งคำสั่ง WebUI (verb -> JSON)
+│   │   └── worker.sh               # เอนจินสำรอง/กู้คืนที่แยกออก (ทำงานต่อแม้ปิด UI)
+│   ├── META-INF/.../update-binary  # สตับตัวติดตั้งมาตรฐาน (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # ไบนารีสแตติกต่อ ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # WebUI
+│       ├── index.html              # layout (แท็บ: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # prime ของ namespace ใน WebUI (โหลดก่อน)
+│       ├── boot.js                 # prime ธีม/สเกล แบบ anti-FOUC ใน <head>
+│       ├── shell.js                # shell ที่ใช้ร่วมกัน: ธีม, สเกลอินเทอร์เฟซ, สีเน้น, ป้ายกำกับภาษา
+│       ├── scripts.js              # ลอจิกของแอป + บริดจ์ root (execCommand/helper)
+│       ├── i18n.js                 # เอนจินการแปล (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # ดรอปดาวน์แบบกำหนดเองตามธีม (คอมโพเนนต์ที่ใช้ร่วมกัน)
+│       ├── cs-dropdown.css         # ดรอปดาวน์แบบกำหนดเองตามธีม, สไตล์
+│       ├── vdlu.js                 # แผง WebUI ของ VDLiveUpdate (อัปเดตตัวเองแบบเพิ่มทีละส่วน)
+│       ├── vdlu.css                # สไตล์ของแผง VDLiveUpdate
+│       ├── vdlu-i18n/              # คำแปลของแผง VDLiveUpdate, ต่อภาษา
+│       ├── theme.css               # theme tokens ที่ใช้ร่วมกัน + 3 สถานะ (สว่าง / มืด / auto) + สเกล
+│       ├── fonts.css               # Poppins + Roboto Mono แบบโฮสต์เอง @font-face
+│       ├── styles.css              # สไตล์เฉพาะของ VDBackup (พาเลตต์ + body เบสจาก theme.css)
+│       ├── config.json             # มานิเฟสต์ WebUI (ชื่อ, ไอคอน, CSP แบบเข้มงวด, ไม่มีเครือข่าย)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (fallback) + en.json + <code>.json อีก 21 ไฟล์
+├── README.md + README.<code>.md    # อังกฤษ + 21 ภาษามาตรฐาน
+├── CHANGELOG.md                    # อังกฤษเท่านั้น
+├── CONTRIBUTING.md                 # วิธีมีส่วนร่วม
+├── CODE_OF_CONDUCT.md              # จรรยาบรรณของผู้มีส่วนร่วม
+├── SECURITY.md                     # นโยบายความปลอดภัย + วิธีรายงาน
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # เอกสารสาธารณะทั้งหมด (ขยายด้านล่าง)
+├── tools/screenshots/              # harness สำหรับนักพัฒนา: เรนเดอร์ WebUI -> docs/screenshots (ไม่รวมในแพ็กเกจ)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # build/ตรวจความถูกต้อง ในทุก push และ PR
+    ├── workflows/VD-Backup.yml     # รีลีสแบบแมนนวล (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # เผยแพร่บันทึกของรีลีสอีกครั้ง (bot, ไม่มีการ rebuild)
+    ├── scripts/version.sh          # เพิ่มเวอร์ชัน (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # สร้างไบนารีสแตติกต่อ ABI
+    ├── scripts/release-notes-body.sh  # เนื้อหารีลีส: changelog + แบนเนอร์ @Priv8_VD
+    ├── ISSUE_TEMPLATE/             # เทมเพลตบั๊ก / ฟีเจอร์
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## เอกสาร (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # เอกสารสาธารณะทั้งหมด
+├── USER-GUIDE.md                   # คู่มือผู้ใช้ปลายทาง
+├── ARCHITECTURE.md                 # VDBackup ทำงานภายในอย่างไร
+├── FILE-STRUCTURE.md               # ไฟล์นี้
+├── BINARIES.md                     # ไบนารีที่รวมมา: ที่มา, เวอร์ชัน, sha256
+├── AI-AGENTS.md                    # บันทึกสำหรับ AI agent ที่ทำงานกับ repo
+├── <code>/                         # 21 คำแปล (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # สกรีนช็อต WebUI ที่สร้างขึ้น, ต่อภาษา
 ```
 
 <!-- doc-footer -->

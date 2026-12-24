@@ -33,56 +33,56 @@ Peta repositori yang diberi komentar, agar Anda tahu dari mana harus mulai.
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # modul yang bisa di-flash (ini ADALAH root zip)
+│   ├── module.prop                 # id, nama, versi (v1.0, v1.01...), versionCode, penulis
+│   ├── customize.sh                # instalasi: penjaga, seed config, atur izin
+│   ├── service.sh                  # hook boot: menunggu boot, memulai penjadwal
+│   ├── uninstall.sh                # menyimpan data pengguna, menghapus hanya status sementara
+│   ├── sepolicy.rule               # aturan SELinux (belum ada yang diperlukan)
+│   ├── update.json                 # manifest pembaru dalam aplikasi
+│   ├── scripts/                    # backend shell (dispatcher + engine terlepas)
+│   │   ├── common.sh               # SSOT backend bersama, di-source oleh helper + worker
+│   │   ├── helper.sh               # dispatcher perintah WebUI (verb -> JSON)
+│   │   └── worker.sh               # engine pencadangan/pemulihan terlepas (bertahan saat UI ditutup)
+│   ├── META-INF/.../update-binary  # stub pemasang standar (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # biner statis per ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # WebUI
+│       ├── index.html              # tata letak (tab: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # prime namespace WebUI (dimuat pertama)
+│       ├── boot.js                 # prime tema/skala anti-FOUC di <head>
+│       ├── shell.js                # shell bersama: tema, skala antarmuka, aksen, label bahasa
+│       ├── scripts.js              # logika aplikasi + jembatan root (execCommand/helper)
+│       ├── i18n.js                 # engine terjemahan (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # dropdown kustom bertema (komponen bersama)
+│       ├── cs-dropdown.css         # dropdown kustom bertema, gaya
+│       ├── vdlu.js                 # panel WebUI VDLiveUpdate (pembaruan mandiri inkremental)
+│       ├── vdlu.css                # gaya panel VDLiveUpdate
+│       ├── vdlu-i18n/              # terjemahan panel VDLiveUpdate, per bahasa
+│       ├── theme.css               # token tema bersama + 3 keadaan (terang / gelap / otomatis) + skala
+│       ├── fonts.css               # Poppins + Roboto Mono @font-face yang di-host sendiri
+│       ├── styles.css              # gaya khusus VDBackup (palet + basis body dari theme.css)
+│       ├── config.json             # manifest WebUI (judul, ikon, CSP ketat, tanpa jaringan)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (fallback) + en.json + 21 <code>.json lagi
+├── README.md + README.<code>.md    # Inggris + 21 bahasa standar
+├── CHANGELOG.md                    # hanya Inggris
+├── CONTRIBUTING.md                 # cara berkontribusi
+├── CODE_OF_CONDUCT.md              # kode etik kontributor
+├── SECURITY.md                     # kebijakan keamanan + cara melaporkan
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # semua dokumen publik (diperluas di bawah)
+├── tools/screenshots/              # harness dev: merender WebUI -> docs/screenshots (tidak disertakan)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # build/sanity pada setiap push dan PR
+    ├── workflows/VD-Backup.yml     # rilis manual (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # menerbitkan ulang catatan sebuah rilis (bot, tanpa build ulang)
+    ├── scripts/version.sh          # menaikkan versi (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # build biner statis per ABI
+    ├── scripts/release-notes-body.sh  # isi rilis: changelog + banner @Priv8_VD
+    ├── ISSUE_TEMPLATE/             # templat bug / feature
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## Dokumentasi (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # semua dokumentasi publik
+├── USER-GUIDE.md                   # panduan pengguna akhir
+├── ARCHITECTURE.md                 # cara kerja VDBackup secara internal
+├── FILE-STRUCTURE.md               # berkas ini
+├── BINARIES.md                     # biner yang disertakan: asal, versi, sha256
+├── AI-AGENTS.md                    # catatan untuk agen AI yang bekerja pada repo
+├── <code>/                         # 21 terjemahan (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # tangkapan layar WebUI yang dihasilkan, per bahasa
 ```
 
 <!-- doc-footer -->

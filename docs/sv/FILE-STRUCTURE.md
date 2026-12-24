@@ -33,56 +33,56 @@ En kommenterad karta över repositoryt, så att du vet var du ska börja.
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # den flashbara modulen (detta ÄR zip-roten)
+│   ├── module.prop                 # id, namn, version (v1.0, v1.01...), versionCode, författare
+│   ├── customize.sh                # installation: skydd, seed-config, sätt behörigheter
+│   ├── service.sh                  # boot-hook: väntar på boot, startar schemaläggaren
+│   ├── uninstall.sh                # behåller användardata, tar bara bort tillfälligt tillstånd
+│   ├── sepolicy.rule               # SELinux-regler (inga behövs än)
+│   ├── update.json                 # manifest för uppdatering i appen
+│   ├── scripts/                    # shell-backend (dispatcher + frånkopplad motor)
+│   │   ├── common.sh               # delad backend-SSOT, inkluderas av helper + worker
+│   │   ├── helper.sh               # WebUI-kommandodispatcher (verb -> JSON)
+│   │   └── worker.sh               # frånkopplad backup-/återställningsmotor (överlever stängd UI)
+│   ├── META-INF/.../update-binary  # standardinstallerar-stub (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # statiska binärer per ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # WebUI
+│       ├── index.html              # layout (flikar: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # WebUI-namnrymd-prime (laddas först)
+│       ├── boot.js                 # anti-FOUC tema/skala-prime i <head>
+│       ├── shell.js                # delat skal: tema, gränssnittsskala, accent, språketikett
+│       ├── scripts.js              # app-logik + root-brygga (execCommand/helper)
+│       ├── i18n.js                 # översättningsmotor (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # temaanpassade rullgardinsmenyer (delad komponent)
+│       ├── cs-dropdown.css         # temaanpassade rullgardinsmenyer, stilar
+│       ├── vdlu.js                 # VDLiveUpdate WebUI-panel (inkrementell självuppdatering)
+│       ├── vdlu.css                # VDLiveUpdate-panelens stilar
+│       ├── vdlu-i18n/              # VDLiveUpdate-panelens översättningar, per språk
+│       ├── theme.css               # delade tematokens + 3 lägen (ljust / mörkt / auto) + skala
+│       ├── fonts.css               # egenhostade Poppins + Roboto Mono @font-face
+│       ├── styles.css              # VDBackup-specifika stilar (palett + body-bas från theme.css)
+│       ├── config.json             # WebUI-manifest (titel, ikon, strikt CSP, inget nätverk)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (reserv) + en.json + 21 till <code>.json
+├── README.md + README.<code>.md    # engelska + de 21 standardspråken
+├── CHANGELOG.md                    # endast engelska
+├── CONTRIBUTING.md                 # hur man bidrar
+├── CODE_OF_CONDUCT.md              # uppförandekod för bidragsgivare
+├── SECURITY.md                     # säkerhetspolicy + hur man rapporterar
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # all offentlig dokumentation (utökad nedan)
+├── tools/screenshots/              # dev-verktyg: renderar WebUI -> docs/screenshots (levereras inte)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # bygge/sanity vid varje push och PR
+    ├── workflows/VD-Backup.yml     # manuell release (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # återpublicera en release-notis (bot, ingen ombyggnad)
+    ├── scripts/version.sh          # versionshöjning (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # bygg de statiska binärerna per ABI
+    ├── scripts/release-notes-body.sh  # release-text: changelog + @Priv8_VD-banner
+    ├── ISSUE_TEMPLATE/             # mallar för bug / feature
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## Dokumentation (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # all offentlig dokumentation
+├── USER-GUIDE.md                   # guide för slutanvändare
+├── ARCHITECTURE.md                 # hur VDBackup fungerar internt
+├── FILE-STRUCTURE.md               # den här filen
+├── BINARIES.md                     # medföljande binärer: ursprung, version, sha256
+├── AI-AGENTS.md                    # anteckningar för AI-agenter som arbetar med repot
+├── <code>/                         # 21 översättningar (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # genererade WebUI-skärmbilder, per språk
 ```
 
 <!-- doc-footer -->

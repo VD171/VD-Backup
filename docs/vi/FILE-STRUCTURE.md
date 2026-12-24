@@ -33,56 +33,56 @@ Một bản đồ có chú thích của repository, để bạn biết nên bắ
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # mô-đun có thể flash (đây CHÍNH LÀ gốc zip)
+│   ├── module.prop                 # id, tên, phiên bản (v1.0, v1.01...), versionCode, tác giả
+│   ├── customize.sh                # cài đặt: bảo vệ, khởi tạo config, đặt quyền
+│   ├── service.sh                  # hook khởi động: chờ khởi động, chạy bộ lập lịch
+│   ├── uninstall.sh                # giữ dữ liệu người dùng, chỉ xóa trạng thái tạm thời
+│   ├── sepolicy.rule               # quy tắc SELinux (chưa cần)
+│   ├── update.json                 # manifest trình cập nhật trong ứng dụng
+│   ├── scripts/                    # backend shell (bộ điều phối + engine tách rời)
+│   │   ├── common.sh               # SSOT backend dùng chung, được nạp bởi helper + worker
+│   │   ├── helper.sh               # bộ điều phối lệnh WebUI (verb -> JSON)
+│   │   └── worker.sh               # engine sao lưu/khôi phục tách rời (vẫn chạy khi đóng UI)
+│   ├── META-INF/.../update-binary  # stub trình cài đặt chuẩn (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # tệp nhị phân tĩnh theo ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # WebUI
+│       ├── index.html              # bố cục (tab: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # khởi tạo không gian tên WebUI (nạp đầu tiên)
+│       ├── boot.js                 # khởi tạo theme/tỷ lệ chống FOUC trong <head>
+│       ├── shell.js                # shell dùng chung: theme, tỷ lệ giao diện, màu nhấn, nhãn ngôn ngữ
+│       ├── scripts.js              # logic ứng dụng + cầu nối root (execCommand/helper)
+│       ├── i18n.js                 # engine dịch (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # danh sách thả xuống tùy chỉnh theo theme (thành phần dùng chung)
+│       ├── cs-dropdown.css         # danh sách thả xuống tùy chỉnh theo theme, kiểu dáng
+│       ├── vdlu.js                 # bảng WebUI VDLiveUpdate (tự cập nhật tăng dần)
+│       ├── vdlu.css                # kiểu dáng bảng VDLiveUpdate
+│       ├── vdlu-i18n/              # bản dịch bảng VDLiveUpdate, theo từng ngôn ngữ
+│       ├── theme.css               # token theme dùng chung + 3 trạng thái (sáng / tối / tự động) + tỷ lệ
+│       ├── fonts.css               # Poppins + Roboto Mono tự lưu trữ @font-face
+│       ├── styles.css              # kiểu dáng riêng cho VDBackup (bảng màu + nền body từ theme.css)
+│       ├── config.json             # manifest WebUI (tiêu đề, biểu tượng, CSP nghiêm ngặt, không mạng)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (dự phòng) + en.json + 21 tệp <code>.json nữa
+├── README.md + README.<code>.md    # tiếng Anh + 21 ngôn ngữ chuẩn
+├── CHANGELOG.md                    # chỉ tiếng Anh
+├── CONTRIBUTING.md                 # cách đóng góp
+├── CODE_OF_CONDUCT.md              # quy tắc ứng xử của người đóng góp
+├── SECURITY.md                     # chính sách bảo mật + cách báo cáo
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # toàn bộ tài liệu công khai (mở rộng bên dưới)
+├── tools/screenshots/              # bộ công cụ dev: render WebUI -> docs/screenshots (không kèm theo bản phát hành)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # build/kiểm tra toàn vẹn mỗi push và PR
+    ├── workflows/VD-Backup.yml     # phát hành thủ công (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # đăng lại ghi chú của một bản phát hành (bot, không build lại)
+    ├── scripts/version.sh          # tăng phiên bản (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # build các tệp nhị phân tĩnh theo ABI
+    ├── scripts/release-notes-body.sh  # nội dung bản phát hành: changelog + banner @Priv8_VD
+    ├── ISSUE_TEMPLATE/             # mẫu bug / feature
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## Tài liệu (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # toàn bộ tài liệu công khai
+├── USER-GUIDE.md                   # hướng dẫn cho người dùng cuối
+├── ARCHITECTURE.md                 # cách VDBackup hoạt động bên trong
+├── FILE-STRUCTURE.md               # tệp này
+├── BINARIES.md                     # tệp nhị phân đi kèm: nguồn gốc, phiên bản, sha256
+├── AI-AGENTS.md                    # ghi chú cho các tác nhân AI làm việc trên repo
+├── <code>/                         # 21 bản dịch (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # ảnh chụp màn hình WebUI được tạo ra, theo từng ngôn ngữ
 ```
 
 <!-- doc-footer -->

@@ -33,56 +33,56 @@
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # ماژول قابل فلش (همین ریشهٔ zip است)
+│   ├── module.prop                 # id، نام، نسخه (v1.0، v1.01...)، versionCode، نویسنده
+│   ├── customize.sh                # نصب: محافظ‌ها، مقداردهی اولیهٔ پیکربندی، تنظیم مجوزها
+│   ├── service.sh                  # قلاب بوت: منتظر بوت می‌ماند، زمان‌بند را آغاز می‌کند
+│   ├── uninstall.sh                # داده‌های کاربر را نگه می‌دارد، فقط وضعیت گذرا را حذف می‌کند
+│   ├── sepolicy.rule               # قواعد SELinux (هنوز هیچ‌کدام لازم نیست)
+│   ├── update.json                 # مانیفست به‌روزرسان درون‌برنامه‌ای
+│   ├── scripts/                    # بک‌اند shell (توزیع‌کننده + موتور جداشده)
+│   │   ├── common.sh               # SSOT بک‌اند مشترک، توسط helper + worker سورس می‌شود
+│   │   ├── helper.sh               # توزیع‌کنندهٔ فرمان‌های WebUI (فعل -> JSON)
+│   │   └── worker.sh               # موتور پشتیبان‌گیری/بازیابی جداشده (پس از بستن UI باقی می‌ماند)
+│   ├── META-INF/.../update-binary  # استاب نصب‌کنندهٔ استاندارد (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # باینری‌های ایستا برای هر ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # همان WebUI
+│       ├── index.html              # layout (زبانه‌ها: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # prime مربوط به namespace در WebUI (اول بارگذاری می‌شود)
+│       ├── boot.js                 # prime پوسته/مقیاس ضدِ FOUC در <head>
+│       ├── shell.js                # shell مشترک: پوسته، مقیاس رابط، رنگ تأکید، برچسب زبان
+│       ├── scripts.js              # منطق برنامه + پل root (execCommand/helper)
+│       ├── i18n.js                 # موتور ترجمه (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # منوهای کشویی سفارشی هماهنگ با پوسته (مؤلفهٔ مشترک)
+│       ├── cs-dropdown.css         # منوهای کشویی سفارشی هماهنگ با پوسته، سبک‌ها
+│       ├── vdlu.js                 # پنل WebUI مربوط به VDLiveUpdate (به‌روزرسانی خودکار تدریجی)
+│       ├── vdlu.css                # سبک‌های پنل VDLiveUpdate
+│       ├── vdlu-i18n/              # ترجمه‌های پنل VDLiveUpdate، برای هر زبان
+│       ├── theme.css               # tokenهای پوستهٔ مشترک + ۳ حالت (روشن / تیره / auto) + مقیاس
+│       ├── fonts.css               # Poppins + Roboto Mono میزبانی‌شده به‌صورت محلی @font-face
+│       ├── styles.css              # سبک‌های مخصوص VDBackup (پالت + پایهٔ body از theme.css)
+│       ├── config.json             # مانیفست WebUI (عنوان، آیکون، CSP سخت‌گیرانه، بدون شبکه)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (fallback) + en.json + ۲۱ فایل <code>.json دیگر
+├── README.md + README.<code>.md    # انگلیسی + ۲۱ زبان استاندارد
+├── CHANGELOG.md                    # فقط انگلیسی
+├── CONTRIBUTING.md                 # نحوهٔ مشارکت
+├── CODE_OF_CONDUCT.md              # آیین‌نامهٔ رفتار مشارکت‌کنندگان
+├── SECURITY.md                     # سیاست امنیتی + نحوهٔ گزارش
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # همهٔ مستندات عمومی (در ادامه گسترش یافته)
+├── tools/screenshots/              # harness توسعه: WebUI را رندر می‌کند -> docs/screenshots (در بسته قرار نمی‌گیرد)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # ساخت/بررسی سلامت در هر push و PR
+    ├── workflows/VD-Backup.yml     # انتشار دستی (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # انتشار دوبارهٔ یادداشت‌های یک انتشار (bot، بدون ساخت مجدد)
+    ├── scripts/version.sh          # افزایش نسخه (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # ساخت باینری‌های ایستا برای هر ABI
+    ├── scripts/release-notes-body.sh  # متن انتشار: changelog + بنر @Priv8_VD
+    ├── ISSUE_TEMPLATE/             # قالب‌های باگ / ویژگی
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## مستندات (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # همهٔ مستندات عمومی
+├── USER-GUIDE.md                   # راهنمای کاربر نهایی
+├── ARCHITECTURE.md                 # نحوهٔ کارکرد داخلی VDBackup
+├── FILE-STRUCTURE.md               # همین فایل
+├── BINARIES.md                     # باینری‌های همراه: منبع، نسخه، sha256
+├── AI-AGENTS.md                    # یادداشت‌هایی برای عامل‌های هوش مصنوعی که روی repo کار می‌کنند
+├── <code>/                         # ۲۱ ترجمه (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # اسکرین‌شات‌های تولیدشدهٔ WebUI، برای هر زبان
 ```
 
 <!-- doc-footer -->

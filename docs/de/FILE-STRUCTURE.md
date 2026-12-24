@@ -33,56 +33,56 @@ Eine kommentierte Karte des Repositorys, damit du weißt, wo du anfangen sollst.
 
 ```
 VD-Backup/
-├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
-│   ├── customize.sh                # install: guards, seed config, set permissions
-│   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── uninstall.sh                # keeps user data, removes only transient state
-│   ├── sepolicy.rule               # SELinux rules (none needed yet)
-│   ├── update.json                 # in-app updater manifest
-│   ├── scripts/                    # shell backend (dispatcher + detached engine)
-│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
-│   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
-│   │   └── worker.sh               # detached backup/restore engine (survives UI close)
-│   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
-│   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
+├── module/                         # das flashbare Modul (DIES ist die Zip-Wurzel)
+│   ├── module.prop                 # id, Name, Version (v1.0, v1.01...), versionCode, Autor
+│   ├── customize.sh                # Installation: Schutzvorkehrungen, Konfiguration anlegen, Berechtigungen setzen
+│   ├── service.sh                  # Boot-Hook: wartet auf den Start, startet den Scheduler
+│   ├── uninstall.sh                # behält Benutzerdaten, entfernt nur den flüchtigen Zustand
+│   ├── sepolicy.rule               # SELinux-Regeln (bisher keine nötig)
+│   ├── update.json                 # Manifest des In-App-Updaters
+│   ├── scripts/                    # Shell-Backend (Dispatcher + losgelöste Engine)
+│   │   ├── common.sh               # gemeinsames Backend-SSOT, eingebunden von helper + worker
+│   │   ├── helper.sh               # WebUI-Befehls-Dispatcher (Verb -> JSON)
+│   │   └── worker.sh               # losgelöste Backup-/Wiederherstellungs-Engine (übersteht das Schließen der UI)
+│   ├── META-INF/.../update-binary  # Standard-Installer-Stub (Magisk/KernelSU/APatch)
+│   ├── bin/<abi>/                  # statische Binärdateien pro ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
-│   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
-│       ├── ns.js                   # WebUI namespace prime (loads first)
-│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
-│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
-│       ├── scripts.js              # app logic + root bridge (execCommand/helper)
-│       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
-│       ├── cs-dropdown.css         # themed custom dropdowns, styles
-│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
-│       ├── vdlu.css                # VDLiveUpdate panel styles
-│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
-│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
-│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
-│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
+│   └── webroot/                    # die WebUI
+│       ├── index.html              # Layout (Tabs: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # WebUI-Namespace-Prime (lädt zuerst)
+│       ├── boot.js                 # Anti-FOUC-Theme-/Skalierungs-Prime im <head>
+│       ├── shell.js                # gemeinsame Shell: Theme, Oberflächenskalierung, Akzent, Sprachbezeichnung
+│       ├── scripts.js              # App-Logik + Root-Bridge (execCommand/helper)
+│       ├── i18n.js                 # Übersetzungs-Engine (I18N.t / apply / init / set)
+│       ├── cs-dropdown.js          # benutzerdefinierte Dropdowns mit Theme (gemeinsame Komponente)
+│       ├── cs-dropdown.css         # benutzerdefinierte Dropdowns mit Theme, Stile
+│       ├── vdlu.js                 # VDLiveUpdate-WebUI-Panel (inkrementelle Selbstaktualisierung)
+│       ├── vdlu.css                # Stile des VDLiveUpdate-Panels
+│       ├── vdlu-i18n/              # Übersetzungen des VDLiveUpdate-Panels, pro Sprache
+│       ├── theme.css               # gemeinsame Theme-Tokens + 3 Zustände (hell / dunkel / auto) + Skalierung
+│       ├── fonts.css               # self-hosted @font-face für Poppins + Roboto Mono
+│       ├── styles.css              # VDBackup-spezifische Stile (Palette + Body-Basis aus theme.css)
+│       ├── config.json             # WebUI-Manifest (Titel, Icon, strikte CSP, kein Netzwerk)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
-│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
-├── README.md + README.<code>.md    # English + the 21 standard languages
-├── CHANGELOG.md                    # English only
-├── CONTRIBUTING.md                 # how to contribute
-├── CODE_OF_CONDUCT.md              # contributor code of conduct
-├── SECURITY.md                     # security policy + how to report
+│       └── lang/                   # en.js (fallback) + en.json + 21 weitere <code>.json
+├── README.md + README.<code>.md    # Englisch + die 21 Standardsprachen
+├── CHANGELOG.md                    # nur Englisch
+├── CONTRIBUTING.md                 # wie man beiträgt
+├── CODE_OF_CONDUCT.md              # Verhaltenskodex für Mitwirkende
+├── SECURITY.md                     # Sicherheitsrichtlinie + wie man meldet
 ├── LICENSE                         # GNU AGPL-3.0-or-later
-├── docs/                           # all public docs (expanded below)
-├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
+├── docs/                           # alle öffentlichen Dokumente (unten ausführlich)
+├── tools/screenshots/              # Dev-Harness: rendert die WebUI -> docs/screenshots (nicht im Paket)
 └── .github/
-    ├── workflows/ci.yml            # build/sanity on every push & PR
-    ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
-    ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
-    ├── scripts/build_bin.sh        # build the per-ABI static binaries
-    ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
-    ├── ISSUE_TEMPLATE/             # bug / feature templates
+    ├── workflows/ci.yml            # Build/Prüfung bei jedem push und PR
+    ├── workflows/VD-Backup.yml     # manuelles Release (workflow_dispatch)
+    ├── workflows/refresh-release-notes.yml  # Release-Notizen neu veröffentlichen (Bot, kein Rebuild)
+    ├── scripts/version.sh          # Versionssprung (v1.0 -> v1.01 ...) + update.json
+    ├── scripts/build_bin.sh        # die statischen Binärdateien pro ABI bauen
+    ├── scripts/release-notes-body.sh  # Release-Text: Changelog + @Priv8_VD-Banner
+    ├── ISSUE_TEMPLATE/             # Vorlagen für bug / feature
     └── PULL_REQUEST_TEMPLATE.md
 ```
 
@@ -95,17 +95,17 @@ VD-Backup/
 ## Dokumentation (docs/)
 
 ```
-docs/                               # all public documentation
-├── USER-GUIDE.md                   # end-user guide
-├── ARCHITECTURE.md                 # how VDBackup works internally
-├── FILE-STRUCTURE.md               # this file
-├── BINARIES.md                     # bundled binaries: origin, version, sha256
-├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
+docs/                               # gesamte öffentliche Dokumentation
+├── USER-GUIDE.md                   # Handbuch für Endnutzer
+├── ARCHITECTURE.md                 # wie VDBackup intern funktioniert
+├── FILE-STRUCTURE.md               # diese Datei
+├── BINARIES.md                     # mitgelieferte Binärdateien: Herkunft, Version, sha256
+├── AI-AGENTS.md                    # Hinweise für KI-Agenten, die am Repo arbeiten
+├── <code>/                         # 21 Übersetzungen (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
-└── screenshots/<code>/             # generated WebUI screenshots, per language
+└── screenshots/<code>/             # generierte WebUI-Screenshots, pro Sprache
 ```
 
 <!-- doc-footer -->
