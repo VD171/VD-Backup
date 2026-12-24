@@ -127,10 +127,14 @@ export RCLONE_CONFIG="$SECRETS/rclone.conf"
 # moved here from another device), fall back to a "locked" shape: the package from the path (the one
 # residual), no label/icon, it still restores with the passphrase. Echoes one compact JSON object:
 # {package,label,icon,versionName,versionCode,created_at,mode,types,encrypted,locked}.
+SCRIPTB="$(command -v "$BIN/script" 2>/dev/null || command -v script || echo script)"
+AGEB="$(command -v "$BIN/age" 2>/dev/null || command -v age || echo age)"
+SCRIPT_SH=/system/bin/sh; [ -x "$SCRIPT_SH" ] || SCRIPT_SH=/bin/sh
+
 backup_listing() {
   _bl_ref="$1"; _bl_m="$_bl_ref/manifest.json"
   if [ -f "$_bl_ref/manifest.full.age" ]; then
-    _bl_s="$("$BIN/age" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
+    _bl_s="$("$AGEB" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
     if [ -n "$_bl_s" ]; then
       printf '%s' "$_bl_s" | "$JQ" -c '{package:.package.name, label:(.package.label // .package.name),
         icon:(.package.icon // ""), versionName:(.package.versionName // ""), versionCode:(.package.versionCode // 0),
@@ -153,10 +157,11 @@ backup_listing() {
 # the passphrase from a controlling terminal, so it runs under a pty (`script`), like worker.sh.
 # Decrypts to a FILE (not a command substitution, which strips the trailing newline and breaks the
 # sha check against the recorded one); echoes the temp path, empty on wrong passphrase/failure.
-SCRIPTB="$(command -v "$BIN/script" 2>/dev/null || command -v script || echo script)"
 dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes its path (empty on failure)
   _dpw="$STATE/staging/reveal.$$"; mkdir -p "$STATE/staging" 2>/dev/null
-  printf '%s\n' "$1" | AGE_BIN="$BIN/age" AGE_IN="$2" AGE_OUT="$_dpw" "$SCRIPTB" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
+  # Force SHELL to Android's sh: Termux util-linux `script` otherwise falls back via its
+  # patched getpwuid() to /data/data/com.termux/files/usr/bin/{bash,login} when SHELL is unset.
+  printf '%s\n' "$1" | SHELL="$SCRIPT_SH" AGE_BIN="$AGEB" AGE_IN="$2" AGE_OUT="$_dpw" "$SCRIPTB" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
   [ -s "$_dpw" ] && printf '%s' "$_dpw" || { rm -f "$_dpw"; return 1; }
 }
 # Listing metadata for a special/path/adb backup dir (like backup_listing, but generic, these
@@ -165,7 +170,7 @@ dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes it
 read_meta() {
   _rm="$1"
   if [ -f "$_rm/manifest.full.age" ]; then
-    _rs="$("$BIN/age" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
+    _rs="$("$AGEB" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
     if [ -n "$_rs" ]; then printf '%s' "$_rs" | "$JQ" -c '. + {encrypted:true, locked:false}' 2>/dev/null
     else "$JQ" -c '{created_at, kind, mode} + {encrypted:true, locked:true}' "$_rm/manifest.json" 2>/dev/null; fi
   else
@@ -501,8 +506,8 @@ case "$verb" in
     # A stale/partial install missing `script` cannot encrypt or decrypt; surface that at
     # load so the UI can warn before the user tries, instead of a late generic failure.
     _cok=false
-    { [ -x "$BIN/age" ] || command -v age >/dev/null 2>&1; } \
-      && { [ -x "$BIN/script" ] || command -v script >/dev/null 2>&1; } && _cok=true
+    "$AGEB" --version </dev/null >/dev/null 2>&1 \
+      && SHELL="$SCRIPT_SH" "$SCRIPTB" -qec true /dev/null </dev/null >/dev/null 2>&1 && _cok=true
     ok "\"version\":\"$(sed -n 's/^version=//p' "$MODDIR/module.prop")\",\"abi\":\"$abi\",\"crypto_ok\":$_cok" ;;
 
   log-prune)

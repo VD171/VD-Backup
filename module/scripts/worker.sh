@@ -711,17 +711,22 @@ fwstate_apply() {   # <json-file>; uses $PKG $U
 # runs under a pty (util-linux `script`). The data goes via a staged file, never
 # through the pty (a pty would corrupt binary). Produces standard scrypt-stanza files.
 SCRIPT="$(bin_or script)"
+SCRIPT_SH=/system/bin/sh; [ -x "$SCRIPT_SH" ] || SCRIPT_SH=/bin/sh
 enc_age() { # <outfile> ; reads plaintext on stdin, writes an age scrypt file
   # transient plaintext buffer (age -p reads a file, not a pipe): root-only under /data/adb, rm'd below, boot-swept
   _ep="$STATE/staging/enc.$OPID.$$"; cat > "$_ep"
   # paths go through the environment, never spliced into the -c string: a path with a
   # double-quote would otherwise break out and run as root inside `script`.
-  printf '%s\n%s\n' "$PW" "$PW" | AGE_BIN="$AGE" AGE_IN="$_ep" AGE_OUT="$1" "$SCRIPT" -qec 'exec "$AGE_BIN" -p -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  _er=$?; rm -f "$_ep"; return $_er
+  # Force SHELL to Android's sh: Termux util-linux `script` otherwise falls back via its
+  # patched getpwuid() to /data/data/com.termux/files/usr/bin/{bash,login} when SHELL is unset.
+  printf '%s\n%s\n' "$PW" "$PW" | SHELL="$SCRIPT_SH" AGE_BIN="$AGE" AGE_IN="$_ep" AGE_OUT="$1" "$SCRIPT" -qec 'exec "$AGE_BIN" -p -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
+  _er=$?; rm -f "$_ep"
+  if [ "$_er" -eq 0 ] && [ -s "$1" ]; then return 0; fi
+  rm -f "$1"; [ "$_er" -ne 0 ] && return "$_er" || return 1
 }
 dec_age() { # <infile> ; writes the decrypted plaintext of an age scrypt file to stdout
   _dp="$STATE/staging/dec.$OPID.$$"
-  printf '%s\n' "$PW" | AGE_BIN="$AGE" AGE_IN="$1" AGE_OUT="$_dp" "$SCRIPT" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
+  printf '%s\n' "$PW" | SHELL="$SCRIPT_SH" AGE_BIN="$AGE" AGE_IN="$1" AGE_OUT="$_dp" "$SCRIPT" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
   cat "$_dp" 2>/dev/null; rm -f "$_dp"
 }
 # Passphrase encryption needs the bundled `age` AND a pty provider (`script`): age reads
@@ -730,8 +735,21 @@ dec_age() { # <infile> ; writes the decrypted plaintext of an age scrypt file to
 # `script`) would otherwise fail every encrypt/decrypt with a generic ERR_TRANSFER; this
 # smoke-tests both so callers report ERR_CRYPTO_UNAVAIL up front, with an actionable message.
 crypto_available() {
-  { [ -x "$AGE" ] || command -v age >/dev/null 2>&1; } || return 1
-  "$SCRIPT" -qec true /dev/null >/dev/null 2>&1   # script present AND a pty can be allocated
+  if ! { [ -x "$AGE" ] || command -v age >/dev/null 2>&1; }; then
+    audit "crypto_available: age binary missing (AGE=$AGE BIN=$BIN)"
+    return 1
+  fi
+  _ae="$("$AGE" --version </dev/null 2>&1)"; _arc=$?
+  if [ "$_arc" -ne 0 ]; then
+    audit "crypto_available: age check failed rc=$_arc (AGE=$AGE BIN=$BIN out=$_ae)"
+    return 1
+  fi
+  _ce="$(SHELL="$SCRIPT_SH" "$SCRIPT" -qec true /dev/null </dev/null 2>&1)"; _crc=$?
+  if [ "$_crc" -ne 0 ]; then
+    audit "crypto_available: script pty check failed rc=$_crc (SCRIPT=$SCRIPT SHELL=$SCRIPT_SH out=$_ce)"
+    return 1
+  fi
+  return 0
 }
 # stored default passphrase for a backup, the app's own if set, else the global one; empty if
 # neither. Root-only under SECRETS/creds (0600, CE), set write-only from the UI and never read back.
