@@ -74,7 +74,6 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `config-set` | config nesnesi (veya `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | şifreleme için `age` anahtar çiftini üretir |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell yedeği) |
-| `label` | `{package,user?}` | `{ok,label}` (gerçek yerelleştirilmiş uygulama adı, bağlamsız) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, paket+`vc` başına önbelleklenir) |
 | `backup` | aşağıya bakın | `{ok,opid}` (ayrık) |
 | `restore` | aşağıya bakın | `{ok,opid}` (ayrık) |
@@ -85,7 +84,9 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `list-ops` | `{}` | `{ok,ops:[...]}` (yeniden bağlandıktan sonra yeniden eklenir) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | uygulama listesi / toplu base64 simgeler |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = üst veri mühürlüdür, `locked` = şifreli ve bu cihaz listeleme saplamasını bile okuyamaz, örn. başka bir cihazdan gelen bir yedek, yine de parolayla geri yüklenir, `keystore_secrets` = uygulama, hiçbir yedeğin taşıyamayacağı bir Android KeyStore anahtarının arkasında sırlar tutar, `keystore_backend` = yedekleme sırasındaki KeyStore/KeyMint arka ucu imzası) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` Apps sekmesi rozeti ve filtresi için paket başına en yeni versionCode haritasını, tam bir `list-backups` maliyeti olmadan hızlıca verir, bir mirror (dizin adında versionCode yok) `0` ile eşlenir ve arayüz bunu yedeklenmiş olarak değerlendirir, asla eski bir sürüm olarak değil |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` bir yedeğin özel adını (`note`) ve serbest `tags` değerini ayarlar veya temizler, yedekle birlikte taşınan bir yardımcı dosyada saklanır, `list-backups` üzerinden aranabilir. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` bir yedeği sabitler veya sabitlemesini kaldırır, böylece saklama (`prune`) onu asla silmez, yedek dizininde dışa/içe aktarmada onunla birlikte taşınan bir `.pinned` işaretçisidir, `note-set` ile aynı ref korumaları (bir VDBackup deposu altında olmalı, dizin dışına çıkış yok) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` cihazın Android kullanıcıları (çoklu kullanıcı). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` bir yolun alt dizinleri (dosya/klasör seçici), bir dosya seçen girişler için dosyaları da listelemek üzere `files:true` geçirin. |
 | `make-dir` | `{path, name}` | `{ok,path}` bir depolama yolunda bir alt klasör oluşturur (seçicinin Yeni klasör eylemi), depolamayla sınırlı, eğik çizgi içeren bir adı reddeder. |
@@ -94,14 +95,20 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `backup-info` | `{ref}` | `{ok,...}` bir yedeğin tüm ayrıntıları (sürüm, kurulum kaynağı, durum, tarih, mod, boyut, öğeler, izin sayıları, cihaz), şifrelenmiş bir yedek için yalnızca saplama düzeyindeki alanlarla `encrypted:true` döndürür (tam ayrıntı mühürlüdür ve geri yüklemede, parolayla görülür) |
 | `keystore-info` | `{}` | `{ok,backend}` etkin KeyStore/KeyMint arka ucu imzası (örn. `teesim:77+trickystore` veya `stock`). Arka ucu değiştirmek, eskisi altında üretilen her anahtarı geçersiz kılar, bu yüzden KeyStore tabanlı sırları olan uygulamaların (oturumların) oturumu kapatılır, bunu, kullanıcıya o sırların neye bağlı olduğunu göstermek için kullanın. |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifestten base64 PNG (uygulama kaldırıldığında da çalışır) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` toplu `backup-icon`, `""` = simge yok, bilinmeyen ref'ler dışarıda bırakılır |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref, backups dizininin altında olmalıdır) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` bir paketin en yeni N tanesini tutar |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (ayrık) her yerel Full yedeği, yazma sırasında kaydettiği sağlama toplamlarına karşı yeniden denetler: düz metin bir yedek arşiv başına tamamen yeniden karmalanır, şifreli bir yedek (parola olmadan) varlık, boş olmayan arşivler ve `manifest.full.age` için denetlenir. Salt okunur, her zaman başarıyla biter, sayım `sweep_result.json` içine düşer, onu `sweep-result` ile okuyun |
+| `sweep-result` | `{}` | `{ok,result}` son bütünlük taramasının sayımı (`{checked,ok,failed:[{package,backup,problem}]}`) veya hiç çalışmadıysa `result:null` |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` denetim günlüğü, en yeni önce |
 | `log-export` | `{user?}` | `{ok:true,path}` (yedek dizini altında yazılmış bir `.txt` dosyasının mutlak yolu) veya `{ok:false,code:"ERR_LOG_EXPORT"}`. Etkinlik günlüğünü (`audit.jsonl`) artı kısa bir yapı/cihaz başlığını, bir hata raporuna eklenebilmesi için kullanıcıya görünür tek bir metin dosyasına yazar. Ayrık değildir, hemen döner. |
+| `log-clear` | `{}` | `{ok,cleared}` etkinlik günlüğünü (`audit.jsonl`) siler, temizlemeyi ve ne zaman yapıldığını kaydeden tek bir damga tutar, böylece temizleme işleminin kendisi denetlenebilir |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` sistem genelinde yedek (ayrık) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (yeniden başlatma gerekir, `confirm` buna kapı tutar) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (ayrık) özel bir yedeğin `sms`/`calls`/`calendar` yan dosyalarının canlı sağlayıcılara `content insert` yoluyla cihazlar arası BİRLEŞTİRİLMESİ, eklemeli olduğu için satırları çoğaltabilir, metni bir satır sonu içeren bir satır atlanır ve sayılır (asla sessizce kaybolmaz), `contacts` ve `rcs` desteklenmez ve böyle bildirilir, kategori başına sayım `import_result.json` içine düşer, onu `import-result` ile okuyun |
+| `import-result` | `{}` | `{ok,result}` son cihazlar arası special-import sayımı (`{imported:[{category,status,count,skipped}]}`) veya hiç çalışmadıysa `result:null` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` herhangi bir mutlak yolu `tar.zst`+`manifest.json` olarak `.paths/` altında yedekler (ayrık) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` bir yol yedeğini orijinal konumuna geri yükler (`confirm` buna kapı tutar, ayrık) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb ağacının bir tembel seviyesi (varsayılan `/data/adb`), seçici için. |
@@ -129,6 +136,8 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | yandan yüklenen bir APK dosyasını önce kurmadan doğrudan sistem uygulaması olarak bağlar (`splits`, temelin yanında bağlanan split-APK yollarının bir dizisidir, `force:true` mevcut bir bağlamayı değiştirir, aksi halde `by` ve `sub` ile `ERR_ALREADY_MOUNTED` döndürür) (pm-install yok, /data girişi yok), yeni bir bağlama hiçbir kurulum kaynağı kaydetmez, bu yüzden yerleşik görünür, `priv:true` onu `/system/priv-app`'ten sunar ama privapp-permissions izin listesini otomatik oluşturMAZ (paket önce kurulmaz), bağlama klasörü verildiğinde `package` ile, yoksa APK temel adıyla adlandırılır. `{ok,folder,location,live,reboot_needed,hide_hint}` döndürür, `hide_hint`, UI'den yeni sistem uygulamasını HMA-OSS ile ve bağlama yolunu SUSFS ile gizlemeyi önermesini ister |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` bir uygulamanın canlı kurulum kaynağı ve bir ele veren işaret olup olmadığı (hâlâ bir mağaza yükleyicisi taşıyan bir sistem uygulaması), salt okunur, her kullanıcı için aynı |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` kurulu bir uygulamanın kayıtlı kurulum kaynağını ayarlar veya temizler (detached). `clear` onu bir sistem uygulaması gibi gösterir, `store` yükleyiciyi ve başlatan paketi Play Store'a ayarlar. Sistem paket veritabanı önce yedeklenir, yeniden başlatmadan sonra geçerli olur |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` kurulum zamanı doğrulayıcı ayarlarının salt okunur raporu, eski `package_verifier_enable` düğmesi mevcut olduğunda ve `1` olmadığında `is_tell` true olur (daha eski bir yapının bırakabileceği bir doğruluk ipucu), stok-yok durumuna temizlenebilir |
+| `verifier-clean` | `{}` | `{ok,cleaned}` yalnızca kullanıcı tarafından tetiklenir (asla otomatik değil): kalıntı eski `package_verifier_enable` ayarını siler, böylece stok-yok durumuna döner, modern düğmelere dokunulmaz |
 | `companion-status` / `companion-install` | `{}` | Google Drive eşlikçi durumu / istek üzerine kurulum |
 | `telegram-check` | `{}` | Telegram oturum durumu (`user` null = oturum açılmamış) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram girişi, hesapta 2FA varsa ve `password` yoksa `sign-in` `2FA_REQUIRED` döndürür |
@@ -139,6 +148,10 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` bir rclone hedefinde yalnızca-uzakta saklanan Full yedekler (`dest` hedef id'sidir, `rref` ise `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` yalnızca-uzakta saklanan bir rclone yedeğini yerel depolamaya indirir (detached), sonra normal `restore` akışıyla geri yüklenir |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` bir rclone uzak biriminden bir yedeği siler, `rref` tam olarak `<pkg>/<ts_vc>` olmalıdır |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` bu aracın bir restic hedefinde oluşturduğu restic anlık görüntüleri (`dest` hedef kimliğidir, `snapshot` restic kısa kimliğidir, `package` anlık görüntünün paket başına etiketinden gelir). WebUI bunları rclone ve Drive listeleriyle birleştirir |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` bir Google Drive hedefinde (eşlikçi uygulama aracılığıyla) saklanan Full yedekler, `rref` `<pkg>/<ts_vc>` değeridir ve `folder`, `gdrive-pull`/`gdrive-delete` komutlarının aldığı Drive klasör kimliğidir, ya da `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (ayrık) yalnızca Drive'da bulunan bir yedeği yerel depolamaya indirir (`rref` `<pkg>/<ts_vc>` değeridir, `folder` `gdrive-list` tarafından verilen Drive klasör kimliğidir), ardından normal `restore` akışıyla geri yükler |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` bir Google Drive hedefinden bir yedeği Drive `folder` kimliğine göre siler |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | hedef yönetimi |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone uzak yönetimi (bir `type:"rclone"` hedefinin işaret ettiği `rclone.conf` girdisini oluşturur), `backend` herhangi bir rclone backend'i olabilir, whitelist yok |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (motor, telefon tarayıcısını o onay URL'sine bir Android VIEW intent ile zaten açtı) veya `{ok:false,code:"ERR_AUTHORIZE"}`. Cihaz üzerinde OAuth için yerel bir geri çağırma sunucusunda (`127.0.0.1:53682`) `rclone authorize <backend>` çalıştırır. |
@@ -156,6 +169,10 @@ dosyalarla gelir, bu yüzden kurulduktan sonra yerel yedekleme/geri yükleme iç
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) dışa aktarılmış bir yapılandırma dosyasını bu cihaza geri birleştirir (asla körlemesine üzerine yazmaz). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` içe aktarmak için mevcut şifreli yapılandırma dosyalarını listeler. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` kayıtlı uzak parolaları ve cihaz şifreleme anahtarını kaldırır, hedefler, işler ve yedekler kalır. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` kapsamlı yıkıcı kendini sıfırlama (WebUI bunu açık bir onayın arkasına alır): `backups:true` her VDBackup korumalı yedek kökünü siler, `config:true` bu modülün kendi yapılandırmasını, hedeflerini, işlerini, anahtarlarını ve kimlik bilgilerini temizler, `reset` neyin temizlendiğini adlandırır, modülün veya bir bulut uzak biriminin dışında hiçbir şeye asla dokunmaz |
+| `pass-set-global` | `{password}` | `{ok,set}` genel varsayılan yedekleme parolasını saklar (veya boş bir `password` ile temizler), yalnızca root ve yalnızca yazılır, değer asla döndürülmez, `set` artık birinin saklanıp saklanmadığını söyler |
+| `pass-set-app` | `{package,password}` | `{ok,set}` uygulama başına varsayılan bir parolayı saklar veya temizler (boş `password` temizler), açık bir parola verilmediğinde o paket için kullanılır |
+| `pass-status` | `{package?}` | `{ok,global,app}` genel bir varsayılan parolanın saklanıp saklanmadığı ve `package` verildiğinde o uygulamanın kendine ait bir parolası olup olmadığı, yalnızca boole değerleri, asla parolanın kendisi değil |
 | `log-prune` | `{}` | `{ok}` çoktan bitmiş işlem günlüklerini budar, denetim izini sınırlar ve eski simgeleri temizler (önyükleme hizmeti bunu çağırır). |
 | `sanitize` | `{}` | `{ok}` yedek klasörlerinin görünürlüğünü (0755) her Android kullanıcısında yeniden uygular, böylece bir dosya yöneticisi, ham bir root kopyasının veya v1.03.2 öncesi bir yedeğin yalnızca sahibine erişilebilir bıraktığı klasörleri açabilir. |
 | `boot-sweep` | `{}` | `{ok,reaped}` kesintiye uğramış veya zorla sonlandırılmış bir yedekten kalanları toplar (önyükleme hizmeti bunu çağırır), başarısız olan veya iptal edilen bir yedek zaten kendi worker'ı tarafından temizlenir. |
@@ -195,7 +212,7 @@ içerir.
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

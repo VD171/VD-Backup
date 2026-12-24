@@ -43,7 +43,7 @@ ställe, med inget att "tillåta".
 - [4. Rundturen i WebUI](#4-rundturen-i-webui)
 - [5. Göra en säkerhetskopia](#5-göra-en-säkerhetskopia)
   - [5.1 Välja vad som ska säkerhetskopieras](#51-välja-vad-som-ska-säkerhetskopieras)
-  - [5.2 Backup-lägen: Full, Snapshot, Mirror](#52-backup-lägen-full-snapshot-mirror)
+  - [5.2 Backup-lägen: Full, Snapshot, Mirror, Differentiell](#52-backup-lägen-full-snapshot-mirror-differentiell)
   - [5.3 Komprimering](#53-komprimering)
   - [5.4 Kryptering](#54-kryptering)
   - [5.5 Verifiera och dry-run](#55-verifiera-och-dry-run)
@@ -52,6 +52,8 @@ ställe, med inget att "tillåta".
   - [5.8 Systemfiler (/data/adb)](#58-systemfiler-dataadb)
   - [5.9 Appens hemligheter bundna till enheten (KeyStore)](#59-appens-hemligheter-bundna-till-enheten-keystore)
   - [5.10 KeyStore-valv (avancerat)](#510-keystore-valv-avancerat)
+  - [5.11 Kontrollera lagrade säkerhetskopior för korruption (integritetssvepning)](#511-kontrollera-lagrade-säkerhetskopior-för-korruption-integritetssvepning)
+  - [5.12 Importera särskilda data till en annan enhet](#512-importera-särskilda-data-till-en-annan-enhet)
 - [6. Återställa en säkerhetskopia](#6-återställa-en-säkerhetskopia)
 - [7. Destinationer: lokal och fjärr](#7-destinationer-lokal-och-fjärr)
   - [7.1 Säkerhetskopiera dina inställningar](#71-säkerhetskopiera-dina-inställningar)
@@ -235,9 +237,9 @@ stora OBB/media-objekten.
 VDBackup bevarar också de saker som gör en återställning trogen: SELinux-kontexter,
 uid/gid-ägande, fillägen, utökade attribut (xattr) och förmågor.
 
-### 5.2 Backup-lägen: Full, Snapshot, Mirror
+### 5.2 Backup-lägen: Full, Snapshot, Mirror, Differentiell
 
-VDBackup erbjuder tre lägen. WebUI förväljer **Fullständig**, vilket är det rätta valet
+VDBackup erbjuder fyra lägen. WebUI förväljer **Fullständig**, vilket är det rätta valet
 för de flesta.
 
 - **Fullständig**: en komplett, fristående, portabel säkerhetskopia skriven som `tar.zst` (eller
@@ -253,6 +255,11 @@ för de flesta.
   nu (ändrade filer kopieras, borttagna filer raderas på destinationen). Bäst
   för: en snabb, alltid-aktuell kopia, till exempel till en moln-fjärrplats. Observera att APK:n
   fortfarande lagras komprimerad även i en mirror, aldrig rå.
+- **Differentiell**: endast det som ändrats sedan den senaste **Fullständiga** lokala säkerhetskopian,
+  skriven som en vanlig `tar` som öppnas på en PC utan restic. En återställning lägger först ner
+  bas-Fullständiga och tillämpar sedan den differentiella ovanpå. Bäst för: en snabb, liten påfyllning
+  mellan Fullständiga säkerhetskopior. Tillgänglig för lokala, okrypterade säkerhetskopior (den behöver
+  bas-Fullständiga och dess ändringsindex närvarande).
 
 ### 5.3 Komprimering
 
@@ -274,8 +281,7 @@ Kryptering är **valfri** och portabel. VDBackup krypterar med **age** med en
 lösenfras (scrypt), som valdes specifikt för portabilitet: vilket standard-
 `age`-verktyg som helst på vilket operativsystem som helst kan dekryptera din säkerhetskopia med bara lösenfrasen.
 Kryptering är **aldrig** bunden till din enhets hårdvarunycklar, så en krypterad säkerhetskopia
-återställs på en annan enhet och öppnas på en PC. (Ett kompatibelt AES-256-zip-läge är också
-tillgängligt för krypterade arkiv som du vill öppna med ett dubbelklick och ett lösenord.)
+återställs på en annan enhet och öppnas på en PC.
 
 När en säkerhetskopia är krypterad är dess **metadata också förseglad**, behörigheterna, appens
 etikett, filstorlekarna och fillistan är alla krypterade, så den som bara kommer över filerna (en
@@ -405,6 +411,31 @@ Avsnitt 5.9 förklarar varför KeyStore-bundna inloggningar inte överlever en v
 - **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter datum. Stäng av detta i Inställningar om du föredrar det. Det är lätt (deduplicerat, behåll-senaste-N).
 
 Detta är samma säkerhetsdoktrin som VDBackup redan tillämpar på de andra känsliga systemfiler den redigerar: en byte-exakt säkerhetskopia av `settings_ssaid.xml` och av `packages.xml` skrivs **före** varje ändring, och behålls, så att dessa redigeringar också är reversibla.
+
+### 5.11 Kontrollera lagrade säkerhetskopior för korruption (integritetssvepning)
+
+En säkerhetskopia hjälper bara om den fortfarande är intakt när du behöver den. Inställningar har en
+**integritetssvepning**-knapp som kontrollerar varje lokal säkerhetskopia på nytt mot de kontrollsummor
+VDBackup registrerade när var och en skrevs, så att tyst korruption av en lagrad säkerhetskopia, bit-röta
+eller en disk som fylldes mitt i en kopiering, fångas nu i stället för i det ögonblick då du försöker
+återställa. En säkerhetskopia i klartext **omhashas** helt arkiv för arkiv, en krypterad säkerhetskopia
+kan inte hashas utan sin lösenfras, så den kontrolleras för en komplett uppsättning närvarande,
+icke-tomma arkiv och sin förseglade `manifest.full.age`. Svepningen körs i bakgrunden och avslutas
+alltid, den rapporterar hur många säkerhetskopior som kontrollerades, hur många som godkändes, och
+listar alla som misslyckades med filen som inte matchade, så att du kan radera och göra om en dålig.
+
+### 5.12 Importera särskilda data till en annan enhet
+
+En särskild säkerhetskopia (avsnitt 5.6) skriver portabla följefiler `sms`, `calls` och `calendar` som
+du kan ta med till en annan telefon. **Import** slår samman de följefilerna med den nya enhetens
+levande meddelanden, samtalslogg och kalender via Android-providrarna, så att du flyttar dina sms,
+samtalshistorik och händelser mellan enheter. Importen är **additiv**: den lägger till rader snarare
+än att ersätta dem, så att köra den mot data du redan har kan skapa dubbletter, WebUI säger det innan
+du börjar. En rad vars text innehåller en radbrytning kan inte importeras på detta sätt, den hoppas
+över och räknas, tappas aldrig i tysthet, och resultatet talar om för dig hur många av varje kategori
+som kom in och hur många som hoppades över. **Kontakter och RCS stöds inte** av importen mellan enheter
+(kontakter behöver länkade raw-contact- och data-rader, RCS har inget import-API), och rapporteras som
+inte stödda.
 
 ## 6. Återställa en säkerhetskopia
 

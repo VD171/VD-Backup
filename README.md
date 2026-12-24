@@ -79,10 +79,11 @@ import existing Neo-Backup and Android-DataBackup backups so you can move over.
   (`/data/user_de`), external data (`Android/data`), OBB, media.
 - **System/special data:** permissions, AppOps, and (opt-in) SSAID, where root allows.
 - **Backup modes:** **Full** (portable `tar.zst`), **Snapshot** (incremental +
-  versioned, via `restic`) and **Mirror** (1:1 sync, via `rclone`/`rsync`).
+  versioned, via `restic`) **Mirror** (1:1 sync, via `rclone`/`rsync`) and **Differential** (only what
+  changed since the last Full, as a plain `tar`).
 - **Faithful preservation:** SELinux contexts, uid/gid, modes, xattr and capabilities.
 - **Compression:** none / lz4 / zstd / gzip (gzip = "compatibility mode", opens anywhere).
-- **Encryption:** optional and portable (`age` + passphrase, or AES-256 zip), never
+- **Encryption:** optional and portable (`age` + passphrase), never
   tied to device hardware, so a backup restores on another device or opens on a PC.
   An encrypted backup also seals its metadata (permissions, app label, the file list),
   so the files alone give nothing away, while the WebUI still lists it instantly.
@@ -95,10 +96,17 @@ import existing Neo-Backup and Android-DataBackup backups so you can move over.
   several backups and restore them all at once, delete backups and keep an activity/audit
   log of every destructive action.
 - **Special backups:** messages (SMS/MMS/RCS), contacts and call log, Wi-Fi and Bluetooth,
-  with an optional portable JSON export you can open on a PC.
+  calendar, wallpaper, private DNS and (opt-in) the full system settings, with an optional
+  portable JSON export of messages, call log and calendar you can open on a PC.
 - **System files (`/data/adb`):** back up the root environment itself (modules, their data
   and configs) all of it or a subtree you pick from a file tree, with every file restored to
   its original owner and SELinux context so root keeps working. Advanced, only what you choose.
+- **KeyStore-backed secrets:** detects apps whose logins live behind an Android KeyStore key
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, or any app that owns a key),
+  flags them before and after a backup and warns that the key itself cannot be backed up, so
+  you may need to sign in again. An advanced **KeyStore vault** can snapshot and restore the
+  device keystore on the **same software KeyMint backend** (TEESimulator, OhMyKeymint,
+  TrickyStore), with automatic known-good safeguards at boot.
 - **Scheduling + automation:** recurring **backup or restore** jobs targeting one app, a
   set, or all apps, for one or more Android users (a work profile included), with keep-N
   pruning, plus opt-in auto-backup on install/update and an excluded-apps list.
@@ -155,14 +163,14 @@ passphrase is what guards an encrypted backup. Report a vulnerability per
 
 ## Build
 
-The module is shell + WebUI plus per-ABI static binaries (`tar`, `zstd`, `lz4`,
+The module is shell + WebUI plus per-ABI static binaries (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) built for `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the CI workflows.
 
 ## Portability
 
 Your backups are **not locked into this module**. Everything uses standard formats
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) that open on Windows, macOS and
+(`tar`, `gzip`, `zstd`, `age`, `restic`) that open on Windows, macOS and
 Linux with common tools or file managers. Every encrypted backup ships with a
 **RECOVERY** note containing the exact commands to decrypt and extract on a PC.
 

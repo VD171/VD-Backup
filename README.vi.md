@@ -79,10 +79,11 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   (`/data/user_de`), dữ liệu bên ngoài (`Android/data`), OBB, phương tiện.
 - **Dữ liệu hệ thống/đặc biệt:** quyền, AppOps và (tùy chọn bật) SSAID, trong phạm vi root cho phép.
 - **Chế độ sao lưu:** **Đầy đủ** (`tar.zst` khả chuyển), **Ảnh chụp** (tăng dần +
-  có phiên bản, qua `restic`) và **Phản chiếu** (đồng bộ 1:1, qua `rclone`/`rsync`).
+  có phiên bản, qua `restic`), **Phản chiếu** (đồng bộ 1:1, qua `rclone`/`rsync`) và **Khác biệt** (chỉ
+  những gì đã thay đổi kể từ bản Đầy đủ gần nhất, dưới dạng một `tar` thuần).
 - **Bảo toàn trung thực:** ngữ cảnh SELinux, uid/gid, chế độ, xattr và capabilities.
 - **Nén:** none / lz4 / zstd / gzip (gzip = "chế độ tương thích", mở được ở mọi nơi).
-- **Mã hóa:** tùy chọn và khả chuyển (`age` + cụm mật khẩu, hoặc zip AES-256), không bao giờ
+- **Mã hóa:** tùy chọn và khả chuyển (`age` + cụm mật khẩu), không bao giờ
   gắn với phần cứng của thiết bị, nên một bản sao lưu có thể khôi phục trên thiết bị khác hoặc mở trên PC.
   Một bản sao lưu đã mã hóa cũng niêm phong siêu dữ liệu của nó (quyền, nhãn ứng dụng, danh sách tập tin), nên chỉ riêng các tập tin chẳng để lộ gì, trong khi WebUI vẫn liệt kê nó tức thì.
 - **Đích đến:** cục bộ, SFTP, SCP, SMB, WebDAV, FTP, S3 và hơn 70 loại khác (`rclone`), cùng với
@@ -94,11 +95,18 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   hoặc chọn nhiều bản sao lưu và khôi phục tất cả cùng một lúc, xóa các bản sao lưu và giữ một
   nhật ký hoạt động/kiểm toán cho mọi hành động phá hủy.
 - **Sao lưu đặc biệt:** tin nhắn (SMS/MMS/RCS), danh bạ và nhật ký cuộc gọi, Wi-Fi và Bluetooth,
-  với một bản xuất JSON khả chuyển tùy chọn mà bạn có thể mở trên PC.
+  lịch, hình nền, DNS riêng tư và (tùy chọn bật) toàn bộ cài đặt hệ thống, với một bản xuất JSON
+  khả chuyển tùy chọn của tin nhắn, nhật ký cuộc gọi và lịch mà bạn có thể mở trên PC.
 - **Tệp hệ thống (`/data/adb`):** sao lưu chính môi trường root (các mô-đun, dữ liệu và cấu hình
   của chúng) toàn bộ hoặc một cây con mà bạn chọn từ một cây tệp, với mỗi tệp được khôi phục về
   chủ sở hữu và ngữ cảnh SELinux ban đầu của nó để root vẫn hoạt động. Nâng cao, chỉ những gì bạn
   chọn.
+- **Bí mật dựa trên KeyStore:** phát hiện các ứng dụng có phần đăng nhập nằm sau một khóa Android
+  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, hoặc bất kỳ ứng dụng nào
+  sở hữu một khóa), đánh dấu chúng trước và sau một bản sao lưu và cảnh báo rằng chính khóa đó
+  không thể sao lưu được, nên bạn có thể phải đăng nhập lại. Một **kho KeyStore** nâng cao có thể
+  chụp ảnh và khôi phục keystore của thiết bị trên **cùng một backend KeyMint phần mềm**
+  (TEESimulator, OhMyKeymint, TrickyStore), kèm các bản bảo vệ đã-biết-tốt tự động khi khởi động.
 - **Lập lịch + tự động hóa:** các tác vụ **sao lưu hoặc khôi phục** định kỳ nhắm tới một ứng
   dụng, một tập hợp, hoặc tất cả ứng dụng, cho một hoặc nhiều người dùng Android (bao gồm cả một hồ sơ công việc), với việc tỉa bớt theo kiểu keep-N, cùng với tự động
   sao lưu opt-in khi cài đặt/cập nhật và một danh sách ứng dụng loại trừ.
@@ -137,14 +145,14 @@ VDBackup chạy với quyền root và xử lý dữ liệu ứng dụng của b
 
 ## Xây dựng (Build)
 
-Mô-đun gồm shell + WebUI cộng với các tệp nhị phân tĩnh theo từng ABI (`tar`, `zstd`, `lz4`,
+Mô-đun gồm shell + WebUI cộng với các tệp nhị phân tĩnh theo từng ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) được xây dựng cho `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Xem [CONTRIBUTING.md](CONTRIBUTING.md) và các quy trình CI.
 
 ## Tính khả chuyển
 
 Các bản sao lưu của bạn **không bị khóa vào mô-đun này**. Mọi thứ đều dùng các định dạng tiêu chuẩn
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) mở được trên Windows, macOS và Linux bằng các công
+(`tar`, `gzip`, `zstd`, `age`, `restic`) mở được trên Windows, macOS và Linux bằng các công
 cụ thông dụng hoặc trình quản lý tệp. Mỗi bản sao lưu được mã hóa đều kèm một ghi chú **RECOVERY**
 chứa các lệnh chính xác để giải mã và giải nén trên PC.
 

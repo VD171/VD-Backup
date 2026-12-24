@@ -83,7 +83,7 @@ Los asistentes y agentes de IA son colaboradores de primera clase aquí, no una 
 ## Internacionalización (i18n)
 
 - Las cadenas de la UI viven en `module/webroot/lang/`. El inglés es el fallback canónico
-  (`en.js` + `en.json`), los otros 20 idiomas son `<code>.json`.
+  (`en.js` + `en.json`), los otros 21 idiomas son `<code>.json`.
 - Para añadir o cambiar una cadena: edita `en.js` **y** `en.json`, luego actualiza cada
   `<code>.json`. Tocar una etiqueta visible significa actualizar **todos** los archivos de idioma y
   **todos** los `README.<code>.md`.

@@ -43,7 +43,7 @@ place, with nothing to "allow".
 - [4. The WebUI tour](#4-the-webui-tour)
 - [5. Making a backup](#5-making-a-backup)
   - [5.1 Choosing what to back up](#51-choosing-what-to-back-up)
-  - [5.2 Backup modes: Full, Snapshot, Mirror](#52-backup-modes-full-snapshot-mirror)
+  - [5.2 Backup modes: Full, Snapshot, Mirror, Differential](#52-backup-modes-full-snapshot-mirror-differential)
   - [5.3 Compression](#53-compression)
   - [5.4 Encryption](#54-encryption)
   - [5.5 Verify and dry-run](#55-verify-and-dry-run)
@@ -52,6 +52,8 @@ place, with nothing to "allow".
   - [5.8 System files (/data/adb)](#58-system-files-dataadb)
   - [5.9 App secrets tied to the device (KeyStore)](#59-app-secrets-tied-to-the-device-keystore)
   - [5.10 KeyStore vault (advanced)](#510-keystore-vault-advanced)
+  - [5.11 Checking stored backups for corruption (integrity sweep)](#511-checking-stored-backups-for-corruption-integrity-sweep)
+  - [5.12 Importing special data onto another device](#512-importing-special-data-onto-another-device)
 - [6. Restoring a backup](#6-restoring-a-backup)
 - [7. Destinations: local and remote](#7-destinations-local-and-remote)
   - [7.1 Backing up your settings](#71-backing-up-your-settings)
@@ -241,9 +243,9 @@ large OBB/media items.
 VDBackup also preserves the things that make a restore faithful: SELinux contexts,
 uid/gid ownership, file modes, extended attributes (xattr) and capabilities.
 
-### 5.2 Backup modes: Full, Snapshot, Mirror
+### 5.2 Backup modes: Full, Snapshot, Mirror, Differential
 
-VDBackup offers three modes. The WebUI pre-selects **Full**, which is the right choice
+VDBackup offers four modes. The WebUI pre-selects **Full**, which is the right choice
 for most people.
 
 - **Full**: a complete, self-contained, portable backup written as `tar.zst` (or
@@ -259,6 +261,11 @@ for most people.
   now (changed files are copied, removed files are deleted on the destination). Best
   for: a fast, always-current copy, for example to a cloud remote. Note that the APK
   is still stored compressed even in a mirror, never raw.
+- **Differential**: only what changed since the last **Full** local backup, written
+  as a plain `tar` that opens on a PC without restic. A restore lays down the base
+  Full first, then applies the differential on top. Best for: a quick, small top-up
+  between Full backups. Available for local, unencrypted backups (it needs the base
+  Full and its change-index present).
 
 ### 5.3 Compression
 
@@ -280,8 +287,7 @@ Encryption is **optional** and portable. VDBackup encrypts with **age** using a
 passphrase (scrypt), which was chosen specifically for portability: any standard
 `age` tool on any operating system can decrypt your backup with just the passphrase.
 Encryption is **never** tied to your device's hardware keys, so an encrypted backup
-restores on another device and opens on a PC. (A compatible AES-256 zip mode is also
-available for encrypted archives you want to open with a double-click and a password.)
+restores on another device and opens on a PC.
 
 When a backup is encrypted, its **metadata is sealed too**, the permissions, the app
 label, the file sizes and the file list are all encrypted, so anyone who only gets hold
@@ -441,6 +447,31 @@ with /data/adb.
 This is the same safety doctrine VDBackup already applies to the other sensitive system files it edits:
 a byte-exact backup copy of `settings_ssaid.xml` and of `packages.xml` is written **before** any change,
 and kept, so those edits are reversible too.
+
+### 5.11 Checking stored backups for corruption (integrity sweep)
+
+A backup only helps if it is still intact when you need it. Settings has an **integrity
+sweep** button that re-checks every local backup against the checksums VDBackup recorded
+when each one was written, so silent corruption of a stored backup, bit rot or a disk that
+filled up mid-copy, is caught now rather than at the moment you try to restore. A plaintext
+backup is fully **re-hashed** archive by archive, an encrypted backup cannot be hashed
+without its passphrase, so it is checked for a complete set of present, non-empty archives
+and its sealed `manifest.full.age`. The sweep runs in the background and always finishes, it
+reports how many backups were checked, how many passed, and lists any that failed with the
+file that did not match, so you can delete and re-make a bad one.
+
+### 5.12 Importing special data onto another device
+
+A special backup (section 5.6) writes portable `sms`, `calls` and `calendar` sidecars that
+you can carry to another phone. **Import** merges those sidecars into the new device's live
+messages, call log and calendar through the Android providers, so you move your texts, call
+history and events across devices. The import is **additive**: it adds rows rather than
+replacing them, so running it against data you already have can create duplicates, the WebUI
+says so before you start. A row whose text contains a line break cannot be imported this way,
+it is skipped and counted, never dropped silently, and the result tells you how many of each
+category came in and how many were skipped. **Contacts and RCS are not supported** by the
+cross-device import (contacts need linked raw-contact and data rows, RCS has no import API),
+and are reported as unsupported.
 
 ## 6. Restoring a backup
 

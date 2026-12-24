@@ -83,7 +83,7 @@ Les assistants et agents IA sont des contributeurs de premier plan ici, pas une 
 ## Internationalisation (i18n)
 
 - Les chaînes de l'UI résident dans `module/webroot/lang/`. L'anglais est le repli canonique
-  (`en.js` + `en.json`), les 20 autres langues sont `<code>.json`.
+  (`en.js` + `en.json`), les 21 autres langues sont `<code>.json`.
 - Pour ajouter ou modifier une chaîne : éditez `en.js` **et** `en.json`, puis mettez à jour chaque
   `<code>.json`. Toucher un libellé visible implique de mettre à jour **tous** les fichiers de langue et
   **tous** les `README.<code>.md`.

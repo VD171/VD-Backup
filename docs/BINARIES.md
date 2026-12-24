@@ -52,12 +52,13 @@ from, and how to verify that nothing opaque was slipped in.
 
 | Artifact | Source | How it is built |
 |---|---|---|
-| `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + their `lib/` closure | Official **Termux** apt repo (`packages.termux.dev/apt`), official `.deb` packages | `.github/scripts/build_bin.sh` downloads the `.deb` files + their transitive dependencies, extracts them, and copies the binaries plus only the shared libraries each one needs |
+| `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + their `lib/` closure | Official **Termux** apt repo (`packages.termux.dev/apt`), official `.deb` packages | `.github/scripts/build_bin.sh` downloads the `.deb` files + their transitive dependencies, extracts them, and copies the binaries plus only the shared libraries each one needs |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX converter fallback) | **rhythmcache/android-xml-converter** GitHub release (`ABX_RELEASE`, static ELF) | downloaded from the pinned release by `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (Telegram object-store CLI) | **VictorGabriel7Dev/mtproto-store** GitHub release (static Go binary, per-ABI asset) | downloaded from the latest release (pinned fallback `MTPROTO_FALLBACK` when the API is unreachable) by `build_bin.sh`, with its own `PROVENANCE.json` entry |
 | `companion.apk` (optional Google Drive companion) | **This repository**, `companion/` (Gradle/Kotlin) | built from source by CI and signed with the project key, not a prebuilt blob |
 | `vdbackup_helper.dex` (framework helper) | **This repository**, `dex/src/` (Java) | compiled from source by CI with `javac` + `d8` |
 
-Only the first two rows are prebuilt third-party binaries, the last two are built from
+The first three rows are prebuilt third-party binaries, the last two are built from
 source that lives in this repository and can be read and rebuilt.
 
 > **Full vs lite editions.** The lite editions omit only `rclone` and `restic` (the

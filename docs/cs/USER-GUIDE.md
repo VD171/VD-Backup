@@ -43,7 +43,7 @@ místě, bez čehokoli, co by bylo potřeba "povolit".
 - [4. Prohlídka WebUI](#4-prohlídka-webui)
 - [5. Vytvoření zálohy](#5-vytvoření-zálohy)
   - [5.1 Výběr toho, co zálohovat](#51-výběr-toho-co-zálohovat)
-  - [5.2 Režimy zálohy: Full, Snapshot, Mirror](#52-režimy-zálohy-full-snapshot-mirror)
+  - [5.2 Režimy zálohy: Full, Snapshot, Mirror, Differential](#52-režimy-zálohy-full-snapshot-mirror-differential)
   - [5.3 Komprese](#53-komprese)
   - [5.4 Šifrování](#54-šifrování)
   - [5.5 Verify a dry-run](#55-verify-a-dry-run)
@@ -52,6 +52,8 @@ místě, bez čehokoli, co by bylo potřeba "povolit".
   - [5.8 Systémové soubory (/data/adb)](#58-systémové-soubory-dataadb)
   - [5.9 Tajemství aplikací vázaná na zařízení (KeyStore)](#59-tajemství-aplikací-vázaná-na-zařízení-keystore)
   - [5.10 Trezor KeyStore (pokročilé)](#510-trezor-keystore-pokročilé)
+  - [5.11 Kontrola uložených záloh na poškození (kontrola integrity)](#511-kontrola-uložených-záloh-na-poškození-kontrola-integrity)
+  - [5.12 Import speciálních dat do jiného zařízení](#512-import-speciálních-dat-do-jiného-zařízení)
 - [6. Obnova zálohy](#6-obnova-zálohy)
 - [7. Cíle: lokální a vzdálené](#7-cíle-lokální-a-vzdálené)
   - [7.1 Záloha vašich nastavení](#71-záloha-vašich-nastavení)
@@ -219,9 +221,9 @@ velké OBB/media položky.
 VDBackup také zachovává věci, které činí obnovu věrnou: SELinux kontexty,
 uid/gid vlastnictví, režimy souborů, rozšířené atributy (xattr) a capabilities.
 
-### 5.2 Režimy zálohy: Full, Snapshot, Mirror
+### 5.2 Režimy zálohy: Full, Snapshot, Mirror, Differential
 
-VDBackup nabízí tři režimy. WebUI předvybírá **Úplná**, což je správná volba
+VDBackup nabízí čtyři režimy. WebUI předvybírá **Úplná**, což je správná volba
 pro většinu lidí.
 
 - **Úplná**: úplná, soběstačná, přenosná záloha zapsaná jako `tar.zst` (nebo
@@ -237,6 +239,11 @@ pro většinu lidí.
   teď (změněné soubory jsou kopírovány, odebrané soubory jsou smazány v cíli). Nejlepší
   pro: rychlou, vždy aktuální kopii, například do cloudového remotu. Všimněte si, že APK
   je stále uloženo komprimované i v mirroru, nikdy surové.
+- **Rozdílová**: jen to, co se změnilo od poslední místní zálohy **Úplná**, zapsané jako
+  prostý `tar`, který se na PC otevře i bez restic. Obnova nejprve položí základní Úplnou
+  a poté na ni aplikuje rozdíl. Nejlepší pro: rychlé, malé doplnění mezi Úplnými zálohami.
+  K dispozici pro místní, nešifrované zálohy (potřebuje přítomnou základní Úplnou a její
+  index změn).
 
 ### 5.3 Komprese
 
@@ -258,8 +265,7 @@ Pokud nevyberete, VDBackup použije svůj nakonfigurovaný výchozí (zstd na ro
 passphrase (scrypt), což bylo zvoleno specificky pro přenositelnost: jakýkoli standardní
 `age` nástroj na jakémkoli operačním systému dokáže dešifrovat vaši zálohu jen s passphrase.
 Šifrování **nikdy** není vázáno na hardwarové klíče vašeho zařízení, takže šifrovaná záloha
-se obnoví na jiném zařízení a otevře se na PC. (K dispozici je také kompatibilní AES-256 zip režim
-pro šifrované archivy, které chcete otevřít dvojklikem a heslem.)
+se obnoví na jiném zařízení a otevře se na PC.
 
 Když je záloha šifrovaná, jsou **zapečetěná i její metadata**, oprávnění, název aplikace,
 velikosti souborů i seznam souborů jsou všechny šifrované, takže kdokoli, kdo získá pouze
@@ -399,6 +405,30 @@ snapshotem a vrátit zpět. To je **trezor KeyStore**, v pokročilé sekci spolu
 Je to stejná bezpečnostní doktrína, kterou VDBackup už uplatňuje na ostatní citlivé systémové soubory, jež
 upravuje: bajtově přesná záložní kopie `settings_ssaid.xml` a `packages.xml` se zapíše **před** jakoukoli
 změnou a uchová se, takže i tyto úpravy jsou vratné.
+
+### 5.11 Kontrola uložených záloh na poškození (kontrola integrity)
+
+Záloha pomůže jen tehdy, když je ve chvíli potřeby stále neporušená. Nastavení má tlačítko
+**kontrola integrity**, které znovu prověří každou místní zálohu proti kontrolním součtům, jež
+si VDBackup zaznamenal při zápisu každé z nich, takže tiché poškození uložené zálohy, degradace
+bitů nebo disk, který se během kopírování zaplnil, se odhalí teď a ne ve chvíli, kdy se pokusíte
+obnovit. Nešifrovaná záloha se plně **znovu zahashuje** archiv po archivu, šifrovanou zálohu nelze
+zahashovat bez její heslové fráze, takže se u ní kontroluje úplná sada přítomných, neprázdných
+archivů a její zapečetěný `manifest.full.age`. Kontrola běží na pozadí a vždy doběhne, hlásí, kolik
+záloh bylo zkontrolováno, kolik prošlo, a vypisuje každou, která selhala, se souborem, který
+nesouhlasil, abyste tu vadnou mohli smazat a vytvořit znovu.
+
+### 5.12 Import speciálních dat do jiného zařízení
+
+Speciální záloha (oddíl 5.6) zapisuje přenositelné průvodní soubory `sms`, `calls` a `calendar`,
+které si můžete přenést do jiného telefonu. **Import** sloučí tyto průvodní soubory do živých zpráv,
+seznamu hovorů a kalendáře nového zařízení přes providery Androidu, takže své zprávy, historii hovorů
+a události přesunete mezi zařízeními. Import je **aditivní**: přidává řádky, místo aby je nahrazoval,
+takže jeho spuštění proti datům, která už máte, může vytvořit duplicity, WebUI to řekne, než začnete.
+Řádek, jehož text obsahuje zalomení řádku, tímto způsobem importovat nelze, přeskočí se a započítá,
+nikdy se tiše nezahodí, a výsledek vám řekne, kolik položek každé kategorie přišlo a kolik bylo
+přeskočeno. **Kontakty a RCS nejsou podporovány** importem mezi zařízeními (kontakty potřebují
+propojené řádky raw-contact a data, RCS nemá importní API) a jsou hlášeny jako nepodporované.
 
 ## 6. Obnova zálohy
 

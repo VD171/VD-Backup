@@ -78,7 +78,6 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `config-set` | the config object (or `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | generates the `age` keypair for encryption |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
-| `label` | `{package,user?}` | `{ok,label}` (real localized app name, context-free) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, cached per package+`vc`) |
 | `backup` | see below | `{ok,opid}` (detached) |
 | `restore` | see below | `{ok,opid}` (detached) |
@@ -89,7 +88,9 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `list-ops` | `{}` | `{ok,ops:[...]}` (reattach after reconnecting) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | app list / batch base64 icons |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = the metadata is sealed, `locked` = encrypted and this device cannot read even the listing stub, e.g. a backup from another device, it still restores with the passphrase, `keystore_secrets` = the app keeps secrets behind an Android KeyStore key that no backup can carry, `keystore_backend` = the KeyStore/KeyMint backend signature at backup time) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` a fast newest-versionCode-per-package map for the Apps tab badge and filter, without the cost of a full `list-backups`, a mirror (no versionCode in its dir name) maps to `0`, which the UI treats as backed up, never as a stale version |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` set or clear a backup's custom name (`note`) and free `tags`, stored in a sidecar that travels with the backup, searchable from `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` pin or unpin a backup so retention (`prune`) never deletes it, a `.pinned` marker in the backup dir that travels with it on export/import, same ref guards as `note-set` (must be under a VDBackup store, no traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` the device's Android users (multi-user). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sub-folders of a path (the file/folder picker), pass `files:true` to also list the files, for inputs that select a file. |
 | `make-dir` | `{path, name}` | `{ok,path}` create a sub-folder in a storage path (the picker's New folder action), confined to storage, rejects a name with a slash. |
@@ -101,12 +102,17 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` batched `backup-icon`, `""` = no icon, unknown refs left out |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref must be under the backups dir) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` keep newest N of a package |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) re-check every local Full backup against the checksums it recorded at write time: a plaintext backup is fully re-hashed per archive, an encrypted one (no passphrase) is checked for presence and non-empty archives plus its `manifest.full.age`. Read-only, always finishes ok, the tally lands in `sweep_result.json`, read it with `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` the last integrity sweep's tally (`{checked,ok,failed:[{package,backup,problem}]}`), or `result:null` if none has run |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` audit log, newest first |
 | `log-export` | `{user?}` | `{ok:true,path}` (absolute path of a written `.txt` under the backups dir) or `{ok:false,code:"ERR_LOG_EXPORT"}`. Writes the activity log (`audit.jsonl`) plus a short build/device header to a single user-visible text file so it can be attached to a bug report. Non-detached, returns immediately. |
+| `log-clear` | `{}` | `{ok,cleared}` wipe the activity log (`audit.jsonl`), keeping a single stamp that records the clear and when, so the clear is itself auditable |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` system-wide backup (detached) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (reboot-required, `confirm` gates it) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) cross-device MERGE of the `sms`/`calls`/`calendar` sidecars of a special backup into the live providers via `content insert`, additive so it can duplicate rows, a row whose text carries a line break is skipped and counted (never silently lost), `contacts` and `rcs` are unsupported and reported as such, the per-category tally lands in `import_result.json`, read it with `import-result` |
+| `import-result` | `{}` | `{ok,result}` the last cross-device special-import tally (`{imported:[{category,status,count,skipped}]}`), or `result:null` if none has run |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` back up any absolute path as `tar.zst`+`manifest.json` under `.paths/` (detached) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` restore a path backup to its original location (`confirm` gates it, detached) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` one lazy level of the /data/adb tree (default `/data/adb`), for the picker. |
@@ -134,6 +140,8 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | mount a sideloaded APK file directly as a system app without installing it first (`splits` is an array of split-APK paths mounted alongside the base, `force:true` replaces an existing mount, else it returns `ERR_ALREADY_MOUNTED` with `by` and `sub`) (no pm-install, no /data entry), a fresh mount records no install source, so it looks built-in, `priv:true` serves it from `/system/priv-app` but does NOT auto-generate a privapp-permissions allowlist (the package is not installed first), the mount folder is named by `package` when given, else the APK basename. Returns `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` asks the UI to suggest hiding the new system app with HMA-OSS and its mount path with SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` an app's live install source and whether it is a tell (a system app still carrying a store installer), read-only, same for every user |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` set or clear an installed app's recorded install source (detached). `clear` makes it look like a system app, `store` sets the installer and initiating package to the Play Store. The package database is backed up first, applies after a reboot |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` read-only report of the install-time verifier settings, `is_tell` is true when the legacy `package_verifier_enable` knob is present and not `1` (a fidelity tell an older build could leave), cleanable to the stock-absent state |
+| `verifier-clean` | `{}` | `{ok,cleaned}` user-triggered only (never automatic): delete the residual legacy `package_verifier_enable` setting so it returns to stock-absent, the modern knobs are left untouched |
 | `companion-status` / `companion-install` | `{}` | Google Drive companion status / on-demand install |
 | `telegram-check` | `{}` | `{ok,user,channel}` (a `null` user means not logged in), Telegram session status |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram login, `sign-in` returns `2FA_REQUIRED` if the account has 2FA and no `password` was given |
@@ -144,6 +152,10 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, Full backups stored remote-only on an rclone destination (`dest` is the destination id, `rref` is `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` download an rclone remote-only backup into local storage (detached), it then restores via the normal `restore` flow |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` delete one backup from an rclone remote, `rref` must be exactly `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic snapshots this tool made on a restic destination (`dest` is the destination id, `snapshot` is the restic short id, `package` comes from the snapshot's per-package tag). The WebUI merges these with the rclone and Drive lists |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Full backups stored on a Google Drive destination (via the companion app), `rref` is `<pkg>/<ts_vc>` and `folder` is the Drive folder id that `gdrive-pull`/`gdrive-delete` take, or `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) download a Drive remote-only backup into local storage (`rref` is `<pkg>/<ts_vc>`, `folder` is the Drive folder id from `gdrive-list`), it then restores via the normal `restore` flow |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` delete one backup from a Google Drive destination by its Drive `folder` id |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | destination management |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote management (creates the `rclone.conf` entry a `type:"rclone"` dest points to), `backend` may be any rclone backend, no whitelist |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (the engine already opened the phone browser to that consent URL via an Android VIEW intent) or `{ok:false,code:"ERR_AUTHORIZE"}`. Runs `rclone authorize <backend>` on a local callback server (`127.0.0.1:53682`) for on-device OAuth. |
@@ -161,6 +173,10 @@ destinations (`rclone`/`restic`/ssh) talk to the network.
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) merges an exported config file back into this device (never blind-overwrites). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` lists the encrypted config files available to import. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` removes stored remote passwords and the device encryption key, destinations, jobs and backups stay. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` scoped destructive self-reset (the WebUI gates it behind an explicit confirm): `backups:true` deletes every VDBackup-guarded backup root, `config:true` wipes this module's own config, destinations, jobs, keys and credentials, `reset` names what was cleared, it never touches anything outside the module or a cloud remote |
+| `pass-set-global` | `{password}` | `{ok,set}` store (or, with an empty `password`, clear) the global default backup passphrase, root-only and write-only, the value is never returned, `set` tells whether one is now stored |
+| `pass-set-app` | `{package,password}` | `{ok,set}` store or clear a per-app default passphrase (empty `password` clears), used for that package when no explicit passphrase is given |
+| `pass-status` | `{package?}` | `{ok,global,app}` whether a global default passphrase is stored and, when `package` is given, whether that app has its own, booleans only, never the passphrase itself |
 | `log-prune` | `{}` | `{ok}` prunes long-finished op logs, caps the audit trail and evicts stale icons (the boot service calls this). |
 | `sanitize` | `{}` | `{ok}` re-asserts backup-folder visibility (0755) across every Android user, so a file manager can open folders a raw root copy or a pre-v1.03.2 backup left owner-only. |
 | `boot-sweep` | `{}` | `{ok,reaped}` reaps leftovers from a backup that was interrupted or force-killed (the boot service calls this), a backup that fails or is cancelled is already cleaned up by its own worker. |
@@ -199,7 +215,7 @@ for cloud transfers, **`transfer`** and **`mirror <item>`**.
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

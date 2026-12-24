@@ -83,7 +83,7 @@ AI assistants and agents are first-class contributors here, not an afterthought.
 ## Internationalization (i18n)
 
 - UI strings live in `module/webroot/lang/`. English is the canonical fallback
-  (`en.js` + `en.json`), the other 20 languages are `<code>.json`.
+  (`en.js` + `en.json`), the other 21 languages are `<code>.json`.
 - To add or change a string: edit `en.js` **and** `en.json`, then update every
   `<code>.json`. Touching a visible label means updating **all** language files and
   **all** `README.<code>.md`.

@@ -79,10 +79,11 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
   (`/data/user_de`), externe Daten (`Android/data`), OBB, Medien.
 - **System-/Spezialdaten:** Berechtigungen, AppOps und (opt-in) SSAID, wo root es erlaubt.
 - **Backup-Modi:** **Voll** (portables `tar.zst`), **Snapshot** (inkrementell +
-  versioniert, über `restic`) und **Spiegel** (1:1-Synchronisierung, über `rclone`/`rsync`).
+  versioniert, über `restic`), **Spiegel** (1:1-Synchronisierung, über `rclone`/`rsync`) und
+  **Differenziell** (nur das, was sich seit dem letzten Voll-Backup geändert hat, als schlichtes `tar`).
 - **Originalgetreue Bewahrung:** SELinux-Kontexte, uid/gid, modes, xattr und capabilities.
 - **Komprimierung:** keine / lz4 / zstd / gzip (gzip = "Kompatibilitätsmodus", öffnet sich überall).
-- **Verschlüsselung:** optional und portabel (`age` + Passphrase oder AES-256-Zip), nie
+- **Verschlüsselung:** optional und portabel (`age` + Passphrase), nie
   an die Geräte-Hardware gebunden, sodass ein Backup sich auf einem anderen Gerät wiederherstellen oder auf einem PC öffnen lässt.
   Ein verschlüsseltes Backup versiegelt zudem seine Metadaten (Berechtigungen, App-Bezeichnung, die Dateiliste), sodass die Dateien allein nichts preisgeben, während die WebUI es weiterhin sofort auflistet.
 - **Ziele:** lokal, SFTP, SCP, SMB, WebDAV, FTP, S3 und 70+ weitere (`rclone`),
@@ -94,11 +95,19 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
   eines Backups wieder her oder wähle mehrere Backups aus und stelle sie alle auf einmal wieder
   her, lösche Backups und führe ein Aktivitäts-/Audit-Protokoll jeder destruktiven Aktion.
 - **Spezial-Backups:** Nachrichten (SMS/MMS/RCS), Kontakte und Anrufliste, WLAN und Bluetooth,
-  mit einem optionalen portablen JSON-Export, den du auf einem PC öffnen kannst.
+  Kalender, Hintergrund, privates DNS und (opt-in) die vollständigen Systemeinstellungen, mit einem
+  optionalen portablen JSON-Export von Nachrichten, Anrufliste und Kalender, den du auf einem PC öffnen kannst.
 - **Systemdateien (`/data/adb`):** sichere die root-Umgebung selbst (Module, ihre Daten und
   Konfigurationen) alles davon oder einen Teilbaum, den du aus einem Dateibaum auswählst, wobei jede
   Datei mit ihrem ursprünglichen Eigentümer und SELinux-Kontext wiederhergestellt wird, sodass root
   weiter funktioniert. Fortgeschritten, nur was du auswählst.
+- **KeyStore-gestützte Geheimnisse:** erkennt Apps, deren Anmeldungen hinter einem
+  Android-KeyStore-Schlüssel liegen (AndroidX EncryptedSharedPreferences, flutter_secure_storage oder
+  jede App, die einen Schlüssel besitzt), kennzeichnet sie vor und nach einem Backup und warnt, dass der
+  Schlüssel selbst nicht gesichert werden kann, sodass du dich eventuell erneut anmelden musst. Ein
+  fortgeschrittener **KeyStore-Tresor** kann den Geräte-Keystore auf dem **selben
+  Software-KeyMint-Backend** (TEESimulator, OhMyKeymint, TrickyStore) als Snapshot sichern und
+  wiederherstellen, mit automatischen bekannt-guten Sicherungen beim Booten.
 - **Zeitplanung + Automatisierung:** wiederkehrende **Backup- oder Wiederherstellungs**-Jobs,
   die auf eine App, einen Satz oder alle Apps zielen, für einen oder mehrere Android-Nutzer (ein Arbeitsprofil eingeschlossen), mit keep-N-Bereinigung, dazu
   opt-in-Auto-Backup bei Installation/Update und eine Liste ausgeschlossener Apps.
@@ -140,14 +149,14 @@ VDBackup läuft als root und verarbeitet deine App-Daten und, optional, deine Zu
 
 ## Build
 
-Das Modul besteht aus Shell + WebUI plus statischen Binaries pro ABI (`tar`, `zstd`, `lz4`,
+Das Modul besteht aus Shell + WebUI plus statischen Binaries pro ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`), gebaut für `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Siehe [CONTRIBUTING.md](CONTRIBUTING.md) und die CI-Workflows.
 
 ## Portabilität
 
 Deine Backups **sind nicht an dieses Modul gebunden**. Alles nutzt Standardformate
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`), die sich unter Windows, macOS und
+(`tar`, `gzip`, `zstd`, `age`, `restic`), die sich unter Windows, macOS und
 Linux mit gängigen Werkzeugen oder Dateimanagern öffnen lassen. Jedes verschlüsselte Backup bringt eine
 **RECOVERY**-Notiz mit den genauen Befehlen zum Entschlüsseln und Entpacken auf einem PC mit.
 

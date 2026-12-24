@@ -43,7 +43,7 @@ plek, met niets om te "toestaan".
 - [4. De WebUI-rondleiding](#4-de-webui-rondleiding)
 - [5. Een backup maken](#5-een-backup-maken)
   - [5.1 Kiezen wat je back-upt](#51-kiezen-wat-je-back-upt)
-  - [5.2 Backup-modi: Full, Snapshot, Mirror](#52-backup-modi-full-snapshot-mirror)
+  - [5.2 Backup-modi: Full, Snapshot, Mirror, Differentieel](#52-backup-modi-full-snapshot-mirror-differentieel)
   - [5.3 Compressie](#53-compressie)
   - [5.4 Versleuteling](#54-versleuteling)
   - [5.5 Verify en dry-run](#55-verify-en-dry-run)
@@ -52,6 +52,8 @@ plek, met niets om te "toestaan".
   - [5.8 Systeembestanden (/data/adb)](#58-systeembestanden-dataadb)
   - [5.9 App-geheimen gebonden aan het apparaat (KeyStore)](#59-app-geheimen-gebonden-aan-het-apparaat-keystore)
   - [5.10 KeyStore-kluis (geavanceerd)](#510-keystore-kluis-geavanceerd)
+  - [5.11 Opgeslagen back-ups op corruptie controleren (integriteitssweep)](#511-opgeslagen-back-ups-op-corruptie-controleren-integriteitssweep)
+  - [5.12 Speciale gegevens naar een ander apparaat importeren](#512-speciale-gegevens-naar-een-ander-apparaat-importeren)
 - [6. Een backup herstellen](#6-een-backup-herstellen)
 - [7. Bestemmingen: lokaal en op afstand](#7-bestemmingen-lokaal-en-op-afstand)
   - [7.1 Je instellingen back-uppen](#71-je-instellingen-back-uppen)
@@ -237,9 +239,9 @@ grote OBB-/media-items uitvinken.
 VDBackup behoudt ook de dingen die een herstel getrouw maken: SELinux-contexten,
 uid/gid-eigendom, bestandsmodi, uitgebreide attributen (xattr) en capabilities.
 
-### 5.2 Backup-modi: Full, Snapshot, Mirror
+### 5.2 Backup-modi: Full, Snapshot, Mirror, Differentieel
 
-VDBackup biedt drie modi. De WebUI selecteert **Volledig** vooraf, wat voor de meeste mensen de
+VDBackup biedt vier modi. De WebUI selecteert **Volledig** vooraf, wat voor de meeste mensen de
 juiste keuze is.
 
 - **Volledig**: een complete, op zichzelf staande, overdraagbare backup geschreven als `tar.zst`
@@ -256,6 +258,11 @@ juiste keuze is.
   staat (gewijzigde bestanden worden gekopieerd, verwijderde bestanden worden op de bestemming
   verwijderd). Het best voor: een snelle, altijd actuele kopie, bijvoorbeeld naar een
   cloud-remote. Merk op dat het APK ook in een mirror gecomprimeerd wordt opgeslagen, nooit ruw.
+- **Differentieel**: alleen wat er sinds de laatste **Volledige** lokale backup is veranderd,
+  geschreven als een gewone `tar` die op een pc opent zonder restic. Een herstel legt eerst de
+  basis-Volledige neer en past daarna het differentieel eroverheen toe. Het best voor: een snelle,
+  kleine aanvulling tussen Volledige backups. Beschikbaar voor lokale, onversleutelde backups
+  (het heeft de basis-Volledige en de bijbehorende wijzigingsindex nodig).
 
 ### 5.3 Compressie
 
@@ -278,9 +285,7 @@ Versleuteling is **optioneel** en overdraagbaar. VDBackup versleutelt met **age*
 van een wachtwoordzin (scrypt), die specifiek is gekozen voor overdraagbaarheid: elk standaard
 `age`-gereedschap op elk besturingssysteem kan je backup ontsleutelen met alleen de
 wachtwoordzin. Versleuteling is **nooit** gebonden aan de hardwaresleutels van je apparaat,
-zodat een versleutelde backup op een ander apparaat herstelt en op een pc opent. (Een
-compatibele AES-256-zip-modus is ook beschikbaar voor versleutelde archieven die je met een
-dubbelklik en een wachtwoord wilt openen.)
+zodat een versleutelde backup op een ander apparaat herstelt en op een pc opent.
 
 Wanneer een backup is versleuteld, wordt ook zijn **metadata verzegeld**, de machtigingen,
 het app-label, de bestandsgroottes en de bestandslijst zijn allemaal versleuteld, zodat iemand
@@ -448,6 +453,32 @@ sectie bij /data/adb.
 Dit is dezelfde veiligheidsdoctrine die VDBackup al toepast op de andere gevoelige systeembestanden die het
 bewerkt: een byte-exacte back-upkopie van `settings_ssaid.xml` en van `packages.xml` wordt **voor** elke
 wijziging geschreven, en bewaard, zodat die bewerkingen ook omkeerbaar zijn.
+
+### 5.11 Opgeslagen back-ups op corruptie controleren (integriteitssweep)
+
+Een backup helpt alleen als hij nog intact is wanneer je hem nodig hebt. Instellingen heeft een knop
+**integriteitssweep** die elke lokale backup opnieuw controleert tegen de checksums die VDBackup
+vastlegde toen elke backup werd geschreven, zodat stille corruptie van een opgeslagen backup, bit rot
+of een schijf die halverwege het kopiëren vol liep, nu wordt opgemerkt in plaats van op het moment dat
+je probeert te herstellen. Een plaintext-backup wordt archief voor archief volledig **opnieuw gehasht**,
+een versleutelde backup kan niet worden gehasht zonder zijn wachtwoordzin, dus wordt hij gecontroleerd op
+een complete set aanwezige, niet-lege archieven en zijn verzegelde `manifest.full.age`. De sweep draait op
+de achtergrond en eindigt altijd, hij meldt hoeveel backups werden gecontroleerd, hoeveel er slaagden, en
+somt de mislukte op met het bestand dat niet overeenkwam, zodat je een slechte kunt verwijderen en opnieuw
+kunt maken.
+
+### 5.12 Speciale gegevens naar een ander apparaat importeren
+
+Een speciale back-up (sectie 5.6) schrijft overdraagbare `sms`-, `calls`- en `calendar`-begeleidende
+bestanden die je naar een andere telefoon kunt meenemen. **Importeren** voegt die begeleidende bestanden
+samen in de live berichten, belgeschiedenis en agenda van het nieuwe apparaat via de Android-providers,
+zodat je je sms'jes, belgeschiedenis en afspraken tussen apparaten verplaatst. De import is **additief**:
+hij voegt rijen toe in plaats van ze te vervangen, dus hem uitvoeren tegen gegevens die je al hebt kan
+duplicaten maken, de WebUI zegt dat voordat je begint. Een rij waarvan de tekst een regeleinde bevat kan op
+deze manier niet worden geïmporteerd, hij wordt overgeslagen en geteld, nooit stil weggelaten, en het
+resultaat vertelt je hoeveel van elke categorie binnenkwamen en hoeveel er werden overgeslagen. **Contacten
+en RCS worden niet ondersteund** door de cross-device import (contacten hebben gekoppelde raw-contact- en
+data-rijen nodig, RCS heeft geen import-API), en worden als niet-ondersteund gemeld.
 
 ## 6. Een backup herstellen
 

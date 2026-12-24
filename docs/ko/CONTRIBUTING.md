@@ -83,7 +83,7 @@ Android-DataBackup 백업을 가져올 수 있어 사람들이 마이그레이�
 ## 국제화 (i18n)
 
 - UI 문자열은 `module/webroot/lang/`에 있습니다. 영어가 표준 폴백입니다
-  (`en.js` + `en.json`), 나머지 20개 언어는 `<code>.json`입니다.
+  (`en.js` + `en.json`), 나머지 21개 언어는 `<code>.json`입니다.
 - 문자열을 추가하거나 변경하려면: `en.js` **와** `en.json`을 편집한 다음 모든
   `<code>.json`을 업데이트하세요. 눈에 보이는 레이블을 건드리는 것은 **모든** 언어 파일과
   **모든** `README.<code>.md`를 업데이트하는 것을 의미합니다.

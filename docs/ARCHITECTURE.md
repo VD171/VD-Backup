@@ -57,11 +57,11 @@ permission prompt and no companion app for the core features.
    └───────────────┬────────────────────┘   └──────────────────────────┘
                    ▼
    ┌──────────────────────────────────────────────────────────┐
-   │  bin/<abi>/  tar · zstd · lz4 · rclone · rsync · ssh · restic │
+   │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
    Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion)
+                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Key points

@@ -53,12 +53,13 @@ nulla di opaco.
 
 | Artefatto | Sorgente | Come viene costruito |
 |---|---|---|
-| `bin/<abi>/` strumenti nativi (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + la loro closure `lib/` | Repo apt **Termux** ufficiale (`packages.termux.dev/apt`), pacchetti `.deb` ufficiali | `.github/scripts/build_bin.sh` scarica i file `.deb` + le loro dipendenze transitive, li estrae e copia i binari più solo le librerie condivise di cui ciascuno ha bisogno |
+| `bin/<abi>/` strumenti nativi (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + la loro closure `lib/` | Repo apt **Termux** ufficiale (`packages.termux.dev/apt`), pacchetti `.deb` ufficiali | `.github/scripts/build_bin.sh` scarica i file `.deb` + le loro dipendenze transitive, li estrae e copia i binari più solo le librerie condivise di cui ciascuno ha bisogno |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ripiego del convertitore ABX) | Release GitHub di **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF statico) | scaricato dalla release fissata da `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI object-store di Telegram) | Release GitHub di **VictorGabriel7Dev/mtproto-store** (binario Go statico, asset per-ABI) | scaricato dall'ultima release (ripiego fissato `MTPROTO_FALLBACK` quando l'API non è raggiungibile) da `build_bin.sh`, con la propria voce `PROVENANCE.json` |
 | `companion.apk` (companion Google Drive opzionale) | **Questo repository**, `companion/` (Gradle/Kotlin) | costruito dai sorgenti dalla CI e firmato con la chiave del progetto, non è un blob precompilato |
 | `vdbackup_helper.dex` (helper framework) | **Questo repository**, `dex/src/` (Java) | compilato dai sorgenti dalla CI con `javac` + `d8` |
 
-Solo le prime due righe sono binari di terze parti precompilati, le ultime due sono costruite da
+Le prime tre righe sono binari di terze parti precompilati, le ultime due sono costruite da
 sorgenti che vivono in questo repository e possono essere lette e ricostruite.
 
 > **Edizioni Full vs lite.** Le edizioni lite omettono solo `rclone` e `restic` (i due binari più grandi) per restare piccole e li scaricano su richiesta (verificati con SHA-256) la prima volta che usi una destinazione cloud o la modalità snapshot, `rsync` e `ssh`/`scp`/`sftp` sono ancora presenti, e ogni altro binario elencato sopra è presente anch'esso. Le edizioni Full includono `rclone` (provider cloud) e `restic` (snapshot) incorporati, così non viene mai scaricato nulla.

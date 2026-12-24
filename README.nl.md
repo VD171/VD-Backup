@@ -79,10 +79,11 @@ bestaande back-ups van Neo-Backup en Android-DataBackup importeren zodat je kunt
   (`/data/user_de`), externe gegevens (`Android/data`), OBB, media.
 - **Systeem-/speciale gegevens:** machtigingen, AppOps en (optioneel) SSAID, waar root dit toelaat.
 - **Back-upmodi:** **Volledig** (draagbare `tar.zst`), **Momentopname** (incrementeel +
-  geversioneerd, via `restic`) en **Spiegel** (1:1-synchronisatie, via `rclone`/`rsync`).
+  geversioneerd, via `restic`) **Spiegel** (1:1-synchronisatie, via `rclone`/`rsync`) en **Differentieel** (alleen wat
+  er sinds de laatste Volledige is veranderd, als een gewone `tar`).
 - **Getrouw behoud:** SELinux-contexten, uid/gid, modi, xattr en capabilities.
 - **Compressie:** geen / lz4 / zstd / gzip (gzip = "compatibiliteitsmodus", opent overal).
-- **Versleuteling:** optioneel en draagbaar (`age` + wachtwoordzin of AES-256-zip), nooit
+- **Versleuteling:** optioneel en draagbaar (`age` + wachtwoordzin), nooit
   gebonden aan de apparaathardware, zodat een back-up op een ander apparaat wordt hersteld of op een pc wordt geopend. Een versleutelde back-up verzegelt ook zijn metadata (machtigingen, app-label, de bestandslijst), zodat de bestanden alleen niets prijsgeven, terwijl de WebUI hem nog steeds meteen vermeldt.
 - **Bestemmingen:** lokaal, SFTP, SCP, SMB, WebDAV, FTP, S3 en 70+ meer (`rclone`),
   plus `rsync`-repository's en `restic`-repository's. Optioneel Google Drive via een piepkleine optionele begeleider.
@@ -93,10 +94,17 @@ bestaande back-ups van Neo-Backup en Android-DataBackup importeren zodat je kunt
   een back-up, of selecteer meerdere back-ups en herstel ze allemaal tegelijk, verwijder back-ups en
   houd een activiteiten-/auditlogboek bij van elke destructieve actie.
 - **Speciale back-ups:** berichten (SMS/MMS/RCS), contacten en belgeschiedenis, Wi-Fi en Bluetooth,
-  met een optionele draagbare JSON-export die je op een pc kunt openen.
+  agenda, achtergrond, private DNS en (opt-in) de volledige systeeminstellingen, met een optionele
+  draagbare JSON-export van berichten, belgeschiedenis en agenda die je op een pc kunt openen.
 - **Systeembestanden (`/data/adb`):** maak een back-up van de root-omgeving zelf (modules, hun
   gegevens en configuraties) alles of een subboom die je kiest uit een bestandsboom, waarbij elk
   bestand wordt hersteld naar zijn oorspronkelijke eigenaar en SELinux-context zodat root blijft werken. Geavanceerd, alleen wat je kiest.
+- **Op KeyStore gebaseerde geheimen:** detecteert apps waarvan de logins achter een Android
+  KeyStore-sleutel leven (AndroidX EncryptedSharedPreferences, flutter_secure_storage, of elke app die
+  een sleutel bezit), markeert ze voor en na een back-up en waarschuwt dat de sleutel zelf niet
+  geback-upt kan worden, dus moet je je mogelijk opnieuw aanmelden. Een geavanceerde **KeyStore-kluis**
+  kan de keystore van het apparaat snapshotten en herstellen op **dezelfde software-KeyMint-backend**
+  (TEESimulator, OhMyKeymint, TrickyStore), met automatische bekend-goede beveiligingen bij het opstarten.
 - **Planning + automatisering:** terugkerende **back-up- of hersteltaken** gericht op een app, een set,
   of alle apps, voor een of meer Android-gebruikers (een werkprofiel inbegrepen), met keep-N-opschoning, plus optionele automatische back-up bij installatie/update en een
   lijst met uitgesloten apps.
@@ -148,14 +156,14 @@ VDBackup draait als root en verwerkt je app-gegevens en, optioneel, je inloggege
 
 ## Bouwen
 
-De module is shell + WebUI plus statische binaries per ABI (`tar`, `zstd`, `lz4`,
+De module is shell + WebUI plus statische binaries per ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) gebouwd voor `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Zie [CONTRIBUTING.md](CONTRIBUTING.md) en de CI-workflows.
 
 ## Overdraagbaarheid
 
 Je back-ups zitten **niet vast aan deze module**. Alles gebruikt standaardformaten
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) die op Windows, macOS en Linux openen met
+(`tar`, `gzip`, `zstd`, `age`, `restic`) die op Windows, macOS en Linux openen met
 gangbare hulpmiddelen of bestandsbeheerders. Elke versleutelde back-up wordt geleverd met
 een **RECOVERY**-notitie met de exacte opdrachten om op een pc te ontsleutelen en uit te pakken.
 

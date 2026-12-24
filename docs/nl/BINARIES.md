@@ -52,12 +52,13 @@ vandaan komt en hoe je kunt verifiëren dat er niets ondoorzichtigs is binnenges
 
 | Artefact | Bron | Hoe het wordt gebouwd |
 |---|---|---|
-| `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + hun `lib/`-closure | Officiële **Termux** apt-repo (`packages.termux.dev/apt`), officiële `.deb`-pakketten | `.github/scripts/build_bin.sh` downloadt de `.deb`-bestanden + hun transitieve afhankelijkheden, pakt ze uit en kopieert de binaries plus alleen de gedeelde bibliotheken die elk nodig heeft |
+| `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + hun `lib/`-closure | Officiële **Termux** apt-repo (`packages.termux.dev/apt`), officiële `.deb`-pakketten | `.github/scripts/build_bin.sh` downloadt de `.deb`-bestanden + hun transitieve afhankelijkheden, pakt ze uit en kopieert de binaries plus alleen de gedeelde bibliotheken die elk nodig heeft |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-converter-terugval) | GitHub-release van **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statische ELF) | gedownload van de vastgezette release door `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (Telegram object-store-CLI) | GitHub-release van **VictorGabriel7Dev/mtproto-store** (statische Go-binary, per-ABI-asset) | gedownload van de nieuwste release (vastgezette terugval `MTPROTO_FALLBACK` wanneer de API onbereikbaar is) door `build_bin.sh`, met een eigen `PROVENANCE.json`-vermelding |
 | `companion.apk` (optionele Google Drive-metgezel) | **Deze repository**, `companion/` (Gradle/Kotlin) | gebouwd vanuit de bron door de CI en ondertekend met de projectsleutel, geen voorgebouwde blob |
 | `vdbackup_helper.dex` (framework-helper) | **Deze repository**, `dex/src/` (Java) | gecompileerd vanuit de bron door de CI met `javac` + `d8` |
 
-Alleen de eerste twee rijen zijn voorgebouwde binaries van derden, de laatste twee worden gebouwd
+De eerste drie rijen zijn voorgebouwde binaries van derden, de laatste twee worden gebouwd
 vanuit broncode die in deze repository leeft en gelezen en herbouwd kan worden.
 
 > **Full- versus lite-edities.** De lite-edities laten alleen `rclone` en `restic` (de twee

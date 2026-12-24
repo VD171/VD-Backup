@@ -27,7 +27,7 @@
 
 वर्णन करें कि यह PR क्या बदलता है और क्यों।
 
-## Checklist
+## चेकलिस्ट
 
 - [ ] हर नई/बदली गई source file पर project banner header मौजूद है।
 - [ ] Code और comments अंग्रेजी में हैं, कोई em/en-dashes नहीं।
@@ -36,7 +36,7 @@
 - [ ] Commits signed off हैं (`git commit -s`)।
 - [ ] एक rooted device/emulator पर tested (बताएं कौन सा)।
 
-## Notes
+## टिप्पणियाँ
 
 कुछ भी जो reviewers को जानना चाहिए।
 

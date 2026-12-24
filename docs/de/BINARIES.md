@@ -53,12 +53,13 @@ eingeschleust wurde.
 
 | Artefakt | Quelle | Wie es gebaut wird |
 |---|---|---|
-| `bin/<abi>/` native Werkzeuge (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + ihre `lib/`-Closure | Offizielles **Termux**-apt-Repo (`packages.termux.dev/apt`), offizielle `.deb`-Pakete | `.github/scripts/build_bin.sh` lädt die `.deb`-Dateien + ihre transitiven Abhängigkeiten herunter, extrahiert sie und kopiert die Binärdateien sowie nur die gemeinsam genutzten Bibliotheken, die jede benötigt |
+| `bin/<abi>/` native Werkzeuge (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ihre `lib/`-Closure | Offizielles **Termux**-apt-Repo (`packages.termux.dev/apt`), offizielle `.deb`-Pakete | `.github/scripts/build_bin.sh` lädt die `.deb`-Dateien + ihre transitiven Abhängigkeiten herunter, extrahiert sie und kopiert die Binärdateien sowie nur die gemeinsam genutzten Bibliotheken, die jede benötigt |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-Konverter-Fallback) | **rhythmcache/android-xml-converter** GitHub-Release (`ABX_RELEASE`, statisches ELF) | von `build_bin.sh` aus dem fixierten Release heruntergeladen |
+| `bin/<abi>/mtproto-store` (Telegram-Objektspeicher-CLI) | **VictorGabriel7Dev/mtproto-store** GitHub-Release (statische Go-Binärdatei, Asset pro ABI) | von `build_bin.sh` aus dem neuesten Release heruntergeladen (fixierter Fallback `MTPROTO_FALLBACK`, wenn die API nicht erreichbar ist), mit eigenem `PROVENANCE.json`-Eintrag |
 | `companion.apk` (optionaler Google-Drive-Begleiter) | **Dieses Repository**, `companion/` (Gradle/Kotlin) | von der CI aus dem Quellcode gebaut und mit dem Projektschlüssel signiert, kein vorgebauter Blob |
 | `vdbackup_helper.dex` (Framework-Helfer) | **Dieses Repository**, `dex/src/` (Java) | von der CI aus dem Quellcode mit `javac` + `d8` kompiliert |
 
-Nur die ersten beiden Zeilen sind vorgebaute Drittanbieter-Binärdateien, die letzten beiden
+Die ersten drei Zeilen sind vorgebaute Drittanbieter-Binärdateien, die letzten beiden
 werden aus Quellcode gebaut, der in diesem Repository liegt und gelesen und neu gebaut werden
 kann.
 

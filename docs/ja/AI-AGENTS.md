@@ -69,7 +69,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 **インターネットは不要** です。ネットワークと通信するのはクラウドの宛先 (`rclone`/`restic`/ssh)
 だけです。
 
-## Verbs
+## コマンド
 
 | Verb | Args (JSON) | Returns |
 |------|-------------|---------|
@@ -79,7 +79,6 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-set` | config オブジェクト (または `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | 暗号化用の `age` 鍵ペアを生成する |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
-| `label` | `{package,user?}` | `{ok,label}` (実際にローカライズされたアプリ名、コンテキスト非依存) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, package+`vc` 単位でキャッシュ) |
 | `backup` | 下記参照 | `{ok,opid}` (detached) |
 | `restore` | 下記参照 | `{ok,opid}` (detached) |
@@ -90,7 +89,9 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-ops` | `{}` | `{ok,ops:[...]}` (再接続後に再アタッチ) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | アプリ一覧 / バッチの base64 アイコン |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない、例えば別のデバイスからのバックアップ, それでもパスフレーズで復元できます、`keystore_secrets` = アプリがどのバックアップも持ち運べない Android KeyStore 鍵の背後にシークレットを保持している、`keystore_backend` = バックアップ時点での KeyStore/KeyMint バックエンドの署名） |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` パッケージごとの最新 versionCode の高速なマップ。Apps タブのバッジとフィルター用で、完全な `list-backups` のコストがかかりません。mirror（ディレクトリ名に versionCode がない）は `0` にマップされ、UI はこれをバックアップ済みとして扱い、古いバージョンとは決して見なしません |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` バックアップのカスタム名（`note`）と自由な `tags` を設定またはクリアします。バックアップと一緒に移動するサイドカーに保存され、`list-backups` から検索できます。 |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` バックアップをピン留めまたは解除し、リテンション（`prune`）が決して削除しないようにします。バックアップディレクトリ内の `.pinned` マーカーで、エクスポート/インポート時に一緒に移動します。`note-set` と同じ ref ガード（VDBackup のストア配下でなければならず、トラバーサル不可） |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` デバイスの Android ユーザー（マルチユーザー）. |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` パスのサブディレクトリ（ファイル/フォルダ選択）， `files:true` を渡すと、ファイルを選択する入力向けにファイルも一覧します。 |
 | `make-dir` | `{path, name}` | `{ok,path}` ストレージ内のパスにサブフォルダを作成します（選択ツールの「新しいフォルダ」操作）， ストレージに限定され、スラッシュを含む名前は拒否します。 |
@@ -99,14 +100,20 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `backup-info` | `{ref}` | `{ok,...}` 1 つの backup の全詳細 (バージョン, インストール元, 状態, 日付, mode, サイズ, items, 権限数, デバイス)， 暗号化されたバックアップでは `encrypted:true` とスタブレベルのフィールドだけを返します（完全な詳細は封印されており、パスフレーズを使った復元時に見られます） |
 | `keystore-info` | `{}` | `{ok,backend}` 現在アクティブな KeyStore/KeyMint バックエンドの署名 (例: `teesim:77+trickystore`、または `stock`)。バックエンドを切り替えると、古いバックエンドの下で作られたすべての鍵が無効になるため、KeyStore ベースのシークレット (ログイン) を持つアプリはログアウトされます， これを使って、それらのシークレットが何に依存しているかをユーザーに示してください。 |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifest からの base64 PNG (アプリがアンインストールされていても動作) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` バッチ版 `backup-icon`、`""` = アイコンなし、不明な ref は除外されます |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref は backups ディレクトリ配下でなければならない) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` パッケージの最新 N 個を保持 |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) すべてのローカル Full backup を、書き込み時に記録したチェックサムと照合して再チェックします。平文のバックアップはアーカイブごとに完全に再ハッシュし、暗号化されたもの（パスフレーズなし）は存在と空でないアーカイブ、および `manifest.full.age` を確認します。読み取り専用で、常に正常に終了します。集計は `sweep_result.json` に書き出され、`sweep-result` で読めます |
+| `sweep-result` | `{}` | `{ok,result}` 直近の整合性スイープの集計（`{checked,ok,failed:[{package,backup,problem}]}`）。一度も実行されていなければ `result:null` |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` 監査ログ、新しい順 |
 | `log-export` | `{user?}` | `{ok:true,path}` (backups ディレクトリ下に書き出した `.txt` の絶対パス) または `{ok:false,code:"ERR_LOG_EXPORT"}`。アクティビティログ (`audit.jsonl`) と短いビルド/デバイスヘッダーを、ユーザーが見える単一のテキストファイルに書き出し、バグレポートに添付できるようにする。非 detached で、即座に返る。 |
+| `log-clear` | `{}` | `{ok,cleared}` アクティビティログ（`audit.jsonl`）を消去します。クリアとその時刻を記録する 1 つのスタンプを残すため、クリア自体も監査可能です |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` システム全体の backup (detached) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (リブート必須、`confirm` がゲートする) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) 特殊バックアップの `sms`/`calls`/`calendar` サイドカーを、`content insert` 経由でライブのプロバイダーにクロスデバイスで MERGE します。追加方式のため行が重複する可能性があります。テキストに改行を含む行はスキップしてカウントされます（サイレントに失われることはありません）。`contacts` と `rcs` は非対応で、その旨が報告されます。カテゴリーごとの集計は `import_result.json` に書き出され、`import-result` で読めます |
+| `import-result` | `{}` | `{ok,result}` 直近のクロスデバイス special-import の集計（`{imported:[{category,status,count,skipped}]}`）。一度も実行されていなければ `result:null` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` 任意の絶対パスを `tar.zst`+`manifest.json` として `.paths/` 配下に backup する (detached) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` パス backup を元の場所に復元する (`confirm` がゲートする、detached) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb ツリーの 1 つの遅延レベル (デフォルト `/data/adb`)、picker 用。 |
@@ -134,6 +141,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | サイドロードした APK ファイルを先にインストールせずに直接システムアプリとしてマウントする（`splits` は base と並べてマウントする split-APK パスの配列， `force:true` は既存のマウントを置き換え、そうでなければ `by` と `sub` を付けて `ERR_ALREADY_MOUNTED` を返す）（pm-install なし、/data エントリなし）， 新しいマウントはインストール元を記録しないため、プリインストール済みのように見える， `priv:true` は `/system/priv-app` から提供するが、privapp-permissions の許可リストは自動生成しない（パッケージは先にインストールされない）， マウントフォルダは `package` が指定されていればそれで、なければ APK の basename で命名される。`{ok,folder,location,live,reboot_needed,hide_hint}` を返す， `hide_hint` は、新しいシステムアプリを HMA-OSS で、そのマウントパスを SUSFS で隠すことを提案するよう UI に求める |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` アプリのライブなインストール元と, それが手がかり (tell) かどうか (ストアの installer をまだ保持しているシステムアプリ)， 読み取り専用で, すべてのユーザーで同じ |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` インストール済みアプリの記録されたインストール元を設定またはクリアする (detached)。`clear` はシステムアプリのように見せ, `store` は installer と呼び出し元パッケージを Play ストアに設定します。先にパッケージデータベースが backup されます， リブート後に適用 |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` インストール時のベリファイア設定の読み取り専用レポート。`is_tell` は、旧来の `package_verifier_enable` ノブが存在し、かつ `1` でないとき true になります（古いビルドが残しうる忠実性の手がかり）。stock で存在しない状態に戻せます |
+| `verifier-clean` | `{}` | `{ok,cleaned}` ユーザー操作のみ（自動では決して行いません）。残存する旧来の `package_verifier_enable` 設定を削除して stock の非存在状態に戻します。最新のノブはそのまま残します |
 | `companion-status` / `companion-install` | `{}` | Google Drive コンパニオンの状態 / オンデマンドのインストール |
 | `telegram-check` | `{}` | Telegram セッションの状態（`user` が null = 未ログイン） |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram ログイン。アカウントに 2FA があり `password` がない場合、`sign-in` は `2FA_REQUIRED` を返す |
@@ -144,6 +153,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` rclone 宛先に remote のみで保存された Full バックアップ（`dest` は宛先 id、`rref` は `<pkg>/<ts_vc>`） |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` remote のみで保存された rclone バックアップをローカルストレージにダウンロード（detached）。その後は通常の `restore` フローで復元 |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone remote からバックアップを1つ削除。`rref` は厳密に `<pkg>/<ts_vc>` でなければならない |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` このツールが restic 宛先に作成した restic スナップショット（`dest` は宛先 id、`snapshot` は restic の短い id、`package` はスナップショットのパッケージ別タグから）。WebUI はこれらを rclone と Drive の一覧とマージします |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Google Drive 宛先に（コンパニオンアプリ経由で）保存された Full backup。`rref` は `<pkg>/<ts_vc>`、`folder` は `gdrive-pull`/`gdrive-delete` が取る Drive のフォルダ id。または `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) Drive に remote のみで保存されたバックアップをローカルストレージにダウンロードします（`rref` は `<pkg>/<ts_vc>`、`folder` は `gdrive-list` が返す Drive のフォルダ id）。その後は通常の `restore` フローで復元します |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` Google Drive 宛先からバックアップを 1 つ、その Drive の `folder` id で削除します |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | 宛先の管理 |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote の管理 (`type:"rclone"` の宛先が指す `rclone.conf` エントリを作成する), `backend` は任意の rclone backend でよく、ホワイトリストはない |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (エンジンは Android の VIEW intent 経由で、その同意 URL を電話のブラウザですでに開いている) または `{ok:false,code:"ERR_AUTHORIZE"}`。端末上の OAuth のため、ローカルのコールバックサーバー (`127.0.0.1:53682`) で `rclone authorize <backend>` を実行する。 |
@@ -161,6 +174,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) エクスポートした設定ファイルをこの端末に統合します（ブラインド上書きはしません）。 |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` インポート可能な暗号化設定ファイルを一覧します。 |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 保存済みのリモートパスワードと端末の暗号化キーを削除します。保存先・ジョブ・バックアップは残ります。 |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` スコープを限定した破壊的な自己リセット（WebUI は明示的な確認でゲートします）。`backups:true` は VDBackup が管理するすべての backup ルートを削除し、`config:true` はこのモジュール自身の設定・宛先・ジョブ・鍵・認証情報を消去します。`reset` は何がクリアされたかを示します。モジュールの外やクラウドの remote には決して触れません |
+| `pass-set-global` | `{password}` | `{ok,set}` グローバルのデフォルト backup パスフレーズを保存します（`password` が空ならクリア）。root 専用かつ書き込み専用で、値が返されることはありません。`set` は現在保存されているかどうかを示します |
+| `pass-set-app` | `{package,password}` | `{ok,set}` アプリごとのデフォルトパスフレーズを保存またはクリアします（`password` が空ならクリア）。明示的なパスフレーズが与えられないとき、そのパッケージに使われます |
+| `pass-status` | `{package?}` | `{ok,global,app}` グローバルのデフォルトパスフレーズが保存されているか、そして `package` が与えられたときはそのアプリ独自のものがあるかどうか。真偽値のみで、パスフレーズそのものは決して返しません |
 | `log-prune` | `{}` | `{ok}` 完了して久しいオペレーションログを整理し、監査証跡を上限で切り、古いアイコンを削除します（起動サービスが呼び出します）。 |
 | `sanitize` | `{}` | `{ok}` すべての Android ユーザーでバックアップフォルダーの可視性 (0755) を再設定し、生の root コピーや v1.03.2 より前のバックアップが所有者のみに制限したフォルダーをファイルマネージャーで開けるようにします。 |
 | `boot-sweep` | `{}` | `{ok,reaped}` 中断された、または強制終了されたバックアップの残骸を回収します（起動サービスが呼び出します）。失敗またはキャンセルされたバックアップは、そのワーカー自身によってすでにクリーンアップされています。 |
@@ -199,7 +216,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

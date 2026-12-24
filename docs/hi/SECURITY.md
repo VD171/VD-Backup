@@ -48,7 +48,7 @@ encryption passphrases को संभालता है। हम सुर�
 एक स्पष्ट विवरण शामिल करें और, यदि संभव हो, तो पुन: उत्पन्न करने के चरण। हम जितनी जल्दी
 हो सके जवाब देंगे और अगर आप चाहें तो आपको श्रेय देंगे।
 
-## Scope नोट्स
+## दायरे की टिप्पणियाँ
 
 - Credentials और passphrases rest पर encrypted संग्रहीत होते हैं और कभी clear text में नहीं
   लिखे जाते। Backups कभी device-bound hardware keys से बंधे नहीं होते (ताकि वे portable

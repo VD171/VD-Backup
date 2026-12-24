@@ -77,7 +77,6 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `config-set` | o objeto de config (ou `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | gera o par de chaves `age` para criptografia |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, fallback shell) |
-| `label` | `{package,user?}` | `{ok,label}` (nome real localizado do app, sem contexto) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64, cacheado por package+`vc`) |
 | `backup` | veja abaixo | `{ok,opid}` (destacada) |
 | `restore` | veja abaixo | `{ok,opid}` (destacada) |
@@ -88,7 +87,9 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `list-ops` | `{}` | `{ok,ops:[...]}` (reatar após reconectar) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | lista de apps / ícones base64 em lote |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = os metadados estão selados, `locked` = cifrado e este dispositivo não consegue ler nem o stub de listagem, por exemplo um backup de outro dispositivo, ele ainda restaura com a frase-senha, `keystore_secrets` = o app guarda segredos atrás de uma chave Android KeyStore que nenhum backup consegue levar, `keystore_backend` = a assinatura do backend KeyStore/KeyMint no momento do backup) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` um mapa rápido do versionCode mais recente por pacote para o selo e o filtro da aba Apps, sem o custo de um `list-backups` completo, um mirror (sem versionCode no nome do seu diretório) mapeia para `0`, que a UI trata como tendo backup, nunca como uma versão obsoleta |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` define ou limpa o nome personalizado de um backup (`note`) e as `tags` livres, armazenado em um arquivo acompanhante que viaja com o backup, pesquisável a partir de `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` fixa ou desafixa um backup para que a retenção (`prune`) nunca o apague, um marcador `.pinned` no diretório do backup que viaja com ele na exportação/importação, as mesmas proteções de ref do `note-set` (deve estar sob um armazenamento VDBackup, sem traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` usuários Android do dispositivo (multiusuário). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` subdiretórios de um caminho (o seletor de arquivos/pastas), passe `files:true` para também listar os arquivos, para entradas que selecionam um arquivo. |
 | `make-dir` | `{path, name}` | `{ok,path}` cria uma subpasta em um caminho de armazenamento (a ação Nova pasta do seletor), confinada ao armazenamento, rejeita um nome que contenha uma barra. |
@@ -97,14 +98,20 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `backup-info` | `{ref}` | `{ok,...}` todos os detalhes de um backup (versão, fonte de instalação, estado, data, modo, tamanho, itens, contagens de permissão, dispositivo), para um backup cifrado ele retorna `encrypted:true` apenas com os campos de nível de stub (o detalhe completo fica selado e é visto na restauração, com a frase-senha) |
 | `keystore-info` | `{}` | `{ok,backend}` a assinatura do backend KeyStore/KeyMint ativo (ex.: `teesim:77+trickystore`, ou `stock`). Trocar o backend invalida toda chave cunhada sob o antigo, então apps com segredos baseados em KeyStore (logins) são deslogados, use isto para mostrar ao usuário do que esses segredos dependem. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 do manifesto (funciona quando o app está desinstalado) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` em lote, `""` = sem ícone, refs desconhecidas omitidas |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref deve estar sob o diretório de backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` mantém os N mais recentes de um pacote |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (destacada) reverifica todo backup Full local contra os checksums que ele registrou no momento da escrita: um backup em texto claro é totalmente re-hasheado por archive, um cifrado (sem frase-senha) é verificado quanto à presença e a archives não vazios mais o seu `manifest.full.age`. Somente leitura, sempre termina ok, o balanço cai em `sweep_result.json`, leia-o com `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` o balanço da última varredura de integridade (`{checked,ok,failed:[{package,backup,problem}]}`), ou `result:null` se nenhuma rodou |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` log de auditoria, do mais recente para o mais antigo |
 | `log-export` | `{user?}` | `{ok:true,path}` (caminho absoluto de um `.txt` gravado sob o diretório de backups) ou `{ok:false,code:"ERR_LOG_EXPORT"}`. Grava o log de atividades (`audit.jsonl`) mais um breve cabeçalho de build/dispositivo em um único arquivo de texto visível ao usuário, para que possa ser anexado a um relatório de bug. Não destacada, retorna imediatamente. |
+| `log-clear` | `{}` | `{ok,cleared}` apaga o log de atividades (`audit.jsonl`), mantendo um único carimbo que registra a limpeza e quando, para que a limpeza em si seja auditável |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` backup de todo o sistema (destacada) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (precisa de reboot, `confirm` o protege) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (destacada) MESCLAGEM entre dispositivos dos sidecars `sms`/`calls`/`calendar` de um backup especial nos providers vivos via `content insert`, aditiva, então pode duplicar linhas, uma linha cujo texto traz uma quebra de linha é pulada e contada (nunca perdida em silêncio), `contacts` e `rcs` não são suportados e são reportados como tal, o balanço por categoria cai em `import_result.json`, leia-o com `import-result` |
+| `import-result` | `{}` | `{ok,result}` o balanço da última special-import entre dispositivos (`{imported:[{category,status,count,skipped}]}`), ou `result:null` se nenhuma rodou |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` faz backup de qualquer caminho absoluto como `tar.zst`+`manifest.json` sob `.paths/` (destacada) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` restaura um backup de caminho para seu local original (`confirm` o protege, destacada) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` um nível preguiçoso da árvore /data/adb (padrão `/data/adb`), para o seletor. |
@@ -132,6 +139,8 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | monta um arquivo APK sideload diretamente como app de sistema sem instalá-lo antes (`splits` é um array de caminhos de split-APK montados junto do base, `force:true` substitui um mount existente, senão retorna `ERR_ALREADY_MOUNTED` com `by` e `sub`) (sem pm-install, sem entrada em /data), um mount novo não registra fonte de instalação, então parece nativo, `priv:true` o serve a partir de `/system/priv-app` mas NÃO gera automaticamente uma allowlist de privapp-permissions (o pacote não é instalado antes), a pasta do mount é nomeada por `package` quando fornecido, senão pelo basename do APK. Retorna `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` pede à UI para sugerir esconder o novo app de sistema com HMA-OSS e seu caminho de mount com SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` a fonte de instalação ao vivo de um app e se ele é um indício revelador (um app de sistema ainda carregando um instalador de loja), somente leitura, igual para todos os usuários |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` define ou limpa a fonte de instalação registrada de um app instalado (destacada). `clear` faz com que pareça um app de sistema, `store` define o instalador e o pacote iniciador como a Play Store. O banco de pacotes passa por backup primeiro, aplica-se após um reboot |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` relatório somente leitura das configurações do verificador de instalação, `is_tell` é true quando o knob legado `package_verifier_enable` está presente e não é `1` (um indício de fidelidade que um build mais antigo pode deixar), limpável ao estado ausente de fábrica |
+| `verifier-clean` | `{}` | `{ok,cleaned}` acionado só pelo usuário (nunca automático): apaga a configuração legada residual `package_verifier_enable` para que ela volte ao ausente de fábrica, os knobs modernos ficam intocados |
 | `companion-status` / `companion-install` | `{}` | status do companheiro do Google Drive / instalação sob demanda |
 | `telegram-check` | `{}` | status da sessão Telegram (`user` null = não logado) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | login no Telegram, `sign-in` retorna `2FA_REQUIRED` se a conta tem 2FA e falta `password` |
@@ -142,6 +151,10 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` backups Full armazenados somente-remoto num destino rclone (`dest` é o id do destino, `rref` é `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` baixa um backup rclone armazenado somente-remoto pro armazenamento local (detached), depois restaura pelo fluxo normal de `restore` |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` apaga um backup de um remoto rclone, `rref` deve ser exatamente `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snapshots restic que esta ferramenta fez num destino restic (`dest` é o id do destino, `snapshot` é o short id do restic, `package` vem da tag por pacote do snapshot). A WebUI mescla estes com as listas do rclone e do Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` backups Full armazenados num destino Google Drive (via o app companheiro), `rref` é `<pkg>/<ts_vc>` e `folder` é o id da pasta do Drive que `gdrive-pull`/`gdrive-delete` recebem, ou `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (destacada) baixa um backup somente-remoto do Drive pro armazenamento local (`rref` é `<pkg>/<ts_vc>`, `folder` é o id da pasta do Drive de `gdrive-list`), depois restaura pelo fluxo normal de `restore` |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` apaga um backup de um destino Google Drive pelo id de `folder` do Drive |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | gerenciamento de destinos |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | gerenciamento de remotos rclone (cria a entrada `rclone.conf` para a qual um dest `type:"rclone"` aponta), `backend` pode ser qualquer backend rclone, sem lista de permissões |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (o motor já abriu o navegador do telefone nessa URL de consentimento via uma intent VIEW do Android) ou `{ok:false,code:"ERR_AUTHORIZE"}`. Roda `rclone authorize <backend>` num servidor de callback local (`127.0.0.1:53682`) para OAuth no dispositivo. |
@@ -159,6 +172,10 @@ de nuvem (`rclone`/`restic`/ssh) falam com a rede.
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) mescla um arquivo de config exportado de volta neste aparelho (nunca sobrescreve às cegas). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` lista os arquivos de config cifrados disponíveis para importar. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` remove senhas remotas salvas e a chave de criptografia do aparelho, destinos, jobs e backups permanecem. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` auto-reset destrutivo com escopo (a WebUI o protege atrás de um confirm explícito): `backups:true` apaga toda raiz de backup guardada pelo VDBackup, `config:true` limpa a própria config deste módulo, destinos, jobs, chaves e credenciais, `reset` nomeia o que foi limpo, nunca toca em nada fora do módulo ou de um remoto de nuvem |
+| `pass-set-global` | `{password}` | `{ok,set}` armazena (ou, com um `password` vazio, limpa) a frase-senha padrão global de backup, somente-root e somente-escrita, o valor nunca é retornado, `set` diz se há uma armazenada agora |
+| `pass-set-app` | `{package,password}` | `{ok,set}` armazena ou limpa uma frase-senha padrão por app (um `password` vazio limpa), usada para aquele pacote quando nenhuma frase-senha explícita é dada |
+| `pass-status` | `{package?}` | `{ok,global,app}` se uma frase-senha padrão global está armazenada e, quando `package` é dado, se aquele app tem a sua própria, apenas booleanos, nunca a frase-senha em si |
 | `log-prune` | `{}` | `{ok}` poda logs de ops há muito concluídas, limita a trilha de auditoria e remove ícones obsoletos (o serviço de boot chama isto). |
 | `sanitize` | `{}` | `{ok}` reafirma a visibilidade (0755) das pastas de backup em todos os usuários do Android, para que um gerenciador de arquivos consiga abrir pastas que uma cópia root crua ou um backup anterior ao v1.03.2 deixaram acessíveis apenas ao dono. |
 | `boot-sweep` | `{}` | `{ok,reaped}` limpa restos de um backup que foi interrompido ou morto à força (o serviço de boot chama isto), um backup que falha ou é cancelado já é limpo pelo seu próprio worker. |
@@ -198,7 +215,7 @@ para transferências de nuvem, **`transfer`** e **`mirror <item>`**.
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

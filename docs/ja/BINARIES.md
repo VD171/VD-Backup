@@ -54,12 +54,13 @@ VDBackup において、プライバシーとセキュリティは任意では�
 
 | 成果物 | 入手元 | ビルド方法 |
 |---|---|---|
-| `bin/<abi>/` のネイティブツール (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) とその `lib/` 依存閉包 | 公式の **Termux** apt リポジトリ (`packages.termux.dev/apt`)、公式の `.deb` パッケージ | `.github/scripts/build_bin.sh` が `.deb` ファイルとその推移的依存関係をダウンロードして展開し、バイナリと各自が必要とする共有ライブラリのみをコピーします |
+| `bin/<abi>/` のネイティブツール (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) とその `lib/` 依存閉包 | 公式の **Termux** apt リポジトリ (`packages.termux.dev/apt`)、公式の `.deb` パッケージ | `.github/scripts/build_bin.sh` が `.deb` ファイルとその推移的依存関係をダウンロードして展開し、バイナリと各自が必要とする共有ライブラリのみをコピーします |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX コンバーターのフォールバック) | **rhythmcache/android-xml-converter** の GitHub リリース (`ABX_RELEASE`、静的 ELF) | `build_bin.sh` が固定されたリリースからダウンロードします |
+| `bin/<abi>/mtproto-store` (Telegram オブジェクトストア CLI) | **VictorGabriel7Dev/mtproto-store** の GitHub リリース (静的 Go バイナリ、ABI 別アセット) | `build_bin.sh` が最新リリースからダウンロードします (API に到達できないときは固定フォールバック `MTPROTO_FALLBACK`)。独自の `PROVENANCE.json` エントリを持ちます |
 | `companion.apk` (任意の Google Drive コンパニオン) | **このリポジトリ**、`companion/` (Gradle/Kotlin) | CI によってソースからビルドされ、プロジェクトキー で署名されます。ビルド済みブロブではありません |
 | `vdbackup_helper.dex` (フレームワークヘルパー) | **このリポジトリ**、`dex/src/` (Java) | CI によって `javac` + `d8` でソースからコンパイルされます |
 
-ビルド済みのサードパーティバイナリは最初の 2 行だけです。残りの 2 つはこのリポジトリ内にある
+ビルド済みのサードパーティバイナリは最初の 3 行です。残りの 2 つはこのリポジトリ内にある
 ソースからビルドされ、読むことも再ビルドすることもできます。
 
 > **Full エディションと lite エディション。** lite エディションはサイズを小さく保つために `rclone` と `restic`（最大の2つのバイナリ）のみを省き、クラウドの保存先やスナップショットモードを初めて使うときにそれらをオンデマンドで（SHA-256 で検証して）取得します。`rsync` と `ssh`/`scp`/`sftp` は引き続き含まれ、上記に挙げたその他のバイナリもすべて含まれます。Full エディションは `rclone`（クラウドプロバイダー）と `restic`（スナップショット）を埋め込んで提供するため、何もダウンロードされません。

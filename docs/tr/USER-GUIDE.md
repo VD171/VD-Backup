@@ -43,7 +43,7 @@ gereken hiçbir şey yoktur.
 - [4. WebUI turu](#4-webui-turu)
 - [5. Yedek alma](#5-yedek-alma)
   - [5.1 Neyi yedekleyeceğinizi seçme](#51-neyi-yedekleyeceğinizi-seçme)
-  - [5.2 Yedekleme modları: Full, Snapshot, Mirror](#52-yedekleme-modları-full-snapshot-mirror)
+  - [5.2 Yedekleme modları: Full, Snapshot, Mirror, Differential](#52-yedekleme-modları-full-snapshot-mirror-differential)
   - [5.3 Sıkıştırma](#53-sıkıştırma)
   - [5.4 Şifreleme](#54-şifreleme)
   - [5.5 Doğrulama ve kuru çalıştırma](#55-doğrulama-ve-kuru-çalıştırma)
@@ -52,6 +52,8 @@ gereken hiçbir şey yoktur.
   - [5.8 Sistem dosyaları (/data/adb)](#58-sistem-dosyaları-dataadb)
   - [5.9 Cihaza bağlı uygulama sırları (KeyStore)](#59-cihaza-bağlı-uygulama-sırları-keystore)
   - [5.10 KeyStore kasası (gelişmiş)](#510-keystore-kasası-gelişmiş)
+  - [5.11 Saklanan yedekleri bozulmaya karşı kontrol etme (bütünlük taraması)](#511-saklanan-yedekleri-bozulmaya-karşı-kontrol-etme-bütünlük-taraması)
+  - [5.12 Özel verileri başka bir cihaza aktarma](#512-özel-verileri-başka-bir-cihaza-aktarma)
 - [6. Bir yedeği geri yükleme](#6-bir-yedeği-geri-yükleme)
 - [7. Hedefler: yerel ve uzak](#7-hedefler-yerel-ve-uzak)
   - [7.1 Ayarlarınızı yedekleme](#71-ayarlarınızı-yedekleme)
@@ -240,9 +242,9 @@ veriyi istiyorsanız (örneğin bir oyun kaydını taşımak için), APK'yı ve 
 VDBackup ayrıca bir geri yüklemeyi sadık kılan şeyleri de korur: SELinux bağlamları,
 uid/gid sahipliği, dosya modları, genişletilmiş öznitelikler (xattr) ve yetenekler.
 
-### 5.2 Yedekleme modları: Full, Snapshot, Mirror
+### 5.2 Yedekleme modları: Full, Snapshot, Mirror, Differential
 
-VDBackup üç mod sunar. WebUI, çoğu kişi için doğru seçim olan **Tam**'ı önceden seçer.
+VDBackup dört mod sunar. WebUI, çoğu kişi için doğru seçim olan **Tam**'ı önceden seçer.
 
 - **Tam**: `tar.zst` (veya seçtiğiniz sıkıştırma) olarak yazılan eksiksiz, kendi
   kendine yeten, taşınabilir bir yedek. Her çalıştırma, herhangi bir yere kopyalayıp bir
@@ -258,6 +260,11 @@ VDBackup üç mod sunar. WebUI, çoğu kişi için doğru seçim olan **Tam**'ı
   kaldırılan dosyalar hedefte silinir). En iyisi: örneğin bir bulut uzak birimine hızlı,
   her zaman güncel bir kopya için. Bir mirror'da bile APK'nın hâlâ sıkıştırılmış olarak
   saklandığını, asla ham olmadığını unutmayın.
+- **Diferansiyel**: son **Tam** yerel yedekten bu yana yalnızca değişenler, restic olmadan
+  bir PC'de açılan düz bir `tar` olarak yazılır. Bir geri yükleme önce temel Tam yedeği
+  yerleştirir, sonra diferansiyeli onun üzerine uygular. En iyisi: Tam yedekler arasında
+  hızlı, küçük bir tamamlama için. Yerel, şifrelenmemiş yedekler için kullanılabilir (temel
+  Tam yedeğin ve onun değişiklik dizininin mevcut olmasını gerektirir).
 
 ### 5.3 Sıkıştırma
 
@@ -279,9 +286,7 @@ Seçmezseniz, VDBackup yapılandırılmış varsayılanını kullanır (makul bi
 seçilen bir parola (scrypt) kullanarak **age** ile şifreler: herhangi bir işletim
 sistemindeki herhangi bir standart `age` aracı, yedeğinizi yalnızca parolayla çözebilir.
 Şifreleme **asla** cihazınızın donanım anahtarlarına bağlı değildir, bu nedenle
-şifrelenmiş bir yedek başka bir cihazda geri yüklenir ve bir PC'de açılır. (Bir çift
-tıklama ve parola ile açmak istediğiniz şifrelenmiş arşivler için uyumlu bir AES-256 zip
-modu da mevcuttur.)
+şifrelenmiş bir yedek başka bir cihazda geri yüklenir ve bir PC'de açılır.
 
 Bir yedek şifrelendiğinde, **üst verisi de mühürlenir**, izinler, uygulama etiketi, dosya
 boyutları ve dosya listesinin tümü şifrelenir, böylece yalnızca dosyaları ele geçiren biri (bir
@@ -411,6 +416,31 @@ Bölüm 5.9, KeyStore'a bağlı oturumların neden sıradan bir geri yüklemeyi 
 - **Otomatik koruma kopyaları.** Manuel bir kasa yedeği olmadan bile korunmanız için VDBackup, keystore'un önyüklemede otomatik olarak alınan (yalnızca değiştiğinde yenisi) küçük bir **bilinen-iyi anlık görüntü** halkası tutar. VDBackup dışında bir hata, örneğin KeyMint arka ucunu değiştirmek, uygulamalarınızın oturumunu kapatırsa, hatadan **önceki** koruma kopyasını tarihe göre geri yükleyin. Tercih ederseniz bunu Ayarlar'da kapatın. Hafiftir (tekilleştirilmiş, son-N-tut).
 
 Bu, VDBackup'ın düzenlediği diğer hassas sistem dosyalarına zaten uyguladığı aynı güvenlik doktrinidir: `settings_ssaid.xml` ve `packages.xml`'in bayt-tam bir yedek kopyası herhangi bir değişiklikten **önce** yazılır ve saklanır, böylece o düzenlemeler de geri alınabilir.
+
+### 5.11 Saklanan yedekleri bozulmaya karşı kontrol etme (bütünlük taraması)
+
+Bir yedek ancak ihtiyaç duyduğunuzda hâlâ sağlamsa işe yarar. Ayarlar'da bir **bütünlük
+taraması** düğmesi vardır, bu düğme her yerel yedeği VDBackup'ın her biri yazıldığında kaydettiği
+sağlama toplamlarına karşı yeniden kontrol eder, böylece saklanan bir yedeğin sessiz bozulması, bit
+çürümesi veya kopyalama sırasında dolan bir disk, geri yüklemeyi denediğiniz anda değil şimdi
+yakalanır. Düz metin bir yedek arşiv arşiv tamamen **yeniden karmalanır**, şifreli bir yedek
+parolası olmadan karmalanamaz, bu yüzden mevcut, boş olmayan arşivlerin eksiksiz bir kümesi ve
+mühürlü `manifest.full.age` dosyası için kontrol edilir. Tarama arka planda çalışır ve her zaman
+biter, kaç yedeğin kontrol edildiğini, kaçının geçtiğini bildirir ve başarısız olanları eşleşmeyen
+dosyayla birlikte listeler, böylece bozuk olanı silip yeniden yapabilirsiniz.
+
+### 5.12 Özel verileri başka bir cihaza aktarma
+
+Bir özel yedek (bölüm 5.6) başka bir telefona taşıyabileceğiniz taşınabilir `sms`, `calls` ve
+`calendar` yan dosyaları yazar. **İçe aktarma**, bu yan dosyaları Android sağlayıcıları aracılığıyla
+yeni cihazın canlı mesajlarına, arama günlüğüne ve takvimine birleştirir, böylece mesajlarınızı,
+arama geçmişinizi ve etkinliklerinizi cihazlar arasında taşırsınız. İçe aktarma **eklemelidir**:
+satırları değiştirmek yerine ekler, bu yüzden zaten sahip olduğunuz verilere karşı çalıştırmak
+çoğaltmalar oluşturabilir, WebUI başlamadan önce bunu söyler. Metni bir satır sonu içeren bir satır
+bu şekilde içe aktarılamaz, atlanır ve sayılır, asla sessizce bırakılmaz ve sonuç size her
+kategoriden kaçının girdiğini ve kaçının atlandığını söyler. **Kişiler ve RCS**, cihazlar arası içe
+aktarma tarafından **desteklenmez** (kişiler bağlı ham-kişi ve veri satırları gerektirir, RCS'nin
+içe aktarma API'si yoktur) ve desteklenmeyen olarak bildirilir.
 
 ## 6. Bir yedeği geri yükleme
 

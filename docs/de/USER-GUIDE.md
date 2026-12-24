@@ -43,7 +43,7 @@ Ort geschieht, ohne dass etwas "erlaubt" werden muss.
 - [4. Die WebUI-Tour](#4-die-webui-tour)
 - [5. Ein Backup erstellen](#5-ein-backup-erstellen)
   - [5.1 Auswählen, was gesichert werden soll](#51-auswählen-was-gesichert-werden-soll)
-  - [5.2 Backup-Modi: Full, Snapshot, Mirror](#52-backup-modi-full-snapshot-mirror)
+  - [5.2 Backup-Modi: Full, Snapshot, Mirror, Differential](#52-backup-modi-full-snapshot-mirror-differential)
   - [5.3 Komprimierung](#53-komprimierung)
   - [5.4 Verschlüsselung](#54-verschlüsselung)
   - [5.5 Verify und Dry-run](#55-verify-und-dry-run)
@@ -52,6 +52,8 @@ Ort geschieht, ohne dass etwas "erlaubt" werden muss.
   - [5.8 Systemdateien (/data/adb)](#58-systemdateien-dataadb)
   - [5.9 An das Gerät gebundene App-Geheimnisse (KeyStore)](#59-an-das-gerät-gebundene-app-geheimnisse-keystore)
   - [5.10 KeyStore-Tresor (fortgeschritten)](#510-keystore-tresor-fortgeschritten)
+  - [5.11 Gespeicherte Backups auf Beschädigung prüfen (Integritätsdurchlauf)](#511-gespeicherte-backups-auf-beschädigung-prüfen-integritätsdurchlauf)
+  - [5.12 Spezialdaten auf ein anderes Gerät importieren](#512-spezialdaten-auf-ein-anderes-gerät-importieren)
 - [6. Ein Backup wiederherstellen](#6-ein-backup-wiederherstellen)
 - [7. Ziele: lokal und remote](#7-ziele-lokal-und-remote)
   - [7.1 Ihre Einstellungen sichern](#71-ihre-einstellungen-sichern)
@@ -228,9 +230,9 @@ VDBackup bewahrt außerdem die Dinge, die eine Wiederherstellung originalgetreu 
 SELinux-Kontexte, uid/gid-Eigentümerschaft, Dateimodi, erweiterte Attribute (xattr) und
 Capabilities.
 
-### 5.2 Backup-Modi: Full, Snapshot, Mirror
+### 5.2 Backup-Modi: Full, Snapshot, Mirror, Differential
 
-VDBackup bietet drei Modi. Die WebUI wählt **Voll** vor, was für die meisten Menschen die
+VDBackup bietet vier Modi. Die WebUI wählt **Voll** vor, was für die meisten Menschen die
 richtige Wahl ist.
 
 - **Voll**: ein vollständiges, eigenständiges, portables Backup, geschrieben als `tar.zst`
@@ -247,6 +249,12 @@ richtige Wahl ist.
   werden kopiert, entfernte Dateien werden am Ziel gelöscht). Am besten für: eine schnelle,
   stets aktuelle Kopie, zum Beispiel zu einem Cloud-Remote. Beachte, dass das APK auch in
   einem Mirror komprimiert gespeichert wird, nie roh.
+- **Differenziell**: nur das, was sich seit dem letzten lokalen **Voll**-Backup geändert hat,
+  geschrieben als schlichtes `tar`, das sich auf einem PC ohne restic öffnen lässt. Eine
+  Wiederherstellung legt zuerst das Basis-Voll-Backup an und wendet dann das Differenzielle
+  darüber an. Am besten für: eine schnelle, kleine Ergänzung zwischen Voll-Backups. Verfügbar
+  für lokale, unverschlüsselte Backups (es braucht das Basis-Voll-Backup und seinen vorhandenen
+  Änderungsindex).
 
 ### 5.3 Komprimierung
 
@@ -271,8 +279,7 @@ Verwendung einer Passphrase (scrypt), was speziell wegen der Portabilität gewä
 standardmäßige `age`-Werkzeug auf jedem Betriebssystem kann dein Backup allein mit der
 Passphrase entschlüsseln. Verschlüsselung ist **nie** an die Hardware-Schlüssel deines Geräts
 gebunden, sodass ein verschlüsseltes Backup auf einem anderen Gerät wiederhergestellt und auf
-einem PC geöffnet werden kann. (Ein kompatibler AES-256-Zip-Modus ist ebenfalls für
-verschlüsselte Archive verfügbar, die du mit einem Doppelklick und einem Passwort öffnen möchtest.)
+einem PC geöffnet werden kann.
 
 Wenn ein Backup verschlüsselt ist, werden auch seine **Metadaten versiegelt**, die
 Berechtigungen, die App-Bezeichnung, die Dateigrößen und die Dateiliste sind alle
@@ -428,6 +435,34 @@ der **KeyStore-Tresor**, im Bereich für Fortgeschrittenes bei /data/adb.
 Das ist dieselbe Sicherheitsdoktrin, die VDBackup bereits auf die anderen sensiblen Systemdateien anwendet,
 die es bearbeitet: eine byte-genaue Sicherungskopie von `settings_ssaid.xml` und von `packages.xml` wird
 **vor** jeder Änderung geschrieben und behalten, sodass auch jene Änderungen umkehrbar sind.
+
+### 5.11 Gespeicherte Backups auf Beschädigung prüfen (Integritätsdurchlauf)
+
+Ein Backup hilft nur, wenn es noch intakt ist, wenn du es brauchst. Die Einstellungen haben eine
+Schaltfläche **Integritätsdurchlauf**, die jedes lokale Backup erneut gegen die Prüfsummen abgleicht,
+die VDBackup beim Schreiben jedes einzelnen festgehalten hat, sodass eine stille Beschädigung eines
+gespeicherten Backups, Bitfäule oder eine Platte, die mitten im Kopieren vollgelaufen ist, jetzt
+aufgefangen wird statt erst in dem Moment, in dem du wiederherstellen willst. Ein Klartext-Backup wird
+Archiv für Archiv vollständig **neu gehasht**, ein verschlüsseltes Backup lässt sich ohne seine
+Passphrase nicht hashen, daher wird es auf einen vollständigen Satz vorhandener, nicht leerer Archive
+und seine versiegelte `manifest.full.age` geprüft. Der Durchlauf läuft im Hintergrund und wird immer
+fertig, er meldet, wie viele Backups geprüft wurden, wie viele bestanden haben, und listet alle
+fehlgeschlagenen mit der Datei auf, die nicht übereinstimmte, sodass du ein fehlerhaftes löschen und neu
+erstellen kannst.
+
+### 5.12 Spezialdaten auf ein anderes Gerät importieren
+
+Ein Spezial-Backup (Abschnitt 5.6) schreibt portable `sms`-, `calls`- und `calendar`-Begleitdateien, die
+du auf ein anderes Telefon mitnehmen kannst. **Import** führt diese Begleitdateien über die
+Android-Provider in die Live-Nachrichten, die Anrufliste und den Kalender des neuen Geräts ein, sodass du
+deine SMS, deinen Anrufverlauf und deine Termine geräteübergreifend umziehst. Der Import ist **additiv**:
+er fügt Zeilen hinzu, statt sie zu ersetzen, sodass das Ausführen gegen Daten, die du bereits hast,
+Duplikate erzeugen kann, die WebUI sagt das, bevor du beginnst. Eine Zeile, deren Text einen
+Zeilenumbruch enthält, lässt sich auf diesem Weg nicht importieren, sie wird übersprungen und gezählt,
+nie stillschweigend verworfen, und das Ergebnis sagt dir, wie viele jeder Kategorie hereinkamen und wie
+viele übersprungen wurden. **Kontakte und RCS werden nicht unterstützt** vom geräteübergreifenden Import
+(Kontakte brauchen verknüpfte raw-contact- und data-Zeilen, RCS hat keine Import-API) und werden als
+nicht unterstützt gemeldet.
 
 ## 6. Ein Backup wiederherstellen
 

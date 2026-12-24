@@ -79,10 +79,11 @@ mengimpor cadangan Neo-Backup dan Android-DataBackup yang sudah ada agar Anda bi
   (`/data/user_de`), data eksternal (`Android/data`), OBB, media.
 - **Data sistem/khusus:** izin, AppOps, dan (opt-in) SSAID, di mana root mengizinkan.
 - **Mode pencadangan:** **Penuh** (`tar.zst` portabel), **Snapshot** (inkremental +
-  berversi, via `restic`) dan **Cermin** (sinkronisasi 1:1, via `rclone`/`rsync`).
+  berversi, via `restic`), **Cermin** (sinkronisasi 1:1, via `rclone`/`rsync`) dan **Diferensial**
+  (hanya yang berubah sejak Penuh terakhir, sebagai `tar` biasa).
 - **Pelestarian setia:** konteks SELinux, uid/gid, mode, xattr dan kapabilitas.
 - **Kompresi:** tidak ada / lz4 / zstd / gzip (gzip = "mode kompatibilitas", terbuka di mana saja).
-- **Enkripsi:** opsional dan portabel (`age` + frasa sandi, atau zip AES-256), tidak pernah
+- **Enkripsi:** opsional dan portabel (`age` + frasa sandi), tidak pernah
   terikat ke perangkat keras, sehingga sebuah cadangan dapat dipulihkan di perangkat lain atau dibuka di PC. Sebuah cadangan terenkripsi juga menyegel metadata-nya (izin, label aplikasi, daftar berkas), sehingga berkasnya saja tidak mengungkap apa pun, sementara WebUI tetap mendaftarnya seketika.
 - **Tujuan:** lokal, SFTP, SCP, SMB, WebDAV, FTP, S3 dan 70+ lainnya (`rclone`),
   ditambah repo `rsync` dan `restic`. Google Drive opsional melalui pendamping kecil yang opt-in.
@@ -93,10 +94,18 @@ mengimpor cadangan Neo-Backup dan Android-DataBackup yang sudah ada agar Anda bi
   cadangan sekaligus dan pulihkan semuanya dalam satu kali, hapus cadangan dan simpan log aktivitas/audit dari
   setiap tindakan destruktif.
 - **Cadangan khusus:** pesan (SMS/MMS/RCS), kontak dan log panggilan, Wi-Fi dan Bluetooth,
-  dengan ekspor JSON portabel opsional yang dapat Anda buka di PC.
+  kalender, wallpaper, DNS privat dan (opt-in) seluruh pengaturan sistem, dengan ekspor JSON
+  portabel opsional dari pesan, log panggilan dan kalender yang dapat Anda buka di PC.
 - **File sistem (`/data/adb`):** backup lingkungan root itu sendiri (modul, data dan
   konfigurasinya) semuanya atau subpohon yang Anda pilih dari pohon file, dengan setiap file
   direstore ke pemilik dan konteks SELinux aslinya agar root tetap bekerja. Lanjutan, hanya yang Anda pilih.
+- **Rahasia berbasis KeyStore:** mendeteksi aplikasi yang loginnya tersimpan di balik kunci Android
+  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, atau aplikasi mana pun yang
+  memiliki kuncinya sendiri), menandainya sebelum dan sesudah pencadangan dan memperingatkan bahwa
+  kunci itu sendiri tidak dapat dicadangkan, sehingga Anda mungkin perlu masuk kembali. Sebuah
+  **brankas KeyStore** tingkat lanjut dapat mengambil snapshot dan memulihkan keystore perangkat pada
+  **backend KeyMint perangkat lunak yang sama** (TEESimulator, OhMyKeymint, TrickyStore), dengan
+  pengaman known-good otomatis saat boot.
 - **Penjadwalan + otomasi:** tugas **backup atau restore** berulang yang menargetkan satu aplikasi, sekumpulan,
   atau semua aplikasi, untuk satu atau beberapa pengguna Android (termasuk profil kerja), dengan pemangkasan keep-N, ditambah pencadangan otomatis opt-in saat pemasangan/pembaruan
   dan daftar aplikasi yang dikecualikan.
@@ -135,14 +144,14 @@ VDBackup berjalan sebagai root dan menangani data aplikasi Anda dan, secara opsi
 
 ## Pembangunan
 
-Modul ini adalah shell + WebUI ditambah biner statis per-ABI (`tar`, `zstd`, `lz4`,
+Modul ini adalah shell + WebUI ditambah biner statis per-ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) yang dibangun untuk `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Lihat [CONTRIBUTING.md](CONTRIBUTING.md) dan alur kerja CI.
 
 ## Portabilitas
 
 Cadangan Anda **tidak terkunci di modul ini**. Semuanya memakai format standar
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) yang terbuka di Windows, macOS, dan Linux dengan
+(`tar`, `gzip`, `zstd`, `age`, `restic`) yang terbuka di Windows, macOS, dan Linux dengan
 alat umum atau manajer berkas. Setiap cadangan terenkripsi disertai catatan **RECOVERY** yang berisi
 perintah persis untuk mendekripsi dan mengekstrak di PC.
 

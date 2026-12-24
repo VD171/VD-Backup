@@ -83,7 +83,7 @@ KI-Assistenten und -Agenten sind hier erstklassige Mitwirkende, kein nachträgli
 ## Internationalisierung (i18n)
 
 - UI-Strings liegen in `module/webroot/lang/`. Englisch ist der kanonische Fallback
-  (`en.js` + `en.json`), die anderen 20 Sprachen sind `<code>.json`.
+  (`en.js` + `en.json`), die anderen 21 Sprachen sind `<code>.json`.
 - Um einen String hinzuzufügen oder zu ändern: bearbeite `en.js` **und** `en.json`, dann aktualisiere jede
   `<code>.json`. Ein sichtbares Label zu berühren bedeutet, **alle** Sprachdateien und
   **alle** `README.<code>.md` zu aktualisieren.

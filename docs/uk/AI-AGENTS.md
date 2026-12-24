@@ -75,7 +75,6 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-set` | об'єкт config (або `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | генерує пару ключів `age` для шифрування |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, запасний варіант на shell) |
-| `label` | `{package,user?}` | `{ok,label}` (справжня локалізована назва застосунку, без контексту) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, кешовано на пакунок+`vc`) |
 | `backup` | див. нижче | `{ok,opid}` (відокремлено) |
 | `restore` | див. нижче | `{ok,opid}` (відокремлено) |
@@ -86,7 +85,9 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-ops` | `{}` | `{ok,ops:[...]}` (знову приєднатися після повторного під'єднання) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | список застосунків / пакет base64-піктограм |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = метадані запечатані, `locked` = зашифровано, і цей пристрій не може прочитати навіть заглушку списку, напр. резервна копія з іншого пристрою, вона все одно відновлюється парольною фразою, `keystore_secrets` = застосунок зберігає секрети за ключем Android KeyStore, який не може перенести жодна резервна копія, `keystore_backend` = сигнатура бекенда KeyStore/KeyMint на момент резервного копіювання) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` швидка мапа найновішого versionCode на пакунок для значка і фільтра вкладки Apps, без витрат на повний `list-backups`, дзеркало (без versionCode в імені теки) відображається як `0`, що UI вважає скопійованим, ніколи не застарілою версією |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` задає або очищує власну назву резервної копії (`note`) та вільні `tags`, зберігається у супровідному файлі, що подорожує разом із копією, доступний для пошуку з `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` закріпити або відкріпити резервну копію, щоб утримання (`prune`) ніколи її не видаляло, маркер `.pinned` у теці копії, що подорожує з нею під час експорту/імпорту, ті самі обмеження ref, що й у `note-set` (має бути під сховищем VDBackup, без обходу) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` користувачі Android пристрою (багатокористувацькість). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` підтеки шляху (засіб вибору файлу/теки), передайте `files:true`, щоб також перелічити файли, для полів вводу, що обирають файл. |
 | `make-dir` | `{path, name}` | `{ok,path}` створює підтеку у шляху сховища (дія "Нова тека" засобу вибору), обмежено сховищем, відхиляє ім'я з косою рискою. |
@@ -95,14 +96,20 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `backup-info` | `{ref}` | `{ok,...}` повні деталі однієї резервної копії (версія, джерело встановлення, стан, дата, режим, розмір, елементи, лічильники дозволів, пристрій), для зашифрованої резервної копії повертається `encrypted:true` лише з полями рівня заглушки (повні деталі запечатані й видимі під час відновлення, з парольною фразою) |
 | `keystore-info` | `{}` | `{ok,backend}` активна сигнатура бекенда KeyStore/KeyMint (наприклад, `teesim:77+trickystore` або `stock`). Зміна бекенда робить недійсним кожен ключ, випущений під старим, тож застосунки із секретами на основі KeyStore (входи) розлогінюються, використовуйте це, щоб показати користувачу, від чого залежать ці секрети. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG з маніфесту (працює, коли застосунок видалено) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` пакетний `backup-icon`, `""` = немає піктограми, невідомі ref пропускаються |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref має бути під текою резервних копій) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` залишити N найновіших для пакунка |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (відокремлено) повторно перевіряє кожну локальну копію Full проти контрольних сум, записаних під час запису: копія у відкритому тексті повністю перехешовується поархівно, зашифрована (без парольної фрази) перевіряється на наявність і непорожні архіви плюс її `manifest.full.age`. Лише для читання, завжди завершується успішно, підсумок потрапляє в `sweep_result.json`, читайте його через `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` підсумок останньої перевірки цілісності (`{checked,ok,failed:[{package,backup,problem}]}`), або `result:null`, якщо жодної не виконувалося |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` журнал аудиту, найновіші спершу |
 | `log-export` | `{user?}` | `{ok:true,path}` (абсолютний шлях записаного `.txt` під текою резервних копій) або `{ok:false,code:"ERR_LOG_EXPORT"}`. Записує журнал активності (`audit.jsonl`) плюс короткий заголовок збірки/пристрою в єдиний видимий користувачеві текстовий файл, щоб його можна було додати до звіту про ваду. Невідокремлене, повертається одразу. |
+| `log-clear` | `{}` | `{ok,cleared}` стирає журнал активності (`audit.jsonl`), зберігаючи єдиний запис про очищення і коли воно сталося, тож саме очищення теж піддається аудиту |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` загальносистемна резервна копія (відокремлено) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (потребує перезавантаження, `confirm` обмежує її) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (відокремлено) міжпристрійне ЗЛИТТЯ супутніх файлів `sms`/`calls`/`calendar` спеціальної копії в живі провайдери через `content insert`, додаткове, тож може дублювати рядки, рядок, текст якого містить розрив рядка, пропускається й підраховується (ніколи не втрачається мовчки), `contacts` і `rcs` не підтримуються і повідомляються як такі, підсумок за категоріями потрапляє в `import_result.json`, читайте його через `import-result` |
+| `import-result` | `{}` | `{ok,result}` підсумок останнього міжпристрійного special-import (`{imported:[{category,status,count,skipped}]}`), або `result:null`, якщо жодного не виконувалося |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` резервна копія будь-якого абсолютного шляху як `tar.zst`+`manifest.json` під `.paths/` (відокремлено) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` відновлення резервної копії шляху до її початкового розташування (`confirm` обмежує її, відокремлено) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` один лінивий рівень дерева /data/adb (типово `/data/adb`), для вибору. |
@@ -130,6 +137,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | монтує стороннє завантажений файл APK напряму як системний застосунок, не встановлюючи його спершу (`splits` - масив шляхів до split-APK, що монтуються поруч із базовим, `force:true` замінює наявне монтування, інакше повертає `ERR_ALREADY_MOUNTED` з `by` і `sub`) (без pm-install, без запису в /data), свіже монтування не записує джерела встановлення, тож виглядає вбудованим, `priv:true` обслуговує його з `/system/priv-app`, але НЕ генерує автоматично список дозволів privapp-permissions (пакунок не встановлюється спершу), папка монтування називається за `package`, якщо задано, інакше за іменем файлу APK. Повертає `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` просить UI запропонувати приховати новий системний застосунок через HMA-OSS, а його шлях монтування - через SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` живе джерело встановлення застосунку і чи видає він себе (tell) (системний застосунок, усе ще несучий установник з магазину), лише для читання, однаково для кожного користувача |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` задати або очистити записане джерело встановлення встановленого застосунку (detached). `clear` робить його схожим на системний застосунок, `store` задає установник та пакет-ініціатор як Play Store. Системна база даних пакунків спершу копіюється, застосовується після перезавантаження |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` звіт лише для читання про налаштування верифікатора під час встановлення, `is_tell` дорівнює true, коли застарілий перемикач `package_verifier_enable` присутній і не дорівнює `1` (ознака достовірності, яку могла лишити старіша збірка), очищається до стокового стану відсутності |
+| `verifier-clean` | `{}` | `{ok,cleaned}` лише за дією користувача (ніколи автоматично): видаляє залишкове застаріле налаштування `package_verifier_enable`, щоб воно повернулося до стокового стану відсутності, сучасні перемикачі лишаються недоторканими |
 | `companion-status` / `companion-install` | `{}` | статус компаньйона Google Drive / встановлення на вимогу |
 | `telegram-check` | `{}` | стан сесії Telegram (`user` null = не ввійшов) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | вхід у Telegram, `sign-in` повертає `2FA_REQUIRED`, якщо акаунт має 2FA і немає `password` |
@@ -140,6 +149,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` копії Full, що зберігаються лише віддалено в призначенні rclone (`dest`, це id призначення, `rref`, це `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` завантажує копію rclone, що зберігається лише віддалено, у локальне сховище (detached), потім відновлюється звичайним потоком `restore` |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` видаляє одну копію з віддаленого rclone, `rref` має бути точно `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` знімки restic, що цей інструмент зробив у призначенні restic (`dest`, це id призначення, `snapshot`, це короткий id restic, `package` береться з тегу знімка на пакунок). WebUI об'єднує їх зі списками rclone і Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` копії Full, збережені в призначенні Google Drive (через застосунок-компаньйон), `rref`, це `<pkg>/<ts_vc>`, а `folder`, це id теки Drive, який приймають `gdrive-pull`/`gdrive-delete`, або `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (відокремлено) завантажує копію, що зберігається лише в Drive, у локальне сховище (`rref`, це `<pkg>/<ts_vc>`, `folder`, це id теки Drive з `gdrive-list`), потім відновлюється звичайним потоком `restore` |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` видаляє одну копію з призначення Google Drive за її id теки `folder` у Drive |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | керування призначеннями |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | керування віддаленими rclone (створює запис `rclone.conf`, на який вказує призначення `type:"rclone"`), `backend` може бути будь-яким бекендом rclone, без білого списку |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (рушій уже відкрив браузер телефона на цій URL згоди через Android VIEW intent) або `{ok:false,code:"ERR_AUTHORIZE"}`. Запускає `rclone authorize <backend>` на локальному сервері зворотного виклику (`127.0.0.1:53682`) для OAuth на пристрої. |
@@ -157,6 +170,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-import` | `{ref,password}` | `{ok,opid}` (відокремлено) зливає експортований файл конфігурації назад у цей пристрій (ніколи не перезаписує наосліп). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` перелічує зашифровані файли конфігурації, доступні для імпорту. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` видаляє збережені віддалені паролі та ключ шифрування пристрою, призначення, завдання й резервні копії лишаються. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` обмежене руйнівне самоскидання (WebUI обмежує його явним підтвердженням): `backups:true` видаляє кожен корінь резервних копій під охороною VDBackup, `config:true` стирає власну конфігурацію цього модуля, призначення, завдання, ключі й облікові дані, `reset` називає, що було очищено, воно ніколи не торкається нічого поза модулем чи хмарним віддаленим сховищем |
+| `pass-set-global` | `{password}` | `{ok,set}` зберігає (або, з порожнім `password`, очищує) глобальну типову парольну фразу резервного копіювання, лише для root і лише для запису, значення ніколи не повертається, `set` повідомляє, чи зараз одна збережена |
+| `pass-set-app` | `{package,password}` | `{ok,set}` зберігає або очищує типову парольну фразу для конкретного застосунку (порожній `password` очищує), використовується для цього пакунка, коли явної парольної фрази не задано |
+| `pass-status` | `{package?}` | `{ok,global,app}` чи збережена глобальна типова парольна фраза і, коли задано `package`, чи має цей застосунок власну, лише булеві значення, ніколи саму парольну фразу |
 | `log-prune` | `{}` | `{ok}` обрізає журнали давно завершених операцій, обмежує слід аудиту й виселяє застарілі піктограми (це викликає служба завантаження). |
 | `sanitize` | `{}` | `{ok}` знову застосовує видимість (0755) папок резервних копій для кожного користувача Android, щоб файловий менеджер міг відкрити папки, які необроблена копія від root або резервна копія до v1.03.2 залишили доступними лише власнику. |
 | `boot-sweep` | `{}` | `{ok,reaped}` прибирає рештки резервної копії, яку перервали або примусово завершили (це викликає служба завантаження), резервна копія, яка завершується помилкою або скасовується, уже прибирається власним робочим процесом. |
@@ -195,7 +212,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

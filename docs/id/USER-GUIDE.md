@@ -43,7 +43,7 @@ tempat, tanpa ada yang perlu "diizinkan".
 - [4. Tur WebUI](#4-tur-webui)
 - [5. Membuat backup](#5-membuat-backup)
   - [5.1 Memilih apa yang dibackup](#51-memilih-apa-yang-dibackup)
-  - [5.2 Mode backup: Full, Snapshot, Mirror](#52-mode-backup-full-snapshot-mirror)
+  - [5.2 Mode backup: Full, Snapshot, Mirror, Differential](#52-mode-backup-full-snapshot-mirror-differential)
   - [5.3 Kompresi](#53-kompresi)
   - [5.4 Enkripsi](#54-enkripsi)
   - [5.5 Verify dan dry-run](#55-verify-dan-dry-run)
@@ -52,6 +52,8 @@ tempat, tanpa ada yang perlu "diizinkan".
   - [5.8 File sistem (/data/adb)](#58-file-sistem-dataadb)
   - [5.9 Rahasia aplikasi yang terikat ke perangkat (KeyStore)](#59-rahasia-aplikasi-yang-terikat-ke-perangkat-keystore)
   - [5.10 Brankas KeyStore (lanjutan)](#510-brankas-keystore-lanjutan)
+  - [5.11 Memeriksa backup tersimpan dari kerusakan (integrity sweep)](#511-memeriksa-backup-tersimpan-dari-kerusakan-integrity-sweep)
+  - [5.12 Mengimpor data khusus ke perangkat lain](#512-mengimpor-data-khusus-ke-perangkat-lain)
 - [6. Merestore backup](#6-merestore-backup)
 - [7. Tujuan: lokal dan remote](#7-tujuan-lokal-dan-remote)
   - [7.1 Mencadangkan pengaturan Anda](#71-mencadangkan-pengaturan-anda)
@@ -218,9 +220,9 @@ item OBB/media yang besar.
 VDBackup juga melestarikan hal-hal yang membuat restore menjadi setia: konteks SELinux,
 kepemilikan uid/gid, mode file, atribut diperluas (xattr) dan kapabilitas.
 
-### 5.2 Mode backup: Full, Snapshot, Mirror
+### 5.2 Mode backup: Full, Snapshot, Mirror, Differential
 
-VDBackup menawarkan tiga mode. WebUI memilih **Penuh** terlebih dahulu, yang merupakan pilihan tepat
+VDBackup menawarkan empat mode. WebUI memilih **Penuh** terlebih dahulu, yang merupakan pilihan tepat
 untuk kebanyakan orang.
 
 - **Penuh**: backup yang lengkap, mandiri, dan portabel yang ditulis sebagai `tar.zst` (atau
@@ -236,6 +238,11 @@ untuk kebanyakan orang.
   ini (file yang berubah disalin, file yang dihapus dihapus di tujuan). Terbaik
   untuk: salinan cepat yang selalu-terkini, misalnya ke remote cloud. Perhatikan bahwa APK
   tetap disimpan terkompresi bahkan dalam mirror, tidak pernah mentah.
+- **Diferensial**: hanya yang berubah sejak backup **Penuh** lokal terakhir, ditulis
+  sebagai `tar` biasa yang terbuka di PC tanpa restic. Sebuah restore meletakkan Penuh basis
+  terlebih dahulu, lalu menerapkan diferensial di atasnya. Terbaik untuk: top-up yang cepat dan
+  kecil di antara backup Penuh. Tersedia untuk backup lokal yang tidak terenkripsi (ia
+  membutuhkan Penuh basis dan indeks perubahannya hadir).
 
 ### 5.3 Kompresi
 
@@ -257,8 +264,7 @@ Enkripsi bersifat **opsional** dan portabel. VDBackup mengenkripsi dengan **age*
 passphrase (scrypt), yang dipilih khusus demi portabilitas: alat
 `age` standar mana pun di sistem operasi mana pun bisa mendekripsi backup Anda cukup dengan passphrase.
 Enkripsi **tidak pernah** terikat pada kunci perangkat keras perangkat Anda, jadi backup terenkripsi
-direstore di perangkat lain dan terbuka di PC. (Mode zip AES-256 yang kompatibel juga
-tersedia untuk arsip terenkripsi yang ingin Anda buka dengan klik-ganda dan kata sandi.)
+direstore di perangkat lain dan terbuka di PC.
 
 Ketika sebuah backup terenkripsi, **metadata-nya juga tersegel**, izin, label aplikasi,
 ukuran file dan daftar file semuanya terenkripsi, jadi siapa pun yang hanya memperoleh
@@ -417,6 +423,31 @@ bersama /data/adb.
 Ini adalah doktrin keamanan yang sama yang sudah VDBackup terapkan pada berkas sistem sensitif lain yang
 disuntingnya: salinan backup `settings_ssaid.xml` dan `packages.xml` yang sama persis byte-nya ditulis
 **sebelum** perubahan apa pun, dan disimpan, sehingga penyuntingan itu juga dapat dibalik.
+
+### 5.11 Memeriksa backup tersimpan dari kerusakan (integrity sweep)
+
+Sebuah backup hanya berguna jika ia masih utuh saat Anda membutuhkannya. Pengaturan memiliki tombol
+**integrity sweep** yang memeriksa ulang setiap backup lokal terhadap checksum yang VDBackup catat
+saat masing-masing ditulis, sehingga kerusakan diam-diam dari backup tersimpan, bit rot atau disk
+yang penuh di tengah penyalinan, tertangkap sekarang alih-alih pada saat Anda mencoba merestore.
+Backup teks biasa di-**hash ulang** sepenuhnya arsip demi arsip, backup terenkripsi tidak bisa
+di-hash tanpa passphrase-nya, jadi ia diperiksa untuk satu set lengkap arsip yang hadir dan tidak
+kosong serta `manifest.full.age` tersegelnya. Sweep berjalan di latar belakang dan selalu selesai,
+ia melaporkan berapa banyak backup yang diperiksa, berapa yang lolos, dan mendaftar yang gagal
+beserta file yang tidak cocok, sehingga Anda bisa menghapus dan membuat ulang yang rusak.
+
+### 5.12 Mengimpor data khusus ke perangkat lain
+
+Sebuah backup khusus (bagian 5.6) menulis sidecar `sms`, `calls` dan `calendar` portabel yang bisa
+Anda bawa ke ponsel lain. **Import** menggabungkan sidecar itu ke dalam pesan, log panggilan dan
+kalender live perangkat baru melalui provider Android, sehingga Anda memindahkan teks, riwayat
+panggilan dan acara Anda antar-perangkat. Import bersifat **aditif**: ia menambah baris alih-alih
+menggantinya, jadi menjalankannya terhadap data yang sudah Anda miliki bisa membuat duplikat, WebUI
+memberi tahu Anda sebelum Anda mulai. Baris yang teksnya mengandung pergantian baris tidak bisa
+diimpor dengan cara ini, ia dilewati dan dihitung, tidak pernah dibuang diam-diam, dan hasilnya
+memberi tahu Anda berapa banyak dari setiap kategori yang masuk dan berapa yang dilewati. **Kontak
+dan RCS tidak didukung** oleh import lintas-perangkat (kontak membutuhkan baris raw-contact dan data
+yang tertaut, RCS tidak memiliki API import), dan dilaporkan sebagai tidak didukung.
 
 ## 6. Merestore backup
 

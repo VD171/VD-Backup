@@ -79,10 +79,11 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
   (`/data/user_de`), extern data (`Android/data`), OBB, media.
 - **System-/specialdata:** behörigheter, AppOps och (valfritt) SSAID, där root tillåter.
 - **Säkerhetskopieringslägen:** **Fullständig** (portabel `tar.zst`), **Ögonblicksbild** (inkrementell +
-  versionshanterad, via `restic`) och **Spegel** (1:1-synkronisering, via `rclone`/`rsync`).
+  versionshanterad, via `restic`) **Spegel** (1:1-synkronisering, via `rclone`/`rsync`) och **Differentiell** (endast det som
+  ändrats sedan den senaste Fullständiga, som en vanlig `tar`).
 - **Troget bevarande:** SELinux-kontexter, uid/gid, lägen, xattr och capabilities.
 - **Komprimering:** ingen / lz4 / zstd / gzip (gzip = "kompatibilitetsläge", öppnas överallt).
-- **Kryptering:** valfri och portabel (`age` + lösenfras eller AES-256-zip), aldrig bunden
+- **Kryptering:** valfri och portabel (`age` + lösenfras), aldrig bunden
   till enhetens hårdvara, så att en säkerhetskopia återställs på en annan enhet eller öppnas på en dator.
   En krypterad säkerhetskopia förseglar även sin metadata (behörigheter, appens etikett, fillistan), så enbart filerna avslöjar ingenting, medan WebUI fortfarande listar den direkt.
 - **Destinationer:** lokalt, SFTP, SCP, SMB, WebDAV, FTP, S3 och 70+ till (`rclone`),
@@ -94,11 +95,18 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
   objekt, eller markera flera säkerhetskopior och återställ dem alla på en gång, radera säkerhetskopior
   och för en aktivitets-/revisionslogg över varje destruktiv åtgärd.
 - **Särskilda säkerhetskopior:** meddelanden (SMS/MMS/RCS), kontakter och samtalslogg, Wi-Fi och
-  Bluetooth, med en valfri portabel JSON-export som du kan öppna på en PC.
+  Bluetooth, kalender, bakgrundsbild, privat DNS och (valfritt) alla systeminställningar, med en valfri
+  portabel JSON-export av meddelanden, samtalslogg och kalender som du kan öppna på en PC.
 - **Systemfiler (`/data/adb`):** säkerhetskopiera själva root-miljön (moduler, deras data och
   konfigurationer) allt eller ett delträd som du väljer i ett filträd, där varje fil återställs
   med sin ursprungliga ägare och SELinux-kontext så att root fortsätter att fungera. Avancerat;
   bara det du väljer.
+- **KeyStore-baserade hemligheter:** upptäcker appar vars inloggningar ligger bakom en Android KeyStore-nyckel
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, eller vilken app som helst som äger en nyckel),
+  flaggar dem före och efter en säkerhetskopiering och varnar för att själva nyckeln inte kan säkerhetskopieras, så
+  att du kan behöva logga in igen. Ett avancerat **KeyStore-valv** kan ta en ögonblicksbild av och återställa enhetens
+  keystore på **samma KeyMint-backend i mjukvara** (TEESimulator, OhMyKeymint, TrickyStore), med automatiska
+  kända-goda skyddsåtgärder vid start.
 - **Schemaläggning + automatisering:** återkommande jobb för **säkerhetskopiering eller återställning**
   mot en app, en uppsättning, eller alla appar, för en eller flera Android-användare (inklusive en arbetsprofil), med keep-N-gallring, plus valfri auto-säkerhetskopiering
   vid installation/uppdatering och en lista över uteslutna appar.
@@ -150,14 +158,14 @@ VDBackup körs som root och hanterar dina appdata och, valfritt, dina autentiser
 
 ## Bygga
 
-Modulen är shell + WebUI plus statiska binärer per ABI (`tar`, `zstd`, `lz4`,
+Modulen är shell + WebUI plus statiska binärer per ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) byggda för `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Se [CONTRIBUTING.md](CONTRIBUTING.md) och CI-arbetsflödena.
 
 ## Portabilitet
 
 Dina säkerhetskopior **är inte låsta till den här modulen**. Allt använder standardformat
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) som öppnas på Windows, macOS och Linux med
+(`tar`, `gzip`, `zstd`, `age`, `restic`) som öppnas på Windows, macOS och Linux med
 vanliga verktyg eller filhanterare. Varje krypterad säkerhetskopia levereras med en
 **RECOVERY**-anteckning som innehåller de exakta kommandona för att dekryptera och packa upp på en dator.
 

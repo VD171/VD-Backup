@@ -77,7 +77,6 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `config-set` | het config-object (of `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | genereert het `age`-sleutelpaar voor versleuteling |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell-fallback) |
-| `label` | `{package,user?}` | `{ok,label}` (echte gelokaliseerde app-naam, contextvrij) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64-PNG, gecachet per package+`vc`) |
 | `backup` | zie hieronder | `{ok,opid}` (losgekoppeld) |
 | `restore` | zie hieronder | `{ok,opid}` (losgekoppeld) |
@@ -88,7 +87,9 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `list-ops` | `{}` | `{ok,ops:[...]}` (opnieuw aanhaken na herverbinden) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | app-lijst / batch base64-pictogrammen |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = de metadata is verzegeld, `locked` = versleuteld en dit apparaat kan zelfs de listing-stub niet lezen, bv. een backup van een ander apparaat, het wordt nog steeds hersteld met de wachtwoordzin, `keystore_secrets` = de app bewaart geheimen achter een Android KeyStore-sleutel die geen enkele back-up kan meenemen, `keystore_backend` = de handtekening van de KeyStore/KeyMint-backend op het moment van de back-up) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` een snelle nieuwste-versionCode-per-pakket-map voor de badge en het filter van het tabblad Apps, zonder de kosten van een volledige `list-backups`, een mirror (geen versionCode in de mapnaam) wordt afgebeeld op `0`, wat de UI als geback-upt behandelt, nooit als een verouderde versie |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` stelt de eigen naam van een back-up (`note`) en vrije `tags` in of wist ze, opgeslagen in een begeleidend bestand dat met de back-up meereist, doorzoekbaar vanuit `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` zet een back-up vast of maak die los zodat retentie (`prune`) hem nooit verwijdert, een `.pinned`-markering in de back-upmap die met hem meereist bij export/import, dezelfde ref-waarborgen als `note-set` (moet onder een VDBackup-opslag liggen, geen traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` Android-gebruikers van het apparaat (multi-user). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` submappen van een pad (de bestands-/mapkiezer), geef `files:true` door om ook de bestanden op te sommen, voor invoer die een bestand selecteert. |
 | `make-dir` | `{path, name}` | `{ok,path}` maakt een submap in een opslagpad (de actie Nieuwe map van de kiezer), beperkt tot opslag, weigert een naam met een schuine streep. |
@@ -97,14 +98,20 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `backup-info` | `{ref}` | `{ok,...}` alle details van één backup (versie, installatiebron, staat, datum, modus, grootte, items, machtigingstellingen, apparaat), voor een versleutelde backup geeft het `encrypted:true` terug met alleen de velden op stub-niveau (het volledige detail is verzegeld en wordt bij herstel gezien, met de wachtwoordzin) |
 | `keystore-info` | `{}` | `{ok,backend}` de handtekening van de actieve KeyStore/KeyMint-backend (bijv. `teesim:77+trickystore`, of `stock`). Van backend wisselen maakt elke sleutel die onder de oude is aangemaakt ongeldig, dus apps met op KeyStore gebaseerde geheimen (logins) worden uitgelogd, gebruik dit om de gebruiker te tonen waar die geheimen van afhangen. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64-PNG uit het manifest (werkt wanneer de app is verwijderd) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` gebundelde `backup-icon`, `""` = geen icoon, onbekende refs weggelaten |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref moet onder de backups-map liggen) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` bewaar nieuwste N van een pakket |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (losgekoppeld) controleert elke lokale Full-back-up opnieuw tegen de checksums die bij het schrijven zijn vastgelegd: een plaintext-back-up wordt volledig opnieuw gehasht per archief, een versleutelde (zonder wachtwoordzin) wordt gecontroleerd op aanwezigheid en niet-lege archieven plus zijn `manifest.full.age`. Alleen-lezen, eindigt altijd ok, de telling belandt in `sweep_result.json`, lees die met `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` de telling van de laatste integriteitssweep (`{checked,ok,failed:[{package,backup,problem}]}`), of `result:null` als er nog geen is uitgevoerd |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` auditlogboek, nieuwste eerst |
 | `log-export` | `{user?}` | `{ok:true,path}` (absoluut pad van een weggeschreven `.txt` onder de backupmap) of `{ok:false,code:"ERR_LOG_EXPORT"}`. Schrijft het activiteitenlogboek (`audit.jsonl`) plus een korte build/apparaat-header naar een enkel voor de gebruiker zichtbaar tekstbestand, zodat het aan een bugrapport kan worden toegevoegd. Niet losgekoppeld, keert meteen terug. |
+| `log-clear` | `{}` | `{ok,cleared}` wist het activiteitenlogboek (`audit.jsonl`), met behoud van één enkele stempel die de wissing en het tijdstip registreert, zodat de wissing zelf controleerbaar is |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` systeembrede back-up (losgekoppeld) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (herstart vereist, `confirm` schermt het af) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (losgekoppeld) cross-device MERGE van de `sms`/`calls`/`calendar`-begeleidende bestanden van een speciale back-up in de live providers via `content insert`, additief zodat het rijen kan dupliceren, een rij waarvan de tekst een regeleinde bevat wordt overgeslagen en geteld (nooit stil verloren), `contacts` en `rcs` worden niet ondersteund en als zodanig gemeld, de telling per categorie belandt in `import_result.json`, lees die met `import-result` |
+| `import-result` | `{}` | `{ok,result}` de telling van de laatste cross-device special-import (`{imported:[{category,status,count,skipped}]}`), of `result:null` als er nog geen is uitgevoerd |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` maak een back-up van elk absoluut pad als `tar.zst`+`manifest.json` onder `.paths/` (losgekoppeld) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` herstel een pad-back-up naar zijn oorspronkelijke locatie (`confirm` schermt het af, losgekoppeld) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` een luie laag van de /data/adb-boom (standaard `/data/adb`), voor de kiezer. |
@@ -132,6 +139,8 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | koppelt een gesideload APK-bestand rechtstreeks als system-app aan zonder het eerst te installeren (`splits` is een array van split-APK-paden die naast de base worden gekoppeld, `force:true` vervangt een bestaande mount, anders geeft het `ERR_ALREADY_MOUNTED` terug met `by` en `sub`) (geen pm-install, geen /data-vermelding), een verse mount registreert geen installatiebron, dus hij lijkt ingebouwd, `priv:true` serveert hem vanuit `/system/priv-app` maar genereert NIET automatisch een privapp-permissions-allowlist (het pakket wordt niet eerst geïnstalleerd), de mount-map wordt vernoemd naar `package` indien opgegeven, anders naar de APK-basename. Geeft `{ok,folder,location,live,reboot_needed,hide_hint}` terug, `hide_hint` vraagt de UI om voor te stellen de nieuwe system-app met HMA-OSS en zijn mount-pad met SUSFS te verbergen |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` de live installatiebron van een app en of het een verrader is (een system-app die nog steeds een store-installer draagt), alleen-lezen, voor elke gebruiker gelijk |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` stelt de geregistreerde installatiebron van een geïnstalleerde app in of wist deze (losgekoppeld). `clear` laat hem op een system-app lijken, `store` stelt het installatieprogramma en het initiërende pakket in op de Play Store. De pakketdatabase wordt eerst geback-upt, van kracht na een herstart |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` alleen-lezen rapport van de verifier-instellingen tijdens installatie, `is_tell` is true wanneer de verouderde `package_verifier_enable`-knop aanwezig is en niet `1` (een getrouwheidsverrader die een oudere build kan achterlaten), op te schonen naar de stock-afwezige staat |
+| `verifier-clean` | `{}` | `{ok,cleaned}` alleen door de gebruiker geactiveerd (nooit automatisch): verwijdert de resterende verouderde `package_verifier_enable`-instelling zodat die terugkeert naar stock-afwezig, de moderne knoppen blijven onaangeroerd |
 | `companion-status` / `companion-install` | `{}` | status / on-demand-installatie van de Google Drive-begeleider |
 | `telegram-check` | `{}` | status van de Telegram-sessie (`user` null = niet ingelogd) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram-login, `sign-in` geeft `2FA_REQUIRED` als het account 2FA heeft en `password` ontbreekt |
@@ -142,6 +151,10 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` Full-back-ups die alleen-remote op een rclone-bestemming staan (`dest` is de bestemmings-id, `rref` is `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` haalt een alleen-remote rclone-back-up naar lokale opslag (detached), die wordt dan via de normale `restore`-stroom teruggezet |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` verwijdert één back-up uit een rclone-remote, `rref` moet exact `<pkg>/<ts_vc>` zijn |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic-snapshots die deze tool op een restic-bestemming heeft gemaakt (`dest` is de bestemmings-id, `snapshot` is de korte restic-id, `package` komt van de per-pakket-tag van de snapshot). De WebUI voegt deze samen met de rclone- en Drive-lijsten |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Full-back-ups opgeslagen op een Google Drive-bestemming (via de begeleidingsapp), `rref` is `<pkg>/<ts_vc>` en `folder` is de Drive-map-id die `gdrive-pull`/`gdrive-delete` nemen, of `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (losgekoppeld) downloadt een alleen-remote Drive-back-up naar lokale opslag (`rref` is `<pkg>/<ts_vc>`, `folder` is de Drive-map-id uit `gdrive-list`), die wordt dan via de normale `restore`-stroom teruggezet |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` verwijdert één back-up uit een Google Drive-bestemming op basis van zijn Drive-`folder`-id |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | bestemmingsbeheer |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone-remote-beheer (maakt het `rclone.conf`-item waarnaar een `type:"rclone"`-bestemming verwijst), `backend` mag elke rclone-backend zijn, geen whitelist |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (de engine heeft de browser van de telefoon al via een Android-VIEW-intent op die toestemmings-URL geopend) of `{ok:false,code:"ERR_AUTHORIZE"}`. Draait `rclone authorize <backend>` op een lokale callbackserver (`127.0.0.1:53682`) voor OAuth op het apparaat. |
@@ -159,6 +172,10 @@ backup/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het 
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) voegt een geëxporteerd configbestand terug samen in dit apparaat (overschrijft nooit blind). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` somt de versleutelde configbestanden op die beschikbaar zijn om te importeren. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` verwijdert opgeslagen externe wachtwoorden en de versleutelingssleutel van het apparaat, bestemmingen, taken en back-ups blijven. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` begrensde destructieve zelf-reset (de WebUI schermt het af achter een expliciete bevestiging): `backups:true` verwijdert elke door VDBackup bewaakte back-uproot, `config:true` wist de eigen config, bestemmingen, taken, sleutels en inloggegevens van deze module, `reset` benoemt wat is gewist, het raakt nooit iets buiten de module of een cloud-remote aan |
+| `pass-set-global` | `{password}` | `{ok,set}` slaat de globale standaard-back-upwachtwoordzin op (of wist die met een leeg `password`), alleen-root en alleen-schrijven, de waarde wordt nooit teruggegeven, `set` zegt of er nu een is opgeslagen |
+| `pass-set-app` | `{package,password}` | `{ok,set}` slaat een standaard-wachtwoordzin per app op of wist die (een leeg `password` wist), gebruikt voor dat pakket wanneer er geen expliciete wachtwoordzin wordt opgegeven |
+| `pass-status` | `{package?}` | `{ok,global,app}` of er een globale standaard-wachtwoordzin is opgeslagen en, wanneer `package` wordt opgegeven, of die app een eigen heeft, alleen booleans, nooit de wachtwoordzin zelf |
 | `log-prune` | `{}` | `{ok}` snoeit allang voltooide op-logs, beperkt het auditspoor en verwijdert verouderde iconen (de opstartservice roept dit aan). |
 | `sanitize` | `{}` | `{ok}` herbevestigt de zichtbaarheid (0755) van back-upmappen voor elke Android-gebruiker, zodat een bestandsbeheerder mappen kan openen die een rauwe root-kopie of een back-up van vóór v1.03.2 alleen voor de eigenaar toegankelijk liet. |
 | `boot-sweep` | `{}` | `{ok,reaped}` ruimt restanten op van een back-up die werd onderbroken of geforceerd afgebroken (de opstartservice roept dit aan), een back-up die mislukt of wordt geannuleerd wordt al opgeruimd door zijn eigen worker. |
@@ -198,7 +215,7 @@ cloud-overdrachten, **`transfer`** en **`mirror <item>`**.
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

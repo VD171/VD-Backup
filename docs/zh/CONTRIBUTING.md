@@ -83,7 +83,7 @@ AI 助手和智能体在这里是一等的贡献者，而非事后补充。
 ## 国际化（i18n）
 
 - UI 字符串位于 `module/webroot/lang/`。英文是规范的回退
-  （`en.js` + `en.json`），其他 20 种语言是 `<code>.json`。
+  （`en.js` + `en.json`），其他 21 种语言是 `<code>.json`。
 - 要添加或修改字符串：编辑 `en.js` **以及** `en.json`，然后更新每个
   `<code>.json`。改动一个可见的标签意味着要更新**所有**语言文件和
   **所有** `README.<code>.md`。

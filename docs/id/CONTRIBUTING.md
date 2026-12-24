@@ -83,7 +83,7 @@ Asisten dan agen AI adalah kontributor kelas satu di sini, bukan sekadar pelengk
 ## Internasionalisasi (i18n)
 
 - String UI berada di `module/webroot/lang/`. Bahasa Inggris adalah fallback kanonis
-  (`en.js` + `en.json`), 20 bahasa lainnya adalah `<code>.json`.
+  (`en.js` + `en.json`), 21 bahasa lainnya adalah `<code>.json`.
 - Untuk menambah atau mengubah string: edit `en.js` **dan** `en.json`, lalu perbarui setiap
   `<code>.json`. Menyentuh label yang terlihat berarti memperbarui **semua** berkas bahasa dan
   **semua** `README.<code>.md`.

@@ -83,7 +83,7 @@ AI asistenti a agenti jsou zde plnohodnotnými přispěvateli, nikoli dodatečno
 ## Internacionalizace (i18n)
 
 - Řetězce UI žijí v `module/webroot/lang/`. Angličtina je kanonický fallback
-  (`en.js` + `en.json`), ostatních 20 jazyků jsou `<code>.json`.
+  (`en.js` + `en.json`), ostatních 21 jazyků jsou `<code>.json`.
 - Pro přidání nebo změnu řetězce: upravte `en.js` **a** `en.json`, poté aktualizujte každý
   `<code>.json`. Dotknout se viditelného popisku znamená aktualizovat **všechny** jazykové soubory a
   **všechny** `README.<code>.md`.

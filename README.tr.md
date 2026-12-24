@@ -79,10 +79,11 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
   (`/data/user_de`), harici veri (`Android/data`), OBB, medya.
 - **Sistem/özel veri:** izinler, AppOps ve (tercihe bağlı) SSAID, root'un izin verdiği yerlerde.
 - **Yedekleme modları:** **Tam** (taşınabilir `tar.zst`), **Anlık görüntü** (artımlı +
-  sürümlü, `restic` ile) ve **Ayna** (1:1 eşitleme, `rclone`/`rsync` ile).
+  sürümlü, `restic` ile), **Ayna** (1:1 eşitleme, `rclone`/`rsync` ile) ve **Diferansiyel** (son
+  Tam yedekten bu yana yalnızca değişenler, düz bir `tar` olarak).
 - **Sadık koruma:** SELinux bağlamları, uid/gid, modlar, xattr ve yetenekler (capabilities).
 - **Sıkıştırma:** yok / lz4 / zstd / gzip (gzip = "uyumluluk modu", her yerde açılır).
-- **Şifreleme:** isteğe bağlı ve taşınabilir (`age` + parola ya da AES-256 zip), asla cihaz
+- **Şifreleme:** isteğe bağlı ve taşınabilir (`age` + parola), asla cihaz
   donanımına bağlı değildir, böylece bir yedek başka bir cihazda geri yüklenir veya bir PC'de açılır.
   Şifrelenmiş bir yedek, üst verisini de mühürler (izinler, uygulama etiketi, dosya listesi), böylece dosyalar tek başına hiçbir şey ele vermez, WebUI ise onu yine de anında listeler.
 - **Hedefler:** yerel, SFTP, SCP, SMB, WebDAV, FTP, S3 ve 70'ten fazlası (`rclone`),
@@ -94,11 +95,20 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
   yükleyin veya birden çok yedeği seçip hepsini tek seferde geri yükleyin, yedekleri silin ve
   her yıkıcı eylemin bir etkinlik/denetim günlüğünü tutun.
 - **Özel yedekler:** mesajlar (SMS/MMS/RCS), kişiler ve arama günlüğü, Wi-Fi ve Bluetooth,
-  bir PC'de açabileceğiniz isteğe bağlı taşınabilir bir JSON dışa aktarımıyla.
+  takvim, duvar kağıdı, özel DNS ve (tercihe bağlı) tüm sistem ayarları, bir PC'de
+  açabileceğiniz mesajlar, arama günlüğü ve takvimin isteğe bağlı taşınabilir bir JSON
+  dışa aktarımıyla.
 - **Sistem dosyaları (`/data/adb`):** root ortamının kendisini yedekleyin (modülleri, verilerini
   ve yapılandırmalarını) hepsini veya bir dosya ağacından seçtiğiniz bir alt ağacı, her dosya
   kendi özgün sahibi ve SELinux bağlamıyla geri yüklenerek, böylece root çalışmaya devam eder.
   Gelişmiş, yalnızca seçtikleriniz.
+- **KeyStore destekli sırlar:** oturumları bir Android KeyStore anahtarının arkasında yaşayan
+  uygulamaları (AndroidX EncryptedSharedPreferences, flutter_secure_storage ya da bir anahtara
+  sahip herhangi bir uygulama) algılar, onları bir yedekten önce ve sonra işaretler ve anahtarın
+  kendisinin yedeklenemeyeceği, bu yüzden yeniden oturum açmanız gerekebileceği konusunda uyarır.
+  Gelişmiş bir **KeyStore kasası**, cihaz anahtar deposunu **aynı yazılım KeyMint arka ucunda**
+  (TEESimulator, OhMyKeymint, TrickyStore) anlık görüntüleyip geri yükleyebilir, önyüklemede
+  otomatik bilinen-iyi korumalarla.
 - **Zamanlama + otomasyon:** tek bir uygulamayı, bir kümeyi veya tüm uygulamaları, bir veya daha fazla Android kullanıcısı için (bir iş profili dahil), hedefleyen
   **yedekleme veya geri yükleme** için yinelenen işler, keep-N budamayla, ayrıca
   kurulum/güncellemede katılımlı otomatik yedekleme ve bir hariç tutulan uygulamalar listesi.
@@ -140,13 +150,13 @@ VDBackup root olarak çalışır ve uygulama verilerinizi ve isteğe bağlı ola
 ## Derleme
 
 Modül, shell + WebUI'nin yanı sıra `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64` için derlenmiş
-ABI başına statik ikili dosyalardan (`tar`, `zstd`, `lz4`, `rclone`, `rsync`, ssh, `restic`) oluşur.
+ABI başına statik ikili dosyalardan (`tar`, `zstd`, `rclone`, `rsync`, ssh, `restic`) oluşur.
 [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına ve CI iş akışlarına bakın.
 
 ## Taşınabilirlik
 
 Yedekleriniz **bu modüle kilitli değildir**. Her şey, Windows, macOS ve Linux'ta yaygın araçlar
-veya dosya yöneticileriyle açılan standart biçimler (`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`)
+veya dosya yöneticileriyle açılan standart biçimler (`tar`, `gzip`, `zstd`, `age`, `restic`)
 kullanır. Şifrelenmiş her yedek, bir PC'de şifre çözme ve çıkarmaya yönelik tam komutları içeren bir
 **RECOVERY** notuyla birlikte gelir.
 

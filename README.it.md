@@ -79,10 +79,11 @@ importare i backup esistenti di Neo-Backup e Android-DataBackup così da poter m
   (`/data/user_de`), dati esterni (`Android/data`), OBB, media.
 - **Dati di sistema/speciali:** permessi, AppOps e (opzionale) SSAID, dove il root lo consente.
 - **Modalità di backup:** **Completo** (`tar.zst` portatile), **Snapshot** (incrementale +
-  versionato, tramite `restic`) e **Mirror** (sincronizzazione 1:1, tramite `rclone`/`rsync`).
+  versionato, tramite `restic`), **Mirror** (sincronizzazione 1:1, tramite `rclone`/`rsync`) e **Differenziale** (solo ciò che
+  è cambiato dall'ultimo Completo, come un `tar` semplice).
 - **Conservazione fedele:** contesti SELinux, uid/gid, modes, xattr e capabilities.
 - **Compressione:** nessuna / lz4 / zstd / gzip (gzip = "modalità compatibilità", si apre ovunque).
-- **Cifratura:** opzionale e portatile (`age` + passphrase, o zip AES-256), mai
+- **Cifratura:** opzionale e portatile (`age` + passphrase), mai
   legata all'hardware del dispositivo, così un backup si ripristina su un altro dispositivo o si apre su un PC. Un backup cifrato sigilla anche i suoi metadati (permessi, etichetta dell'app, l'elenco dei file), così i file da soli non rivelano nulla, mentre la WebUI continua a elencarlo istantaneamente.
 - **Destinazioni:** locale, SFTP, SCP, SMB, WebDAV, FTP, S3 e oltre 70 (`rclone`),
   oltre ai repository `rsync` e `restic`. Google Drive opzionale tramite un piccolo companion opt-in.
@@ -93,10 +94,16 @@ importare i backup esistenti di Neo-Backup e Android-DataBackup così da poter m
   seleziona più backup e ripristinali tutti in una volta, elimina i backup e mantieni un log di attività/audit di
   ogni azione distruttiva.
 - **Backup speciali:** messaggi (SMS/MMS/RCS), contatti e registro chiamate, Wi-Fi e Bluetooth,
-  con un'esportazione JSON portatile opzionale che puoi aprire su un PC.
+  calendario, sfondo, DNS privato e (opzionale) tutte le impostazioni di sistema, con un'esportazione JSON portatile opzionale di messaggi, registro chiamate e calendario che puoi aprire su un PC.
 - **File di sistema (`/data/adb`):** esegui il backup dell'ambiente root stesso (moduli, i loro
   dati e le loro configurazioni) tutto quanto o un sottoalbero che scegli da un albero dei file, con
   ogni file ripristinato al suo proprietario e contesto SELinux originali così che root continui a funzionare. Avanzato, solo ciò che scegli.
+- **Segreti basati su KeyStore:** rileva le app i cui login risiedono dietro una chiave Android KeyStore
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, o qualsiasi app che possiede una chiave),
+  le segnala prima e dopo un backup e avvisa che la chiave stessa non può essere sottoposta a backup, quindi
+  potresti dover accedere di nuovo. Una **cassaforte KeyStore** avanzata può catturare e ripristinare il
+  keystore del dispositivo sullo **stesso backend software KeyMint** (TEESimulator, OhMyKeymint,
+  TrickyStore), con salvaguardie automatiche notoriamente valide al boot.
 - **Pianificazione + automazione:** job ricorrenti di **backup o ripristino** con bersaglio una singola app, un
   insieme, o tutte le app, per uno o più utenti Android (incluso un profilo di lavoro), con pruning keep-N, più backup automatico opt-in all'installazione/aggiornamento e un
   elenco di app escluse.
@@ -136,14 +143,14 @@ VDBackup viene eseguito come root e gestisce i dati delle tue app e, facoltativa
 
 ## Build
 
-Il modulo è shell + WebUI più binari statici per ABI (`tar`, `zstd`, `lz4`,
+Il modulo è shell + WebUI più binari statici per ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) compilati per `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Vedi [CONTRIBUTING.md](CONTRIBUTING.md) e i workflow di CI.
 
 ## Portabilità
 
 I tuoi backup **non restano bloccati in questo modulo**. Tutto usa formati standard
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) che si aprono su Windows, macOS e
+(`tar`, `gzip`, `zstd`, `age`, `restic`) che si aprono su Windows, macOS e
 Linux con strumenti comuni o gestori di file. Ogni backup cifrato include una
 nota **RECOVERY** con i comandi esatti per decifrare ed estrarre su un PC.
 

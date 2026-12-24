@@ -63,7 +63,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 เมื่อติดตั้งแล้วจะ **ไม่ต้องใช้อินเทอร์เน็ต** สำหรับการ backup/restore ในเครื่อง มีเพียงปลายทาง
 คลาวด์ (`rclone`/`restic`/ssh) เท่านั้นที่คุยกับเครือข่าย
 
-## Verbs
+## คำสั่ง (verbs)
 
 | Verb | Args (JSON) | Returns |
 |------|-------------|---------|
@@ -73,7 +73,6 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-set` | อ็อบเจกต์ config (หรือ `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | สร้างคู่กุญแจ `age` สำหรับการเข้ารหัส |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
-| `label` | `{package,user?}` | `{ok,label}` (ชื่อแอปจริงที่แปลภาษาแล้ว ไม่ขึ้นกับบริบท) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, แคชต่อ package+`vc`) |
 | `backup` | ดูด้านล่าง | `{ok,opid}` (detached) |
 | `restore` | ดูด้านล่าง | `{ok,opid}` (detached) |
@@ -84,7 +83,9 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-ops` | `{}` | `{ok,ops:[...]}` (เชื่อมต่อใหม่หลังรีคอนเนกต์) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | รายการแอป / ไอคอน base64 แบบกลุ่ม |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = เมทาดาทาถูกผนึก, `locked` = เข้ารหัสและอุปกรณ์นี้อ่านแม้แต่ stub การแสดงรายการไม่ได้ เช่น backup จากอีกอุปกรณ์, มันยังกู้คืนได้ด้วย passphrase, `keystore_secrets` = แอปเก็บความลับไว้หลังคีย์ Android KeyStore ที่ไม่มีการสำรองข้อมูลใดนำพาไปได้, `keystore_backend` = ลายเซ็นของแบ็กเอนด์ KeyStore/KeyMint ณ เวลาที่สำรองข้อมูล) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` แผนที่ versionCode ใหม่สุดต่อ package แบบเร็ว สำหรับป้ายและตัวกรองของแท็บ Apps โดยไม่ต้องเสียต้นทุนของ `list-backups` ฉบับเต็ม mirror (ไม่มี versionCode ในชื่อไดเรกทอรี) จะแมปเป็น `0` ซึ่ง UI ถือว่าสำรองไว้แล้ว ไม่เคยถือว่าเป็นเวอร์ชันล้าสมัย |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` ตั้งหรือล้างชื่อที่กำหนดเองของการสำรองข้อมูล (`note`) และ `tags` อิสระ จัดเก็บในไฟล์ประกอบที่เดินทางไปพร้อมกับการสำรองข้อมูล ค้นหาได้จาก `list-backups` |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` ปักหมุดหรือยกเลิกปักหมุด backup เพื่อให้การเก็บรักษา (`prune`) ไม่ลบมันทิ้ง เป็นเครื่องหมาย `.pinned` ในไดเรกทอรีของ backup ที่เดินทางไปกับมันเมื่อส่งออก/นำเข้า มีการป้องกัน ref แบบเดียวกับ `note-set` (ต้องอยู่ใต้ store ของ VDBackup ห้าม traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` ผู้ใช้ Android ของอุปกรณ์ (หลายผู้ใช้). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` ไดเรกทอรีย่อยของพาธ (ตัวเลือกไฟล์/โฟลเดอร์), ส่ง `files:true` เพื่อแสดงรายการไฟล์ด้วย สำหรับอินพุตที่เลือกไฟล์. |
 | `make-dir` | `{path, name}` | `{ok,path}` สร้างโฟลเดอร์ย่อยในพาธที่จัดเก็บ (การกระทำ "โฟลเดอร์ใหม่" ของตัวเลือก), จำกัดอยู่ในที่จัดเก็บ ปฏิเสธชื่อที่มีเครื่องหมายทับ. |
@@ -93,14 +94,20 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `backup-info` | `{ref}` | `{ok,...}` รายละเอียดครบของ backup หนึ่งชุด (เวอร์ชัน, แหล่งติดตั้ง, สถานะ, วันที่, mode, ขนาด, items, จำนวนสิทธิ์, อุปกรณ์), สำหรับ backup ที่เข้ารหัส มันคืนค่า `encrypted:true` พร้อมเฉพาะฟิลด์ระดับ stub เท่านั้น (รายละเอียดฉบับเต็มถูกผนึกไว้และเห็นได้ตอนกู้คืน ด้วย passphrase) |
 | `keystore-info` | `{}` | `{ok,backend}` ลายเซ็นของแบ็กเอนด์ KeyStore/KeyMint ที่ใช้งานอยู่ (เช่น `teesim:77+trickystore` หรือ `stock`) การเปลี่ยนแบ็กเอนด์ทำให้คีย์ทุกดอกที่สร้างภายใต้ตัวเก่าใช้ไม่ได้ แอปที่มีความลับอิง KeyStore (การลงชื่อเข้าใช้) จึงถูกออกจากระบบ, ใช้สิ่งนี้เพื่อแสดงให้ผู้ใช้เห็นว่าความลับเหล่านั้นขึ้นอยู่กับอะไร |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG จาก manifest (ใช้ได้แม้แอปถูกถอนการติดตั้ง) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` แบบชุด `""` = ไม่มีไอคอน ref ที่ไม่รู้จักจะถูกละไว้ |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref ต้องอยู่ใต้ไดเรกทอรี backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` เก็บ N ล่าสุดของ package |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) ตรวจทุก backup แบบ Full ในเครื่องซ้ำเทียบกับ checksum ที่บันทึกไว้ตอนเขียน: backup แบบ plaintext จะถูก re-hash ทุก archive ส่วนแบบที่เข้ารหัส (ไม่มี passphrase) จะถูกตรวจว่ามีอยู่จริงและ archive ไม่ว่างเปล่า พร้อมกับ `manifest.full.age` ของมัน อ่านอย่างเดียว เสร็จด้วย ok เสมอ ผลสรุปอยู่ใน `sweep_result.json` อ่านด้วย `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` ผลสรุปของ integrity sweep ครั้งล่าสุด (`{checked,ok,failed:[{package,backup,problem}]}`) หรือ `result:null` ถ้ายังไม่เคยรัน |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` audit log, ใหม่สุดก่อน |
 | `log-export` | `{user?}` | `{ok:true,path}` (path สัมบูรณ์ของไฟล์ `.txt` ที่เขียนไว้ใต้ไดเรกทอรี backup) หรือ `{ok:false,code:"ERR_LOG_EXPORT"}` เขียน activity log (`audit.jsonl`) พร้อมส่วนหัว build/อุปกรณ์สั้น ๆ ลงในไฟล์ข้อความเดียวที่ผู้ใช้มองเห็นได้ เพื่อให้แนบไปกับรายงานบั๊กได้ ไม่ detached, คืนค่าทันที |
+| `log-clear` | `{}` | `{ok,cleared}` ล้าง activity log (`audit.jsonl`) โดยคงรอยประทับเดียวที่บันทึกการล้างและเวลาที่ล้าง เพื่อให้การล้างนั้นตรวจสอบย้อนได้เองด้วย |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` การสำรองระดับทั้งระบบ (detached) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (ต้องรีบูต, `confirm` เป็นตัวกั้น) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) การ MERGE ข้ามอุปกรณ์ของ sidecar `sms`/`calls`/`calendar` จาก backup แบบพิเศษเข้าสู่ provider สด ผ่าน `content insert` เป็นแบบเพิ่มเข้าจึงอาจสร้างแถวซ้ำ แถวที่ข้อความมีการขึ้นบรรทัดใหม่จะถูกข้ามและนับไว้ (ไม่เคยสูญหายอย่างเงียบ ๆ) `contacts` และ `rcs` ไม่รองรับและถูกรายงานเช่นนั้น ผลสรุปต่อหมวดอยู่ใน `import_result.json` อ่านด้วย `import-result` |
+| `import-result` | `{}` | `{ok,result}` ผลสรุปของ special-import ข้ามอุปกรณ์ครั้งล่าสุด (`{imported:[{category,status,count,skipped}]}`) หรือ `result:null` ถ้ายังไม่เคยรัน |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` สำรองพาธสัมบูรณ์ใด ๆ เป็น `tar.zst`+`manifest.json` ใต้ `.paths/` (detached) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` กู้คืนการสำรองพาธไปยังตำแหน่งเดิมของมัน (`confirm` เป็นตัวกั้น, detached) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` หนึ่งระดับแบบ lazy ของต้นไม้ /data/adb (ค่าเริ่มต้น `/data/adb`) สำหรับตัวเลือก |
@@ -128,6 +135,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | เมานต์ไฟล์ APK ที่ไซด์โหลดโดยตรงเป็นแอประบบโดยไม่ต้องติดตั้งก่อน (`splits` คืออาร์เรย์ของพาธ split-APK ที่เมานต์ควบคู่กับฐาน, `force:true` แทนที่การเมานต์ที่มีอยู่ มิฉะนั้นจะคืนค่า `ERR_ALREADY_MOUNTED` พร้อม `by` และ `sub`) (ไม่มี pm-install, ไม่มีรายการใน /data), การเมานต์ใหม่ไม่บันทึกแหล่งติดตั้ง จึงดูเหมือนติดตั้งมาในเครื่อง, `priv:true` เสิร์ฟมันจาก `/system/priv-app` แต่ไม่สร้างรายการอนุญาต privapp-permissions โดยอัตโนมัติ (แพ็กเกจไม่ได้ถูกติดตั้งก่อน), โฟลเดอร์การเมานต์ตั้งชื่อตาม `package` เมื่อให้มา มิฉะนั้นตามชื่อฐานของ APK คืนค่า `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` ขอให้ UI แนะนำให้ซ่อนแอประบบใหม่ด้วย HMA-OSS และพาธการเมานต์ของมันด้วย SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` แหล่งติดตั้งสดของแอปและว่ามันเป็นตัวบ่งชี้ (tell) หรือไม่ (แอประบบที่ยังคงมีตัวติดตั้งจากสโตร์ติดอยู่), อ่านอย่างเดียว เหมือนกันสำหรับทุกผู้ใช้ |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` ตั้งค่าหรือล้างแหล่งติดตั้งที่บันทึกไว้ของแอปที่ติดตั้งไว้ (detached). `clear` ทำให้มันดูเหมือนแอประบบ, `store` ตั้งตัวติดตั้งและ package ตัวเริ่มต้นเป็น Play Store ฐานข้อมูล package ของระบบจะถูกสำรองไว้ก่อน, มีผลหลังรีบูต |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` รายงานอย่างเดียวของการตั้งค่า verifier ตอนติดตั้ง `is_tell` เป็นจริงเมื่อปุ่มเก่า `package_verifier_enable` มีอยู่และไม่ใช่ `1` (ตัวบ่งชี้ความซื่อตรงที่ build เก่าอาจทิ้งไว้) ล้างให้กลับสู่สถานะไม่มีแบบ stock ได้ |
+| `verifier-clean` | `{}` | `{ok,cleaned}` ผู้ใช้สั่งเท่านั้น (ไม่เคยอัตโนมัติ): ลบการตั้งค่าเก่าที่ตกค้าง `package_verifier_enable` เพื่อให้กลับสู่สถานะไม่มีแบบ stock ปุ่มสมัยใหม่ถูกปล่อยไว้ไม่แตะต้อง |
 | `companion-status` / `companion-install` | `{}` | สถานะ / การติดตั้งตามความต้องการของตัวเสริม Google Drive |
 | `telegram-check` | `{}` | สถานะเซสชัน Telegram (`user` เป็น null = ยังไม่เข้าสู่ระบบ) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | การเข้าสู่ระบบ Telegram, `sign-in` คืนค่า `2FA_REQUIRED` หากบัญชีมี 2FA และไม่มี `password` |
@@ -138,6 +147,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` การสำรองข้อมูล Full ที่จัดเก็บแบบ remote เท่านั้นบนปลายทาง rclone (`dest` คือ id ปลายทาง, `rref` คือ `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` ดาวน์โหลดการสำรองข้อมูล rclone ที่จัดเก็บแบบ remote เท่านั้นไปยังที่เก็บในเครื่อง (detached) แล้วกู้คืนผ่านโฟลว์ `restore` ปกติ |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` ลบการสำรองข้อมูลหนึ่งรายการจาก remote ของ rclone, `rref` ต้องเป็น `<pkg>/<ts_vc>` พอดี |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic snapshot ที่เครื่องมือนี้สร้างบนปลายทาง restic (`dest` คือ id ปลายทาง, `snapshot` คือ short id ของ restic, `package` มาจาก tag ต่อ package ของ snapshot) WebUI รวมรายการเหล่านี้เข้ากับรายการ rclone และ Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` การสำรองข้อมูล Full ที่จัดเก็บบนปลายทาง Google Drive (ผ่านแอปคู่), `rref` คือ `<pkg>/<ts_vc>` และ `folder` คือ id โฟลเดอร์ Drive ที่ `gdrive-pull`/`gdrive-delete` รับไป หรือ `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) ดาวน์โหลดการสำรองข้อมูลแบบ remote เท่านั้นจาก Drive เข้าสู่ที่จัดเก็บในเครื่อง (`rref` คือ `<pkg>/<ts_vc>`, `folder` คือ id โฟลเดอร์ Drive จาก `gdrive-list`) จากนั้นมันจะกู้คืนผ่านขั้นตอน `restore` ปกติ |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` ลบการสำรองข้อมูลหนึ่งรายการจากปลายทาง Google Drive ด้วย id `folder` ของ Drive |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | การจัดการปลายทาง |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | การจัดการ rclone remote (สร้างรายการใน `rclone.conf` ที่ปลายทาง `type:"rclone"` ชี้ไป), `backend` เป็น rclone backend ใดก็ได้ ไม่มี whitelist |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (เอนจินได้เปิดเบราว์เซอร์ของโทรศัพท์ไปยัง URL ขอความยินยอมนั้นแล้วผ่าน Android VIEW intent) หรือ `{ok:false,code:"ERR_AUTHORIZE"}` รัน `rclone authorize <backend>` บน callback server ในเครื่อง (`127.0.0.1:53682`) เพื่อทำ OAuth บนอุปกรณ์ |
@@ -155,6 +168,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) ผสานไฟล์การตั้งค่าที่ส่งออกกลับเข้าอุปกรณ์นี้ (ไม่เขียนทับแบบมืดบอด) |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` แสดงรายการไฟล์การตั้งค่าที่เข้ารหัสที่พร้อมนำเข้า |
 | `wipe-credentials` | `{}` | `{ok,wiped}` ลบรหัสผ่านระยะไกลที่บันทึกไว้และคีย์เข้ารหัสของอุปกรณ์ ปลายทาง งาน และข้อมูลสำรองยังคงอยู่ |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` การรีเซ็ตตัวเองแบบทำลายข้อมูลที่จำกัดขอบเขต (WebUI กั้นด้วยการยืนยันอย่างชัดแจ้ง): `backups:true` ลบ backup root ทุกแห่งที่ VDBackup ดูแล, `config:true` ล้าง config ปลายทาง งาน คีย์ และ credential ของโมดูลเอง `reset` ระบุว่าอะไรถูกล้างไปบ้าง มันไม่เคยแตะต้องสิ่งใดนอกโมดูลหรือ remote บนคลาวด์ |
+| `pass-set-global` | `{password}` | `{ok,set}` เก็บ (หรือล้างด้วย `password` ว่าง) passphrase เริ่มต้นสากลสำหรับ backup, root เท่านั้นและเขียนอย่างเดียว ค่าจะไม่ถูกคืนออกมา `set` บอกว่าตอนนี้มีค่าเก็บไว้แล้วหรือไม่ |
+| `pass-set-app` | `{package,password}` | `{ok,set}` เก็บหรือล้าง passphrase เริ่มต้นต่อแอป (`password` ว่างคือล้าง) ใช้กับ package นั้นเมื่อไม่มีการระบุ passphrase ชัดเจน |
+| `pass-status` | `{package?}` | `{ok,global,app}` ว่ามี passphrase เริ่มต้นสากลเก็บไว้หรือไม่ และเมื่อระบุ `package` ว่าแอปนั้นมี passphrase ของตัวเองหรือไม่ เป็น boolean เท่านั้น ไม่เคยเป็นตัว passphrase เอง |
 | `log-prune` | `{}` | `{ok}` ตัดบันทึกปฏิบัติการที่เสร็จนานแล้ว จำกัดร่องรอยการตรวจสอบ และลบไอคอนที่ล้าสมัย (บริการบูตเรียกสิ่งนี้) |
 | `sanitize` | `{}` | `{ok}` ยืนยันการมองเห็น (0755) ของโฟลเดอร์สำรองข้อมูลอีกครั้งในทุกผู้ใช้ Android เพื่อให้โปรแกรมจัดการไฟล์สามารถเปิดโฟลเดอร์ที่สำเนา root แบบดิบหรือข้อมูลสำรองก่อน v1.03.2 ปล่อยให้เข้าถึงได้เฉพาะเจ้าของ |
 | `boot-sweep` | `{}` | `{ok,reaped}` เก็บกวาดเศษที่เหลือจากการสำรองข้อมูลที่ถูกขัดจังหวะหรือถูกบังคับปิด (บริการบูตเรียกสิ่งนี้) ส่วนการสำรองข้อมูลที่ล้มเหลวหรือถูกยกเลิกจะถูกเก็บกวาดโดย worker ของตัวเองอยู่แล้ว |
@@ -193,7 +210,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

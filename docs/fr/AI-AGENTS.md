@@ -74,7 +74,6 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `config-set` | l'objet de configuration (ou `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | génère la paire de clés `age` pour le chiffrement |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, repli shell) |
-| `label` | `{package,user?}` | `{ok,label}` (vrai nom localisé de l'app, sans contexte) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64 , en cache par package+`vc`) |
 | `backup` | voir ci-dessous | `{ok,opid}` (détaché) |
 | `restore` | voir ci-dessous | `{ok,opid}` (détaché) |
@@ -85,7 +84,9 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `list-ops` | `{}` | `{ok,ops:[...]}` (se rattache après reconnexion) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | liste d'apps / icônes base64 par lot |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = les métadonnées sont scellées , `locked` = chiffré et cet appareil ne peut même pas lire le stub de listage, p. ex. une sauvegarde venant d'un autre appareil, elle se restaure quand même avec la phrase de passe , `keystore_secrets` = l'app garde des secrets derrière une clé Android KeyStore qu'aucune sauvegarde ne peut emporter , `keystore_backend` = la signature du backend KeyStore/KeyMint au moment de la sauvegarde) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` une carte rapide du versionCode le plus récent par package pour le badge et le filtre de l'onglet Applis, sans le coût d'un `list-backups` complet, un miroir (pas de versionCode dans le nom de son dossier) correspond à `0`, que l'UI traite comme sauvegardé, jamais comme une version obsolète |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` définit ou efface le nom personnalisé d'une sauvegarde (`note`) et les `tags` libres, stocké dans un fichier annexe qui voyage avec la sauvegarde, interrogeable depuis `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` épingle ou désépingle une sauvegarde pour que la rétention (`prune`) ne la supprime jamais, un marqueur `.pinned` dans le dossier de la sauvegarde qui voyage avec elle à l'export/import, mêmes garde-fous de ref que `note-set` (doit être sous un magasin VDBackup, pas de traversée) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` utilisateurs Android de l'appareil (multi-utilisateur). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` sous-dossiers d'un chemin (le sélecteur de fichier/dossier), passez `files:true` pour lister aussi les fichiers, pour les entrées qui sélectionnent un fichier. |
 | `make-dir` | `{path, name}` | `{ok,path}` crée un sous-dossier dans un chemin de stockage (l'action Nouveau dossier du sélecteur), confiné au stockage, refuse un nom contenant une barre oblique. |
@@ -94,14 +95,20 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `backup-info` | `{ref}` | `{ok,...}` tous les détails d'une sauvegarde (version, source d'installation, état, date, mode, taille, items, nombres de permissions, appareil) , pour une sauvegarde chiffrée, il renvoie `encrypted:true` avec seulement les champs de niveau stub (le détail complet est scellé et visible à la restauration, avec la phrase de passe) |
 | `keystore-info` | `{}` | `{ok,backend}` la signature du backend KeyStore/KeyMint actif (p. ex. `teesim:77+trickystore`, ou `stock`). Changer de backend invalide toute clé créée sous l'ancien, donc les apps ayant des secrets adossés à KeyStore (connexions) sont déconnectées , sers-toi de ceci pour montrer à l'utilisateur ce dont ces secrets dépendent. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 depuis le manifeste (fonctionne quand l'app est désinstallée) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` par lots, `""` = pas d'icône, refs inconnues omises |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref doit être sous le répertoire des sauvegardes) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` garde les N plus récentes d'un package |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (détaché) revérifie chaque sauvegarde Full locale par rapport aux sommes de contrôle enregistrées au moment de l'écriture : une sauvegarde en clair est entièrement re-hachée archive par archive, une sauvegarde chiffrée (sans phrase de passe) est contrôlée pour la présence d'archives non vides plus son `manifest.full.age`. En lecture seule, se termine toujours ok, le décompte atterrit dans `sweep_result.json`, lisez-le avec `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` le décompte du dernier balayage d'intégrité (`{checked,ok,failed:[{package,backup,problem}]}`), ou `result:null` si aucun n'a été exécuté |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` journal d'audit, les plus récentes d'abord |
 | `log-export` | `{user?}` | `{ok:true,path}` (chemin absolu d'un `.txt` écrit sous le répertoire des sauvegardes) ou `{ok:false,code:"ERR_LOG_EXPORT"}`. Écrit le journal d'activité (`audit.jsonl`) plus un court en-tête build/appareil dans un seul fichier texte visible par l'utilisateur afin qu'il puisse être joint à un rapport de bug. Non détachée, retourne immédiatement. |
+| `log-clear` | `{}` | `{ok,cleared}` efface le journal d'activité (`audit.jsonl`), en gardant une seule empreinte qui enregistre l'effacement et sa date, de sorte que l'effacement est lui-même auditable |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` sauvegarde à l'échelle du système (détaché) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (redémarrage requis, `confirm` le conditionne) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (détaché) FUSION entre appareils des annexes `sms`/`calls`/`calendar` d'une sauvegarde spéciale dans les fournisseurs en service via `content insert`, additive donc elle peut dupliquer des lignes, une ligne dont le texte porte un saut de ligne est ignorée et comptée (jamais perdue en silence), `contacts` et `rcs` ne sont pas pris en charge et sont signalés comme tels, le décompte par catégorie atterrit dans `import_result.json`, lisez-le avec `import-result` |
+| `import-result` | `{}` | `{ok,result}` le décompte du dernier special-import entre appareils (`{imported:[{category,status,count,skipped}]}`), ou `result:null` si aucun n'a été exécuté |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` sauvegarde n'importe quel chemin absolu en `tar.zst`+`manifest.json` sous `.paths/` (détaché) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` restaure une sauvegarde de chemin vers son emplacement d'origine (`confirm` le conditionne, détaché) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` un niveau paresseux de l'arbre /data/adb (par défaut `/data/adb`), pour le sélecteur. |
@@ -129,6 +136,8 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | monte un fichier APK chargé de côté directement en tant qu'app système sans l'installer d'abord (`splits` est un tableau de chemins d'APK fractionnés montés aux côtés de la base, `force:true` remplace un montage existant, sinon renvoie `ERR_ALREADY_MOUNTED` avec `by` et `sub`) (pas de pm-install, pas d'entrée dans /data), un montage frais n'enregistre aucune source d'installation, il paraît donc intégré, `priv:true` la sert depuis `/system/priv-app` mais ne génère PAS automatiquement de liste d'autorisation privapp-permissions (le paquet n'est pas installé d'abord), le dossier de montage est nommé d'après `package` quand il est fourni, sinon d'après le nom de base de l'APK. Renvoie `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` demande à l'UI de suggérer de cacher la nouvelle app système avec HMA-OSS et son chemin de montage avec SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` la source d'installation en direct d'une app et si elle est un signe révélateur (une app système portant encore un installateur de store), en lecture seule, identique pour chaque utilisateur |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` définit ou efface la source d'installation enregistrée d'une app installée (détaché). `clear` lui donne l'air d'une app système, `store` règle l'installateur et le paquet d'origine sur le Play Store. La base de données des paquets est sauvegardée d'abord, prend effet après un redémarrage |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` rapport en lecture seule des réglages du vérificateur d'installation, `is_tell` est vrai quand le réglage hérité `package_verifier_enable` est présent et différent de `1` (un signe révélateur de fidélité qu'une ancienne build a pu laisser), nettoyable vers l'état absent d'origine |
+| `verifier-clean` | `{}` | `{ok,cleaned}` déclenché par l'utilisateur uniquement (jamais automatique) : supprime le réglage hérité résiduel `package_verifier_enable` pour qu'il revienne à l'état absent d'origine, les réglages modernes sont laissés intacts |
 | `companion-status` / `companion-install` | `{}` | statut du compagnon Google Drive / installation à la demande |
 | `telegram-check` | `{}` | état de la session Telegram (`user` null = non connecté) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | connexion Telegram, `sign-in` renvoie `2FA_REQUIRED` si le compte a la 2FA et qu'il manque `password` |
@@ -139,6 +148,10 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` sauvegardes Full stockées uniquement en remote sur une destination rclone (`dest` est l'id de la destination, `rref` est `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` télécharge une sauvegarde rclone stockée uniquement en remote vers le stockage local (détaché), elle se restaure ensuite par le flux `restore` normal |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` supprime une sauvegarde d'un remote rclone, `rref` doit être exactement `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` instantanés restic que cet outil a créés sur une destination restic (`dest` est l'id de la destination, `snapshot` est l'id court restic, `package` provient du tag par package de l'instantané). La WebUI les fusionne avec les listes rclone et Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` sauvegardes Full stockées sur une destination Google Drive (via l'application compagnon), `rref` est `<pkg>/<ts_vc>` et `folder` est l'id du dossier Drive que `gdrive-pull`/`gdrive-delete` prennent, ou `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (détaché) télécharge une sauvegarde Drive uniquement distante vers le stockage local (`rref` est `<pkg>/<ts_vc>`, `folder` est l'id du dossier Drive issu de `gdrive-list`), elle se restaure ensuite par le flux `restore` normal |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` supprime une sauvegarde d'une destination Google Drive par son id de dossier Drive `folder` |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | gestion des destinations |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | gestion des remotes rclone (crée l'entrée `rclone.conf` que pointe une destination `type:"rclone"`), `backend` peut être n'importe quel backend rclone, sans liste blanche |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (le moteur a déjà ouvert le navigateur du téléphone sur cette URL de consentement via un intent VIEW Android) ou `{ok:false,code:"ERR_AUTHORIZE"}`. Lance `rclone authorize <backend>` sur un serveur de rappel local (`127.0.0.1:53682`) pour l'OAuth sur l'appareil. |
@@ -156,6 +169,10 @@ destinations cloud (`rclone`/`restic`/ssh) communiquent avec le réseau.
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) fusionne un fichier de config exporté dans cet appareil (n'écrase jamais à l'aveugle). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` liste les fichiers de config chiffrés disponibles à l'import. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` supprime les mots de passe distants enregistrés et la clé de chiffrement de l'appareil, destinations, tâches et sauvegardes restent. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` auto-réinitialisation destructrice et délimitée (la WebUI la conditionne derrière une confirmation explicite) : `backups:true` supprime chaque racine de sauvegarde protégée par VDBackup, `config:true` efface la config propre de ce module, les destinations, les tâches, les clés et les identifiants, `reset` nomme ce qui a été effacé, elle ne touche jamais rien en dehors du module ou d'un distant cloud |
+| `pass-set-global` | `{password}` | `{ok,set}` enregistre (ou, avec un `password` vide, efface) la phrase de passe de sauvegarde par défaut globale, root-seulement et écriture-seulement, la valeur n'est jamais renvoyée, `set` indique si une phrase est désormais enregistrée |
+| `pass-set-app` | `{package,password}` | `{ok,set}` enregistre ou efface une phrase de passe par défaut par application (un `password` vide l'efface), utilisée pour ce package quand aucune phrase de passe explicite n'est fournie |
+| `pass-status` | `{package?}` | `{ok,global,app}` si une phrase de passe par défaut globale est enregistrée et, quand `package` est fourni, si cette app a la sienne, des booléens seulement, jamais la phrase de passe elle-même |
 | `log-prune` | `{}` | `{ok}` élague les journaux d'ops terminées depuis longtemps, limite le journal d'audit et supprime les icônes obsolètes (le service de démarrage l'appelle). |
 | `sanitize` | `{}` | `{ok}` réaffirme la visibilité (0755) des dossiers de sauvegarde pour chaque utilisateur Android, afin qu'un gestionnaire de fichiers puisse ouvrir des dossiers qu'une copie root brute ou une sauvegarde antérieure à v1.03.2 ont laissés accessibles au seul propriétaire. |
 | `boot-sweep` | `{}` | `{ok,reaped}` récupère les restes d'une sauvegarde interrompue ou tuée de force (le service de démarrage l'appelle), une sauvegarde qui échoue ou est annulée est déjà nettoyée par son propre worker. |
@@ -196,7 +213,7 @@ somme de contrôle **`verified`** et, pour les transferts cloud, **`transfer`** 
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

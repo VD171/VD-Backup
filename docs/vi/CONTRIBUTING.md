@@ -83,7 +83,7 @@ Các trợ lý và tác nhân AI là những người đóng góp hạng nhất 
 ## Quốc tế hóa (i18n)
 
 - Các chuỗi giao diện nằm trong `module/webroot/lang/`. Tiếng Anh là phương án dự phòng chuẩn
-  (`en.js` + `en.json`), 20 ngôn ngữ còn lại là `<code>.json`.
+  (`en.js` + `en.json`), 21 ngôn ngữ còn lại là `<code>.json`.
 - Để thêm hoặc đổi một chuỗi: sửa `en.js` **và** `en.json`, rồi cập nhật mọi
   `<code>.json`. Đụng đến một nhãn hiển thị nghĩa là cập nhật **tất cả** các tập tin ngôn ngữ và
   **tất cả** các `README.<code>.md`.

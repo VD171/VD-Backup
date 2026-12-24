@@ -43,7 +43,7 @@ miejscu, bez niczego do "zezwolenia".
 - [4. Przewodnik po WebUI](#4-przewodnik-po-webui)
 - [5. Tworzenie kopii](#5-tworzenie-kopii)
   - [5.1 Wybór tego, co kopiować](#51-wybór-tego-co-kopiować)
-  - [5.2 Tryby kopii: Full, Snapshot, Mirror](#52-tryby-kopii-full-snapshot-mirror)
+  - [5.2 Tryby kopii: Full, Snapshot, Mirror, Differential](#52-tryby-kopii-full-snapshot-mirror-differential)
   - [5.3 Kompresja](#53-kompresja)
   - [5.4 Szyfrowanie](#54-szyfrowanie)
   - [5.5 Verify i dry-run](#55-verify-i-dry-run)
@@ -52,6 +52,8 @@ miejscu, bez niczego do "zezwolenia".
   - [5.8 Pliki systemowe (/data/adb)](#58-pliki-systemowe-dataadb)
   - [5.9 Sekrety aplikacji powiązane z urządzeniem (KeyStore)](#59-sekrety-aplikacji-powiązane-z-urządzeniem-keystore)
   - [5.10 Sejf KeyStore (zaawansowane)](#510-sejf-keystore-zaawansowane)
+  - [5.11 Sprawdzanie przechowywanych kopii pod kątem uszkodzeń (przegląd integralności)](#511-sprawdzanie-przechowywanych-kopii-pod-kątem-uszkodzeń-przegląd-integralności)
+  - [5.12 Importowanie danych specjalnych na inne urządzenie](#512-importowanie-danych-specjalnych-na-inne-urządzenie)
 - [6. Przywracanie kopii](#6-przywracanie-kopii)
 - [7. Cele: lokalne i zdalne](#7-cele-lokalne-i-zdalne)
   - [7.1 Kopia twoich ustawień](#71-kopia-twoich-ustawień)
@@ -237,9 +239,9 @@ duże elementy OBB/media.
 VDBackup zachowuje też rzeczy, które czynią przywracanie wiernym: konteksty SELinux,
 własność uid/gid, tryby plików, atrybuty rozszerzone (xattr) i capabilities.
 
-### 5.2 Tryby kopii: Full, Snapshot, Mirror
+### 5.2 Tryby kopii: Full, Snapshot, Mirror, Differential
 
-VDBackup oferuje trzy tryby. WebUI wstępnie wybiera **Pełna**, co jest właściwym wyborem
+VDBackup oferuje cztery tryby. WebUI wstępnie wybiera **Pełna**, co jest właściwym wyborem
 dla większości osób.
 
 - **Pełna**: kompletna, samowystarczalna, przenośna kopia zapisana jako `tar.zst` (lub
@@ -255,6 +257,11 @@ dla większości osób.
   (zmienione pliki są kopiowane, usunięte pliki są kasowane w celu). Najlepsze
   dla: szybkiej, zawsze aktualnej kopii, na przykład do zdalnego chmurowego. Zauważ, że APK
   nadal jest przechowywane skompresowane nawet w mirrorze, nigdy surowe.
+- **Różnicowa**: tylko to, co zmieniło się od ostatniej lokalnej kopii **Pełnej**, zapisane
+  jako zwykły `tar`, który otwiera się na PC bez restic. Przywracanie najpierw kładzie bazową
+  Pełną, a potem nakłada na wierzch kopię różnicową. Najlepsze dla: szybkiego, niewielkiego
+  uzupełnienia między kopiami Pełnymi. Dostępne dla lokalnych, niezaszyfrowanych kopii (wymaga
+  obecnej bazowej Pełnej i jej indeksu zmian).
 
 ### 5.3 Kompresja
 
@@ -276,8 +283,7 @@ Szyfrowanie jest **opcjonalne** i przenośne. VDBackup szyfruje za pomocą **age
 passphrase (scrypt), co zostało wybrane specjalnie pod kątem przenośności: dowolne standardowe
 narzędzie `age` na dowolnym systemie operacyjnym potrafi odszyfrować twoją kopię za pomocą samej passphrase.
 Szyfrowanie **nigdy** nie jest związane z kluczami sprzętowymi twojego urządzenia, więc zaszyfrowana kopia
-przywraca się na innym urządzeniu i otwiera na PC. (Dostępny jest też zgodny tryb zip AES-256
-dla zaszyfrowanych archiwów, które chcesz otworzyć dwuklikiem i hasłem.)
+przywraca się na innym urządzeniu i otwiera na PC.
 
 Gdy kopia jest zaszyfrowana, jej **metadane również są zapieczętowane**, uprawnienia, etykieta
 aplikacji, rozmiary plików i lista plików są w całości zaszyfrowane, więc ktokolwiek zdobędzie
@@ -441,6 +447,32 @@ VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**,
 To ta sama doktryna bezpieczeństwa, którą VDBackup już stosuje do innych wrażliwych plików systemowych, które
 edytuje: dokładna co do bajtu kopia zapasowa `settings_ssaid.xml` i `packages.xml` jest zapisywana **przed**
 każdą zmianą i zachowywana, aby te edycje też były odwracalne.
+
+### 5.11 Sprawdzanie przechowywanych kopii pod kątem uszkodzeń (przegląd integralności)
+
+Kopia pomaga tylko wtedy, gdy nadal jest nienaruszona, kiedy jej potrzebujesz. Ustawienia mają
+przycisk **przeglądu integralności**, który ponownie sprawdza każdą lokalną kopię względem sum
+kontrolnych zapisanych przez VDBackup przy zapisie każdej z nich, tak aby ciche uszkodzenie
+przechowywanej kopii, bit rot lub dysk zapełniony w połowie kopiowania, zostało wykryte teraz, a
+nie w chwili, gdy spróbujesz przywracać. Kopia jawna jest w pełni **ponownie haszowana** archiwum
+po archiwum, zaszyfrowanej kopii nie da się zahaszować bez jej passphrase, więc sprawdzana jest
+pod kątem kompletnego zestawu obecnych, niepustych archiwów oraz jej zapieczętowanego
+`manifest.full.age`. Przegląd działa w tle i zawsze się kończy, zgłasza, ile kopii sprawdzono, ile
+przeszło, i wypisuje te, które zawiodły, wraz z plikiem, który się nie zgadzał, abyś mógł usunąć i
+odtworzyć uszkodzoną.
+
+### 5.12 Importowanie danych specjalnych na inne urządzenie
+
+Kopia specjalna (sekcja 5.6) zapisuje przenośne pliki towarzyszące `sms`, `calls` i `calendar`,
+które możesz przenieść na inny telefon. **Import** scala te pliki towarzyszące z żywymi
+wiadomościami, rejestrem połączeń i kalendarzem nowego urządzenia przez providerów Androida, więc
+przenosisz swoje SMS-y, historię połączeń i wydarzenia między urządzeniami. Import jest
+**addytywny**: dodaje wiersze, zamiast je zastępować, więc uruchomienie go na danych, które już
+masz, może utworzyć duplikaty, WebUI mówi o tym, zanim zaczniesz. Wiersza, którego tekst zawiera
+złamanie linii, nie da się zaimportować tą drogą, jest pomijany i liczony, nigdy po cichu
+porzucany, a wynik mówi ci, ile z każdej kategorii weszło i ile zostało pominiętych. **Kontakty i
+RCS nie są obsługiwane** przez import międzyurządzeniowy (kontakty wymagają powiązanych wierszy
+raw-contact i data, RCS nie ma API importu) i są zgłaszane jako nieobsługiwane.
 
 ## 6. Przywracanie kopii
 

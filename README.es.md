@@ -79,10 +79,11 @@ importar copias de seguridad existentes de Neo-Backup y Android-DataBackup para 
   (`/data/user_de`), datos externos (`Android/data`), OBB, multimedia.
 - **Datos de sistema/especiales:** permisos, AppOps y (opcional) SSAID, donde el root lo permite.
 - **Modos de copia:** **Completa** (`tar.zst` portátil), **Snapshot** (incremental +
-  versionado, vía `restic`) y **Espejo** (sincronización 1:1, vía `rclone`/`rsync`).
+  versionado, vía `restic`), **Espejo** (sincronización 1:1, vía `rclone`/`rsync`) y **Diferencial** (solo lo que
+  cambió desde la última Completa, como un `tar` plano).
 - **Preservación fiel:** contextos SELinux, uid/gid, modes, xattr y capabilities.
 - **Compresión:** ninguna / lz4 / zstd / gzip (gzip = "modo de compatibilidad", se abre en cualquier lugar).
-- **Cifrado:** opcional y portátil (`age` + contraseña, o zip AES-256), nunca
+- **Cifrado:** opcional y portátil (`age` + contraseña), nunca
   atado al hardware del dispositivo, así que una copia se restaura en otro dispositivo o se abre en un PC.
   Una copia cifrada también sella sus metadatos (permisos, etiqueta de la app, la lista de archivos),
   así que los archivos por sí solos no revelan nada, mientras la WebUI sigue listándola al instante.
@@ -95,10 +96,17 @@ importar copias de seguridad existentes de Neo-Backup y Android-DataBackup para 
   selecciona varias copias y restáuralas todas de una vez, elimina copias y mantén un registro de
   actividad/auditoría de cada acción destructiva.
 - **Copias especiales:** mensajes (SMS/MMS/RCS), contactos y registro de llamadas, Wi-Fi y Bluetooth,
-  con una exportación JSON portátil opcional que puedes abrir en un PC.
+  calendario, fondo de pantalla, DNS privado y (opcional) todos los ajustes del sistema, con una
+  exportación JSON portátil opcional de mensajes, registro de llamadas y calendario que puedes abrir en un PC.
 - **Archivos de sistema (`/data/adb`):** respalda el propio entorno root (módulos, sus datos y
   configuraciones) todo ello o un subárbol que elijas de un árbol de archivos, con cada archivo restaurado
   a su propietario original y contexto SELinux para que root siga funcionando. Avanzado, solo lo que elijas.
+- **Secretos respaldados por KeyStore:** detecta apps cuyos inicios de sesión viven detrás de una clave
+  del Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage o cualquier app que
+  posea una clave), las marca antes y después de una copia y avisa de que la clave en sí no se puede
+  respaldar, así que puede que tengas que volver a iniciar sesión. Un **cofre KeyStore** avanzado puede
+  capturar y restaurar el keystore del dispositivo en el **mismo backend KeyMint por software**
+  (TEESimulator, OhMyKeymint, TrickyStore), con salvaguardas automáticas de estado bueno conocido en el arranque.
 - **Programación + automatización:** trabajos recurrentes de **copia o restauración** que apuntan a una
   app, un conjunto o todas las apps, para uno o más usuarios de Android (un perfil de trabajo incluido), con poda keep-N, además de copia automática opt-in al
   instalar/actualizar y una lista de apps excluidas.
@@ -138,14 +146,14 @@ VDBackup se ejecuta como root y maneja los datos de tus apps y, opcionalmente, t
 
 ## Build
 
-El módulo es shell + WebUI más binarios estáticos por ABI (`tar`, `zstd`, `lz4`,
+El módulo es shell + WebUI más binarios estáticos por ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) compilados para `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Mira [CONTRIBUTING.md](CONTRIBUTING.md) y los workflows de CI.
 
 ## Portabilidad
 
 Tus copias de seguridad **no quedan atrapadas en este módulo**. Todo usa formatos estándar
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) que se abren en Windows, macOS y
+(`tar`, `gzip`, `zstd`, `age`, `restic`) que se abren en Windows, macOS y
 Linux con herramientas comunes o gestores de archivos. Cada copia cifrada incluye una
 nota **RECOVERY** con los comandos exactos para descifrar y extraer en un PC.
 

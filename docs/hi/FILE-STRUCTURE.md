@@ -27,7 +27,7 @@
 
 ---
 
-# File structure
+# फ़ाइल संरचना
 
 repository का एक commented map, ताकि आप जानें कि कहाँ से शुरू करना है।
 
@@ -41,20 +41,32 @@ VD-Backup/
 │   ├── sepolicy.rule               # SELinux rules (none needed yet)
 │   ├── update.json                 # in-app updater manifest
 │   ├── scripts/                    # shell backend (dispatcher + detached engine)
+│   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
 │   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
 │   │   └── worker.sh               # detached backup/restore engine (survives UI close)
 │   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
-│   ├── etc/                        # notify.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
+│   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # the WebUI
 │       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
+│       ├── ns.js                   # WebUI namespace prime (loads first)
+│       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
+│       ├── shell.js                # shared shell: theme, interface scale, accent, language label
 │       ├── scripts.js              # app logic + root bridge (execCommand/helper)
 │       ├── i18n.js                 # translation engine (I18N.t / apply / init / set)
-│       ├── styles.css              # dark theme
+│       ├── cs-dropdown.js          # themed custom dropdowns (shared component)
+│       ├── cs-dropdown.css         # themed custom dropdowns, styles
+│       ├── vdlu.js                 # VDLiveUpdate WebUI panel (incremental self-update)
+│       ├── vdlu.css                # VDLiveUpdate panel styles
+│       ├── vdlu-i18n/              # VDLiveUpdate panel translations, per language
+│       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
+│       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
+│       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
 │       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
 │       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
-│       └── lang/                   # en.js (fallback) + en.json + 20 more <code>.json
+│       ├── fonts/                  # Poppins + Roboto Mono woff2
+│       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
 ├── README.md + README.<code>.md    # English + the 21 standard languages
 ├── CHANGELOG.md                    # English only
 ├── CONTRIBUTING.md                 # how to contribute
@@ -89,7 +101,7 @@ docs/                               # all public documentation
 ├── FILE-STRUCTURE.md               # this file
 ├── BINARIES.md                     # bundled binaries: origin, version, sha256
 ├── AI-AGENTS.md                    # notes for AI agents working on the repo
-├── <code>/                         # 20 translations (ar cs de es fa fr hi in it ja ko nl pl pt ru sv th tr vi zh)
+├── <code>/                         # 21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md

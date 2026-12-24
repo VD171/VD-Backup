@@ -43,7 +43,7 @@ endroit, sans rien à "autoriser".
 - [4. Visite de la WebUI](#4-visite-de-la-webui)
 - [5. Créer une sauvegarde](#5-créer-une-sauvegarde)
   - [5.1 Choisir ce qu'il faut sauvegarder](#51-choisir-ce-quil-faut-sauvegarder)
-  - [5.2 Modes de sauvegarde : Full, Snapshot, Mirror](#52-modes-de-sauvegarde--full-snapshot-mirror)
+  - [5.2 Modes de sauvegarde : Full, Snapshot, Mirror, Differential](#52-modes-de-sauvegarde--full-snapshot-mirror-differential)
   - [5.3 Compression](#53-compression)
   - [5.4 Chiffrement](#54-chiffrement)
   - [5.5 Verify et dry-run](#55-verify-et-dry-run)
@@ -52,6 +52,8 @@ endroit, sans rien à "autoriser".
   - [5.8 Fichiers système (/data/adb)](#58-fichiers-système-dataadb)
   - [5.9 Secrets d'application liés à l'appareil (KeyStore)](#59-secrets-dapplication-liés-à-lappareil-keystore)
   - [5.10 Coffre KeyStore (avancé)](#510-coffre-keystore-avancé)
+  - [5.11 Détecter la corruption des sauvegardes stockées (balayage d'intégrité)](#511-détecter-la-corruption-des-sauvegardes-stockées-balayage-dintégrité)
+  - [5.12 Importer des données spéciales sur un autre appareil](#512-importer-des-données-spéciales-sur-un-autre-appareil)
 - [6. Restaurer une sauvegarde](#6-restaurer-une-sauvegarde)
 - [7. Destinations : locale et distante](#7-destinations--locale-et-distante)
   - [7.1 Sauvegarder vos réglages](#71-sauvegarder-vos-réglages)
@@ -220,9 +222,9 @@ gros items OBB/media.
 VDBackup préserve aussi ce qui rend une restauration fidèle : contextes SELinux,
 propriété uid/gid, modes de fichier, attributs étendus (xattr) et capacités.
 
-### 5.2 Modes de sauvegarde : Full, Snapshot, Mirror
+### 5.2 Modes de sauvegarde : Full, Snapshot, Mirror, Differential
 
-VDBackup propose trois modes. La WebUI présélectionne **Complète**, qui est le bon choix
+VDBackup propose quatre modes. La WebUI présélectionne **Complète**, qui est le bon choix
 pour la plupart des gens.
 
 - **Complète**: une sauvegarde complète, autonome et portable, écrite en `tar.zst` (ou
@@ -238,6 +240,11 @@ pour la plupart des gens.
   présent (les fichiers modifiés sont copiés, les fichiers supprimés sont supprimés sur la destination). Idéal
   pour : une copie rapide et toujours à jour, par exemple vers un remote cloud. Notez que l'APK
   est tout de même stocké compressé même dans un mirror, jamais brut.
+- **Différentielle**: seulement ce qui a changé depuis la dernière sauvegarde **Complète** locale,
+  écrite en `tar` simple qui s'ouvre sur un PC sans restic. Une restauration pose d'abord la Complète
+  de base, puis applique la différentielle par-dessus. Idéal pour : un petit complément rapide entre
+  deux sauvegardes Complètes. Disponible pour les sauvegardes locales non chiffrées (elle a besoin de
+  la Complète de base et de son index de changements présents).
 
 ### 5.3 Compression
 
@@ -259,8 +266,7 @@ Le chiffrement est **optionnel** et portable. VDBackup chiffre avec **age** en u
 phrase secrète (scrypt), qui a été choisie spécifiquement pour la portabilité : n'importe quel outil `age`
 standard sur n'importe quel système d'exploitation peut déchiffrer votre sauvegarde avec seulement la phrase secrète.
 Le chiffrement n'est **jamais** lié aux clés matérielles de votre appareil, donc une sauvegarde chiffrée
-se restaure sur un autre appareil et s'ouvre sur un PC. (Un mode zip AES-256 compatible est aussi
-disponible pour les archives chiffrées que vous voulez ouvrir d'un double-clic avec un mot de passe.)
+se restaure sur un autre appareil et s'ouvre sur un PC.
 
 Quand une sauvegarde est chiffrée, ses **métadonnées sont scellées aussi**, les permissions, le nom de
 l'app, les tailles de fichiers et la liste des fichiers sont toutes chiffrées, donc quiconque ne met la main
@@ -411,6 +417,33 @@ KeyStore**, dans la section avancée avec /data/adb.
 C'est la même doctrine de sécurité que VDBackup applique déjà aux autres fichiers système sensibles qu'il
 modifie : une copie de sauvegarde exacte à l'octet de `settings_ssaid.xml` et de `packages.xml` est écrite
 **avant** tout changement, et conservée, de sorte que ces modifications sont réversibles elles aussi.
+
+### 5.11 Détecter la corruption des sauvegardes stockées (balayage d'intégrité)
+
+Une sauvegarde n'aide que si elle est encore intacte au moment où vous en avez besoin. Les Réglages
+comportent un bouton de **balayage d'intégrité** qui revérifie chaque sauvegarde locale par rapport aux
+sommes de contrôle que VDBackup a enregistrées quand chacune a été écrite, de sorte que la corruption
+silencieuse d'une sauvegarde stockée, pourriture de bits ou disque rempli en plein milieu d'une copie, est
+détectée maintenant plutôt qu'au moment où vous essayez de restaurer. Une sauvegarde en clair est
+entièrement **re-hachée** archive par archive, une sauvegarde chiffrée ne peut pas être hachée sans sa
+phrase secrète, elle est donc contrôlée pour un ensemble complet d'archives présentes et non vides et son
+`manifest.full.age` scellé. Le balayage s'exécute en arrière-plan et se termine toujours, il indique
+combien de sauvegardes ont été vérifiées, combien ont réussi, et liste celles qui ont échoué avec le
+fichier qui ne correspondait pas, afin que vous puissiez supprimer et refaire une mauvaise.
+
+### 5.12 Importer des données spéciales sur un autre appareil
+
+Une sauvegarde spéciale (section 5.6) écrit des annexes `sms`, `calls` et `calendar` portables que vous
+pouvez emporter sur un autre téléphone. **Import** fusionne ces annexes dans les messages, le journal
+d'appels et le calendrier en service du nouvel appareil via les fournisseurs Android, de sorte que vous
+déplacez vos textos, votre historique d'appels et vos événements d'un appareil à l'autre. L'import est
+**additif** : il ajoute des lignes au lieu de les remplacer, donc le lancer contre des données que vous
+avez déjà peut créer des doublons, la WebUI le dit avant que vous ne commenciez. Une ligne dont le texte
+contient un saut de ligne ne peut pas être importée de cette façon, elle est ignorée et comptée, jamais
+perdue en silence, et le résultat vous indique combien d'éléments de chaque catégorie sont entrés et
+combien ont été ignorés. **Les contacts et le RCS ne sont pas pris en charge** par l'import entre
+appareils (les contacts ont besoin de lignes raw-contact et data liées, le RCS n'a pas d'API d'import),
+et sont signalés comme non pris en charge.
 
 ## 6. Restaurer une sauvegarde
 

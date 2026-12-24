@@ -79,10 +79,11 @@ importovat existující zálohy Neo-Backup a Android-DataBackup, abyste mohli p�
   zařízením (`/data/user_de`), externí data (`Android/data`), OBB, média.
 - **Systémová/zvláštní data:** oprávnění, AppOps a (volitelně) SSAID, kde to root umožňuje.
 - **Režimy zálohování:** **Úplná** (přenosný `tar.zst`), **Snímek** (přírůstkový +
-  verzovaný, přes `restic`) a **Zrcadlo** (synchronizace 1:1, přes `rclone`/`rsync`).
+  verzovaný, přes `restic`), **Zrcadlo** (synchronizace 1:1, přes `rclone`/`rsync`) a **Rozdílová** (jen to,
+  co se změnilo od poslední Úplné, jako prostý `tar`).
 - **Věrné zachování:** kontexty SELinux, uid/gid, režimy, xattr a capabilities.
 - **Komprese:** žádná / lz4 / zstd / gzip (gzip = "režim kompatibility", otevře se kdekoli).
-- **Šifrování:** volitelné a přenosné (`age` + heslo nebo AES-256 zip), nikdy nevázané
+- **Šifrování:** volitelné a přenosné (`age` + heslo), nikdy nevázané
   na hardware zařízení, takže se záloha obnoví na jiném zařízení nebo otevře na počítači.
   Šifrovaná záloha navíc zapečetí svá metadata (oprávnění, název aplikace, seznam souborů),
   takže ze samotných souborů nic nevyčtete, a přitom je WebUI stále okamžitě vypíše.
@@ -95,10 +96,17 @@ importovat existující zálohy Neo-Backup a Android-DataBackup, abyste mohli p�
   více záloh a obnovte je všechny najednou, mažte zálohy a veďte protokol aktivity/auditu
   každé destruktivní akce.
 - **Speciální zálohy:** zprávy (SMS/MMS/RCS), kontakty a seznam hovorů, Wi-Fi a Bluetooth,
-  s volitelným přenosným exportem do JSON, který otevřete na PC.
+  kalendář, tapeta, soukromé DNS a (volitelně) kompletní systémová nastavení, s volitelným
+  přenosným exportem zpráv, seznamu hovorů a kalendáře do JSON, který otevřete na PC.
 - **Systémové soubory (`/data/adb`):** zazálohujte samotné rootové prostředí (moduly, jejich data a
   konfigurace) celé, nebo podstrom, který si vyberete ze stromu souborů, přičemž každý soubor se obnoví
   k původnímu vlastníkovi a kontextu SELinux, takže root dál funguje. Pokročilé, jen to, co zvolíte.
+- **Tajemství chráněná KeyStore:** rozpozná aplikace, jejichž přihlášení žije za klíčem Android KeyStore
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage nebo jakákoli aplikace, která vlastní klíč),
+  označí je před zálohou i po ní a upozorní, že samotný klíč zálohovat nelze, takže se možná budete muset
+  přihlásit znovu. Pokročilý **trezor KeyStore** umí pořídit snímek a obnovit keystore zařízení na
+  **stejném softwarovém backendu KeyMint** (TEESimulator, OhMyKeymint, TrickyStore), s automatickými
+  ověřenými ochranami při startu.
 - **Plánování + automatizace:** opakující se úlohy **zálohy nebo obnovy** cílící na jednu
   aplikaci, sadu nebo všechny aplikace, pro jednoho či více uživatelů Androidu (včetně pracovního profilu), s prořezáváním keep-N, plus volitelná automatická
   záloha při instalaci/aktualizaci a seznam vyloučených aplikací.
@@ -138,14 +146,14 @@ VDBackup běží jako root a pracuje s daty vašich aplikací a volitelně s va�
 
 ## Sestavení
 
-Modul tvoří shell + WebUI plus statické binárky pro každou ABI (`tar`, `zstd`, `lz4`,
+Modul tvoří shell + WebUI plus statické binárky pro každou ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) sestavené pro `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Viz [CONTRIBUTING.md](CONTRIBUTING.md) a pracovní postupy CI.
 
 ## Přenositelnost
 
 Vaše zálohy **nejsou uzamčené v tomto modulu**. Vše používá standardní formáty
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`), které se otevřou ve Windows, macOS i
+(`tar`, `gzip`, `zstd`, `age`, `restic`), které se otevřou ve Windows, macOS i
 Linuxu běžnými nástroji nebo správci souborů. Každá šifrovaná záloha je dodávána s
 poznámkou **RECOVERY** obsahující přesné příkazy pro dešifrování a rozbalení na počítači.
 

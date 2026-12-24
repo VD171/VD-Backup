@@ -41,14 +41,14 @@ details `manifest.full.age` में हैं। सब कुछ portable (da
 **passphrase** से decrypt होता है, step 1 देखें। `stub.dev.age` / `stub.pass.age` files केवल मॉड्यूल की
 on-device listing cache हैं। आप उन्हें PC पर अनदेखा कर सकते हैं।
 
-## Tools जिनकी आपको जरूरत पड़ सकती है
+## उपकरण जिनकी आपको जरूरत पड़ सकती है
 
 - **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`, Linux: `apt install zstd`)
 - **age** (केवल `.age` files के लिए): https://github.com/FiloSottile/age/releases
 - `tar` macOS, Linux और आधुनिक Windows 10/11 में built-in है।
 - `gzip` हर जगह built in है, `.tar.gz` के लिए आपको कुछ अतिरिक्त की जरूरत नहीं।
 
-## 1. Decrypt (केवल अगर file `.age` में समाप्त होती है)
+## 1. डिक्रिप्ट करें (केवल अगर फ़ाइल `.age` में समाप्त होती है)
 
 Passphrase (portable तरीका, केवल आपके passphrase से किसी भी PC पर काम करता है):
 
@@ -63,7 +63,7 @@ age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphra
 age -d -o manifest.json  manifest.full.age    # the full, readable manifest
 ```
 
-## 2. Decompress + extract
+## 2. असंपीड़ित करें और निकालें
 
 `.tar.zst`:
 
@@ -91,7 +91,7 @@ APKs बस zstd-compressed APK (ZIP) files हैं:
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
 
-## Notes
+## टिप्पणियाँ
 
 - Extracted files अपने relative paths रखती हैं, SELinux context, uid/gid और modes
   tar के अंदर हैं (और केवल तभी ठीक से फिर से लागू होते हैं जब आप Android पर restore करते हैं)।

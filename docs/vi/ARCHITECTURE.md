@@ -57,11 +57,11 @@ lời nhắc cấp quyền và không có ứng dụng đồng hành cho các t�
    └───────────────┬────────────────────┘   └──────────────────────────┘
                    ▼
    ┌──────────────────────────────────────────────────────────┐
-   │  bin/<abi>/  tar · zstd · lz4 · rclone · rsync · ssh · restic │
+   │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
    Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion)
+                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Những điểm chính

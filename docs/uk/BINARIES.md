@@ -52,12 +52,13 @@
 
 | Артефакт | Джерело | Як воно збирається |
 |---|---|---|
-| `bin/<abi>/` нативні інструменти (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + їхнє замикання `lib/` | Офіційний apt-репозиторій **Termux** (`packages.termux.dev/apt`), офіційні пакунки `.deb` | `.github/scripts/build_bin.sh` завантажує файли `.deb` + їхні транзитивні залежності, видобуває їх і копіює бінарники плюс лише ті спільні бібліотеки, які потрібні кожному |
+| `bin/<abi>/` нативні інструменти (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + їхнє замикання `lib/` | Офіційний apt-репозиторій **Termux** (`packages.termux.dev/apt`), офіційні пакунки `.deb` | `.github/scripts/build_bin.sh` завантажує файли `.deb` + їхні транзитивні залежності, видобуває їх і копіює бінарники плюс лише ті спільні бібліотеки, які потрібні кожному |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (запасний конвертер ABX) | GitHub-реліз **rhythmcache/android-xml-converter** (`ABX_RELEASE`, статичний ELF) | завантажено з зафіксованого релізу через `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI об'єктного сховища Telegram) | GitHub-реліз **VictorGabriel7Dev/mtproto-store** (статичний Go-бінарник, актив під кожну ABI) | завантажено з останнього релізу (зафіксований запасний варіант `MTPROTO_FALLBACK`, коли API недоступний) через `build_bin.sh`, з власним записом `PROVENANCE.json` |
 | `companion.apk` (опційний компаньйон Google Drive) | **Цей репозиторій**, `companion/` (Gradle/Kotlin) | зібрано з джерела через CI і підписано ключем проєкту, не попередньо зібраний blob |
 | `vdbackup_helper.dex` (framework-помічник) | **Цей репозиторій**, `dex/src/` (Java) | скомпільовано з джерела через CI за допомогою `javac` + `d8` |
 
-Лише перші два рядки: це попередньо зібрані сторонні бінарники, останні два зібрані з
+Перші три рядки: це попередньо зібрані сторонні бінарники, останні два зібрані з
 джерела, яке лежить у цьому репозиторії й може бути прочитане та перезібране.
 
 > **Видання full та lite.** Видання lite опускають лише `rclone` і `restic` (два

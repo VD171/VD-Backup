@@ -83,7 +83,7 @@ Yapay zeka asistanları ve ajanları burada sonradan akla gelen değil, birinci 
 ## Uluslararasılaştırma (i18n)
 
 - UI dizeleri `module/webroot/lang/` içindedir. İngilizce kanonik yedektir
-  (`en.js` + `en.json`), diğer 20 dil `<code>.json`'dur.
+  (`en.js` + `en.json`), diğer 21 dil `<code>.json`'dur.
 - Bir dizeyi eklemek veya değiştirmek için: `en.js` **ve** `en.json`'u düzenleyin, ardından
   her `<code>.json`'u güncelleyin. Görünür bir etikete dokunmak, **tüm** dil dosyalarını
   ve **tüm** `README.<code>.md` dosyalarını güncellemek demektir.

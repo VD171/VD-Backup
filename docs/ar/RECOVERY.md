@@ -44,10 +44,10 @@
 
 ## أدوات قد تحتاجها
 
-- **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`؛ Linux: `apt install zstd`)
+- **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`، Linux: `apt install zstd`)
 - **age** (فقط لملفات `.age`): https://github.com/FiloSottile/age/releases
 - `tar` مدمج في macOS وLinux وWindows 10/11 الحديثة.
-- `gzip` مدمج في كل مكان؛ لـ `.tar.gz` لا تحتاج شيئا إضافيا.
+- `gzip` مدمج في كل مكان. لـ `.tar.gz` لا تحتاج شيئا إضافيا.
 
 ## 1. فك التشفير (فقط إن انتهى الملف بـ `.age`)
 
@@ -94,7 +94,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 
 ## ملاحظات
 
-- تحتفظ الملفات المستخرجة بمساراتها النسبية؛ سياق SELinux وuid/gid والأوضاع
+- تحتفظ الملفات المستخرجة بمساراتها النسبية، سياق SELinux وuid/gid والأوضاع
   موجودة داخل tar (وتُعاد تطبيقها بشكل صحيح فقط عند استعادتك على أندرويد).
 - يصف `manifest.json` بدقة ما هو كل ملف وإصدار التطبيق و
   المالك/السياق الأصلي. إنه مصدر الحقيقة. في النسخة الاحتياطية المشفرة يكون البيان

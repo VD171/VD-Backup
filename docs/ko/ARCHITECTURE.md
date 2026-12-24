@@ -57,11 +57,11 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
    └───────────────┬────────────────────┘   └──────────────────────────┘
                    ▼
    ┌──────────────────────────────────────────────────────────┐
-   │  bin/<abi>/  tar · zstd · lz4 · rclone · rsync · ssh · restic │
+   │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
    Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion)
+                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## 핵심 사항

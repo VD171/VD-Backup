@@ -77,7 +77,6 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `config-set` | objek config (atau `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | membuat keypair `age` untuk enkripsi |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, fallback shell) |
-| `label` | `{package,user?}` | `{ok,label}` (nama aplikasi terlokalisasi asli, bebas konteks) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (PNG base64, di-cache per package+`vc`) |
 | `backup` | lihat di bawah | `{ok,opid}` (terlepas) |
 | `restore` | lihat di bawah | `{ok,opid}` (terlepas) |
@@ -88,7 +87,9 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `list-ops` | `{}` | `{ok,ops:[...]}` (reattach setelah tersambung kembali) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | daftar aplikasi / ikon base64 batch |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadata tersegel, `locked` = terenkripsi dan perangkat ini tidak bisa membaca bahkan stub daftarnya, mis. sebuah backup dari perangkat lain, ia tetap dipulihkan dengan frasa-sandi, `keystore_secrets` = aplikasi menyimpan rahasia di balik kunci Android KeyStore yang tidak dapat dibawa oleh backup mana pun, `keystore_backend` = tanda tangan backend KeyStore/KeyMint pada saat backup) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` peta versionCode-terbaru-per-paket yang cepat untuk badge dan filter tab Apps, tanpa biaya `list-backups` penuh, sebuah mirror (tanpa versionCode di nama dirnya) dipetakan ke `0`, yang diperlakukan UI sebagai sudah dibackup, tidak pernah sebagai versi usang |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` menetapkan atau menghapus nama khusus cadangan (`note`) dan `tags` bebas, disimpan dalam berkas pendamping yang ikut bersama cadangan, dapat dicari dari `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` menyematkan atau melepas sematan sebuah cadangan agar retensi (`prune`) tidak pernah menghapusnya, sebuah penanda `.pinned` di dir cadangan yang ikut bersamanya saat ekspor/impor, penjaga ref yang sama seperti `note-set` (harus berada di bawah store VDBackup, tanpa traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` pengguna Android perangkat (multi-pengguna). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` subdirektori dari sebuah path (pemilih berkas/folder), berikan `files:true` untuk juga mencantumkan berkas, untuk input yang memilih sebuah berkas. |
 | `make-dir` | `{path, name}` | `{ok,path}` membuat subfolder dalam sebuah path penyimpanan (aksi Folder baru dari pemilih), dibatasi pada penyimpanan, menolak nama yang mengandung garis miring. |
@@ -97,14 +98,20 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `backup-info` | `{ref}` | `{ok,...}` detail lengkap satu backup (versi, sumber pemasangan, keadaan, tanggal, mode, ukuran, item, jumlah izin, perangkat), untuk backup terenkripsi ia mengembalikan `encrypted:true` dengan field tingkat-stub saja (detail lengkap tersegel dan terlihat saat restore, dengan frasa-sandi) |
 | `keystore-info` | `{}` | `{ok,backend}` tanda tangan backend KeyStore/KeyMint yang aktif (mis. `teesim:77+trickystore`, atau `stock`). Mengganti backend membatalkan setiap kunci yang dibuat di bawah backend lama, sehingga aplikasi dengan rahasia berbasis KeyStore (login) ter-logout, gunakan ini untuk menunjukkan kepada pengguna apa yang bergantung pada rahasia tersebut. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 dari manifest (berfungsi saat aplikasi sudah dicopot) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` yang di-batch, `""` = tanpa ikon, ref tak dikenal ditinggalkan |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref harus berada di bawah direktori backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` simpan N terbaru dari sebuah paket |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (terlepas) memeriksa ulang setiap backup Full lokal terhadap checksum yang dicatatnya saat penulisan: backup teks biasa di-hash ulang sepenuhnya per arsip, yang terenkripsi (tanpa passphrase) diperiksa untuk kehadiran dan arsip tidak-kosong ditambah `manifest.full.age`-nya. Hanya-baca, selalu selesai ok, hitungannya mendarat di `sweep_result.json`, baca dengan `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` hitungan sweep integritas terakhir (`{checked,ok,failed:[{package,backup,problem}]}`), atau `result:null` jika belum ada yang berjalan |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` log audit, terbaru lebih dahulu |
 | `log-export` | `{user?}` | `{ok:true,path}` (path absolut dari `.txt` yang ditulis di bawah direktori backup) atau `{ok:false,code:"ERR_LOG_EXPORT"}`. Menulis log aktivitas (`audit.jsonl`) ditambah header build/perangkat singkat ke satu berkas teks yang terlihat pengguna sehingga bisa dilampirkan ke laporan bug. Tidak terlepas, langsung kembali. |
+| `log-clear` | `{}` | `{ok,cleared}` menghapus log aktivitas (`audit.jsonl`), menyimpan satu stempel yang mencatat penghapusan dan kapan, sehingga penghapusan itu sendiri dapat diaudit |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` backup sistem-wide (terlepas) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (butuh-reboot, `confirm` membatasinya) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (terlepas) MERGE lintas-perangkat dari sidecar `sms`/`calls`/`calendar` sebuah backup khusus ke dalam provider live melalui `content insert`, aditif sehingga bisa menduplikasi baris, baris yang teksnya membawa pergantian baris dilewati dan dihitung (tidak pernah hilang diam-diam), `contacts` dan `rcs` tidak didukung dan dilaporkan demikian, hitungan per-kategori mendarat di `import_result.json`, baca dengan `import-result` |
+| `import-result` | `{}` | `{ok,result}` hitungan special-import lintas-perangkat terakhir (`{imported:[{category,status,count,skipped}]}`), atau `result:null` jika belum ada yang berjalan |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` membackup sembarang path absolut sebagai `tar.zst`+`manifest.json` di bawah `.paths/` (terlepas) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` merestore sebuah backup path ke lokasi aslinya (`confirm` membatasinya, terlepas) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` satu level lazy dari pohon /data/adb (default `/data/adb`), untuk pemilih. |
@@ -132,6 +139,8 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | memasang file APK sideload langsung sebagai aplikasi sistem tanpa memasangnya terlebih dahulu (`splits` adalah array jalur split-APK yang dipasang bersama base, `force:true` menggantikan mount yang sudah ada, jika tidak mengembalikan `ERR_ALREADY_MOUNTED` dengan `by` dan `sub`) (tanpa pm-install, tanpa entri /data), mount yang baru tidak mencatat sumber pemasangan, jadi tampak bawaan, `priv:true` menyajikannya dari `/system/priv-app` tetapi TIDAK membuat daftar izin privapp-permissions secara otomatis (paket tidak dipasang terlebih dahulu), folder mount dinamai menurut `package` jika diberikan, jika tidak menurut basename APK. Mengembalikan `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` meminta UI menyarankan menyembunyikan aplikasi sistem baru dengan HMA-OSS dan jalur mount-nya dengan SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` sumber pemasangan live sebuah aplikasi dan apakah itu sebuah petunjuk yang membongkar (aplikasi sistem yang masih membawa installer toko), hanya-baca, sama untuk setiap pengguna |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` menyetel atau membersihkan sumber pemasangan tercatat dari aplikasi terpasang (terlepas). `clear` membuatnya tampak seperti aplikasi sistem, `store` menyetel installer dan paket penginisiasi ke Play Store. Basis data paket dibackup terlebih dahulu, berlaku setelah reboot |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` laporan hanya-baca dari pengaturan verifier saat-pemasangan, `is_tell` bernilai true saat knob lama `package_verifier_enable` hadir dan bukan `1` (sebuah petunjuk fidelitas yang mungkin ditinggalkan build lama), dapat dibersihkan ke keadaan stock-absent |
+| `verifier-clean` | `{}` | `{ok,cleaned}` hanya-dipicu-pengguna (tidak pernah otomatis): menghapus pengaturan lama sisa `package_verifier_enable` agar kembali ke stock-absent, knob modern dibiarkan tak tersentuh |
 | `companion-status` / `companion-install` | `{}` | status pendamping Google Drive / pemasangan sesuai permintaan |
 | `telegram-check` | `{}` | status sesi Telegram (`user` null = belum masuk) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | login Telegram, `sign-in` mengembalikan `2FA_REQUIRED` jika akun punya 2FA dan `password` tidak ada |
@@ -142,6 +151,10 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` cadangan Full yang disimpan hanya-remote pada tujuan rclone (`dest` adalah id tujuan, `rref` adalah `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` mengunduh cadangan rclone yang disimpan hanya-remote ke penyimpanan lokal (detached), lalu dipulihkan lewat alur `restore` normal |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` menghapus satu cadangan dari remote rclone, `rref` harus tepat `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snapshot restic yang dibuat alat ini pada sebuah tujuan restic (`dest` adalah id tujuan, `snapshot` adalah id pendek restic, `package` berasal dari tag per-paket snapshot). WebUI menggabungkannya dengan daftar rclone dan Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` cadangan Full yang disimpan pada sebuah tujuan Google Drive (via aplikasi pendamping), `rref` adalah `<pkg>/<ts_vc>` dan `folder` adalah id folder Drive yang diambil `gdrive-pull`/`gdrive-delete`, atau `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (terlepas) mengunduh sebuah cadangan Drive yang hanya-remote ke penyimpanan lokal (`rref` adalah `<pkg>/<ts_vc>`, `folder` adalah id folder Drive dari `gdrive-list`), lalu dipulihkan lewat alur `restore` normal |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` menghapus satu cadangan dari sebuah tujuan Google Drive berdasarkan id `folder` Drive-nya |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | pengelolaan tujuan |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | pengelolaan remote rclone (membuat entri `rclone.conf` yang ditunjuk oleh dest `type:"rclone"`), `backend` bisa berupa backend rclone apa pun, tanpa daftar putih |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (mesin sudah membuka browser ponsel ke URL persetujuan itu lewat Android VIEW intent) atau `{ok:false,code:"ERR_AUTHORIZE"}`. Menjalankan `rclone authorize <backend>` pada server callback lokal (`127.0.0.1:53682`) untuk OAuth di perangkat. |
@@ -159,6 +172,10 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) menggabungkan berkas konfig yang diekspor kembali ke perangkat ini (tidak pernah menimpa secara buta). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` mencantumkan berkas konfig terenkripsi yang tersedia untuk diimpor. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` menghapus kata sandi jarak jauh tersimpan dan kunci enkripsi perangkat, tujuan, tugas, dan cadangan tetap ada. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` reset-diri destruktif bercakupan (WebUI membatasinya di balik konfirmasi eksplisit): `backups:true` menghapus setiap root cadangan yang dijaga VDBackup, `config:true` menghapus konfig, tujuan, tugas, kunci dan kredensial milik modul ini sendiri, `reset` menyebut apa yang dibersihkan, ia tidak pernah menyentuh apa pun di luar modul atau remote cloud |
+| `pass-set-global` | `{password}` | `{ok,set}` menyimpan (atau, dengan `password` kosong, menghapus) passphrase cadangan default global, hanya-root dan hanya-tulis, nilainya tidak pernah dikembalikan, `set` memberi tahu apakah satu kini tersimpan |
+| `pass-set-app` | `{package,password}` | `{ok,set}` menyimpan atau menghapus passphrase default per-aplikasi (`password` kosong menghapus), dipakai untuk paket itu saat tidak ada passphrase eksplisit yang diberikan |
+| `pass-status` | `{package?}` | `{ok,global,app}` apakah passphrase default global tersimpan dan, saat `package` diberikan, apakah aplikasi itu punya sendiri, hanya boolean, tidak pernah passphrase itu sendiri |
 | `log-prune` | `{}` | `{ok}` memangkas log op yang sudah lama selesai, membatasi jejak audit, dan membuang ikon usang (layanan boot memanggilnya). |
 | `sanitize` | `{}` | `{ok}` menegaskan kembali visibilitas (0755) folder backup di setiap pengguna Android, sehingga pengelola berkas dapat membuka folder yang ditinggalkan hanya-pemilik oleh salinan root mentah atau backup sebelum v1.03.2. |
 | `boot-sweep` | `{}` | `{ok,reaped}` membersihkan sisa-sisa dari backup yang terputus atau dihentikan paksa (layanan boot memanggilnya), backup yang gagal atau dibatalkan sudah dibersihkan oleh worker-nya sendiri. |
@@ -198,7 +215,7 @@ Transfer cloud mengisi `rate`/`eta` (percent berasal dari rclone), backup Full l
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

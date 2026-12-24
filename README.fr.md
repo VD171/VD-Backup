@@ -79,10 +79,11 @@ importer les sauvegardes existantes de Neo-Backup et d'Android-DataBackup pour q
   (`/data/user_de`), données externes (`Android/data`), OBB, médias.
 - **Données système/spéciales :** permissions, AppOps et (en option) SSAID, là où le root l'autorise.
 - **Modes de sauvegarde :** **Complète** (`tar.zst` portable), **Instantané** (incrémental +
-  versionné, via `restic`) et **Miroir** (synchronisation 1:1, via `rclone`/`rsync`).
+  versionné, via `restic`) **Miroir** (synchronisation 1:1, via `rclone`/`rsync`) et **Différentielle** (seulement ce
+  qui a changé depuis la dernière Complète, en `tar` simple).
 - **Préservation fidèle :** contextes SELinux, uid/gid, modes, xattr et capabilities.
 - **Compression :** aucune / lz4 / zstd / gzip (gzip = "mode compatibilité", s'ouvre partout).
-- **Chiffrement :** optionnel et portable (`age` + phrase secrète, ou zip AES-256), jamais
+- **Chiffrement :** optionnel et portable (`age` + phrase secrète), jamais
   lié au matériel de l'appareil, de sorte qu'une sauvegarde se restaure sur un autre appareil ou s'ouvre sur un PC.
   Une sauvegarde chiffrée scelle aussi ses métadonnées (permissions, nom de l'app, liste des fichiers), donc les
   fichiers seuls ne révèlent rien, tandis que la WebUI la liste toujours instantanément.
@@ -95,11 +96,18 @@ importer les sauvegardes existantes de Neo-Backup et d'Android-DataBackup pour q
   ou sélectionnez plusieurs sauvegardes et restaurez-les toutes en une fois, supprimez des sauvegardes et
   conservez un journal d'activité/d'audit de chaque action destructrice.
 - **Sauvegardes spéciales :** messages (SMS/MMS/RCS), contacts et journal d'appels, Wi-Fi et Bluetooth,
-  avec une exportation JSON portable optionnelle que vous pouvez ouvrir sur un PC.
+  calendrier, fond d'écran, DNS privé et (en option) la totalité des réglages système, avec une exportation
+  JSON portable optionnelle des messages, du journal d'appels et du calendrier que vous pouvez ouvrir sur un PC.
 - **Fichiers système (`/data/adb`) :** sauvegardez l'environnement root lui-même (les modules, leurs
   données et configs) tout ou un sous-arbre que vous choisissez dans une arborescence de fichiers, chaque
   fichier étant restauré avec son propriétaire et son contexte SELinux d'origine pour que root continue de
   fonctionner. Avancé, seulement ce que vous choisissez.
+- **Secrets adossés à KeyStore :** détecte les applis dont les connexions vivent derrière une clé Android
+  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, ou toute appli qui possède une
+  clé), les signale avant et après une sauvegarde et avertit que la clé elle-même ne peut pas être
+  sauvegardée, vous devrez donc peut-être vous reconnecter. Un **coffre KeyStore** avancé peut prendre un
+  instantané du keystore de l'appareil et le restaurer sur le **même backend KeyMint logiciel** (TEESimulator,
+  OhMyKeymint, TrickyStore), avec des garde-fous automatiques de bon état connu au démarrage.
 - **Planification + automatisation :** tâches récurrentes de **sauvegarde ou de restauration** ciblant une
   seule appli, un ensemble, ou toutes les applis, pour un ou plusieurs utilisateurs Android (un profil professionnel inclus), avec élagage keep-N, plus une sauvegarde automatique opt-in à
   l'installation/mise à jour et une liste d'applis exclues.
@@ -139,14 +147,14 @@ VDBackup s'exécute en root et manipule les données de vos applications et, en 
 
 ## Build
 
-Le module, c'est du shell + WebUI plus des binaires statiques par ABI (`tar`, `zstd`, `lz4`,
+Le module, c'est du shell + WebUI plus des binaires statiques par ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) compilés pour `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Voir [CONTRIBUTING.md](CONTRIBUTING.md) et les workflows de CI.
 
 ## Portabilité
 
 Vos sauvegardes **ne sont pas enfermées dans ce module**. Tout utilise des formats standard
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) qui s'ouvrent sous Windows, macOS et
+(`tar`, `gzip`, `zstd`, `age`, `restic`) qui s'ouvrent sous Windows, macOS et
 Linux avec des outils courants ou des gestionnaires de fichiers. Chaque sauvegarde chiffrée est livrée avec une
 note **RECOVERY** contenant les commandes exactes pour déchiffrer et extraire sur un PC.
 

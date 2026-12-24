@@ -74,7 +74,6 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `config-set` | đối tượng config (hoặc `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | tạo cặp khóa `age` để mã hóa |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, dự phòng shell) |
-| `label` | `{package,user?}` | `{ok,label}` (tên ứng dụng bản địa hóa thật, không phụ thuộc ngữ cảnh) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, lưu đệm theo package+`vc`) |
 | `backup` | xem bên dưới | `{ok,opid}` (tách rời) |
 | `restore` | xem bên dưới | `{ok,opid}` (tách rời) |
@@ -85,7 +84,9 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `list-ops` | `{}` | `{ok,ops:[...]}` (gắn lại sau khi kết nối lại) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | danh sách ứng dụng / lô biểu tượng base64 |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = siêu dữ liệu được niêm phong, `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu, `keystore_secrets` = ứng dụng giữ các bí mật sau một khóa Android KeyStore mà không bản sao lưu nào có thể mang theo, `keystore_backend` = chữ ký của backend KeyStore/KeyMint tại thời điểm sao lưu) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` một ánh xạ nhanh versionCode-mới-nhất-theo-gói cho badge và bộ lọc của tab Apps, không tốn chi phí của một `list-backups` đầy đủ, một mirror (không có versionCode trong tên thư mục) ánh xạ về `0`, mà UI xem như đã sao lưu, không bao giờ là một phiên bản cũ |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` đặt hoặc xóa tên tùy chỉnh của một bản sao lưu (`note`) và các `tags` tự do, được lưu trong một tệp đi kèm di chuyển cùng bản sao lưu, có thể tìm kiếm từ `list-backups`. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` ghim hoặc bỏ ghim một bản sao lưu để việc lưu giữ (`prune`) không bao giờ xóa nó, một dấu `.pinned` trong thư mục bản sao lưu đi theo nó khi xuất/nhập, cùng các bảo vệ ref như `note-set` (phải nằm dưới một kho VDBackup, không có traversal) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` người dùng Android của thiết bị (đa người dùng). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` thư mục con của một đường dẫn (bộ chọn tệp/thư mục), truyền `files:true` để liệt kê cả các tệp, cho các ô nhập chọn một tệp. |
 | `make-dir` | `{path, name}` | `{ok,path}` tạo một thư mục con trong một đường dẫn lưu trữ (hành động Thư mục mới của bộ chọn), giới hạn trong lưu trữ, từ chối một tên có dấu gạch chéo. |
@@ -94,14 +95,20 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `backup-info` | `{ref}` | `{ok,...}` toàn bộ chi tiết của một bản sao lưu (phiên bản, nguồn cài đặt, trạng thái, ngày, chế độ, kích thước, mục, số lượng quyền, thiết bị), với một bản sao lưu đã mã hóa, nó trả về `encrypted:true` chỉ với các trường mức stub (chi tiết đầy đủ được niêm phong và thấy khi khôi phục, bằng cụm mật khẩu) |
 | `keystore-info` | `{}` | `{ok,backend}` chữ ký của backend KeyStore/KeyMint đang hoạt động (ví dụ `teesim:77+trickystore`, hoặc `stock`). Việc đổi backend làm vô hiệu mọi khóa được tạo dưới cái cũ, nên các ứng dụng có bí mật dựa trên KeyStore (các lần đăng nhập) bị đăng xuất, dùng cái này để cho người dùng thấy các bí mật đó phụ thuộc vào điều gì. |
 | `backup-icon` | `{ref}` | `{ok,icon}` PNG base64 từ manifest (hoạt động cả khi ứng dụng đã bị gỡ cài đặt) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` theo lô, `""` = không có biểu tượng, các ref không xác định bị bỏ qua |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref phải nằm dưới thư mục backups) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` giữ N bản mới nhất của một gói |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (tách rời) kiểm tra lại mọi bản sao lưu Full cục bộ đối chiếu với các checksum nó đã ghi tại thời điểm viết: một bản sao lưu dạng văn bản thuần được băm lại hoàn toàn theo từng archive, một bản đã mã hóa (không có cụm mật khẩu) được kiểm tra sự hiện diện và các archive không rỗng cùng với `manifest.full.age` của nó. Chỉ đọc, luôn kết thúc ok, kết quả đếm nằm trong `sweep_result.json`, đọc nó bằng `sweep-result` |
+| `sweep-result` | `{}` | `{ok,result}` kết quả đếm của lần quét toàn vẹn gần nhất (`{checked,ok,failed:[{package,backup,problem}]}`), hoặc `result:null` nếu chưa lần nào chạy |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` nhật ký kiểm toán, mới nhất trước |
 | `log-export` | `{user?}` | `{ok:true,path}` (đường dẫn tuyệt đối của một tệp `.txt` được ghi dưới thư mục bản sao lưu) hoặc `{ok:false,code:"ERR_LOG_EXPORT"}`. Ghi nhật ký hoạt động (`audit.jsonl`) cùng một tiêu đề bản dựng/thiết bị ngắn vào một tệp văn bản duy nhất mà người dùng thấy được để có thể đính kèm vào báo cáo lỗi. Không tách rời, trả về ngay lập tức. |
+| `log-clear` | `{}` | `{ok,cleared}` xóa sạch nhật ký hoạt động (`audit.jsonl`), giữ lại một dấu duy nhất ghi lại việc xóa và thời điểm, nên chính việc xóa cũng có thể kiểm toán |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` sao lưu toàn hệ thống (tách rời) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (cần khởi động lại, `confirm` canh gác nó) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (tách rời) HỢP NHẤT liên-thiết-bị các tệp đồng hành `sms`/`calls`/`calendar` của một bản sao lưu đặc biệt vào các provider đang hoạt động qua `content insert`, mang tính cộng thêm nên nó có thể làm trùng lặp các hàng, một hàng mà văn bản có một dấu ngắt dòng bị bỏ qua và được đếm (không bao giờ bị mất âm thầm), `contacts` và `rcs` không được hỗ trợ và được báo cáo như vậy, kết quả đếm theo từng loại nằm trong `import_result.json`, đọc nó bằng `import-result` |
+| `import-result` | `{}` | `{ok,result}` kết quả đếm của lần special-import liên-thiết-bị gần nhất (`{imported:[{category,status,count,skipped}]}`), hoặc `result:null` nếu chưa lần nào chạy |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` sao lưu bất kỳ đường dẫn tuyệt đối nào thành `tar.zst`+`manifest.json` dưới `.paths/` (tách rời) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` khôi phục một bản sao lưu đường dẫn về vị trí gốc của nó (`confirm` canh gác nó, tách rời) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` một cấp lười của cây /data/adb (mặc định `/data/adb`), cho bộ chọn. |
@@ -129,6 +136,8 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | gắn một tệp APK được tải ngoài trực tiếp làm ứng dụng hệ thống mà không cần cài đặt nó trước (`splits` là một mảng các đường dẫn split-APK được gắn bên cạnh bản gốc, `force:true` thay thế một lần gắn hiện có, nếu không thì trả về `ERR_ALREADY_MOUNTED` kèm `by` và `sub`) (không pm-install, không mục /data), một lần gắn mới không ghi nguồn cài đặt, nên nó trông như được tích hợp sẵn, `priv:true` phục vụ nó từ `/system/priv-app` nhưng KHÔNG tự động tạo danh sách cho phép privapp-permissions (gói không được cài đặt trước), thư mục gắn được đặt tên theo `package` khi được cung cấp, nếu không thì theo tên cơ sở của APK. Trả về `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` yêu cầu UI đề xuất ẩn ứng dụng hệ thống mới bằng HMA-OSS và đường dẫn gắn của nó bằng SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` nguồn cài đặt trực tiếp của một ứng dụng và liệu nó có phải là một dấu hiệu nhận biết (tell) hay không (một ứng dụng hệ thống vẫn còn mang một trình cài đặt từ cửa hàng), chỉ đọc, giống nhau cho mọi người dùng |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` đặt hoặc xóa nguồn cài đặt đã ghi của một ứng dụng đã cài (detached). `clear` làm cho nó trông như một ứng dụng hệ thống, `store` đặt trình cài đặt và gói khởi tạo thành Play Store. Cơ sở dữ liệu gói được sao lưu trước tiên, áp dụng sau khi khởi động lại |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` báo cáo chỉ-đọc về các cài đặt verifier lúc cài đặt, `is_tell` là true khi núm `package_verifier_enable` cũ hiện diện và không phải `1` (một dấu hiệu nhận diện mà một bản dựng cũ có thể để lại), có thể dọn về trạng thái vắng-mặt-như-nguyên-gốc |
+| `verifier-clean` | `{}` | `{ok,cleaned}` chỉ do người dùng kích hoạt (không bao giờ tự động): xóa cài đặt `package_verifier_enable` cũ còn sót để nó trở về vắng-mặt-như-nguyên-gốc, các núm hiện đại được để nguyên |
 | `companion-status` / `companion-install` | `{}` | trạng thái / cài đặt theo yêu cầu của ứng dụng đồng hành Google Drive |
 | `telegram-check` | `{}` | trạng thái phiên Telegram (`user` null = chưa đăng nhập) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | đăng nhập Telegram, `sign-in` trả về `2FA_REQUIRED` nếu tài khoản có 2FA và thiếu `password` |
@@ -139,6 +148,10 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` các bản sao lưu Full chỉ lưu trên remote tại một đích rclone (`dest` là id đích, `rref` là `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` tải một bản sao lưu rclone chỉ lưu trên remote về bộ nhớ cục bộ (detached), rồi khôi phục qua luồng `restore` thông thường |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` xóa một bản sao lưu khỏi một remote rclone, `rref` phải chính xác là `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` các snapshot restic mà công cụ này đã tạo trên một đích restic (`dest` là id của đích, `snapshot` là id ngắn của restic, `package` đến từ thẻ theo-từng-gói của snapshot). WebUI hợp nhất các mục này với danh sách rclone và Drive |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` các bản sao lưu Full được lưu trên một đích Google Drive (qua ứng dụng đồng hành), `rref` là `<pkg>/<ts_vc>` và `folder` là id thư mục Drive mà `gdrive-pull`/`gdrive-delete` nhận, hoặc `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (tách rời) tải một bản sao lưu chỉ-có-trên-Drive về bộ nhớ cục bộ (`rref` là `<pkg>/<ts_vc>`, `folder` là id thư mục Drive từ `gdrive-list`), sau đó nó khôi phục qua luồng `restore` thông thường |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` xóa một bản sao lưu khỏi một đích Google Drive theo id `folder` Drive của nó |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | quản lý đích |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | quản lý remote rclone (tạo mục `rclone.conf` mà một đích `type:"rclone"` trỏ tới), `backend` có thể là bất kỳ backend rclone nào, không có whitelist |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (engine đã mở trình duyệt của điện thoại đến URL đồng ý đó qua một Android VIEW intent) hoặc `{ok:false,code:"ERR_AUTHORIZE"}`. Chạy `rclone authorize <backend>` trên một callback server cục bộ (`127.0.0.1:53682`) để OAuth ngay trên thiết bị. |
@@ -156,6 +169,10 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) hợp nhất một tệp cấu hình đã xuất trở lại thiết bị này (không bao giờ ghi đè mù quáng). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` liệt kê các tệp cấu hình mã hóa có sẵn để nhập. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` xóa mật khẩu từ xa đã lưu và khóa mã hóa thiết bị, đích đến, công việc và bản sao lưu vẫn còn. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` tự đặt lại có phá hủy theo phạm vi (WebUI chặn nó sau một xác nhận rõ ràng): `backups:true` xóa mọi gốc bản sao lưu do VDBackup bảo vệ, `config:true` xóa cấu hình riêng của mô-đun này, các đích đến, công việc, khóa và thông tin đăng nhập, `reset` nêu tên những gì đã bị xóa, nó không bao giờ chạm vào bất cứ thứ gì bên ngoài mô-đun hoặc một remote đám mây |
+| `pass-set-global` | `{password}` | `{ok,set}` lưu (hoặc, với một `password` rỗng, xóa) cụm mật khẩu sao lưu mặc định toàn cục, chỉ-root và chỉ-ghi, giá trị không bao giờ được trả về, `set` cho biết hiện có một cụm mật khẩu được lưu hay không |
+| `pass-set-app` | `{package,password}` | `{ok,set}` lưu hoặc xóa một cụm mật khẩu mặc định theo từng ứng dụng (`password` rỗng sẽ xóa), được dùng cho gói đó khi không có cụm mật khẩu rõ ràng nào được cung cấp |
+| `pass-status` | `{package?}` | `{ok,global,app}` liệu một cụm mật khẩu mặc định toàn cục có được lưu hay không và, khi `package` được cung cấp, liệu ứng dụng đó có cụm riêng của nó hay không, chỉ là boolean, không bao giờ là chính cụm mật khẩu |
 | `log-prune` | `{}` | `{ok}` cắt tỉa nhật ký thao tác đã hoàn tất từ lâu, giới hạn dấu vết kiểm toán và loại bỏ biểu tượng cũ (dịch vụ khởi động gọi cái này). |
 | `sanitize` | `{}` | `{ok}` tái khẳng định khả năng hiển thị (0755) của các thư mục sao lưu trên mọi người dùng Android, để trình quản lý tệp có thể mở các thư mục mà một bản sao root thô hoặc một bản sao lưu trước v1.03.2 đã để ở chế độ chỉ chủ sở hữu truy cập được. |
 | `boot-sweep` | `{}` | `{ok,reaped}` dọn phần còn sót lại từ một bản sao lưu bị gián đoạn hoặc bị buộc dừng (dịch vụ khởi động gọi cái này), một bản sao lưu bị lỗi hoặc bị hủy thì đã được worker của chính nó dọn dẹp. |
@@ -195,7 +212,7 @@ Các lần truyền đám mây điền `rate`/`eta` (percent đến từ rclone)
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

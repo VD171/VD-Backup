@@ -43,7 +43,7 @@ Android-DataBackup, esto te resultará familiar, solo que todo ocurre en un
 - [4. Recorrido por la WebUI](#4-recorrido-por-la-webui)
 - [5. Hacer un backup](#5-hacer-un-backup)
   - [5.1 Elegir qué respaldar](#51-elegir-qué-respaldar)
-  - [5.2 Modos de backup: Full, Snapshot, Mirror](#52-modos-de-backup-full-snapshot-mirror)
+  - [5.2 Modos de backup: Full, Snapshot, Mirror, Differential](#52-modos-de-backup-full-snapshot-mirror-differential)
   - [5.3 Compresión](#53-compresión)
   - [5.4 Cifrado](#54-cifrado)
   - [5.5 Verify y dry-run](#55-verify-y-dry-run)
@@ -52,6 +52,8 @@ Android-DataBackup, esto te resultará familiar, solo que todo ocurre en un
   - [5.8 Archivos de sistema (/data/adb)](#58-archivos-de-sistema-dataadb)
   - [5.9 Secretos de la app ligados al dispositivo (KeyStore)](#59-secretos-de-la-app-ligados-al-dispositivo-keystore)
   - [5.10 Bóveda KeyStore (avanzado)](#510-bóveda-keystore-avanzado)
+  - [5.11 Comprobar si los backups guardados están corruptos (revisión de integridad)](#511-comprobar-si-los-backups-guardados-están-corruptos-revisión-de-integridad)
+  - [5.12 Importar datos especiales a otro dispositivo](#512-importar-datos-especiales-a-otro-dispositivo)
 - [6. Restaurar un backup](#6-restaurar-un-backup)
 - [7. Destinos: local y remoto](#7-destinos-local-y-remoto)
   - [7.1 Copia de tu configuración](#71-copia-de-tu-configuración)
@@ -220,9 +222,9 @@ grandes items OBB/media.
 VDBackup también preserva las cosas que hacen fiel a una restauración: contextos SELinux,
 ownership uid/gid, modos de archivo, atributos extendidos (xattr) y capabilities.
 
-### 5.2 Modos de backup: Full, Snapshot, Mirror
+### 5.2 Modos de backup: Full, Snapshot, Mirror, Differential
 
-VDBackup ofrece tres modos. La WebUI preselecciona **Completa**, que es la elección correcta
+VDBackup ofrece cuatro modos. La WebUI preselecciona **Completa**, que es la elección correcta
 para la mayoría de la gente.
 
 - **Completa**: un backup completo, autocontenido y portable escrito como `tar.zst` (o
@@ -238,6 +240,11 @@ para la mayoría de la gente.
   (los archivos cambiados se copian, los archivos removidos se borran en el destino). Mejor
   para: una copia rápida y siempre actual, por ejemplo a un remoto de nube. Nota que el APK
   aún se guarda comprimido incluso en un mirror, nunca crudo.
+- **Diferencial**: solo lo que cambió desde la última copia **Completa** local, escrito
+  como un `tar` plano que se abre en un PC sin restic. Una restauración coloca primero la
+  Completa base y luego aplica el diferencial encima. Mejor para: un complemento rápido y
+  pequeño entre copias Completa. Disponible para backups locales sin cifrar (necesita la
+  Completa base y su índice de cambios presentes).
 
 ### 5.3 Compresión
 
@@ -259,8 +266,7 @@ El cifrado es **opcional** y portable. VDBackup cifra con **age** usando una
 passphrase (scrypt), que fue elegida específicamente por portabilidad: cualquier herramienta
 `age` estándar en cualquier sistema operativo puede descifrar tu backup con solo la passphrase.
 El cifrado **nunca** queda atado a las claves de hardware de tu dispositivo, así que un backup cifrado
-se restaura en otro dispositivo y abre en un PC. (También hay disponible un modo zip AES-256
-compatible para archives cifrados que quieras abrir con un doble clic y una contraseña.)
+se restaura en otro dispositivo y abre en un PC.
 
 Cuando un backup está cifrado, sus **metadatos también quedan sellados**, los permisos, la
 etiqueta de la app, los tamaños de los archivos y la lista de archivos están todos cifrados, así
@@ -406,6 +412,31 @@ material de clave está en disco, así que VDBackup puede tomar una instantánea
 Esta es la misma doctrina de seguridad que VDBackup ya aplica a los otros archivos de sistema sensibles que
 edita: una copia de seguridad byte a byte de `settings_ssaid.xml` y de `packages.xml` se escribe **antes** de
 cualquier cambio, y se conserva, de modo que esas ediciones también son reversibles.
+
+### 5.11 Comprobar si los backups guardados están corruptos (revisión de integridad)
+
+Un backup solo sirve si sigue intacto cuando lo necesitas. Ajustes tiene un botón de **revisión de
+integridad** que vuelve a comprobar cada backup local contra los checksums que VDBackup registró
+cuando se escribió cada uno, así que la corrupción silenciosa de un backup guardado, por degradación
+de bits o por un disco que se llenó a mitad de la copia, se detecta ahora en vez de en el momento en
+que intentas restaurar. Un backup en texto plano se vuelve a **hashear** por completo, archive por
+archive, un backup cifrado no se puede hashear sin su passphrase, así que se comprueba que tenga un
+conjunto completo de archives presentes y no vacíos y su `manifest.full.age` sellado. La revisión
+corre en segundo plano y siempre termina, informa cuántos backups se comprobaron, cuántos pasaron, y
+lista los que fallaron con el archivo que no coincidió, para que puedas borrar y rehacer uno defectuoso.
+
+### 5.12 Importar datos especiales a otro dispositivo
+
+Una copia especial (sección 5.6) escribe sidecars portables de `sms`, `calls` y `calendar` que puedes
+llevar a otro teléfono. **Importar** fusiona esos sidecars en los mensajes, el registro de llamadas y
+el calendario vivos del nuevo dispositivo a través de los proveedores de Android, así que trasladas tus
+mensajes de texto, tu historial de llamadas y tus eventos entre dispositivos. La importación es
+**aditiva**: agrega filas en vez de reemplazarlas, así que ejecutarla contra datos que ya tienes puede
+crear duplicados, la WebUI te lo avisa antes de empezar. Una fila cuyo texto contiene un salto de línea
+no se puede importar de esta forma, se omite y se cuenta, nunca se descarta en silencio, y el resultado
+te dice cuántos de cada categoría entraron y cuántos se omitieron. **Contactos y RCS no se admiten** en
+la importación entre dispositivos (los contactos necesitan filas de raw-contact y de datos enlazadas,
+RCS no tiene API de importación), y se reportan como no admitidos.
 
 ## 6. Restaurar un backup
 

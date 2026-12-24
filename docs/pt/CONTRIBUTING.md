@@ -83,7 +83,7 @@ Assistentes e agentes de IA são colaboradores de primeira classe aqui, não um 
 ## Internacionalização (i18n)
 
 - As strings da UI vivem em `module/webroot/lang/`. Inglês é o fallback canônico
-  (`en.js` + `en.json`), os outros 20 idiomas são `<code>.json`.
+  (`en.js` + `en.json`), os outros 21 idiomas são `<code>.json`.
 - Para adicionar ou mudar uma string: edite `en.js` **e** `en.json`, depois atualize cada
   `<code>.json`. Mexer num label visível significa atualizar **todos** os arquivos de idioma e
   **todos** os `README.<code>.md`.

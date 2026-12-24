@@ -83,7 +83,7 @@ Gli assistenti e gli agenti IA sono qui contributori di prima classe, non un rip
 ## Internazionalizzazione (i18n)
 
 - Le stringhe dell'interfaccia risiedono in `module/webroot/lang/`. L'inglese è il fallback canonico
-  (`en.js` + `en.json`), le altre 20 lingue sono `<code>.json`.
+  (`en.js` + `en.json`), le altre 21 lingue sono `<code>.json`.
 - Per aggiungere o modificare una stringa: modifica `en.js` **e** `en.json`, poi aggiorna ogni
   `<code>.json`. Toccare un'etichetta visibile significa aggiornare **tutti** i file di lingua e
   **tutti** i `README.<code>.md`.

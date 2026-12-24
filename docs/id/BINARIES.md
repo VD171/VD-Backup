@@ -53,12 +53,13 @@ buram yang diselipkan.
 
 | Artefak | Sumber | Bagaimana ia dibangun |
 |---|---|---|
-| `bin/<abi>/` alat native (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + penutupan `lib/` miliknya | Repo apt **Termux** resmi (`packages.termux.dev/apt`), paket `.deb` resmi | `.github/scripts/build_bin.sh` mengunduh berkas `.deb` + dependensi transitifnya, mengekstraknya, dan menyalin biner beserta hanya pustaka bersama yang dibutuhkan masing-masing |
+| `bin/<abi>/` alat native (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + penutupan `lib/` miliknya | Repo apt **Termux** resmi (`packages.termux.dev/apt`), paket `.deb` resmi | `.github/scripts/build_bin.sh` mengunduh berkas `.deb` + dependensi transitifnya, mengekstraknya, dan menyalin biner beserta hanya pustaka bersama yang dibutuhkan masing-masing |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (fallback konverter ABX) | Rilis GitHub **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF statis) | diunduh dari rilis yang disematkan oleh `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI object-store Telegram) | Rilis GitHub **VictorGabriel7Dev/mtproto-store** (biner Go statis, aset per-ABI) | diunduh dari rilis terbaru (fallback yang disematkan `MTPROTO_FALLBACK` saat API tak terjangkau) oleh `build_bin.sh`, dengan entri `PROVENANCE.json` miliknya sendiri |
 | `companion.apk` (pendamping Google Drive opsional) | **Repositori ini**, `companion/` (Gradle/Kotlin) | dibangun dari sumber oleh CI dan ditandatangani dengan kunci proyek, bukan blob prabangun |
 | `vdbackup_helper.dex` (helper framework) | **Repositori ini**, `dex/src/` (Java) | dikompilasi dari sumber oleh CI dengan `javac` + `d8` |
 
-Hanya dua baris pertama yang merupakan biner pihak ketiga prabangun, dua terakhir dibangun
+Tiga baris pertama merupakan biner pihak ketiga prabangun, dua terakhir dibangun
 dari sumber yang berada di repositori ini dan dapat dibaca serta dibangun ulang.
 
 > **Edisi Full vs lite.** Edisi lite hanya menghilangkan `rclone` dan `restic` (dua biner terbesar) agar tetap kecil dan mengambilnya sesuai permintaan (diverifikasi dengan SHA-256) saat pertama kali Anda memakai tujuan cloud atau mode snapshot, `rsync` dan `ssh`/`scp`/`sftp` tetap disertakan, dan setiap biner lain yang tercantum di atas juga hadir. Edisi Full menyertakan `rclone` (penyedia cloud) dan `restic` (snapshot) secara tertanam, sehingga tidak pernah ada yang diunduh.

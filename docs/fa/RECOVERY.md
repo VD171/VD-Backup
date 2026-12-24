@@ -43,10 +43,10 @@
 
 ## ابزارهایی که ممکن است نیاز داشته باشید
 
-- **zstd**: https://github.com/facebook/zstd/releases  (مک‌او‌اس: `brew install zstd`؛ لینوکس: `apt install zstd`)
+- **zstd**: https://github.com/facebook/zstd/releases  (مک‌او‌اس: `brew install zstd`، لینوکس: `apt install zstd`)
 - **age** (فقط برای فایل‌های `.age`): https://github.com/FiloSottile/age/releases
 - `tar` در مک‌او‌اس، لینوکس و ویندوز ۱۰/۱۱ مدرن توکار است.
-- `gzip` همه جا توکار است؛ برای `.tar.gz` به چیز اضافی نیاز ندارید.
+- `gzip` همه جا توکار است، برای `.tar.gz` به چیز اضافی نیاز ندارید.
 
 ## 1. رمزگشایی (فقط اگر فایل به `.age` ختم شود)
 
@@ -93,7 +93,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 
 ## نکات
 
-- فایل‌های استخراج‌شده مسیرهای نسبی‌شان را نگه می‌دارند؛ کانتکست SELinux، uid/gid و modes
+- فایل‌های استخراج‌شده مسیرهای نسبی‌شان را نگه می‌دارند، کانتکست SELinux، uid/gid و modes
   درون tar هستند (و فقط زمانی که روی اندروید بازیابی می‌کنید به‌درستی دوباره اعمال می‌شوند).
 - `manifest.json` دقیقاً توصیف می‌کند که هر فایل چیست، نسخه اپ و
   مالک/کانتکست اصلی. منبع حقیقت است. برای یک بکاپ رمزنگاری‌شده، مانیفست کامل

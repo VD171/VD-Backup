@@ -52,12 +52,13 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
 
 | Artefakt | Źródło | Jak jest budowane |
 |---|---|---|
-| narzędzia natywne w `bin/<abi>/` (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + ich domknięcie `lib/` | Oficjalne repozytorium apt **Termux** (`packages.termux.dev/apt`), oficjalne pakiety `.deb` | `.github/scripts/build_bin.sh` pobiera pliki `.deb` + ich zależności przechodnie, rozpakowuje je i kopiuje pliki binarne wraz z tylko tymi bibliotekami współdzielonymi, których każdy potrzebuje |
+| narzędzia natywne w `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ich domknięcie `lib/` | Oficjalne repozytorium apt **Termux** (`packages.termux.dev/apt`), oficjalne pakiety `.deb` | `.github/scripts/build_bin.sh` pobiera pliki `.deb` + ich zależności przechodnie, rozpakowuje je i kopiuje pliki binarne wraz z tylko tymi bibliotekami współdzielonymi, których każdy potrzebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (zapasowy konwerter ABX) | Wydanie na GitHubie **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statyczny ELF) | pobierane z przypiętego wydania przez `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI magazynu obiektów Telegram) | Wydanie na GitHubie **VictorGabriel7Dev/mtproto-store** (statyczny plik binarny Go, zasób per-ABI) | pobierane z najnowszego wydania (przypięty fallback `MTPROTO_FALLBACK`, gdy API jest nieosiągalne) przez `build_bin.sh`, z własnym wpisem `PROVENANCE.json` |
 | `companion.apk` (opcjonalny companion Google Drive) | **To repozytorium**, `companion/` (Gradle/Kotlin) | budowane ze źródeł przez CI i podpisane kluczem projektu, nie jest prekompilowanym blobem |
 | `vdbackup_helper.dex` (pomocnik framework) | **To repozytorium**, `dex/src/` (Java) | kompilowane ze źródeł przez CI za pomocą `javac` + `d8` |
 
-Tylko dwa pierwsze wiersze to prekompilowane pliki binarne osób trzecich, dwa ostatnie są budowane ze
+Trzy pierwsze wiersze to prekompilowane pliki binarne osób trzecich, dwa ostatnie są budowane ze
 źródeł, które znajdują się w tym repozytorium i mogą być odczytane oraz ponownie zbudowane.
 
 > **Edycje Full kontra lite.** Edycje lite pomijają tylko `rclone` i `restic` (dwa największe

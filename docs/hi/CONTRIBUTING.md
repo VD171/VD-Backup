@@ -60,7 +60,7 @@ AI assistants और agents यहाँ first-class योगदानकर्
   कभी repo में नहीं आते (देखें strict [.gitignore](../../.gitignore)), और mutating
   actions confirmed और audited रहते हैं।
 
-## Dev setup
+## डेव सेटअप
 
 - टेस्ट करने के लिए आपको एक rooted device/emulator (KernelSU, APatch या Magisk) चाहिए।
 - Flashable zip बनाएं: `cd module && zip -r9 ../VD-Backup-dev.zip .` फिर इसे flash करें।
@@ -69,7 +69,7 @@ AI assistants और agents यहाँ first-class योगदानकर्
 - Native binaries `module/bin/<abi>/` में रहते हैं और CI द्वारा produce किए जाते हैं
   (`.github/scripts/build_bin.sh`), आप आमतौर पर इन्हें हाथ से rebuild नहीं करते।
 
-## Conventions
+## परंपराएँ
 
 - **हर source file** (`.sh`, `.js`, `.css`, `.html`, `.svg`, `.yml`) project banner
   header से शुरू होती है (इसे किसी भी मौजूदा फाइल से कॉपी करें)। कोई अपवाद नहीं।
@@ -80,10 +80,10 @@ AI assistants और agents यहाँ first-class योगदानकर्
 - किसी real feature को **कभी कमजोर न करें** (जैसे SELinux/uid/gid/modes का संरक्षण)।
 - Mutating actions (restore, delete) को confirmation मांगनी चाहिए और एक audit log लिखना चाहिए।
 
-## Internationalization (i18n)
+## अंतर्राष्ट्रीयकरण (i18n)
 
 - UI strings `module/webroot/lang/` में रहती हैं। अंग्रेजी canonical fallback है
-  (`en.js` + `en.json`), बाकी 20 भाषाएं `<code>.json` हैं।
+  (`en.js` + `en.json`), बाकी 21 भाषाएं `<code>.json` हैं।
 - एक string जोड़ने या बदलने के लिए: `en.js` **और** `en.json` संपादित करें, फिर हर
   `<code>.json` अपडेट करें। एक visible label को छूने का मतलब है **सभी** language files और
   **सभी** `README.<code>.md` अपडेट करना।

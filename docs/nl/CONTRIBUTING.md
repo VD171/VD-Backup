@@ -83,7 +83,7 @@ AI-assistenten en -agenten zijn hier eersteklas bijdragers, geen bijzaak.
 ## Internationalisatie (i18n)
 
 - UI-strings staan in `module/webroot/lang/`. Engels is de canonieke fallback
-  (`en.js` + `en.json`), de andere 20 talen zijn `<code>.json`.
+  (`en.js` + `en.json`), de andere 21 talen zijn `<code>.json`.
 - Een string toevoegen of wijzigen: bewerk `en.js` **en** `en.json`, en werk dan elke
   `<code>.json` bij. Een zichtbaar label aanraken betekent **alle** taalbestanden en
   **alle** `README.<code>.md` bijwerken.

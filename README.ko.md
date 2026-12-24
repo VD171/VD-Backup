@@ -78,10 +78,11 @@ VDBackup은 앱과 그 데이터를 백업하고 복원하는 root **WebUI 모�
   (`/data/user_de`), 외부 데이터 (`Android/data`), OBB, 미디어.
 - **시스템/특수 데이터:** 권한, AppOps, (옵트인) SSAID 등 root가 허용하는 범위에서.
 - **백업 모드:** **전체** (이식 가능한 `tar.zst`), **스냅샷** (`restic`를 통한 증분 +
-  버전 관리), **미러** (`rclone`/`rsync`를 통한 1:1 동기화).
+  버전 관리), **미러** (`rclone`/`rsync`를 통한 1:1 동기화), **차등** (마지막 전체 백업 이후
+  변경된 것만, 일반 `tar`로).
 - **충실한 보존:** SELinux 컨텍스트, uid/gid, 모드, xattr, 케이퍼빌리티.
 - **압축:** none / lz4 / zstd / gzip (gzip = "호환 모드", 어디서나 열림).
-- **암호화:** 선택적이며 이식 가능 (`age` + 암호구, 또는 AES-256 zip), 기기 하드웨어에
+- **암호화:** 선택적이며 이식 가능 (`age` + 암호구), 기기 하드웨어에
   묶이지 않으므로 백업을 다른 기기에서 복원하거나 PC에서 열 수 있습니다. 암호화된 백업은
   메타데이터(권한, 앱 라벨, 파일 목록)도 봉인하므로, 파일만으로는 아무것도 드러나지 않으면서
   WebUI는 여전히 즉시 목록에 표시합니다.
@@ -92,11 +93,18 @@ VDBackup은 앱과 그 데이터를 백업하고 복원하는 root **WebUI 모�
   건드리지 않고 백업을 확인할 수 있습니다.
 - **선택적 복원 및 일괄 복원:** 백업 항목의 어떤 부분집합이든 복원하거나, 여러 백업을 다중 선택해
   한 번에 모두 복원합니다. 백업을 삭제하고 모든 파괴적 동작의 활동/감사 로그를 보관합니다.
-- **특수 백업:** 메시지(SMS/MMS/RCS), 연락처와 통화 기록, Wi-Fi와 Bluetooth. PC에서 열 수 있는
-  선택적 이식형 JSON 내보내기와 함께.
+- **특수 백업:** 메시지(SMS/MMS/RCS), 연락처와 통화 기록, Wi-Fi와 Bluetooth, 캘린더, 배경화면,
+  private DNS, (옵트인) 전체 시스템 설정. 메시지, 통화 기록, 캘린더는 PC에서 열 수 있는 선택적
+  이식형 JSON 내보내기와 함께.
 - **시스템 파일 (`/data/adb`):** root 환경 자체(모듈, 그 데이터와 구성)을 백업합니다. 전체를,
   또는 파일 트리에서 고른 하위 트리를 대상으로 할 수 있고, 각 파일은 원래 소유자와 SELinux
   컨텍스트로 복원되어 root가 계속 작동합니다. 고급, 당신이 고른 것만.
+- **KeyStore 기반 시크릿:** 로그인이 Android KeyStore 키 뒤에 있는 앱
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, 또는 키를 소유한 모든 앱)을
+  감지하여 백업 전후에 표시하고, 키 자체는 백업할 수 없으므로 다시 로그인해야 할 수 있다고
+  경고합니다. 고급 **KeyStore 보관소**는 **동일한 소프트웨어 KeyMint 백엔드**(TEESimulator,
+  OhMyKeymint, TrickyStore)에서 기기 keystore를 스냅샷하고 복원할 수 있으며, 부팅 시 자동으로
+  known-good 안전장치를 둡니다.
 - **스케줄링 + 자동화:** 단일 앱, 집합, 또는 모든 앱을, 하나 이상의 Android 사용자(직장 프로필 포함)에 대해 대상으로 하는 반복 **백업 또는 복원** 작업과
   keep-N 정리, 옵트인 방식의 설치/업데이트 시 자동 백업 및 제외 앱 목록.
 - **설치 출처:** 복원된 앱은 기본적으로 Play Store를 설치 출처로 보고합니다(전환 가능). 고급
@@ -130,7 +138,7 @@ JSON으로 말하고 (`helper.sh`의 모든 verb는 하나의 JSON 객체를 반
 가장 작음. 로컬, SSH/SFTP, `rsync` 백업은 다운로드 없이 그대로 가능하며, 클라우드 대상(`rclone`)이나
 스냅샷 모드(`restic`)를 처음 사용할 때 해당 아키텍처용 작은 애드온을 한 번(SHA-256으로 검증) 내려받아
 캐시하도록 제안하므로 그 기능도 동작함. `<abi>-full`(`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) -
-단일 아키텍처에 모든 바이너리 내장, `universal-full`보다 작음. 아키텍처를 안다면 -> `<abi>-full`;
+단일 아키텍처에 모든 바이너리 내장, `universal-full`보다 작음. 아키텍처를 안다면 -> `<abi>-full`,
 가장 작게 쓰면서 클라우드나 스냅샷 첫 사용 시 한 번의 다운로드가 괜찮다면 -> `universal-lite`, 다운로드
 없이 모든 것을 내장하길 원한다면(오프라인 / 복구) -> full 에디션. [릴리스](https://github.com/VD171/VD-Backup/releases)를 참고하세요.
 
@@ -143,13 +151,13 @@ VDBackup는 root로 실행되며 앱 데이터와, 선택적으로 자격 증명
 ## 빌드
 
 모듈은 shell + WebUI에 더해 `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`용으로 빌드된 ABI별
-정적 바이너리 (`tar`, `zstd`, `lz4`, `rclone`, `rsync`, ssh, `restic`)로 구성됩니다.
+정적 바이너리 (`tar`, `zstd`, `rclone`, `rsync`, ssh, `restic`)로 구성됩니다.
 [CONTRIBUTING.md](CONTRIBUTING.md)와 CI 워크플로를 참고하세요.
 
 ## 이식성
 
 여러분의 백업은 **이 모듈에 묶이지 않습니다**. 모든 것이 표준 형식
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`)을 사용하며, Windows, macOS, Linux에서 흔한
+(`tar`, `gzip`, `zstd`, `age`, `restic`)을 사용하며, Windows, macOS, Linux에서 흔한
 도구나 파일 관리자로 열 수 있습니다. 암호화된 각 백업에는 PC에서 복호화하고 추출하는 정확한
 명령이 담긴 **RECOVERY** 노트가 함께 제공됩니다.
 

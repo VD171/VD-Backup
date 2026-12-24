@@ -52,12 +52,13 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
 
 | Artefakt | Zdroj | Jak je sestaven |
 |---|---|---|
-| nativní nástroje v `bin/<abi>/` (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + jejich uzávěr `lib/` | Oficiální apt repozitář **Termux** (`packages.termux.dev/apt`), oficiální balíčky `.deb` | `.github/scripts/build_bin.sh` stáhne soubory `.deb` + jejich tranzitivní závislosti, rozbalí je a zkopíruje binární soubory plus pouze ty sdílené knihovny, které každý z nich potřebuje |
+| nativní nástroje v `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + jejich uzávěr `lib/` | Oficiální apt repozitář **Termux** (`packages.termux.dev/apt`), oficiální balíčky `.deb` | `.github/scripts/build_bin.sh` stáhne soubory `.deb` + jejich tranzitivní závislosti, rozbalí je a zkopíruje binární soubory plus pouze ty sdílené knihovny, které každý z nich potřebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (záložní převodník ABX) | Vydání na GitHubu **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statický ELF) | staženo z připnutého vydání skriptem `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI pro objektové úložiště Telegram) | Vydání na GitHubu **VictorGabriel7Dev/mtproto-store** (statická Go binárka, asset pro každou ABI) | staženo z nejnovějšího vydání (připnutá záloha `MTPROTO_FALLBACK`, když je API nedostupné) skriptem `build_bin.sh`, s vlastní položkou v `PROVENANCE.json` |
 | `companion.apk` (volitelný companion pro Google Drive) | **Tento repozitář**, `companion/` (Gradle/Kotlin) | sestaven ze zdroje v CI a podepsán klíčem projektu, není to předkompilovaný blob |
 | `vdbackup_helper.dex` (framework helper) | **Tento repozitář**, `dex/src/` (Java) | zkompilován ze zdroje v CI pomocí `javac` + `d8` |
 
-Pouze první dva řádky jsou předkompilované binární soubory třetích stran, poslední dva jsou sestaveny ze
+První tři řádky jsou předkompilované binární soubory třetích stran, poslední dva jsou sestaveny ze
 zdroje, který se nachází v tomto repozitáři a lze jej číst a znovu sestavit.
 
 > **Edice Full vs lite.** Edice lite vynechávají pouze `rclone` a `restic` (dva největší binární soubory), aby zůstaly malé, a stahují je na vyžádání (ověřené přes SHA-256) při prvním použití cloudového cíle nebo režimu snímků, `rsync` a `ssh`/`scp`/`sftp` jsou stále přítomné a každý další binární soubor uvedený výše je přítomen také. Edice Full dodávají `rclone` (poskytovatelé cloudu) a `restic` (snímky) zabudované, takže se nikdy nic nestahuje.

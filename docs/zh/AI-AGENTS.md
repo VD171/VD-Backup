@@ -72,7 +72,6 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `config-set` | config 对象（或 `{key,value}`） | `{ok}` |
 | `keygen` | `{}` | 生成用于加密的 `age` 密钥对 |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}`（dex，shell 回退） |
-| `label` | `{package,user?}` | `{ok,label}`（真实的本地化应用名称，与上下文无关） |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}`（base64 PNG，按 package+`vc` 缓存） |
 | `backup` | 见下文 | `{ok,opid}`（detached） |
 | `restore` | 见下文 | `{ok,opid}`（detached） |
@@ -83,7 +82,9 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `list-ops` | `{}` | `{ok,ops:[...]}`（重新连接后再挂接） |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | 应用列表 / 批量 base64 图标 |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` （`encrypted` = 元数据已封存，`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份, 它仍可用口令还原，`keystore_secrets` = 应用把机密保存在一个备份无法携带的 Android KeyStore 密钥之后，`keystore_backend` = 备份时的 KeyStore/KeyMint 后端签名） |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` 每个软件包最新 versionCode 的快速映射，供 Apps 标签页的徽章和筛选使用，无需承担完整 `list-backups` 的开销，mirror（其目录名中没有 versionCode）映射为 `0`，UI 将其视为已备份，绝不视为过时版本 |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`，存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。 |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` 固定或取消固定一个备份，使保留策略（`prune`）绝不删除它，备份目录中的一个 `.pinned` 标记会在导出/导入时随它一起移动，与 `note-set` 相同的 ref 防护（必须位于 VDBackup 存储之下，不允许遍历） |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 设备的 Android 用户（多用户）. |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 某路径的子目录（文件/文件夹选择器），传入 `files:true` 以同时列出文件，供选择文件的输入使用. |
 | `make-dir` | `{path, name}` | `{ok,path}` 在某个存储路径中创建一个子文件夹（选择器的"新建文件夹"操作），限定于存储，拒绝含斜杠的名称. |
@@ -92,14 +93,20 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `backup-info` | `{ref}` | `{ok,...}` 某个备份的完整详情（版本、安装来源、状态、日期、模式、大小、项目、权限计数、设备），对于加密备份，它返回 `encrypted:true`，仅含存根级字段（完整详情已封存，在还原时凭口令可见） |
 | `keystore-info` | `{}` | `{ok,backend}` 当前活动的 KeyStore/KeyMint 后端签名（例如 `teesim:77+trickystore`，或 `stock`）。切换后端会使在旧后端下铸造的每个密钥失效，因此带有 KeyStore 支撑机密的应用（登录）会被登出，用它向用户展示这些机密依赖于什么。 |
 | `backup-icon` | `{ref}` | `{ok,icon}` 来自清单的 base64 PNG（应用已卸载时仍可用） |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` 批量的 `backup-icon`，`""` = 无图标，未知的 ref 会被略去 |
 | `delete-backup` | `{ref}` | `{ok,deleted}`（ref 必须位于 backups 目录之下） |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` 保留某软件包最新的 N 个 |
+| `integrity-sweep` | `{user?}` | `{ok,opid}`（detached）对照每个本地 Full 备份写入时记录的校验和重新检查它：明文备份按归档逐个重新哈希，加密备份（无口令）则检查其是否存在、归档是否非空以及其 `manifest.full.age`。只读，总是正常完成，统计结果落入 `sweep_result.json`，用 `sweep-result` 读取 |
+| `sweep-result` | `{}` | `{ok,result}` 上一次完整性扫描的统计（`{checked,ok,failed:[{package,backup,problem}]}`），若从未运行过则为 `result:null` |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` 审计日志，最新的在前 |
 | `log-export` | `{user?}` | `{ok:true,path}`（写入备份目录下的 `.txt` 的绝对路径）或 `{ok:false,code:"ERR_LOG_EXPORT"}`。将活动日志（`audit.jsonl`）加上简短的构建/设备头写入单个用户可见的文本文件，以便附加到错误报告。非 detached，立即返回。 |
+| `log-clear` | `{}` | `{ok,cleared}` 清空活动日志（`audit.jsonl`），保留一条记录此次清空及其时间的标记，使清空本身也可审计 |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}`（messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings） |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` 系统级备份（detached） |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}`（需要重启，由 `confirm` 把关） |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}`（detached）将某个特殊备份的 `sms`/`calls`/`calendar` 附属文件通过 `content insert` 跨设备**合并**到活动的 provider 中，这是追加式的，因此可能产生重复行，文本中含有换行符的行会被跳过并计数（绝不会被静默丢失），`contacts` 和 `rcs` 不受支持并会如实报告，按类别的统计落入 `import_result.json`，用 `import-result` 读取 |
+| `import-result` | `{}` | `{ok,result}` 上一次跨设备 special-import 的统计（`{imported:[{category,status,count,skipped}]}`），若从未运行过则为 `result:null` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` 将任意绝对路径备份为 `tar.zst`+`manifest.json`，存于 `.paths/` 下（detached） |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` 将路径备份恢复到其原始位置（`confirm` 把关，detached） |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb 树的一个惰性层级（默认 `/data/adb`），供选择器使用。 |
@@ -127,6 +134,8 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 把一个旁加载的 APK 文件直接挂载为系统应用，而无需先安装它（`splits` 是与基础 APK 一起挂载的 split-APK 路径数组，`force:true` 替换现有挂载，否则返回带 `by` 和 `sub` 的 `ERR_ALREADY_MOUNTED`）（无 pm-install，无 /data 条目），全新挂载不记录安装来源，所以看起来是内置的，`priv:true` 从 `/system/priv-app` 提供它，但不会自动生成 privapp-permissions 允许列表（软件包未被先安装），挂载文件夹在给定时按 `package` 命名，否则按 APK 基本名命名。返回 `{ok,folder,location,live,reboot_needed,hide_hint}`，`hide_hint` 请求 UI 建议用 HMA-OSS 隐藏新的系统应用，并用 SUSFS 隐藏其挂载路径 |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 应用的实时安装来源以及它是否为破绽（一个仍然带有商店安装器的系统应用），只读，对每个用户都相同 |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 设置或清除已安装应用记录的安装来源（detached）。`clear` 使其看起来像系统应用，`store` 把安装器和发起方软件包设置为 Play Store。系统软件包数据库会先备份，在重启后生效 |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` 安装期校验器设置的只读报告，当遗留的 `package_verifier_enable` 开关存在且不为 `1` 时（旧版本可能遗留的保真度破绽）`is_tell` 为真，可清理回 stock 的缺省状态 |
+| `verifier-clean` | `{}` | `{ok,cleaned}` 仅由用户触发（绝不自动）：删除残留的遗留 `package_verifier_enable` 设置，使其回到 stock 的缺省状态，现代开关保持不变 |
 | `companion-status` / `companion-install` | `{}` | Google Drive 配套应用状态 / 按需安装 |
 | `telegram-check` | `{}` | Telegram 会话状态（`user` 为 null = 未登录） |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram 登录，若账号启用 2FA 且缺少 `password`，`sign-in` 返回 `2FA_REQUIRED` |
@@ -137,6 +146,10 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` 在某个 rclone 目标上仅存于远端的 Full 备份（`dest` 是目标 id，`rref` 是 `<pkg>/<ts_vc>`） |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` 将仅存于远端的 rclone 备份下载到本地存储（detached），随后通过正常的 `restore` 流程还原 |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` 从 rclone 远端删除一个备份，`rref` 必须正好是 `<pkg>/<ts_vc>` |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` 本工具在某个 restic 目标上制作的 restic 快照（`dest` 是目标 id，`snapshot` 是 restic 短 id，`package` 来自该快照的按软件包标签）。WebUI 会把它们与 rclone 和 Drive 列表合并 |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` 存储在某个 Google Drive 目标上的 Full 备份（通过配套应用），`rref` 是 `<pkg>/<ts_vc>`，`folder` 是 `gdrive-pull`/`gdrive-delete` 所用的 Drive 文件夹 id，或返回 `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}`（detached）将某个仅存于远端的 Drive 备份下载到本地存储（`rref` 是 `<pkg>/<ts_vc>`，`folder` 是来自 `gdrive-list` 的 Drive 文件夹 id），随后通过正常的 `restore` 流程还原 |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` 按某个备份的 Drive `folder` id 从 Google Drive 目标删除它 |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | 目标管理 |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 远端管理（创建 `type:"rclone"` 目标所指向的 `rclone.conf` 条目），`backend` 可以是任意 rclone 后端，无白名单 |
 | `remote-authorize` | `{backend}` | `{ok:true,url}`（引擎已通过 Android VIEW intent 将手机浏览器打开到该同意 URL）或 `{ok:false,code:"ERR_AUTHORIZE"}`。在本地回调服务器（`127.0.0.1:53682`）上运行 `rclone authorize <backend>` 以进行设备端 OAuth。 |
@@ -154,6 +167,10 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) 将导出的配置文件合并回本设备（绝不盲目覆盖）。 |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` 列出可供导入的加密配置文件。 |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 删除已保存的远程密码和设备加密密钥，目标位置、任务和备份保留。 |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` 范围受限的破坏性自重置（WebUI 以明确确认把关）：`backups:true` 删除每一个受 VDBackup 守护的备份根，`config:true` 清除本模块自身的配置、目标位置、任务、密钥和凭据，`reset` 说明清除了什么，它绝不触碰模块或云端远端之外的任何东西 |
+| `pass-set-global` | `{password}` | `{ok,set}` 存储（或在 `password` 为空时清除）全局默认备份口令，仅 root 且只写，该值绝不返回，`set` 告知现在是否已存储口令 |
+| `pass-set-app` | `{package,password}` | `{ok,set}` 存储或清除按应用的默认口令（`password` 为空则清除），当未给出显式口令时用于该软件包 |
+| `pass-status` | `{package?}` | `{ok,global,app}` 是否已存储全局默认口令，以及当给出 `package` 时该应用是否有自己的口令，仅为布尔值，绝不返回口令本身 |
 | `log-prune` | `{}` | `{ok}` 修剪早已完成的操作日志，限制审计记录，并清除过时图标（由启动服务调用）。 |
 | `sanitize` | `{}` | `{ok}` 在每个 Android 用户下重新确立备份文件夹的可见性 (0755)，使文件管理器能够打开那些被原始 root 副本或 v1.03.2 之前的备份遗留为仅所有者可访问的文件夹。 |
 | `boot-sweep` | `{}` | `{ok,reaped}` 回收被中断或被强制终止的备份所遗留的残余（由启动服务调用），失败或被取消的备份已由其自身的 worker 清理。 |
@@ -188,7 +205,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

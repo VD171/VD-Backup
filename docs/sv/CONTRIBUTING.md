@@ -83,7 +83,7 @@ AI-assistenter och agenter är förstklassiga bidragsgivare här, inte en eftert
 ## Internationalisering (i18n)
 
 - UI-strängar bor i `module/webroot/lang/`. Engelska är den kanoniska fallbacken
-  (`en.js` + `en.json`), de andra 20 språken är `<code>.json`.
+  (`en.js` + `en.json`), de andra 21 språken är `<code>.json`.
 - För att lägga till eller ändra en sträng: redigera `en.js` **och** `en.json`, uppdatera sedan varje
   `<code>.json`. Att röra en synlig etikett innebär att uppdatera **alla** språkfiler och
   **alla** `README.<code>.md`.

@@ -42,7 +42,7 @@ này sẽ thấy quen thuộc, chỉ là mọi thứ diễn ra ở một nơi, k
 - [4. Tham quan WebUI](#4-tham-quan-webui)
 - [5. Tạo một bản sao lưu](#5-tạo-một-bản-sao-lưu)
   - [5.1 Chọn những gì để sao lưu](#51-chọn-những-gì-để-sao-lưu)
-  - [5.2 Các chế độ sao lưu: Full, Snapshot, Mirror](#52-các-chế-độ-sao-lưu-full-snapshot-mirror)
+  - [5.2 Các chế độ sao lưu: Full, Snapshot, Mirror, Differential](#52-các-chế-độ-sao-lưu-full-snapshot-mirror-differential)
   - [5.3 Nén](#53-nén)
   - [5.4 Mã hóa](#54-mã-hóa)
   - [5.5 Xác minh và chạy thử (dry-run)](#55-xác-minh-và-chạy-thử-dry-run)
@@ -51,6 +51,8 @@ này sẽ thấy quen thuộc, chỉ là mọi thứ diễn ra ở một nơi, k
   - [5.8 Tệp hệ thống (/data/adb)](#58-tệp-hệ-thống-dataadb)
   - [5.9 Bí mật ứng dụng gắn với thiết bị (KeyStore)](#59-bí-mật-ứng-dụng-gắn-với-thiết-bị-keystore)
   - [5.10 Kho KeyStore (nâng cao)](#510-kho-keystore-nâng-cao)
+  - [5.11 Kiểm tra các bản sao lưu đã lưu xem có hỏng không (quét toàn vẹn)](#511-kiểm-tra-các-bản-sao-lưu-đã-lưu-xem-có-hỏng-không-quét-toàn-vẹn)
+  - [5.12 Nhập dữ liệu đặc biệt sang một thiết bị khác](#512-nhập-dữ-liệu-đặc-biệt-sang-một-thiết-bị-khác)
 - [6. Khôi phục một bản sao lưu](#6-khôi-phục-một-bản-sao-lưu)
 - [7. Đích: cục bộ và từ xa](#7-đích-cục-bộ-và-từ-xa)
   - [7.1 Sao lưu cài đặt của bạn](#71-sao-lưu-cài-đặt-của-bạn)
@@ -230,9 +232,9 @@ OBB/media lớn.
 VDBackup cũng bảo tồn những thứ làm cho một lần khôi phục trung thực: ngữ cảnh SELinux, sở
 hữu uid/gid, chế độ tệp, thuộc tính mở rộng (xattr) và khả năng (capabilities).
 
-### 5.2 Các chế độ sao lưu: Full, Snapshot, Mirror
+### 5.2 Các chế độ sao lưu: Full, Snapshot, Mirror, Differential
 
-VDBackup cung cấp ba chế độ. WebUI chọn sẵn **Đầy đủ**, đó là lựa chọn đúng cho hầu hết mọi
+VDBackup cung cấp bốn chế độ. WebUI chọn sẵn **Đầy đủ**, đó là lựa chọn đúng cho hầu hết mọi
 người.
 
 - **Đầy đủ**: một bản sao lưu hoàn chỉnh, tự chứa, di động được ghi dưới dạng `tar.zst`
@@ -249,6 +251,11 @@ người.
   tệp thay đổi được sao chép, các tệp bị xóa được xóa ở đích). Tốt nhất cho: một bản sao
   nhanh, luôn cập nhật, ví dụ tới một remote đám mây. Lưu ý rằng APK vẫn được lưu ở dạng
   nén ngay cả trong một mirror, không bao giờ ở dạng thô.
+- **Khác biệt**: chỉ những gì đã thay đổi kể từ bản sao lưu **Đầy đủ** cục bộ gần nhất, được
+  ghi dưới dạng một `tar` thuần mở được trên một PC mà không cần restic. Khi khôi phục, bản
+  Đầy đủ gốc được đặt xuống trước, rồi bản khác biệt được áp lên trên. Tốt nhất cho: một lần
+  bổ sung nhanh, nhỏ giữa các bản sao lưu Đầy đủ. Có sẵn cho các bản sao lưu cục bộ, không mã
+  hóa (nó cần bản Đầy đủ gốc và chỉ mục thay đổi của nó hiện diện).
 
 ### 5.3 Nén
 
@@ -270,9 +277,7 @@ Mã hóa là **tùy chọn** và di động. VDBackup mã hóa bằng **age** d�
 (scrypt), vốn được chọn cụ thể vì tính di động: bất kỳ công cụ `age` chuẩn nào trên bất kỳ
 hệ điều hành nào đều có thể giải mã bản sao lưu của bạn chỉ với cụm mật khẩu. Mã hóa **không
 bao giờ** gắn với các khóa phần cứng của thiết bị bạn, nên một bản sao lưu đã mã hóa khôi
-phục được trên một thiết bị khác và mở được trên một PC. (Một chế độ zip AES-256 tương thích
-cũng có sẵn cho các kho lưu trữ đã mã hóa mà bạn muốn mở bằng một cú nhấp đúp và một mật
-khẩu.)
+phục được trên một thiết bị khác và mở được trên một PC.
 
 Khi một bản sao lưu được mã hóa, **siêu dữ liệu của nó cũng được niêm phong**, các quyền, nhãn
 ứng dụng, kích thước tập tin và danh sách tập tin đều được mã hóa, nên bất kỳ ai chỉ lấy được các
@@ -402,6 +407,31 @@ Mục 5.9 giải thích vì sao các lần đăng nhập gắn với KeyStore kh
 - **Các bản bảo vệ tự động.** Để bạn được bảo vệ ngay cả khi không có bản sao lưu kho thủ công, VDBackup giữ một vòng nhỏ các **ảnh chụp đã-biết-tốt** của keystore, được chụp tự động khi khởi động (một bản mới chỉ khi nó thay đổi). Nếu một sai lầm bên ngoài VDBackup, chẳng hạn như đổi backend KeyMint, làm đăng xuất các ứng dụng của bạn, hãy khôi phục bản bảo vệ từ **trước** sai lầm đó, theo ngày. Tắt tính năng này trong Cài đặt nếu bạn muốn. Nó nhẹ (đã khử trùng lặp, giữ-N-mới-nhất).
 
 Đây là cùng học thuyết an toàn mà VDBackup đã áp dụng cho các tệp hệ thống nhạy cảm khác mà nó chỉnh sửa: một bản sao lưu chính xác từng byte của `settings_ssaid.xml` và của `packages.xml` được ghi **trước** bất kỳ thay đổi nào, và được giữ lại, nên các chỉnh sửa đó cũng có thể hoàn tác.
+
+### 5.11 Kiểm tra các bản sao lưu đã lưu xem có hỏng không (quét toàn vẹn)
+
+Một bản sao lưu chỉ hữu ích nếu nó vẫn còn nguyên vẹn khi bạn cần đến. Cài đặt có một nút **quét
+toàn vẹn** kiểm tra lại mọi bản sao lưu cục bộ đối chiếu với các checksum mà VDBackup đã ghi khi
+mỗi bản được tạo ra, nên hỏng hóc âm thầm của một bản sao lưu đã lưu, dù là bit rot hay một đĩa
+đầy giữa chừng khi sao chép, được phát hiện ngay bây giờ thay vì vào lúc bạn thử khôi phục. Một
+bản sao lưu dạng văn bản thuần được **băm lại** hoàn toàn theo từng archive, một bản sao lưu đã
+mã hóa thì không thể băm nếu không có cụm mật khẩu của nó, nên nó được kiểm tra xem có đủ một bộ
+archive hiện diện và không rỗng cùng với `manifest.full.age` đã niêm phong của nó. Lần quét chạy
+ở nền và luôn luôn hoàn tất, nó báo cáo đã kiểm tra bao nhiêu bản sao lưu, bao nhiêu bản đạt, và
+liệt kê bất kỳ bản nào thất bại kèm theo tệp không khớp, để bạn có thể xóa và tạo lại một bản hỏng.
+
+### 5.12 Nhập dữ liệu đặc biệt sang một thiết bị khác
+
+Một bản sao lưu đặc biệt (mục 5.6) ghi các tệp đồng hành `sms`, `calls` và `calendar` khả chuyển
+mà bạn có thể mang sang một điện thoại khác. **Nhập** sẽ hợp nhất các tệp đồng hành đó vào tin
+nhắn, nhật ký cuộc gọi và lịch đang hoạt động của thiết bị mới qua các provider của Android, nên
+bạn chuyển được tin nhắn, lịch sử cuộc gọi và sự kiện của mình giữa các thiết bị. Việc nhập mang
+tính **cộng thêm**: nó thêm các hàng thay vì thay thế chúng, nên chạy nó trên dữ liệu bạn đã có
+thể tạo ra các bản trùng lặp, WebUI nói rõ điều đó trước khi bạn bắt đầu. Một hàng mà văn bản của
+nó chứa một dấu ngắt dòng không thể nhập theo cách này, nó bị bỏ qua và được đếm, không bao giờ
+bị loại bỏ âm thầm, và kết quả cho bạn biết mỗi loại đã nhập vào bao nhiêu và bao nhiêu đã bị bỏ
+qua. **Danh bạ và RCS không được hỗ trợ** bởi việc nhập liên-thiết-bị (danh bạ cần các hàng
+raw-contact và data được liên kết, RCS không có API nhập), và được báo cáo là không hỗ trợ.
 
 ## 6. Khôi phục một bản sao lưu
 

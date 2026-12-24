@@ -77,7 +77,6 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `config-set` | config 객체 (또는 `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | 암호화용 `age` 키쌍을 생성 |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell 폴백) |
-| `label` | `{package,user?}` | `{ok,label}` (실제 현지화된 앱 이름, 컨텍스트 무관) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, package+`vc`별 캐시) |
 | `backup` | 아래 참고 | `{ok,opid}` (detached) |
 | `restore` | 아래 참고 | `{ok,opid}` (detached) |
@@ -88,7 +87,9 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `list-ops` | `{}` | `{ok,ops:[...]}` (재연결 후 다시 붙기) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | 앱 목록 / 일괄 base64 아이콘 |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음, 예: 다른 기기에서 온 백업, 그래도 암호문으로 복원됩니다, `keystore_secrets` = 앱이 어떤 백업도 가져올 수 없는 Android KeyStore 키 뒤에 비밀을 보관함, `keystore_backend` = 백업 시점의 KeyStore/KeyMint 백엔드 서명) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` Apps 탭의 배지와 필터를 위한, 전체 `list-backups`의 비용 없이 패키지별 최신 versionCode를 빠르게 매핑, mirror(디렉터리 이름에 versionCode 없음)는 `0`으로 매핑되며 UI는 이를 백업됨으로 취급하고 결코 오래된 버전으로 보지 않음 |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 백업의 사용자 지정 이름(`note`)과 자유 `tags`를 설정하거나 지웁니다. 백업과 함께 이동하는 사이드카에 저장되며 `list-backups`에서 검색할 수 있습니다. |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` 보존(`prune`)이 결코 삭제하지 않도록 백업을 고정하거나 해제, 백업 디렉터리의 `.pinned` 마커가 내보내기/가져오기 시 함께 이동, `note-set`과 동일한 ref 가드(VDBackup 저장소 아래여야 하고 경로 traversal 불가) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` 기기의 Android 사용자(멀티 유저). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` 경로의 하위 디렉터리(파일/폴더 선택기), 파일을 선택하는 입력을 위해 `files:true`를 전달하면 파일도 함께 나열합니다. |
 | `make-dir` | `{path, name}` | `{ok,path}` 저장소 경로에 하위 폴더를 만듭니다(선택기의 새 폴더 동작), 저장소로 제한되며 슬래시가 포함된 이름은 거부합니다. |
@@ -97,14 +98,20 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `backup-info` | `{ref}` | `{ok,...}` 한 백업의 전체 세부 정보 (버전, 설치 출처, 상태, 날짜, 모드, 크기, 항목, 권한 개수, 기기), 암호화된 백업의 경우 스텁 수준 필드만 포함하여 `encrypted:true`를 반환합니다 (전체 세부 정보는 봉인되어 있으며 암호문과 함께 복원 시 확인됩니다) |
 | `keystore-info` | `{}` | `{ok,backend}` 현재 활성화된 KeyStore/KeyMint 백엔드 서명 (예: `teesim:77+trickystore`, 또는 `stock`). 백엔드를 전환하면 이전 백엔드에서 만든 모든 키가 무효화되므로, KeyStore 기반 비밀(로그인)을 가진 앱은 로그아웃됩니다, 이것으로 그 비밀이 무엇에 의존하는지 사용자에게 보여주세요. |
 | `backup-icon` | `{ref}` | `{ok,icon}` 매니페스트에서 가져온 base64 PNG (앱이 제거된 경우에도 동작) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` 일괄 `backup-icon`, `""` = 아이콘 없음, 알 수 없는 ref는 제외됩니다 |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref는 backups 디렉터리 아래여야 함) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` 패키지의 최신 N개 유지 |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) 모든 로컬 Full 백업을 기록 시점에 저장된 체크섬과 다시 대조: 비암호화 백업은 아카이브별로 완전히 다시 해시되고, 암호화 백업(암호문 없음)은 존재와 비어 있지 않은 아카이브, 그리고 `manifest.full.age`를 검사. 읽기 전용이며 항상 ok로 끝나고, 집계는 `sweep_result.json`에 남으며 `sweep-result`로 읽음 |
+| `sweep-result` | `{}` | `{ok,result}` 마지막 무결성 스윕의 집계(`{checked,ok,failed:[{package,backup,problem}]}`), 실행된 적 없으면 `result:null` |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` 감사 로그, 최신순 |
 | `log-export` | `{user?}` | `{ok:true,path}` (백업 디렉터리 아래에 기록된 `.txt`의 절대 경로) 또는 `{ok:false,code:"ERR_LOG_EXPORT"}`. 활동 로그(`audit.jsonl`)와 짧은 빌드/기기 헤더를 사용자가 볼 수 있는 단일 텍스트 파일로 기록하여 버그 리포트에 첨부할 수 있게 합니다. 비 detached이며 즉시 반환. |
+| `log-clear` | `{}` | `{ok,cleared}` 활동 로그(`audit.jsonl`)를 지우되, 지움과 그 시각을 기록하는 스탬프 하나를 남겨 지움 자체도 감사 가능하게 함 |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` 시스템 전역 백업 (detached) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (재부팅 필요, `confirm`이 이를 막음) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) 특수 백업의 `sms`/`calls`/`calendar` 사이드카를 `content insert`를 통해 라이브 공급자에 기기 간 MERGE, 덧붙이는 방식이라 행이 중복될 수 있음, 텍스트에 줄바꿈이 있는 행은 건너뛰고 수를 셈(결코 조용히 잃지 않음), `contacts`와 `rcs`는 지원되지 않으며 그렇게 보고됨, 범주별 집계는 `import_result.json`에 남으며 `import-result`로 읽음 |
+| `import-result` | `{}` | `{ok,result}` 마지막 기기 간 special-import 집계(`{imported:[{category,status,count,skipped}]}`), 실행된 적 없으면 `result:null` |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` 임의의 절대 경로를 `.paths/` 아래에 `tar.zst`+`manifest.json`로 백업 (detached) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` 경로 백업을 원래 위치로 복원 (`confirm`이 이를 막음, detached) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb 트리의 한 지연 레벨 (기본 `/data/adb`), 선택기용. |
@@ -132,6 +139,8 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | 사이드로드한 APK 파일을 먼저 설치하지 않고 바로 시스템 앱으로 마운트한다 (`splits`는 base와 함께 마운트되는 split-APK 경로 배열, `force:true`는 기존 마운트를 교체하고, 그렇지 않으면 `by`와 `sub`를 포함해 `ERR_ALREADY_MOUNTED`를 반환한다) (pm-install 없음, /data 항목 없음), 새 마운트는 설치 출처를 기록하지 않으므로 기본 내장된 것처럼 보인다, `priv:true`는 `/system/priv-app`에서 제공하지만 privapp-permissions 허용 목록을 자동 생성하지는 않는다 (패키지가 먼저 설치되지 않음), 마운트 폴더는 `package`가 주어지면 그 이름으로, 아니면 APK basename으로 명명된다. `{ok,folder,location,live,reboot_needed,hide_hint}`를 반환한다, `hide_hint`는 새 시스템 앱을 HMA-OSS로, 그 마운트 경로를 SUSFS로 숨기도록 제안할 것을 UI에 요청한다 |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` 앱의 실시간 설치 출처와 그것이 단서인지 여부(여전히 스토어 설치자를 지닌 시스템 앱), 읽기 전용이며 모든 사용자에게 동일 |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` 설치된 앱의 기록된 설치 출처를 설정하거나 지웁니다 (detached). `clear`는 시스템 앱처럼 보이게 만들고, `store`는 installer와 초기 패키지를 Play Store로 설정합니다. 패키지 데이터베이스가 먼저 백업됩니다, 재부팅 후에 적용 |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` 설치 시점 verifier 설정의 읽기 전용 보고, `is_tell`은 레거시 `package_verifier_enable` 노브가 존재하고 `1`이 아닐 때 참(구형 빌드가 남길 수 있는 충실도 단서), 스톡-부재 상태로 정리 가능 |
+| `verifier-clean` | `{}` | `{ok,cleaned}` 사용자 트리거 전용(결코 자동 아님): 남아 있는 레거시 `package_verifier_enable` 설정을 삭제하여 스톡-부재로 되돌림, 최신 노브는 건드리지 않음 |
 | `companion-status` / `companion-install` | `{}` | Google Drive 컴패니언 상태 / 온디맨드 설치 |
 | `telegram-check` | `{}` | Telegram 세션 상태 (`user`가 null = 미로그인) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram 로그인, 계정에 2FA가 있고 `password`가 없으면 `sign-in`이 `2FA_REQUIRED` 반환 |
@@ -142,6 +151,10 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` rclone 대상에 원격 전용으로 저장된 Full 백업 (`dest`는 대상 id, `rref`는 `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` 원격 전용으로 저장된 rclone 백업을 로컬 저장소로 다운로드(detached), 이후 일반 `restore` 흐름으로 복원 |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone 원격에서 백업 하나 삭제, `rref`는 정확히 `<pkg>/<ts_vc>`여야 함 |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` 이 도구가 restic 대상에 만든 restic 스냅샷 (`dest`는 대상 id, `snapshot`은 restic 짧은 id, `package`는 스냅샷의 패키지별 태그에서 가져옴). WebUI는 이것들을 rclone 및 Drive 목록과 병합 |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Google Drive 대상에 저장된 Full 백업(컴패니언 앱 경유), `rref`는 `<pkg>/<ts_vc>`이고 `folder`는 `gdrive-pull`/`gdrive-delete`가 받는 Drive 폴더 id, 또는 `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) Drive 원격 전용 백업을 로컬 저장소로 다운로드 (`rref`는 `<pkg>/<ts_vc>`, `folder`는 `gdrive-list`의 Drive 폴더 id), 이후 일반 `restore` 흐름으로 복원 |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` Google Drive 대상에서 Drive `folder` id로 백업 하나 삭제 |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | 대상 관리 |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 원격 관리 (`type:"rclone"` 대상이 가리키는 `rclone.conf` 항목을 생성), `backend`는 임의의 rclone backend일 수 있으며 화이트리스트가 없음 |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (엔진이 Android VIEW 인텐트를 통해 해당 동의 URL을 이미 휴대폰 브라우저에서 열었음) 또는 `{ok:false,code:"ERR_AUTHORIZE"}`. 기기 내 OAuth를 위해 로컬 콜백 서버(`127.0.0.1:53682`)에서 `rclone authorize <backend>`를 실행. |
@@ -159,6 +172,10 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) 내보낸 구성 파일을 이 기기에 다시 병합합니다(절대 무작정 덮어쓰지 않음). |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` 가져올 수 있는 암호화된 구성 파일을 나열합니다. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 저장된 원격 비밀번호와 기기 암호화 키를 제거합니다. 대상, 작업, 백업은 유지됩니다. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` 범위가 지정된 파괴적 자체 초기화(WebUI가 명시적 확인 뒤에 막음): `backups:true`는 VDBackup이 지키는 모든 백업 루트를 삭제, `config:true`는 이 모듈 자체의 config, 대상, 작업, 키, 자격 증명을 지움, `reset`은 무엇이 지워졌는지 명시, 모듈이나 클라우드 원격 바깥은 결코 건드리지 않음 |
+| `pass-set-global` | `{password}` | `{ok,set}` 전역 기본 백업 암호문을 저장(또는 빈 `password`로 지움), root 전용이며 쓰기 전용, 값은 결코 반환되지 않음, `set`은 이제 저장된 것이 있는지 알려 줌 |
+| `pass-set-app` | `{package,password}` | `{ok,set}` 앱별 기본 암호문을 저장하거나 지움(빈 `password`는 지움), 명시적 암호문이 주어지지 않을 때 그 패키지에 사용됨 |
+| `pass-status` | `{package?}` | `{ok,global,app}` 전역 기본 암호문이 저장되어 있는지, 그리고 `package`가 주어지면 그 앱이 자체 암호문을 가졌는지, 불리언만, 결코 암호문 자체는 아님 |
 | `log-prune` | `{}` | `{ok}` 오래전에 완료된 작업 로그를 정리하고 감사 추적을 제한하며 오래된 아이콘을 제거합니다(부팅 서비스가 호출). |
 | `sanitize` | `{}` | `{ok}` 모든 Android 사용자에서 백업 폴더의 가시성(0755)을 다시 적용하여, 원시 root 복사본이나 v1.03.2 이전 백업이 소유자 전용으로 남긴 폴더를 파일 관리자가 열 수 있게 합니다. |
 | `boot-sweep` | `{}` | `{ok,reaped}` 중단되었거나 강제 종료된 백업의 잔여물을 수거합니다(부팅 서비스가 호출). 실패하거나 취소된 백업은 이미 자체 worker가 정리합니다. |
@@ -197,7 +214,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

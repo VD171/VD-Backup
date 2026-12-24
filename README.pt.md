@@ -79,10 +79,11 @@ importar backups existentes do Neo-Backup e do Android-DataBackup para que você
   (`/data/user_de`), dados externos (`Android/data`), OBB, mídia.
 - **Dados de sistema/especiais:** permissões, AppOps e (opcional) SSAID, onde o root permite.
 - **Modos de backup:** **Completo** (`tar.zst` portátil), **Snapshot** (incremental +
-  versionado, via `restic`) e **Espelho** (sincronização 1:1, via `rclone`/`rsync`).
+  versionado, via `restic`) **Espelho** (sincronização 1:1, via `rclone`/`rsync`) e **Diferencial** (só o
+  que mudou desde o último backup Completo, como um `tar` puro).
 - **Preservação fiel:** contextos SELinux, uid/gid, modes, xattr e capabilities.
 - **Compressão:** nenhuma / lz4 / zstd / gzip (gzip = "modo de compatibilidade", abre em qualquer lugar).
-- **Criptografia:** opcional e portátil (`age` + senha, ou zip AES-256), nunca
+- **Criptografia:** opcional e portátil (`age` + senha), nunca
   atrelada ao hardware do dispositivo, então um backup restaura em outro dispositivo ou abre num PC. Um backup criptografado também sela os seus metadados (permissões, rótulo do app, a lista de arquivos), então os arquivos sozinhos não revelam nada, enquanto a WebUI ainda o lista instantaneamente.
 - **Destinos:** local, SFTP, SCP, SMB, WebDAV, FTP, S3 e mais de 70 (`rclone`),
   além de repositórios `rsync` e `restic`. Google Drive opcional via um pequeno complemento opt-in.
@@ -93,10 +94,18 @@ importar backups existentes do Neo-Backup e do Android-DataBackup para que você
   selecione vários backups e restaure todos de uma vez, apague backups e mantenha um log de
   atividade/auditoria de toda ação destrutiva.
 - **Backups especiais:** mensagens (SMS/MMS/RCS), contatos e registro de chamadas, Wi-Fi e Bluetooth,
-  com uma exportação JSON portátil opcional que você pode abrir num PC.
+  calendário, papel de parede, DNS privado e (opt-in) o conjunto completo de configurações do sistema,
+  com uma exportação JSON portátil opcional de mensagens, registro de chamadas e calendário que você
+  pode abrir num PC.
 - **Arquivos de sistema (`/data/adb`):** faça backup do próprio ambiente root (módulos, seus dados
   e configurações) tudo isso ou uma subárvore que você escolhe de uma árvore de arquivos, com cada
   arquivo restaurado ao seu dono e contexto SELinux originais para que o root continue funcionando. Avançado, só o que você escolher.
+- **Segredos baseados em KeyStore:** detecta apps cujos logins vivem atrás de uma chave do Android
+  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, ou qualquer app que possua uma
+  chave), sinaliza-os antes e depois de um backup e avisa que a própria chave não pode entrar em backup,
+  então você pode precisar entrar de novo. Um **cofre KeyStore** avançado pode tirar um snapshot e
+  restaurar o keystore do dispositivo no **mesmo backend KeyMint por software** (TEESimulator,
+  OhMyKeymint, TrickyStore), com salvaguardas automáticas sabidamente íntegras no boot.
 - **Agendamento + automação:** jobs recorrentes de **backup ou restauração** com alvo de um
   app, um conjunto, ou todos os apps, para um ou mais usuários Android (um perfil de trabalho incluído), com poda keep-N, mais auto-backup opt-in ao
   instalar/atualizar e uma lista de apps excluídos.
@@ -147,14 +156,14 @@ O VDBackup roda como root e lida com os dados dos seus apps e, opcionalmente, co
 
 ## Build
 
-O módulo é shell + WebUI mais binários estáticos por ABI (`tar`, `zstd`, `lz4`,
+O módulo é shell + WebUI mais binários estáticos por ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) compilados para `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Veja [CONTRIBUTING.md](CONTRIBUTING.md) e os workflows de CI.
 
 ## Portabilidade
 
 Seus backups **não ficam presos a este módulo**. Tudo usa formatos padrão
-(`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`) que abrem no Windows, macOS e
+(`tar`, `gzip`, `zstd`, `age`, `restic`) que abrem no Windows, macOS e
 Linux com ferramentas comuns ou gerenciadores de arquivos. Todo backup criptografado vem com uma
 nota **RECOVERY** contendo os comandos exatos para descriptografar e extrair num PC.
 

@@ -83,7 +83,7 @@ Asystenci i agenci AI są tu pełnoprawnymi współtwórcami, a nie dodatkiem na
 ## Internacjonalizacja (i18n)
 
 - Ciągi UI znajdują się w `module/webroot/lang/`. Angielski to kanoniczne rozwiązanie awaryjne
-  (`en.js` + `en.json`), pozostałe 20 języków to `<code>.json`.
+  (`en.js` + `en.json`), pozostałe 21 języków to `<code>.json`.
 - Aby dodać lub zmienić ciąg: edytuj `en.js` **oraz** `en.json`, a następnie zaktualizuj każdy
   `<code>.json`. Dotknięcie widocznej etykiety oznacza aktualizację **wszystkich** plików językowych i
   **wszystkich** `README.<code>.md`.

@@ -64,7 +64,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 एक बार इंस्टॉल होने के बाद स्थानीय backup/restore के लिए इसे **इंटरनेट की ज़रूरत नहीं**, केवल क्लाउड
 गंतव्य (`rclone`/`restic`/ssh) ही नेटवर्क से बात करते हैं।
 
-## Verbs
+## क्रियाएँ
 
 | Verb | Args (JSON) | Returns |
 |------|-------------|---------|
@@ -74,7 +74,6 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-set` | config ऑब्जेक्ट (या `{key,value}`) | `{ok}` |
 | `keygen` | `{}` | एन्क्रिप्शन के लिए `age` keypair बनाता है |
 | `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
-| `label` | `{package,user?}` | `{ok,label}` (असली स्थानीयकृत ऐप नाम, संदर्भ-मुक्त) |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, प्रति package+`vc` कैश किया गया) |
 | `backup` | नीचे देखें | `{ok,opid}` (detached) |
 | `restore` | नीचे देखें | `{ok,opid}` (detached) |
@@ -85,7 +84,9 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `list-ops` | `{}` | `{ok,ops:[...]}` (पुनः कनेक्ट होने के बाद reattach) |
 | `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | ऐप सूची / बैच base64 आइकन |
 | `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = मेटाडेटा सील किया गया है, `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है, `keystore_secrets` = ऐप एक Android KeyStore key के पीछे सीक्रेट्स रखता है जिसे कोई भी बैकअप नहीं ले जा सकता, `keystore_backend` = बैकअप के समय का KeyStore/KeyMint बैकएंड हस्ताक्षर) |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` Apps टैब के बैज और फ़िल्टर के लिए एक तेज़ प्रति-पैकेज-नवीनतम-versionCode मैप, पूरे `list-backups` की लागत के बिना, एक mirror (जिसके dir नाम में कोई versionCode नहीं) `0` से मैप होता है, जिसे UI बैकअप-किया-हुआ मानता है, कभी एक पुराना संस्करण नहीं |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` किसी बैकअप का कस्टम नाम (`note`) और मुक्त `tags` सेट करता या हटाता है, एक सहायक फ़ाइल में संग्रहीत जो बैकअप के साथ चलती है, `list-backups` से खोजी जा सकती है। |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` किसी बैकअप को पिन या अनपिन करें ताकि retention (`prune`) उसे कभी न हटाए, बैकअप dir में एक `.pinned` मार्कर जो export/import पर उसके साथ चलता है, `note-set` जैसे ही ref गार्ड (एक VDBackup स्टोर के अंतर्गत होना चाहिए, कोई traversal नहीं) |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` डिवाइस के Android उपयोगकर्ता (मल्टी-यूज़र). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` किसी पथ की उप-निर्देशिकाएँ (फ़ाइल/फ़ोल्डर पिकर), फ़ाइलों को भी सूचीबद्ध करने के लिए `files:true` पास करें, उन इनपुट के लिए जो कोई फ़ाइल चुनते हैं. |
 | `make-dir` | `{path, name}` | `{ok,path}` किसी स्टोरेज पथ में एक उप-फ़ोल्डर बनाता है (picker की नया फ़ोल्डर क्रिया), स्टोरेज तक सीमित, स्लैश वाले नाम को अस्वीकार करता है. |
@@ -94,14 +95,20 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `backup-info` | `{ref}` | `{ok,...}` एक backup का पूरा विवरण (संस्करण, इंस्टॉल स्रोत, स्थिति, तिथि, mode, आकार, items, अनुमति गणना, डिवाइस), एक एन्क्रिप्टेड बैकअप के लिए यह केवल stub-स्तर के फ़ील्ड के साथ `encrypted:true` लौटाता है (पूरा विवरण सील किया गया है और रिस्टोर पर, पासफ़्रेज़ के साथ दिखता है) |
 | `keystore-info` | `{}` | `{ok,backend}` सक्रिय KeyStore/KeyMint बैकएंड का हस्ताक्षर (उदा. `teesim:77+trickystore`, या `stock`)। बैकएंड बदलने से पुराने के तहत बने हर key अमान्य हो जाती है, इसलिए KeyStore-आधारित सीक्रेट्स (लॉगिन) वाले ऐप लॉग आउट हो जाते हैं, इसका उपयोग उपयोगकर्ता को यह दिखाने के लिए करें कि वे सीक्रेट्स किस पर निर्भर हैं। |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifest से base64 PNG (ऐप अनइंस्टॉल होने पर भी काम करता है) |
+| `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` बैच किया गया `backup-icon`, `""` = कोई आइकन नहीं, अज्ञात ref छोड़ दिए जाते हैं |
 | `delete-backup` | `{ref}` | `{ok,deleted}` (ref का backups निर्देशिका के अंतर्गत होना आवश्यक) |
 | `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` किसी पैकेज के नवीनतम N रखें |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) हर स्थानीय Full बैकअप को उन checksums के विरुद्ध फिर से जाँचें जो उसने लिखने के समय दर्ज किए थे: एक plaintext बैकअप प्रति संग्रह पूरी तरह फिर से हैश किया जाता है, एक एन्क्रिप्टेड (बिना passphrase) के लिए मौजूदगी और ग़ैर-ख़ाली संग्रहों के साथ उसका `manifest.full.age` जाँचा जाता है। केवल-पढ़ने के लिए, हमेशा ok समाप्त होता है, योग `sweep_result.json` में आता है, उसे `sweep-result` से पढ़ें |
+| `sweep-result` | `{}` | `{ok,result}` अंतिम integrity sweep का योग (`{checked,ok,failed:[{package,backup,problem}]}`), या `result:null` यदि कोई नहीं चला है |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` ऑडिट लॉग, नवीनतम पहले |
 | `log-export` | `{user?}` | `{ok:true,path}` (backups डायरेक्टरी के अंदर लिखी गई `.txt` का पूर्ण path) या `{ok:false,code:"ERR_LOG_EXPORT"}`. गतिविधि लॉग (`audit.jsonl`) और एक छोटा build/डिवाइस हेडर एक ही उपयोगकर्ता-दृश्य टेक्स्ट फ़ाइल में लिखती है ताकि इसे bug रिपोर्ट से संलग्न किया जा सके। non-detached, तुरंत लौटती है। |
+| `log-clear` | `{}` | `{ok,cleared}` गतिविधि लॉग (`audit.jsonl`) मिटाएँ, एक अकेली मुहर रखते हुए जो साफ़ करने और कब का रिकॉर्ड रखती है, ताकि साफ़ करना स्वयं ऑडिट-योग्य हो |
 | `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
 | `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` सिस्टम-व्यापी backup (detached) |
 | `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (रिबूट आवश्यक, `confirm` इसे गेट करता है) |
 | `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
+| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) किसी विशेष बैकअप के `sms`/`calls`/`calendar` sidecars का `content insert` के ज़रिए live providers में क्रॉस-डिवाइस MERGE, योगात्मक इसलिए यह पंक्तियों को दोहरा सकता है, जिस पंक्ति के टेक्स्ट में एक line break हो उसे छोड़ दिया जाता है और गिना जाता है (कभी मौन रूप से नहीं खोया जाता), `contacts` और `rcs` असमर्थित हैं और वैसे ही बताए जाते हैं, प्रति-श्रेणी योग `import_result.json` में आता है, उसे `import-result` से पढ़ें |
+| `import-result` | `{}` | `{ok,result}` अंतिम क्रॉस-डिवाइस special-import योग (`{imported:[{category,status,count,skipped}]}`), या `result:null` यदि कोई नहीं चला है |
 | `path-backup` | `{path,compression?,password?}` | `{ok,opid}` किसी भी निरपेक्ष पथ का `tar.zst`+`manifest.json` के रूप में `.paths/` के अंतर्गत backup लेता है (detached) |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` किसी पथ backup को उसके मूल स्थान पर restore करता है (`confirm` इसे गेट करता है, detached) |
 | `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb ट्री का एक lazy स्तर (डिफ़ॉल्ट `/data/adb`), picker के लिए। |
@@ -129,6 +136,8 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | किसी साइडलोड की गई APK फ़ाइल को पहले इंस्टॉल किए बिना सीधे सिस्टम ऐप के रूप में माउंट करें (`splits` आधार के साथ माउंट किए गए split-APK पथों की एक सरणी है, `force:true` किसी मौजूदा माउंट को बदल देता है, अन्यथा `by` और `sub` के साथ `ERR_ALREADY_MOUNTED` लौटाता है) (कोई pm-install नहीं, /data में कोई प्रविष्टि नहीं), एक ताज़ा माउंट कोई इंस्टॉल स्रोत दर्ज नहीं करता, इसलिए यह बिल्ट-इन दिखता है, `priv:true` इसे `/system/priv-app` से परोसता है पर privapp-permissions allowlist स्वचालित रूप से नहीं बनाता (पैकेज पहले इंस्टॉल नहीं होता), माउंट फ़ोल्डर का नाम `package` दिए जाने पर उससे, अन्यथा APK के बेसनेम से रखा जाता है. `{ok,folder,location,live,reboot_needed,hide_hint}` लौटाता है, `hide_hint` UI से कहता है कि नई सिस्टम ऐप को HMA-OSS से और उसके माउंट पथ को SUSFS से छिपाने का सुझाव दे |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` किसी ऐप का live इंस्टॉल स्रोत और क्या यह एक भेद खोलने वाला संकेत है (एक सिस्टम ऐप जो अब भी स्टोर इंस्टॉलर रखती है), केवल-पढ़ने के लिए, हर उपयोगकर्ता के लिए समान |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` किसी इंस्टॉल्ड ऐप के दर्ज इंस्टॉल स्रोत को सेट या साफ़ करें (detached)। `clear` इसे एक सिस्टम ऐप जैसा दिखाता है, `store` इंस्टॉलर और आरंभकर्ता पैकेज को Play Store पर सेट करता है। पैकेज डेटाबेस पहले बैकअप लिया जाता है, एक रिबूट के बाद लागू होता है |
+| `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` इंस्टॉल-समय के verifier सेटिंग्स की केवल-पढ़ने वाली रिपोर्ट, `is_tell` तब true होता है जब पुराना `package_verifier_enable` knob मौजूद हो और `1` न हो (एक fidelity भेद जो कोई पुराना build छोड़ सकता था), stock-अनुपस्थित स्थिति तक साफ़ किया जा सकता है |
+| `verifier-clean` | `{}` | `{ok,cleaned}` केवल उपयोगकर्ता-ट्रिगर (कभी स्वचालित नहीं): अवशिष्ट पुराने `package_verifier_enable` सेटिंग को हटाएँ ताकि यह stock-अनुपस्थित पर लौटे, आधुनिक knobs अछूते छोड़े जाते हैं |
 | `companion-status` / `companion-install` | `{}` | Google Drive साथी स्थिति / ऑन-डिमांड इंस्टॉल |
 | `telegram-check` | `{}` | टेलीग्राम सत्र स्थिति (`user` null = लॉग इन नहीं) |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | टेलीग्राम लॉगिन, यदि खाते में 2FA है और `password` नहीं है तो `sign-in` `2FA_REQUIRED` लौटाता है |
@@ -139,6 +148,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` किसी rclone गंतव्य पर केवल-remote संग्रहीत Full बैकअप (`dest` गंतव्य id है, `rref` है `<pkg>/<ts_vc>`) |
 | `rclone-pull` | `{dest,rref}` | `{ok,opid}` केवल-remote संग्रहीत एक rclone बैकअप को स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` किसी rclone remote से एक बैकअप हटाता है, `rref` बिल्कुल `<pkg>/<ts_vc>` होना चाहिए |
+| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` इस टूल ने किसी restic गंतव्य पर बनाए restic snapshots (`dest` गंतव्य id है, `snapshot` restic short id है, `package` snapshot के प्रति-पैकेज टैग से आता है)। WebUI इन्हें rclone और Drive सूचियों के साथ मिला देता है |
+| `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` किसी Google Drive गंतव्य पर संग्रहीत Full बैकअप (साथी ऐप के ज़रिए), `rref` है `<pkg>/<ts_vc>` और `folder` वह Drive folder id है जिसे `gdrive-pull`/`gdrive-delete` लेते हैं, या `{ok:false,code:"ERR_DRIVE"}` |
+| `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) किसी Drive केवल-remote बैकअप को स्थानीय स्टोरेज में डाउनलोड करें (`rref` है `<pkg>/<ts_vc>`, `folder` `gdrive-list` से Drive folder id है), फिर यह सामान्य `restore` प्रवाह के ज़रिए रिस्टोर होता है |
+| `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` किसी Google Drive गंतव्य से एक बैकअप उसके Drive `folder` id से हटाएँ |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | गंतव्य प्रबंधन |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote प्रबंधन (वह `rclone.conf` प्रविष्टि बनाता है जिसकी ओर `type:"rclone"` dest इशारा करता है), `backend` कोई भी rclone backend हो सकता है, कोई श्वेतसूची नहीं |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (इंजन पहले ही Android VIEW intent के ज़रिए फ़ोन का ब्राउज़र उस सहमति URL पर खोल चुका है) या `{ok:false,code:"ERR_AUTHORIZE"}`। ऑन-डिवाइस OAuth के लिए एक स्थानीय callback सर्वर (`127.0.0.1:53682`) पर `rclone authorize <backend>` चलाता है। |
@@ -156,6 +169,10 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `config-import` | `{ref,password}` | `{ok,opid}` (detached) निर्यात की गई कॉन्फ़िग फ़ाइल को इस डिवाइस में वापस मर्ज करता है (कभी भी आँख मूँदकर अधिलेखित नहीं करता)। |
 | `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` आयात के लिए उपलब्ध एन्क्रिप्टेड कॉन्फ़िग फ़ाइलें सूचीबद्ध करता है। |
 | `wipe-credentials` | `{}` | `{ok,wiped}` सहेजे गए रिमोट पासवर्ड और डिवाइस एन्क्रिप्शन कुंजी हटाता है, गंतव्य, जॉब और बैकअप बने रहते हैं। |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` दायरे-बद्ध विनाशकारी स्व-रीसेट (WebUI इसे एक स्पष्ट confirm के पीछे गेट करती है): `backups:true` हर VDBackup-संरक्षित बैकअप रूट हटाता है, `config:true` इस मॉड्यूल की अपनी config, गंतव्य, कार्य, keys और क्रेडेंशियल मिटाता है, `reset` बताता है कि क्या साफ़ हुआ, यह मॉड्यूल या किसी क्लाउड remote के बाहर कुछ भी कभी नहीं छूता |
+| `pass-set-global` | `{password}` | `{ok,set}` वैश्विक डिफ़ॉल्ट बैकअप passphrase संग्रहीत करें (या, एक ख़ाली `password` के साथ, साफ़ करें), केवल-root और केवल-लिखने के लिए, मान कभी नहीं लौटाया जाता, `set` बताता है कि अब कोई संग्रहीत है या नहीं |
+| `pass-set-app` | `{package,password}` | `{ok,set}` प्रति-ऐप डिफ़ॉल्ट passphrase संग्रहीत या साफ़ करें (ख़ाली `password` साफ़ करता है), उस पैकेज के लिए उपयोग होता है जब कोई स्पष्ट passphrase न दिया गया हो |
+| `pass-status` | `{package?}` | `{ok,global,app}` क्या कोई वैश्विक डिफ़ॉल्ट passphrase संग्रहीत है और, जब `package` दिया गया हो, क्या उस ऐप की अपनी है, केवल booleans, कभी passphrase स्वयं नहीं |
 | `log-prune` | `{}` | `{ok}` बहुत पहले पूर्ण हो चुके ऑप लॉग छाँटता है, ऑडिट ट्रेल सीमित करता है और पुराने आइकन हटाता है (बूट सेवा इसे कॉल करती है)। |
 | `sanitize` | `{}` | `{ok}` हर Android उपयोगकर्ता में बैकअप फ़ोल्डरों की दृश्यता (0755) फिर से लागू करता है, ताकि एक फ़ाइल मैनेजर उन फ़ोल्डरों को खोल सके जिन्हें एक कच्ची root कॉपी या v1.03.2 से पहले के बैकअप ने केवल-स्वामी छोड़ दिया था। |
 | `boot-sweep` | `{}` | `{ok,reaped}` किसी ऐसे बैकअप के अवशेष हटाता है जो बाधित हुआ या जबरन मारा गया (बूट सेवा इसे कॉल करती है), जो बैकअप विफल होता है या रद्द किया जाता है वह पहले ही अपने स्वयं के worker द्वारा साफ़ कर दिया जाता है। |
@@ -195,7 +212,7 @@ restore-test):
 {
   "package": "com.example.app",
   "user": 0,
-  "mode": "full",                 // full | snapshot | mirror
+  "mode": "full",                 // full | snapshot | mirror | differential
   "compression": "zstd:10",       // none | lz4 | zstd[:N] | gzip
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,

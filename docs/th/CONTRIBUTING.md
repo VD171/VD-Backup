@@ -83,7 +83,7 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
 ## การทำให้รองรับหลายภาษา (i18n)
 
 - สตริง UI อยู่ใน `module/webroot/lang/` ภาษาอังกฤษเป็น fallback หลัก
-  (`en.js` + `en.json`) อีก 20 ภาษาเป็น `<code>.json`
+  (`en.js` + `en.json`) อีก 21 ภาษาเป็น `<code>.json`
 - การเพิ่มหรือแก้สตริง: แก้ `en.js` **และ** `en.json` จากนั้นอัปเดตทุก
   `<code>.json` การแตะ label ที่มองเห็นได้หมายถึงต้องอัปเดตไฟล์ภาษา **ทั้งหมด** และ
   `README.<code>.md` **ทั้งหมด**

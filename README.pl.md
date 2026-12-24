@@ -79,11 +79,12 @@ importować istniejące kopie zapasowe Neo-Backup i Android-DataBackup, abyś m�
 - **Aplikacje:** APK (podstawa + splity), dane aplikacji (`/data/data`), dane chronione
   przez urządzenie (`/data/user_de`), dane zewnętrzne (`Android/data`), OBB, multimedia.
 - **Dane systemowe/specjalne:** uprawnienia, AppOps oraz (opcjonalnie) SSAID, tam gdzie pozwala na to root.
-- **Tryby kopii zapasowej:** **Pełna** (przenośny `tar.zst`), **Migawka** (przyrostowy +
-  wersjonowany, przez `restic`) i **Kopia lustrzana** (synchronizacja 1:1, przez `rclone`/`rsync`).
+- **Tryby kopii zapasowej:** **Pełna** (przenośny `tar.zst`), **Migawka** (przyrostowa +
+  wersjonowana, przez `restic`), **Kopia lustrzana** (synchronizacja 1:1, przez `rclone`/`rsync`) i **Różnicowa** (tylko to, co
+  zmieniło się od ostatniej Pełnej, jako zwykły `tar`).
 - **Wierne zachowanie:** konteksty SELinux, uid/gid, tryby, xattr i capabilities.
 - **Kompresja:** brak / lz4 / zstd / gzip (gzip = "tryb zgodności", otwiera się wszędzie).
-- **Szyfrowanie:** opcjonalne i przenośne (`age` + hasło lub AES-256 zip), nigdy nie
+- **Szyfrowanie:** opcjonalne i przenośne (`age` + hasło), nigdy nie
   powiązane ze sprzętem urządzenia, więc kopia przywraca się na innym urządzeniu lub otwiera na komputerze.
   Zaszyfrowana kopia pieczętuje też swoje metadane (uprawnienia, etykietę aplikacji, listę plików), więc same pliki niczego nie zdradzają, a WebUI nadal wyświetla ją natychmiast.
 - **Miejsca docelowe:** lokalnie, SFTP, SCP, SMB, WebDAV, FTP, S3 i ponad 70 innych (`rclone`),
@@ -94,10 +95,17 @@ importować istniejące kopie zapasowe Neo-Backup i Android-DataBackup, abyś m�
   kopii i przywróć je wszystkie naraz, usuwaj kopie i prowadź dziennik aktywności/audytu każdej
   destrukcyjnej akcji.
 - **Kopie specjalne:** wiadomości (SMS/MMS/RCS), kontakty i rejestr połączeń, Wi-Fi i Bluetooth,
-  z opcjonalnym przenośnym eksportem do JSON, który otworzysz na komputerze.
+  kalendarz, tapeta, prywatny DNS oraz (opcjonalnie) pełne ustawienia systemowe, z opcjonalnym
+  przenośnym eksportem do JSON wiadomości, rejestru połączeń i kalendarza, który otworzysz na komputerze.
 - **Pliki systemowe (`/data/adb`):** zrób kopię samego środowiska root (modułów, ich danych i
   konfiguracji) całości albo poddrzewa, które wybierzesz z drzewa plików, przy czym każdy plik jest
   przywracany do swojego pierwotnego właściciela i kontekstu SELinux, tak aby root dalej działał. Zaawansowane, tylko to, co wybierzesz.
+- **Sekrety oparte na KeyStore:** wykrywa aplikacje, których dane logowania są chronione kluczem
+  Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage lub dowolna aplikacja
+  posiadająca własny klucz), oznacza je przed kopią i po niej oraz ostrzega, że samego klucza nie da
+  się zarchiwizować, więc możesz musieć zalogować się ponownie. Zaawansowany **sejf KeyStore** potrafi
+  wykonać migawkę i przywrócić keystore urządzenia na **tym samym programowym backendzie KeyMint**
+  (TEESimulator, OhMyKeymint, TrickyStore), z automatycznymi zabezpieczeniami znanego-dobrego stanu przy rozruchu.
 - **Harmonogram + automatyzacja:** cykliczne zadania **kopii lub przywracania** wymierzone w jedną
   aplikację, zestaw lub wszystkie aplikacje, dla jednego lub więcej użytkowników Androida (z profilem służbowym włącznie), z przycinaniem keep-N, a także opcjonalna automatyczna kopia
   przy instalacji/aktualizacji i lista wykluczonych aplikacji.
@@ -150,14 +158,14 @@ VDBackup działa jako root i obsługuje dane twoich aplikacji oraz, opcjonalnie,
 
 ## Budowanie
 
-Moduł to shell + WebUI oraz statyczne pliki binarne dla każdej ABI (`tar`, `zstd`, `lz4`,
+Moduł to shell + WebUI oraz statyczne pliki binarne dla każdej ABI (`tar`, `zstd`,
 `rclone`, `rsync`, ssh, `restic`) zbudowane dla `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md) oraz przepływy pracy CI.
 
 ## Przenośność
 
 Twoje kopie zapasowe **nie są uwięzione w tym module**. Wszystko korzysta ze standardowych
-formatów (`tar`, `gzip`, `zstd`, `age`, `zip`, `restic`), które otwierają się w systemach
+formatów (`tar`, `gzip`, `zstd`, `age`, `restic`), które otwierają się w systemach
 Windows, macOS i Linux za pomocą popularnych narzędzi lub menedżerów plików. Każda
 zaszyfrowana kopia zawiera notatkę **RECOVERY** z dokładnymi poleceniami do odszyfrowania i rozpakowania na komputerze.
 

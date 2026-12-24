@@ -54,12 +54,13 @@ vérifier que rien d'opaque n'a été glissé dedans.
 
 | Artefact | Source | Comment c'est construit |
 |---|---|---|
-| `bin/<abi>/` outils natifs (`tar`, `zstd`, `gzip`, `lz4`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`) + leur closure `lib/` | Dépôt apt **Termux** officiel (`packages.termux.dev/apt`), paquets `.deb` officiels | `.github/scripts/build_bin.sh` télécharge les fichiers `.deb` + leurs dépendances transitives, les extrait, et copie les binaires ainsi que seulement les bibliothèques partagées dont chacun a besoin |
+| `bin/<abi>/` outils natifs (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + leur closure `lib/` | Dépôt apt **Termux** officiel (`packages.termux.dev/apt`), paquets `.deb` officiels | `.github/scripts/build_bin.sh` télécharge les fichiers `.deb` + leurs dépendances transitives, les extrait, et copie les binaires ainsi que seulement les bibliothèques partagées dont chacun a besoin |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (repli du convertisseur ABX) | Release GitHub de **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF statique) | téléchargé depuis la release épinglée par `build_bin.sh` |
+| `bin/<abi>/mtproto-store` (CLI de stockage d'objets Telegram) | Release GitHub de **VictorGabriel7Dev/mtproto-store** (binaire Go statique, asset par ABI) | téléchargé depuis la release la plus récente (repli épinglé `MTPROTO_FALLBACK` quand l'API est injoignable) par `build_bin.sh`, avec sa propre entrée `PROVENANCE.json` |
 | `companion.apk` (compagnon Google Drive optionnel) | **Ce dépôt**, `companion/` (Gradle/Kotlin) | construit depuis les sources par la CI et signé avec la clé du projet, pas un blob préconstruit |
 | `vdbackup_helper.dex` (assistant framework) | **Ce dépôt**, `dex/src/` (Java) | compilé depuis les sources par la CI avec `javac` + `d8` |
 
-Seules les deux premières lignes sont des binaires tiers préconstruits, les deux dernières sont
+Les trois premières lignes sont des binaires tiers préconstruits, les deux dernières sont
 construites depuis des sources qui vivent dans ce dépôt et peuvent être lues et reconstruites.
 
 > **Éditions Full vs lite.** Les éditions lite n'omettent que `rclone` et `restic` (les deux plus gros binaires) pour rester petites et les récupèrent à la demande (vérifiés par SHA-256) la première fois que vous utilisez une destination cloud ou le mode instantané, `rsync` et `ssh`/`scp`/`sftp` sont toujours présents, et tous les autres binaires listés ci-dessus sont également présents. Les éditions Full fournissent `rclone` (fournisseurs cloud) et `restic` (instantanés) intégrés, de sorte que rien n'est jamais téléchargé.
