@@ -56,7 +56,8 @@ rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
     *" 403 "*|*forbidden*|*"permission denied"*|*"access denied"*) echo ERR_DEST_PERMISSION ;;
     *" 408 "*|*" 504 "*|*timeout*|*"timed out"*|*"deadline exceeded"*) echo ERR_DEST_TIMEOUT ;;
     *"config file"*|*"config section"*|*"find backend"*|*"unknown backend"*) echo ERR_DEST_CONFIG ;;
-    *" 400 "*|*" 405 "*|*" 409 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*|*"limit to single files"*) echo ERR_DEST_PATH ;;
+    *"protocol scheme"*|*"invalid url"*|*"invalid port"*|*"no host in request url"*) echo ERR_DEST_PATH ;;
+    *" 400 "*|*" 405 "*|*" 409 "*|*" 414 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*|*"limit to single files"*) echo ERR_DEST_PATH ;;
     *" 404 "*|*"directory not found"*|*"directory does not exist"*|*"path does not exist"*) echo MISSING ;;
     *"connection refused"*|*"no such host"*|*"network is unreachable"*|*"dial tcp"*|*"no route to host"*) echo ERR_DEST_UNREACH ;;
     *"xml syntax"*|*"invalid json"*|*"unexpected eof"*|*"metadata failed: eof"*) echo ERR_DEST_PARSE ;;
@@ -67,7 +68,9 @@ rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
 
 rclone_query() {   # <target|parent> <lsjson args...>, share one wall-clock budget
   _rcstage="$1"; shift
-  _rcstart="$(date +%s)"; _rcleft=$((_rcdeadline - _rcstart))
+  _rcstart="$(date +%s)"
+  if [ "$_rcstage" = target ]; then _rcdeadline=$((_rcstart + _rcleft))
+  else _rcleft=$((_rcdeadline - _rcstart)); fi
   if [ "$_rcleft" -le 0 ]; then _rccode=ERR_DEST_TIMEOUT; return; fi
   _rcerr="$(net_ns "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
     --contimeout 10s --timeout "${_rcleft}s" --retries 1 --low-level-retries 1 \
@@ -92,7 +95,7 @@ rclone_backups() {   # <destination JSON> <id> <timeout>
   _rctarget="$_rcrem:${_rcpath:+${_rcpath%/}/}vdbackup"
   _rcout="$(mktemp "$STAGING/rclone.XXXXXX")" || { err ERR_DEST_LIST "cannot stage listing"; return; }
   trap 'rm -f "$_rcout"' EXIT
-  _rcdeadline=$(( $(date +%s) + $3 ))
+  _rcleft="$3"
   _rclisted=true
   rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rctarget"
   if [ "$_rccode" = MISSING ]; then

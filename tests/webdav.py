@@ -1,5 +1,6 @@
 """Run with python3 tests/webdav.py [sh|mksh|bash]. Real WebDAV uses loopback only."""
 import base64
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 
@@ -37,6 +39,32 @@ def check(mode, result, path="my phone/", timeout=5):
         outputs.append(response)
     assert outputs[0] == outputs[1], outputs
     assert not list((root / "state/staging").glob("rclone.*"))
+
+
+def http_errors():
+    # Drive real rclone PROPFIND requests against known status codes. Server
+    # response bodies can contain private details, including on errors.
+    class Failure(BaseHTTPRequestHandler):
+        def do_PROPFIND(self):
+            self.send_error(self.server.status, explain="DO_NOT_LOG")
+
+        def log_message(self, *args):
+            pass
+
+    cfg = root / "secrets/rclone.conf"
+    with HTTPServer(("127.0.0.1", 0), Failure) as server:
+        cfg.write_text(f"[dav]\ntype = webdav\nurl = http://127.0.0.1:{server.server_port}/\nvendor = other\n")
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            for status, code in [(401, "AUTH"), (403, "PERMISSION"), (405, "PATH"), (504, "TIMEOUT")]:
+                server.status = status
+                check(f"http-{status}", "ERR_DEST_" + code)
+        finally:
+            server.shutdown()
+            thread.join()
+    cfg.write_text("[dav]\ntype = webdav\nurl = http://127.0.0.1:bad/\nvendor = other\n")
+    check("invalid-port", "ERR_DEST_PATH")
 
 
 def loopback(rclone):
@@ -146,12 +174,13 @@ esac
     check("config", "ERR_DEST_CONFIG")
     check("parse", "ERR_DEST_PARSE")
     check("partial", "ERR_DEST_LIST")
-    audit = (root / "state/logs/audit.jsonl").read_text()
-    assert "DO_NOT_LOG" not in audit and "my phone" not in audit
-    assert all("seconds" in json.loads(line) for line in audit.splitlines())
     fake.unlink()
     if shutil.which("rclone"):
+        http_errors()
         loopback(shutil.which("rclone"))
     else:
         print("rclone unavailable, skipped loopback WebDAV")
+    audit = (root / "state/logs/audit.jsonl").read_text()
+    assert "DO_NOT_LOG" not in audit and "my phone" not in audit and "127.0.0.1" not in audit
+    assert all("seconds" in json.loads(line) for line in audit.splitlines())
     print(shell, "WebDAV checks passed")
