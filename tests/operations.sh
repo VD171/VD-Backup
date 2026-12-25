@@ -28,6 +28,11 @@ died='.done and (.ok==false) and .code=="ERR_WORKER_DIED"'
 seed gone
 check cancel gone '.ok and .worker_gone and (.progress.done==true)'
 check progress gone "$died"
+printf '%s' '{"opid":"truncated","done":true,"ok":' > "$logs/progress-truncated.json"
+check cancel truncated '.worker_gone and .progress.done and .progress.code=="ERR_WORKER_DIED"'
+check progress truncated "$died"
+printf '%s\n' '{"opid":"nested","phase":"data","percent":40,"done":false,"item":{"done":true}}' > "$logs/progress-nested.json"
+check progress nested "$died"
 seed stale
 printf '99999999\n' > "$logs/stale.pid"
 check progress stale "$died"

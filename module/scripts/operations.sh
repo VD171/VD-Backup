@@ -51,7 +51,9 @@ op_signal() {
 }
 
 op_terminal() {
-  grep -q '"done"[[:space:]]*:[[:space:]]*true' "$1" 2>/dev/null
+  # A legacy worker could die mid-write, even after printing "done":true.
+  # Only a single complete response can safely be returned to the WebUI.
+  [ -s "$1" ] && "$JQ" -se 'length == 1 and .[0].done == true' "$1" >/dev/null 2>&1
 }
 
 # Called only after the worker is known to have exited, or by its own EXIT
