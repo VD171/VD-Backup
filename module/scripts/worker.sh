@@ -105,20 +105,24 @@ ssaid_restore() {
   _f="/data/system/users/$_u/settings_ssaid.xml"; [ -f "$_f" ] || { audit "ssaid no file $_p"; return 0; }
   _sse() {  # <in-xml> <out-xml>: normalize to one <setting/> per line (the standalone converter may
     # emit one long line), then update-or-insert this package's value so the per-package edit can
-    # never touch a neighbour's value.
-    _stag="$(grep -o '<settings[^>]*>' "$1" | head -1)"; [ -n "$_stag" ] || _stag='<settings version="-1">'
-    grep -o '<setting [^>]*>' "$1" | sed -E 's@ */?>$@ />@' > "$1.body"
+    # never touch a neighbour's value. Preserve everything from </settings> onward verbatim so
+    # Android 17's trailing <namespaceHashes /> root element is never stripped (no awk: toybox lacks it).
+    sed -n '/<\/settings>/{ s/<\/settings>.*//; p; q; }; p' "$1" > "$1.head"
+    sed -n '/<\/settings>/,$ { /<\/settings>/s@^.*\(</settings>\)@\1@; p; }' "$1" > "$1.tail"
+    [ -s "$1.tail" ] || printf '</settings>\n' > "$1.tail"
+    _stag="$(grep -o '<settings[^>]*>' "$1.head" | head -1)"; [ -n "$_stag" ] || _stag='<settings version="-1">'
+    grep -o '<setting [^>]*>' "$1.head" | sed -E 's@ */?>$@ />@' > "$1.body"
     _old="$(grep "package=\"$_pq\"" "$1.body" | grep -o 'value="[0-9a-fA-F]*"' | head -1 | sed 's/value="//;s/"//')"
     if grep -q "package=\"$_pq\"" "$1.body"; then
       sed -i -E "/package=\"$_pq\"/ s/value=\"[0-9a-fA-F]+\"/value=\"$_val\"/" "$1.body"
     else
-      _uid="$(stat -c %u "/data/user/$_u/$_p" 2>/dev/null)"; case "$_uid" in ''|*[!0-9]*) rm -f "$1.body"; return 1 ;; esac
+      _uid="$(stat -c %u "/data/user/$_u/$_p" 2>/dev/null)"; case "$_uid" in ''|*[!0-9]*) rm -f "$1.head" "$1.tail" "$1.body"; return 1 ;; esac
       _nid="$(grep -o 'id="[0-9]*"' "$1.body" | grep -o '[0-9]*' | sort -n | tail -1)"; _nid=$(( ${_nid:-0} + 1 ))
       printf '<setting id="%s" name="%s" value="%s" package="%s" defaultValue="%s" defaultSysSet="true" tag="null" />\n' \
         "$_nid" "$_uid" "$_val" "$_p" "$_val" >> "$1.body"
     fi
-    { printf "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n%s\n" "$_stag"; cat "$1.body"; printf '</settings>\n'; } > "$2"
-    rm -f "$1.body"
+    { printf "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n%s\n" "$_stag"; cat "$1.body"; cat "$1.tail"; } > "$2"
+    rm -f "$1.head" "$1.tail" "$1.body"
   }
   _ssv() {  # <chk-xml>: the target package must carry the new value after the ABX round trip
     grep -o '<setting [^>]*>' "$1" 2>/dev/null | grep "package=\"$_pq\"" | grep -q "value=\"$_val\""
@@ -3180,8 +3184,8 @@ do_adb_restore() {
 # a wipe/ROM change. Device-global and sensitive, so: the archive is ALWAYS passphrase-encrypted (raw
 # key material), the restore REFUSES a changed backend, takes a rollback snapshot first, verifies the
 # staged db opens, and applies the swap at EARLY BOOT (post-fs-data, before keystore2 opens the db);
-# overwriting the live db in place would corrupt it. Backend crypto dirs are archived for completeness;
-# the boot swap touches only /data/misc/keystore.
+# overwriting the live db in place would corrupt it. Archived backend crypto dirs (teesim /
+# tricky_store) are also swapped at early boot when present in the staged tree.
 ksvault_srcs() {   # echo the source roots present (relative to /), newline-separated
   for _ksp in data/misc/keystore data/adb/teesim data/adb/tricky_store; do
     exec_ns test -e "/$_ksp" && printf '%s\n' "$_ksp"
