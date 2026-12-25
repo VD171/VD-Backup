@@ -209,7 +209,7 @@ netpolicy_restore() {   # <pkg> <user> <policy-int>
 
 # prefer bundled binaries, fall back to whatever the ROM provides
 bin_or() { if [ -x "$BIN/$1" ]; then echo "$BIN/$1"; elif [ -x "$CLOUD/$1" ]; then echo "$CLOUD/$1"; else echo "$1"; fi; }
-TAR="$(bin_or tar)"; ZSTD="$(bin_or zstd)"; AGE="$(bin_or age)"; JQ="$(bin_or jq)"
+TAR="$(bin_or tar)"; ZSTD="$(bin_or zstd)"; JQ="$(bin_or jq)"
 GZIP="$(bin_or gzip)"; RCLONE="$(bin_or rclone)"; RSYNC="$(bin_or rsync)"; RESTIC="$(bin_or restic)"
 SQLITE="$(bin_or sqlite3)"; CURL="$(bin_or curl)"
 
@@ -690,46 +690,19 @@ fwstate_apply() {   # <json-file>; uses $PKG $U
 # passphrase from a controlling terminal, which a detached root process lacks, so it
 # runs under a pty (util-linux `script`). The data goes via a staged file, never
 # through the pty (a pty would corrupt binary). Produces standard scrypt-stanza files.
-SCRIPT="$(bin_or script)"
-SCRIPT_SH=/system/bin/sh; [ -x "$SCRIPT_SH" ] || SCRIPT_SH=/bin/sh
+. "$MODDIR/scripts/crypto.sh"
 enc_age() { # <outfile> ; reads plaintext on stdin, writes an age scrypt file
   # transient plaintext buffer (age -p reads a file, not a pipe): root-only under /data/adb, rm'd below, boot-swept
-  _ep="$STATE/staging/enc.$OPID.$$"; cat > "$_ep"
-  # paths go through the environment, never spliced into the -c string: a path with a
-  # double-quote would otherwise break out and run as root inside `script`.
-  # Force SHELL to Android's sh: Termux util-linux `script` otherwise falls back via its
-  # patched getpwuid() to /data/data/com.termux/files/usr/bin/{bash,login} when SHELL is unset.
-  printf '%s\n%s\n' "$PW" "$PW" | SHELL="$SCRIPT_SH" AGE_BIN="$AGE" AGE_IN="$_ep" AGE_OUT="$1" "$SCRIPT" -qec 'exec "$AGE_BIN" -p -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
+  _ep="$STATE/staging/enc.$OPID.$$"; cat > "$_ep" || { rm -f "$_ep"; return 1; }
+  printf '%s\n%s\n' "$PW" "$PW" | age_pty -p "$_ep" "$1" >/dev/null 2>&1
   _er=$?; rm -f "$_ep"
   if [ "$_er" -eq 0 ] && [ -s "$1" ]; then return 0; fi
   rm -f "$1"; [ "$_er" -ne 0 ] && return "$_er" || return 1
 }
 dec_age() { # <infile> ; writes the decrypted plaintext of an age scrypt file to stdout
   _dp="$STATE/staging/dec.$OPID.$$"
-  printf '%s\n' "$PW" | SHELL="$SCRIPT_SH" AGE_BIN="$AGE" AGE_IN="$1" AGE_OUT="$_dp" "$SCRIPT" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  cat "$_dp" 2>/dev/null; rm -f "$_dp"
-}
-# Passphrase encryption needs the bundled `age` AND a pty provider (`script`): age reads
-# the passphrase from a controlling terminal, so enc_age/dec_age run it under `script`. An
-# install whose bundled binaries are incomplete (e.g. a stale/partial module missing
-# `script`) would otherwise fail every encrypt/decrypt with a generic ERR_TRANSFER; this
-# smoke-tests both so callers report ERR_CRYPTO_UNAVAIL up front, with an actionable message.
-crypto_available() {
-  if ! { [ -x "$AGE" ] || command -v age >/dev/null 2>&1; }; then
-    audit "crypto_available: age binary missing (AGE=$AGE BIN=$BIN)"
-    return 1
-  fi
-  _ae="$("$AGE" --version </dev/null 2>&1)"; _arc=$?
-  if [ "$_arc" -ne 0 ]; then
-    audit "crypto_available: age check failed rc=$_arc (AGE=$AGE BIN=$BIN out=$_ae)"
-    return 1
-  fi
-  _ce="$(SHELL="$SCRIPT_SH" "$SCRIPT" -qec true /dev/null </dev/null 2>&1)"; _crc=$?
-  if [ "$_crc" -ne 0 ]; then
-    audit "crypto_available: script pty check failed rc=$_crc (SCRIPT=$SCRIPT SHELL=$SCRIPT_SH out=$_ce)"
-    return 1
-  fi
-  return 0
+  printf '%s\n' "$PW" | age_pty -d "$1" "$_dp" >/dev/null 2>&1 && cat "$_dp" 2>/dev/null
+  _dr=$?; rm -f "$_dp"; return "$_dr"
 }
 # stored default passphrase for a backup, the app's own if set, else the global one; empty if
 # neither. Root-only under SECRETS/creds (0600, CE), set write-only from the UI and never read back.
@@ -1299,7 +1272,7 @@ backup() {
     finish false ERR_CRYPTO_PASS; return; fi
   # refuse clearly if encryption was asked for but this install cannot run it
   if { [ "$ENCDATA" = true ] || [ "$ENCAPK" = true ]; } && ! crypto_available; then
-    finish false ERR_CRYPTO_UNAVAIL; return; fi
+    finish false "$CRYPTO_CODE"; return; fi
   ITEMS="$(jget "$ARGS" '.items | join(" ")')"; { [ -z "$ITEMS" ] || [ "$ITEMS" = "null" ]; } && ITEMS="apk data data_de obb external media"
   # Per-app item-set override (action-mark): a marked app backs up its chosen set of
   # items in bulk, auto and scheduled runs, so those paths honor the app's intent without
@@ -1936,7 +1909,7 @@ restore() {
     PKG="$(basename "$(dirname "$REF")")"
     [ -z "$PW" ] && PW="$(default_pass "$PKG")"
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
     _pm="$STATE/staging/manifest.$OPID"
     dec_age "$REF/manifest.full.age" > "$_pm" 2>/dev/null
     if [ ! -s "$_pm" ]; then
@@ -1964,7 +1937,7 @@ restore() {
   [ "$_enc" = 1 ] && [ -z "$PW" ] && PW="$(default_pass "$PKG")"
   if [ "$_enc" = 1 ] && [ "$_encmani" = 0 ]; then
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }           # nothing stored to try
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
     _vt="$(ls -S "$REF"/*.age 2>/dev/null | tail -n1)"
     if [ -n "$_vt" ] && [ -z "$(dec_age "$_vt" 2>/dev/null | head -c1)" ]; then
       # a batch restore may supply one shared password (for older backups made with a different
@@ -2575,7 +2548,7 @@ do_special_backup() {
   # gated by an explicit .system_settings flag exactly like ssaid; default OFF.
   SYSSET="$(jget "$ARGS" '.system_settings')"
   use_special_age() { [ -n "$PW" ]; }
-  if use_special_age && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if use_special_age && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   prog 2 preparing "special"; audit "special-backup start $CATS"; notify backup_start "special"
   BK="$(backups_dir "$U")/.special"; TS="$(date -u +%Y%m%dT%H%M%SZ)"; DEST="$BK/$TS"
   media_own "$(backups_dir "$U")"; media_own "$BK"; mkdir -p "$DEST"
@@ -2671,7 +2644,7 @@ do_special_restore() {
   # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
   if [ -f "$REF/manifest.full.age" ]; then
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
     _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
     [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
     [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
@@ -2680,7 +2653,7 @@ do_special_restore() {
   if "$JQ" -e '[.items[]?|select(.encryption=="age-scrypt")]|length>0' "$M" >/dev/null 2>&1 && [ -z "$PW" ]; then
     finish false ERR_CRYPTO_PASS; return; fi
   if "$JQ" -e '[.items[]?|select(.encryption=="age-scrypt")]|length>0' "$M" >/dev/null 2>&1 && ! crypto_available; then
-    finish false ERR_CRYPTO_UNAVAIL; return; fi
+    finish false "$CRYPTO_CODE"; return; fi
   WANTC="$(jget "$ARGS" '.categories | join(" ")')"; [ "$WANTC" = null ] && WANTC=""
   want_cat() { [ -z "$WANTC" ] && return 0; case " $WANTC " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
   SYSSET="$(jget "$ARGS" '.system_settings')"
@@ -2885,7 +2858,7 @@ do_path_backup() {
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   ENCDATA="$(jget "$ARGS" '.encrypt_data')"; [ "$ENCDATA" = null ] && ENCDATA="$(cfg .encrypt_data)"
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   use_data_age() { [ "$ENCDATA" = true ] && [ -n "$PW" ]; }
   resolve_dest
   # Telegram stores one archive per app backup and telegram-pull restores only those, so a
@@ -2972,7 +2945,7 @@ do_path_restore() {
   # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
   if [ -f "$REF/manifest.full.age" ]; then
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
     _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
     [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
     [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
@@ -2988,7 +2961,7 @@ do_path_restore() {
   path_restore_ok "$SRCP" || { audit "path-restore refused $SRCP"; finish false ERR_BAD_PATH; return; }
   { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
   if [ "$enc" = age ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$enc" = age ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$enc" = age ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   prog 5 preparing "path"; audit "path-restore start $REF -> $SRCP"; notify restore_start "path"
   # anti-traversal: reject a tampered archive BEFORE the destructive wipe
   _renc=none; [ "$enc" = age ] && _renc=age
@@ -3030,7 +3003,7 @@ do_adb_backup() {
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   ENCDATA="$(jget "$ARGS" '.encrypt_data')"; [ "$ENCDATA" = null ] && ENCDATA="$(cfg .encrypt_data)"
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   use_data_age() { [ "$ENCDATA" = true ] && [ -n "$PW" ]; }
   U=0   # /data/adb is system-wide, not per-user
   resolve_dest
@@ -3128,7 +3101,7 @@ do_adb_restore() {
   # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
   if [ -f "$REF/manifest.full.age" ]; then
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
     _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
     [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
     [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
@@ -3137,7 +3110,7 @@ do_adb_restore() {
   arc="$("$JQ" -r '.archive // empty' "$M")"; enc="$("$JQ" -r '.encryption // "none"' "$M")"
   { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
   if [ "$enc" = age ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$enc" = age ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$enc" = age ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   prog 5 preparing "adb"; audit "adb-restore start $REF"; notify restore_start "adb"
   # a wrong passphrase otherwise surfaces late as ERR_RESTORE (empty decrypt -> empty extract); probe
   # once here so the user gets a clear ERR_CRYPTO_PASS. One scrypt KDF, cheap next to a real restore.
@@ -3231,7 +3204,7 @@ _ks_stage_arm() {
 do_keystore_backup() {
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }      # raw key material: never plaintext
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }
   COMP="$(cfg .compression)"; { [ -n "$COMP" ] && [ "$COMP" != null ]; } || COMP="zstd:10"
   U=0   # the keystore is system-wide, not per-user
   prog 2 preparing "keystore"; audit "keystore-backup start"; notify backup_start "keystore"
@@ -3276,7 +3249,7 @@ do_keystore_restore() {
   [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }
   if [ -f "$M.sha256" ]; then [ "$(cat "$M.sha256")" = "$(sha256sum "$M" | cut -d' ' -f1)" ] || { finish false ERR_MANIFEST_SHA; return; }; fi
   arc="$("$JQ" -r '.archive // empty' "$M")"; _bbk="$("$JQ" -r '.keystore_backend // empty' "$M")"
   { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
@@ -3531,7 +3504,7 @@ restore_batch() {
 config_export() {
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }   # carries credentials
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }  # the export is always encrypted
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }  # the export is always encrypted
   secrets_init || { finish false ERR_LOCKED; return; }        # creds/keys live on CE storage
   prog 20 exporting ""
   _xdir="/data/media/0/VDBackup/.export"; exec_ns mkdir -p "$_xdir"
@@ -3553,7 +3526,7 @@ config_import() {
   IREF="$(jget "$ARGS" '.ref')"
   { [ -n "$IREF" ] && [ -f "$IREF" ]; } || { finish false ERR_NO_REF; return; }
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }  # decrypt needs the same pty helper
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }  # decrypt needs the same pty helper
   secrets_init || { finish false ERR_LOCKED; return; }        # creds/keys land on CE storage
   prog 30 importing ""
   _itmp="$STATE/staging/import.$OPID"; rm -rf "$_itmp"; mkdir -p "$_itmp"

@@ -120,6 +120,8 @@ secrets_init 2>/dev/null
 export RCLONE_CONFIG="$SECRETS/rclone.conf"
 [ -f "$MODDIR/etc/curl-ca.sh" ] && . "$MODDIR/etc/curl-ca.sh"
 
+. "$MODDIR/scripts/crypto.sh"
+
 # Listing fields for a backup dir. A plaintext backup exposes them in manifest.json; an
 # encrypted one keeps the real manifest sealed in manifest.full.age (passphrase) and the few
 # listing fields in a device-key stub, so the WebUI lists fast WITHOUT the passphrase while an
@@ -127,14 +129,10 @@ export RCLONE_CONFIG="$SECRETS/rclone.conf"
 # moved here from another device), fall back to a "locked" shape: the package from the path (the one
 # residual), no label/icon, it still restores with the passphrase. Echoes one compact JSON object:
 # {package,label,icon,versionName,versionCode,created_at,mode,types,encrypted,locked}.
-SCRIPTB="$(command -v "$BIN/script" 2>/dev/null || command -v script || echo script)"
-AGEB="$(command -v "$BIN/age" 2>/dev/null || command -v age || echo age)"
-SCRIPT_SH=/system/bin/sh; [ -x "$SCRIPT_SH" ] || SCRIPT_SH=/bin/sh
-
 backup_listing() {
   _bl_ref="$1"; _bl_m="$_bl_ref/manifest.json"
   if [ -f "$_bl_ref/manifest.full.age" ]; then
-    _bl_s="$("$AGEB" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
+    _bl_s="$("$AGE" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
     if [ -n "$_bl_s" ]; then
       printf '%s' "$_bl_s" | "$JQ" -c '{package:.package.name, label:(.package.label // .package.name),
         icon:(.package.icon // ""), versionName:(.package.versionName // ""), versionCode:(.package.versionCode // 0),
@@ -155,14 +153,21 @@ backup_listing() {
 # Reveal: decrypt the full manifest of an encrypted backup with the passphrase, so the info
 # panel can show the sealed details (permissions/items/device) on demand WITHOUT restoring. age reads
 # the passphrase from a controlling terminal, so it runs under a pty (`script`), like worker.sh.
-# Decrypts to a FILE (not a command substitution, which strips the trailing newline and breaks the
-# sha check against the recorded one); echoes the temp path, empty on wrong passphrase/failure.
-dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes its path (empty on failure)
-  _dpw="$STATE/staging/reveal.$$"; mkdir -p "$STATE/staging" 2>/dev/null
-  # Force SHELL to Android's sh: Termux util-linux `script` otherwise falls back via its
-  # patched getpwuid() to /data/data/com.termux/files/usr/bin/{bash,login} when SHELL is unset.
-  printf '%s\n' "$1" | SHELL="$SCRIPT_SH" AGE_BIN="$AGEB" AGE_IN="$2" AGE_OUT="$_dpw" "$SCRIPTB" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  [ -s "$_dpw" ] && printf '%s' "$_dpw" || { rm -f "$_dpw"; return 1; }
+# Return a file in _dpw to preserve the final newline for the hash check.
+dec_mani_pw() {   # <passphrase> <age-file>
+  crypto_available || return 1
+  _dpw="$(mktemp "$STAGING/reveal.XXXXXX")" || { CRYPTO_CODE=ERR_CRYPTO_WRITE; return 1; }
+  printf '%s\n' "$1" | age_pty -d "$2" "$_dpw" 20 >/dev/null 2>&1
+  _dpw_rc=$?
+  [ "$_dpw_rc" = 0 ] && [ -s "$_dpw" ] && return 0
+  rm -f "$_dpw"
+  case "$_dpw_rc" in
+    124|137|143) CRYPTO_CODE=ERR_CRYPTO_TIMEOUT ;;
+    126|127) CRYPTO_CODE=ERR_CRYPTO_EXEC ;;
+    0) CRYPTO_CODE=ERR_CRYPTO_WRITE ;;
+    *) CRYPTO_CODE=ERR_CRYPTO_PASS ;;
+  esac
+  return 1
 }
 # Listing metadata for a special/path/adb backup dir (like backup_listing, but generic, these
 # have no app label/icon). Plaintext -> the manifest; encrypted -> the device-key stub (fast, no
@@ -170,7 +175,7 @@ dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes it
 read_meta() {
   _rm="$1"
   if [ -f "$_rm/manifest.full.age" ]; then
-    _rs="$("$AGEB" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
+    _rs="$("$AGE" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
     if [ -n "$_rs" ]; then printf '%s' "$_rs" | "$JQ" -c '. + {encrypted:true, locked:false}' 2>/dev/null
     else "$JQ" -c '{created_at, kind, mode} + {encrypted:true, locked:true}' "$_rm/manifest.json" 2>/dev/null; fi
   else
@@ -505,13 +510,9 @@ JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"   # global default; some ver
 case "$verb" in
 
   ping)
-    # crypto_ok: passphrase encryption needs the bundled `age` AND a pty helper (`script`).
-    # A stale/partial install missing `script` cannot encrypt or decrypt; surface that at
-    # load so the UI can warn before the user tries, instead of a late generic failure.
-    _cok=false
-    "$AGEB" --version </dev/null >/dev/null 2>&1 \
-      && SHELL="$SCRIPT_SH" "$SCRIPTB" -qec true /dev/null </dev/null >/dev/null 2>&1 && _cok=true
-    ok "\"version\":\"$(sed -n 's/^version=//p' "$MODDIR/module.prop")\",\"abi\":\"$abi\",\"crypto_ok\":$_cok" ;;
+    # The bridge serializes startup calls. Defer the scrypt round trip to first use.
+    _cok=false; crypto_available quick && _cok=true
+    ok "\"version\":\"$(sed -n 's/^version=//p' "$MODDIR/module.prop")\",\"abi\":\"$abi\",\"crypto_ok\":$_cok,\"crypto_code\":\"$CRYPTO_CODE\"" ;;
 
   log-prune)
     log_prune; ok '"pruned":true' ;;
@@ -1150,7 +1151,7 @@ case "$verb" in
     # An encrypted /data/adb backup seals its file index too; the tree picker needs the passphrase.
     if [ -f "$ref/index.txt.gz.age" ]; then
       [ -n "$_bipw" ] || { err ERR_CRYPTO_PASS "passphrase required"; exit 0; }
-      _ix="$(dec_mani_pw "$_bipw" "$ref/index.txt.gz.age")" || { err ERR_CRYPTO_PASS "wrong passphrase"; exit 0; }
+      dec_mani_pw "$_bipw" "$ref/index.txt.gz.age" || { err "$CRYPTO_CODE" "decryption failed"; exit 0; }; _ix="$_dpw"
       gzip -dc "$_ix" 2>/dev/null | "$JQ" -R -s -c '{ok:true,lines:(split("\n")|map(select(length>0)))}'; rm -f "$_ix"
     elif [ -f "$ref/index.txt.gz" ]; then
       gzip -dc "$ref/index.txt.gz" 2>/dev/null | "$JQ" -R -s -c '{ok:true,lines:(split("\n")|map(select(length>0)))}'
@@ -1474,7 +1475,7 @@ EOF
     # on demand, without restoring anything.
     if [ -f "$ref/manifest.full.age" ]; then
       if [ -n "$_bipw" ]; then
-        _fm="$(dec_mani_pw "$_bipw" "$ref/manifest.full.age")" || { err ERR_CRYPTO_PASS "wrong passphrase"; exit 0; }
+        dec_mani_pw "$_bipw" "$ref/manifest.full.age" || { err "$CRYPTO_CODE" "decryption failed"; exit 0; }; _fm="$_dpw"
         if [ -f "$ref/manifest.full.age.sha256" ] && [ "$(sha256sum "$_fm" | cut -d' ' -f1)" != "$(cat "$ref/manifest.full.age.sha256")" ]; then
           rm -f "$_fm"; err ERR_MANIFEST_SHA "integrity check failed"; exit 0; fi
         "$JQ" -c --argjson size "${size:-0}" --arg ref "$ref" --argjson enc true "$_bi_full" "$_fm" 2>/dev/null

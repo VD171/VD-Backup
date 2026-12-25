@@ -73,6 +73,7 @@ function helper(verb, args, raw, timeoutMs) {
           : shq(b64(raw ? String(args) : JSON.stringify(args)));
   var cmd = "sh " + MOD + "/scripts/helper.sh " + verb + " " + arg;
   return execCommand(cmd, timeoutMs).then(function (r) {
+    if (r.errno === 124 && verb === "ping") return { ok: false, crypto_ok: false, crypto_code: "ERR_CRYPTO_TIMEOUT" };
     if (r.errno === 124) return { ok: false, code: "ERR_DEST_TIMEOUT" };
     try { return JSON.parse(r.stdout); }
     catch (e) { return { ok: false, code: "ERR_PARSE", raw: r.stdout, stderr: r.stderr }; }
@@ -84,7 +85,12 @@ function errMsg(r) {
   if (code && code !== "ERR_NONE") {
     var key = "msg_err_" + String(code).replace(/^ERR_/, "").toLowerCase();
     var s = I18N.t(key);
-    if (s !== key) return s;
+    if (s !== key) {
+      if (/^ERR_CRYPTO_/.test(code) && code !== "ERR_CRYPTO_PASS" && /^op-[0-9]+-[0-9]+(-[a-z0-9]+)?$/.test(r.opid)) {
+        return s + " (" + r.opid + ")";
+      }
+      return s;
+    }
   }
   if (r && r.message) return r.message;
   return I18N.t("msg_err_generic");
@@ -2045,7 +2051,7 @@ function trackOp(opid, ctx) {
             p.failed.forEach(function (f) {
               var row = el("div", "op-failed-row");
               row.appendChild(el("span", "op-failed-pkg", f.pkg));
-              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code })));
+              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code, opid: p.opid })));
               fl.appendChild(row);
             });
             box.appendChild(fl);
@@ -3654,6 +3660,18 @@ function autoCheckUpdates() {
 }
 
 // --- boot ---------------------------------------------------------------
+function loadModuleStatus() {
+  return helper("ping", undefined, false, 6000).then(function (r) {
+    if (r && r.version) { $("#ver").textContent = r.version; if ($("#about-ver")) $("#about-ver").textContent = r.version + ", " + (r.abi || ""); }
+    var hint = $("#set-crypto-check");
+    if (hint && r && r.crypto_ok === false && /^ERR_CRYPTO_/.test(r.crypto_code)) {
+      hint.dataset.i18n = "msg_" + r.crypto_code.toLowerCase();
+      hint.textContent = errMsg({ code: r.crypto_code });
+      hint.hidden = false;
+    }
+  }).catch(function () {});
+}
+
 function boot() {
   if (I18N.primeFromCache) I18N.primeFromCache();   // paint the saved language before the async config-get (no English flash)
   // cs-dropdown.js (shell) auto-enhances every static <select data-cs> on load; re-sync the themed
@@ -3811,9 +3829,6 @@ function boot() {
       loadUsers().then(rest, rest);
     });
 
-  helper("ping").then(function (r) {
-    if (r && r.version) { $("#ver").textContent = r.version; if ($("#about-ver")) $("#about-ver").textContent = r.version + ", " + (r.abi || ""); }
-  });
-
+  loadModuleStatus();
 }
 document.addEventListener("DOMContentLoaded", boot);
