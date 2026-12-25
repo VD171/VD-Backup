@@ -1108,28 +1108,56 @@ case "$verb" in
 
   keystore-vault-apply)
     # boot step (post-fs-data): apply a staged KeyStore vault swap BEFORE keystore2 opens the db.
-    # Atomic same-fs mv; the previous keystore is moved aside (kept until the next vault restore) as an extra rollback.
+    # Atomic same-fs mv; the previous keystore (and any replaced backend dir) is moved aside (kept
+    # until the next vault restore) as an extra rollback.
     _pend="$STATE/ksvault.pending"
     [ -f "$_pend" ] || exit 0
     _new="$(cat "$_pend" 2>/dev/null)"; rm -f "$_pend"
-    { [ -n "$_new" ] && [ -d "$_new" ]; } || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged dir missing")"; [ -n "$_new" ] && rm -rf "${_new%/data/misc/keystore}" 2>/dev/null; exit 0; }
+    _sroot="${_new%/data/misc/keystore}"
+    { [ -n "$_new" ] && [ -d "$_new" ]; } || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged dir missing")"; [ -n "$_new" ] && [ "$_sroot" != "$_new" ] && rm -rf "$_sroot" 2>/dev/null; exit 0; }
     # integrity gate again at boot: never swap in a db that does not open
     if [ -f "$_new/persistent.sqlite" ] && [ -x "$SQLITE" ]; then
       [ "$("$SQLITE" "file:$_new/persistent.sqlite?immutable=1" 'PRAGMA integrity_check;' 2>/dev/null | head -1)" = ok ] \
-        || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged db failed integrity_check, not swapping")"; rm -rf "${_new%/data/misc/keystore}" 2>/dev/null; exit 0; }
+        || { audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "staged db failed integrity_check, not swapping")"; [ "$_sroot" != "$_new" ] && rm -rf "$_sroot" 2>/dev/null; exit 0; }
     fi
-    rm -rf /data/misc/.vdks_prev.* 2>/dev/null   # clear a previous boot's aside before making a new one
-    _ks=/data/misc/keystore; _aside="/data/misc/.vdks_prev.$(date -u +%s)"
+    rm -rf /data/misc/.vdks_prev.* /data/adb/.vdks_prev.* 2>/dev/null   # clear a previous boot's aside before making a new one
+    _ts="$(date -u +%s)"
+    _ks=/data/misc/keystore; _aside="/data/misc/.vdks_prev.$_ts"
     if mv "$_ks" "$_aside" 2>/dev/null; then
       if mv "$_new" "$_ks" 2>/dev/null; then
-        audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "swapped in staged keystore (previous kept at $_aside)")"
+        _ks_detail="swapped in staged keystore (previous kept at $_aside)"
+        if [ "$_sroot" != "$_new" ]; then
+          _adb_aside="/data/adb/.vdks_prev.$_ts"
+          for _rel in data/adb/teesim data/adb/tricky_store; do
+            _src="$_sroot/$_rel"; _dst="/$_rel"; _bn="${_rel##*/}"
+            [ -e "$_src" ] || continue
+            _had=0
+            if [ -e "$_dst" ]; then
+              mkdir -p "$_adb_aside" 2>/dev/null
+              if mv "$_dst" "$_adb_aside/$_bn" 2>/dev/null; then
+                _had=1
+              else
+                _ks_detail="$_ks_detail; $_rel aside FAILED, kept live"
+                continue
+              fi
+            fi
+            mkdir -p "${_dst%/*}" 2>/dev/null
+            if mv "$_src" "$_dst" 2>/dev/null; then
+              _ks_detail="$_ks_detail; restored $_rel"
+            else
+              [ "$_had" = 1 ] && mv "$_adb_aside/$_bn" "$_dst" 2>/dev/null
+              _ks_detail="$_ks_detail; $_rel swap FAILED, kept previous"
+            fi
+          done
+        fi
+        audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "$_ks_detail")"
       else
         mv "$_aside" "$_ks" 2>/dev/null; audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "swap FAILED, restored previous keystore")"
       fi
     else
       audit_line "$(printf '"op":"keystore-vault-apply","opid":"boot","detail":"%s"' "could not move current keystore aside, not swapping")"
     fi
-    rm -rf "${_new%/data/misc/keystore}" 2>/dev/null   # cleanup staging parent
+    [ "$_sroot" != "$_new" ] && rm -rf "$_sroot" 2>/dev/null   # cleanup staging parent
     exit 0 ;;
 
   adb-index)
