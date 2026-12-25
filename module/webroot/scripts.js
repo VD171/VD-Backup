@@ -1467,12 +1467,20 @@ function addDest() {
     if (r && r.removable && !CFG.encrypt_data) modalAlert(I18N.t("msg_removable_unencrypted"), I18N.t("ui_removable_title"));
   }).catch(function () { modalAlert(errMsg()); });
 }
+function rcloneStatus(r) {
+  if (!r || !r.ok) return errMsg(r);
+  if (r.listed === false) return I18N.t("ui_rc_missing");
+  if (r.count === 0) return I18N.t("ui_rc_no_backups");
+  return I18N.t("ui_rc_count", { count: r.count });
+}
 function testDest(id) {
   var d = destById(id);
   if (d && d.type === "gdrive") { setupGdrive(id); return; }
   helper("dest-test", { id: id, timeout: 20 }, false, 30000).then(function (r) {
-    modalAlert(id + ": " + ((r && r.reachable) ? I18N.t("dest_ok") : errMsg(r)));
-  });
+    var status = d && d.type === "rclone" ? rcloneStatus(r)
+               : (r && r.reachable) ? I18N.t("dest_ok") : errMsg(r);
+    modalAlert(id + ": " + status);
+  }).catch(function () { modalAlert(id + ": " + errMsg()); });
 }
 function delDest(id) {
   modalConfirmAction(I18N.t("confirm_delete", { name: id }), "", function () { return helper("dest-del", { id: id }); }).then(function (r) {
@@ -1704,36 +1712,42 @@ function openRcloneBackups() {
   var m = $("#rc-backups"), box = $("#rc-backups-list");
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
-  helper("dests-list").then(function (r) {
-    var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
+  helper("dests-list", undefined, false, 30000).then(function (r) {
+    if (!r || !r.ok || !Array.isArray(r.dests)) { box.textContent = errMsg(r); return; }
+    var rdests = r.dests.filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     if (!rdests.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_dests") + "</li>"; return; }
-    var all = [], fails = [], pending = rdests.length;
+    var all = [], notices = [], pending = rdests.length;
     rdests.forEach(function (d) {
       var verb = d.type === "gdrive" ? "gdrive-list" : d.type === "restic" ? "snapshot-list" : "rclone-list";
+      var name = d.name || d.id;
+      function failure(res) {
+        var why = d.type === "rclone" ? name + ": " + errMsg({ code: (res && res.code) || "ERR_PARSE" })
+                                    : I18N.t("ui_rc_dest_failed", { name: name });
+        notices.push({ text: why });
+      }
       // bound each probe: 20s server-side budget + a 30s client backstop, so one unreachable remote
       // can never stall the whole list (or wedge the serial exec queue behind it).
       helper(verb, { dest: d.id, timeout: 20 }, false, 30000).then(function (res) {
-        if (res && res.ok && res.backups) {
+        if (res && res.ok && Array.isArray(res.backups)) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
           all = all.concat(res.backups);
-        } else {
-          fails.push({ name: d.name || d.id, code: (res && res.code) || "ERR_DEST_AUTH" });
-        }
-      }).catch(function () { fails.push({ name: d.name || d.id, code: "ERR_DEST_AUTH" }); }).then(function () {
-        if (--pending === 0) renderRcloneBackups(box, m, all, fails);
+          if (d.type === "rclone" && !res.backups.length) notices.push({ empty: true, text: name + ": " + rcloneStatus(res) });
+        } else failure(res);
+      }).catch(failure).then(function () {
+        if (--pending === 0) renderRcloneBackups(box, m, all, notices);
       });
     });
   }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
 }
-function renderRcloneBackups(box, m, items, fails) {
+function renderRcloneBackups(box, m, items, notices) {
   box.innerHTML = "";
-  // a dest that could not be reached is surfaced as its own row, never silently folded into "no backups"
-  if (fails && fails.length) fails.forEach(function (f) {
-    var li = el("li", "row warn"); li.appendChild(el("div", "grow", I18N.t("ui_rc_dest_failed", { name: f.name })));
+  // Keep each destination's empty state or exact failure visible alongside successful listings.
+  notices.forEach(function (n) {
+    var li = el("li", n.empty ? "row muted" : "row warn"); li.appendChild(el("div", "grow", n.text));
     box.appendChild(li);
   });
   if (!items.length) {
-    if (!(fails && fails.length)) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
+    if (!notices.length) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
     return;
   }
   items.forEach(function (b) {

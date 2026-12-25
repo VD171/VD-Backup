@@ -41,6 +41,80 @@ net_ns() {   # <seconds> <cmd...>
 }
 # default probe budget (seconds); the WebUI may pass a shorter .timeout on the auto-open path
 arg_timeout() { _at="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.timeout // empty' 2>/dev/null)"; case "$_at" in ''|*[!0-9]*|0) _at=30 ;; esac; printf '%s' "$_at"; }
+
+# HTTP failures often all have rclone exit status 1. Keep stderr (which can
+# contain URLs, credentials or a server response) out of both JSON and logs.
+rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
+  case "$1" in
+    0) echo OK; return ;;
+    124|137|143) echo ERR_DEST_TIMEOUT; return ;;
+    126|127) echo ERR_DEST_TOOL; return ;;
+  esac
+  # Remove quoted targets before matching errors (paths can contain e.g. "timeout").
+  case " $(printf '%s' "$_rcerr" | sed 's/"[^"]*"//g' | tr A-Z a-z) " in
+    *" 401 "*|*unauthorized*|*"authentication failed"*) echo ERR_DEST_AUTH ;;
+    *" 403 "*|*forbidden*|*"permission denied"*|*"access denied"*) echo ERR_DEST_PERMISSION ;;
+    *" 408 "*|*" 504 "*|*timeout*|*"timed out"*|*"deadline exceeded"*) echo ERR_DEST_TIMEOUT ;;
+    *"config file"*|*"config section"*|*"find backend"*|*"unknown backend"*) echo ERR_DEST_CONFIG ;;
+    *" 400 "*|*" 405 "*|*" 409 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*|*"limit to single files"*) echo ERR_DEST_PATH ;;
+    *" 404 "*|*"directory not found"*|*"directory does not exist"*|*"path does not exist"*) echo MISSING ;;
+    *"connection refused"*|*"no such host"*|*"network is unreachable"*|*"dial tcp"*|*"no route to host"*) echo ERR_DEST_UNREACH ;;
+    *"xml syntax"*|*"invalid json"*|*"unexpected eof"*|*"metadata failed: eof"*) echo ERR_DEST_PARSE ;;
+    *"unknown flag"*|*"cannot link executable"*) echo ERR_DEST_TOOL ;;
+    *) case "$1" in 3) echo MISSING ;; *) echo ERR_DEST_LIST ;; esac ;;
+  esac
+}
+
+rclone_query() {   # <target|parent> <lsjson args...>, share one wall-clock budget
+  _rcstage="$1"; shift
+  _rcstart="$(date +%s)"; _rcleft=$((_rcdeadline - _rcstart))
+  if [ "$_rcleft" -le 0 ]; then _rccode=ERR_DEST_TIMEOUT; return; fi
+  _rcerr="$(net_ns "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
+    --contimeout 10s --timeout "${_rcleft}s" --retries 1 --low-level-retries 1 \
+    lsjson --no-modtime --no-mimetype "$@" 2>&1 >"$_rcout")"; _rcexit=$?
+  _rccode="$(rclone_list_code "$_rcexit")"
+  audit_line "\"op\":\"$verb\",\"stage\":\"$_rcstage\",\"rc\":$_rcexit,\"seconds\":$(( $(date +%s) - _rcstart )),\"code\":\"$_rccode\""
+}
+
+# Both Test and List walk the upload prefix (<remote>:<path>/vdbackup).
+# Only <package>/<version>/manifest.json matters, never recurse into app data.
+rclone_backups() {   # <destination JSON> <id> <timeout>
+  _rcbin="$BIN/rclone"
+  [ -x "$_rcbin" ] || _rcbin="$STATE/bin/rclone"
+  [ -x "$_rcbin" ] || _rcbin="$(command -v rclone 2>/dev/null)"
+  [ -x "$_rcbin" ] || { err ERR_DEST_TOOL "rclone unavailable"; return; }
+  _rcrem="$("$JQ" -r '.remote // empty' "$1")"
+  case "$_rcrem" in ''|-*|*:*|*/*) err ERR_DEST_CONFIG "invalid rclone remote"; return ;; esac
+  _rcpath="$("$JQ" -r '.path // empty' "$1")"
+  case "/$_rcpath/" in */../*) err ERR_DEST_PATH "invalid destination path"; return ;; esac
+  while [ "$_rcpath" != / ] && [ "${_rcpath%/}" != "$_rcpath" ]; do _rcpath="${_rcpath%/}"; done
+  _rcparent="$_rcrem:$_rcpath"
+  _rctarget="$_rcrem:${_rcpath:+${_rcpath%/}/}vdbackup"
+  _rcout="$(mktemp "$STAGING/rclone.XXXXXX")" || { err ERR_DEST_LIST "cannot stage listing"; return; }
+  trap 'rm -f "$_rcout"' EXIT
+  _rcdeadline=$(( $(date +%s) + $3 ))
+  _rclisted=true
+  rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rctarget"
+  if [ "$_rccode" = MISSING ]; then
+    # Only a listable parent with no vdbackup entry confirms a fresh destination.
+    # A missing parent, a file collision or a nested 404 is a path error.
+    _rclisted=false
+    rclone_query parent --include /vdbackup --include /vdbackup/ "$_rcparent"
+    [ "$_rccode" != MISSING ] || _rccode=ERR_DEST_PATH
+  fi
+  [ "$_rccode" = OK ] || { err "$_rccode" "rclone listing failed"; return; }
+  "$JQ" -ces --arg d "$2" --arg verb "$verb" --argjson listed "$_rclisted" '
+    if length != 1 or (.[0] | type) != "array" then error("invalid listing")
+    elif $listed == false and (.[0] | length) > 0 then {ok:false,code:"ERR_DEST_PATH"}
+    else
+      [.[0][] | .Path | split("/") |
+        select(length == 3 and .[0] != "" and .[1] != "" and .[2] == "manifest.json") |
+        {dest:$d, rref:(.[0]+"/"+.[1]), package:.[0], tsvc:.[1]}] as $items |
+      {ok:true, dest:$d, reachable:true, listed:$listed, empty:($items == []), count:($items | length)} +
+      (if $verb == "rclone-list" then {backups:$items} else {} end)
+    end' "$_rcout" 2>/dev/null || err ERR_DEST_PARSE "invalid rclone listing"
+}
+
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
 # A backup sent to a local destination lives at that destination, not duplicated in the internal
 # store (destination-authoritative): the user picks a local dest to keep the backup OFF
@@ -772,26 +846,11 @@ case "$verb" in
     [ -n "$_o" ] && printf '%s\n' "$_o" || err ERR_TG_LIST "could not list the Telegram channel" ;;
 
   rclone-list)
-    # list Full backups stored remote-only on an rclone destination: walk <remote>:<pfx>/<pkg>/<ts_vc>/
-    # and emit one entry per manifest.json. The WebUI merges these (tagged by dest id), like telegram.
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     id="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.dest // empty' 2>/dev/null)"
     f="$STATE/dests/$id.json"
     { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = rclone ]; } || { err ERR_DEST_NONE "no such rclone destination"; exit 0; }
-    rem="$("$JQ" -r '.remote // empty' "$f")"; dp="$("$JQ" -r '.path // empty' "$f")"; pfx="${dp:+$dp/}vdbackup"
-    _rc="$(command -v "$BIN/rclone" 2>/dev/null || command -v "$STATE/bin/rclone" 2>/dev/null || echo rclone)"
-    _lt="$(arg_timeout)"
-    _mf="$(net_ns "$_lt" "$_rc" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsf -R --files-only --include manifest.json "$rem:$pfx/" 2>/dev/null)"; _ec=$?
-    [ "$_ec" = 0 ] || { err ERR_DEST_AUTH "rclone remote unreachable"; exit 0; }   # distinguish an unreachable/timed-out remote from a reachable-but-empty one
-    printf '{"ok":true,"dest":"%s","backups":[' "$(jstr "$id")"
-    printf '%s\n' "$_mf" | { _first=1; while IFS= read -r _p; do
-      case "$_p" in */*/manifest.json) : ;; *) continue ;; esac
-      _rref="${_p%/manifest.json}"; _pkg="${_rref%%/*}"; _tsvc="${_rref#*/}"
-      case "$_tsvc" in */*) continue ;; esac
-      [ "$_first" = 1 ] || printf ','; _first=0
-      printf '{"dest":"%s","rref":"%s","package":"%s","tsvc":"%s"}' "$(jstr "$id")" "$(jstr "$_rref")" "$(jstr "$_pkg")" "$(jstr "$_tsvc")"
-    done; }
-    printf ']}\n' ;;
+    rclone_backups "$f" "$id" "$(arg_timeout)" ;;
 
   snapshot-list)
     # list restic snapshots this tool created on a restic destination: one entry per snapshot, the
@@ -1700,7 +1759,7 @@ EOF
     t="$("$JQ" -r '.type // "local"' "$f")"; _lt="$(arg_timeout)"
     case "$t" in
       local)  p="$("$JQ" -r '.path // empty' "$f")"; [ -d "${p:-$(bdir 0)}" ] && ok '"reachable":true' || err ERR_DEST_UNREACH "path not found" ;;
-      rclone) rem="$("$JQ" -r '.remote // empty' "$f")"; net_ns "$_lt" "$BIN/rclone" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsd "$rem:" >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "rclone remote unreachable" ;;
+      rclone) rclone_backups "$f" "$id" "$_lt" ;;
       restic) restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
         mkdir -p "$STATE/cache"; net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
       gdrive) cp="ru.vd171.vdbackup"; pm path "$cp" >/dev/null 2>&1 || { err ERR_COMPANION "Google Drive companion not installed"; exit 0; }
