@@ -33,11 +33,12 @@ _crypto_fail() { # stage rc fallback-code
   esac
   if [ "$CRYPTO_CODE" != ERR_CRYPTO_TIMEOUT ] && [ -n "$_cp_dir" ] && [ -s "$_cp_dir/log" ]; then
     # A loader failure often uses the same exit code as a failed exec.
+    # With a wrong ABI, execvp can fall back to sh and parse the ELF as a script.
     if grep -qiE 'cannot link executable|error (while )?loading shared librar|cannot locate symbol|linker:|dlopen failed|library .* not found|cannot open shared object file' "$_cp_dir/log"; then
       CRYPTO_CODE=ERR_CRYPTO_LINK
     elif grep -qiE 'pseudo-terminal|/dev/(ptmx|pts|tty)|openpty|controlling terminal|inappropriate ioctl for device' "$_cp_dir/log"; then
       CRYPTO_CODE=ERR_CRYPTO_PTY
-    elif grep -qiE 'exec format error|failed to (execute|run command)|cannot execute' "$_cp_dir/log"; then
+    elif grep -qiE 'exec format error|invalid ELF|bad ELF magic|syntax error|failed to (execute|run command)|cannot execute' "$_cp_dir/log"; then
       CRYPTO_CODE=ERR_CRYPTO_EXEC
     elif grep -qiE 'no space left|read-only file system|failed to (write|create)|disk quota' "$_cp_dir/log"; then
       CRYPTO_CODE=ERR_CRYPTO_WRITE

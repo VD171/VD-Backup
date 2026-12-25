@@ -36,6 +36,8 @@ case "$FAIL" in
   hungpty) exec sleep 15 ;;
   pty) echo 'script: failed to create pseudo-terminal: Permission denied' >&2; exit 1 ;;
   exec) exit 126 ;;
+  abi) echo 'Invalid ELF image for this architecture' >&2; exit 255 ;;
+  enoexec) echo 'script: 1: Syntax error: "(" unexpected' >&2; exit 2 ;;
   lib) echo 'error while loading shared libraries: private-marker' >&2; exit 127 ;;
 esac
 [ -n "$AGE_MODE" ] || exit 0
@@ -58,6 +60,8 @@ chmod +x "$bin/age"
 expect_error ERR_CRYPTO_EXEC
 chmod +x "$bin/script"
 FAIL='exec'; expect_error ERR_CRYPTO_EXEC
+FAIL=abi; expect_error ERR_CRYPTO_EXEC
+FAIL=enoexec; expect_error ERR_CRYPTO_EXEC
 FAIL='link'; expect_error ERR_CRYPTO_LINK
 FAIL=lib; expect_error ERR_CRYPTO_LINK
 FAIL=shell; expect_error ERR_CRYPTO_EXEC
