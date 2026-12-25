@@ -1377,6 +1377,7 @@ backup() {
   if [ "$MODE" = differential ]; then
     { [ "$DTYPE" = local ] && [ -z "$DPATH" ] && ! remote_only; } || { finish false ERR_DIFF_LOCAL; return; }
     use_data_age && { finish false ERR_DIFF_ENC; return; }
+    [ "${SNAR_OK:-0}" = 1 ] || { finish false ERR_DIFF_UNSUPPORTED; return; }
     for _bd in $(ls -1 "$BACKUPS/$PKG" 2>/dev/null | sort -r); do
       _bm="$BACKUPS/$PKG/$_bd/manifest.json"; [ -f "$_bm" ] || continue
       [ "$("$JQ" -r '.mode // "full"' "$_bm" 2>/dev/null)" = full ] || continue
@@ -1448,13 +1449,13 @@ backup() {
   else
     DEST="$BACKUPS/$PKG/${TS}_${VC}"; media_own "$BACKUPS"; media_own "$BACKUPS/$PKG"
   fi
-  mkdir -p "$DEST"
+  mkdir -p "$DEST" || { finish false ERR_BACKUP; return; }
   # a failed/cancelled backup left a partial DEST (and dump scratch) piling up under
   # /data, keep-local had no cleanup, remote_only cleaned only its staging. One EXIT trap drops
   # both and still runs cleanup (a batch subshell leaves cleanup to the parent); cleared on success.
   BK_FAIL="$DEST"
   trap 'rm -rf "$BK_FAIL" "$STATE/staging/dump.$OPID" 2>/dev/null; _stage_free_all; [ "${IN_BATCH:-0}" = 1 ] || cleanup' EXIT
-  IFILE="$DEST/.items.jsonl"; : > "$IFILE"
+  IFILE="$DEST/.items.jsonl"; printf '' > "$IFILE" || { finish false ERR_BACKUP; return; }
   _KS_SECRETS=0   # set when the app keeps KeyStore-wrapped secrets (see archive_dir)
 
   emit_item() { # type archive comp enc orig stored sha ctx uid gid
@@ -1500,7 +1501,7 @@ backup() {
     # A FATAL tar exit (>1, e.g. an unreadable node) yields a valid-but-short archive that the
     # readback below would pass. A sentinel captures it; a benign exit 1 (live file changed) is
     # ignored. Pairs with the readback, which catches a truncated write.
-    rm -f "$DEST/.trc"
+    rm -f "$DEST/.trc" "$DEST/.compfail"
     # Full to the local store leaves a GNU-tar snapshot per item so a later Differential can diff
     # against it. The archive stays a normal tar (plain extract restores it fully; the snapshot only
     # matters when a differential is later applied), so this never changes how a Full restores.
@@ -1509,17 +1510,23 @@ backup() {
     # straight to $DEST fails. Write it to the ns-stable staging path (/data/adb) instead and let the
     # shell move it into the backup dir afterwards.
     _snaropt=""; _snarw=""
-    if [ "$MODE" = differential ] && [ -n "$DIFF_BASE" ] && [ -f "$DIFF_BASE/${typ}.snar" ]; then
-      _snarw="$STATE/staging/snar.$OPID.$typ"; cp "$DIFF_BASE/${typ}.snar" "$_snarw" 2>/dev/null && _snaropt="--listed-incremental=$_snarw"
+    if [ "$MODE" = differential ]; then
+      _snarw="$STATE/staging/snar.$OPID.$typ"
+      [ -s "$DIFF_BASE/${typ}.snar" ] || { finish false ERR_NO_BASE; return 1; }
+      cp "$DIFF_BASE/${typ}.snar" "$_snarw" || { finish false ERR_BACKUP; return 1; }
+      _snaropt="--listed-incremental=$_snarw"
     elif [ "${MK_SNAR:-0}" = 1 ]; then
       _snarw="$STATE/staging/snar.$OPID.$typ"; _snaropt="--listed-incremental=$_snarw"
     fi
     if use_data_age; then out="$out.age"; enc=age
-      { exec_ns "$TAR" $TARC $EXCL -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" | enc_age "$out"
+      { exec_ns "$TAR" $TARC $EXCL -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } \
+        | { comp "$COMP" || echo 1 > "$DEST/.compfail"; } | enc_age "$out"
     else
       { exec_ns "$TAR" $TARC $EXCL $_snaropt -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" > "$out"
     fi
+    _write_rc=$?
     [ -f "$DEST/.trc" ] && { audit "backup tar aborted (exit $(cat "$DEST/.trc" 2>/dev/null)) $typ $PKG"; rm -f "$DEST/.trc"; finish false ERR_BACKUP_TAR; return 1; }
+    [ "$_write_rc" = 0 ] && [ ! -f "$DEST/.compfail" ] && [ -s "$out" ] || { finish false ERR_BACKUP_INCOMPLETE; return 1; }
     # completeness check: GNU tar may exit 1 on live data (file changed) which is
     # fine, so we cannot trust the pipeline rc; instead confirm the written archive
     # reads back as a complete tar (catches a truncated write: disk full, interrupt).
@@ -1532,12 +1539,16 @@ backup() {
     fi
     stored="$(stat -c %s "$out" 2>/dev/null || echo 0)"
     sha="$(sha256sum "$out" 2>/dev/null | cut -d' ' -f1)"
-    emit_item "$typ" "$(basename "$out")" "$COMP" "$enc" "$orig" "$stored" "$sha" "${ctx:-}" "$uid" "$gid"
+    [ -n "$sha" ] && emit_item "$typ" "$(basename "$out")" "$COMP" "$enc" "$orig" "$stored" "$sha" "${ctx:-}" "$uid" "$gid" \
+      || { finish false ERR_BACKUP; return 1; }
     # a Full keeps its snapshot in the backup dir (future differentials base on it); the shell moves it
     # off the ns-stable staging path. A Differential's working copy was seeded from the base and is not
     # a base itself, so it is just dropped (the diff is always taken against the Full).
-    if [ "$MODE" = full ] && [ "${MK_SNAR:-0}" = 1 ] && [ -f "$_snarw" ]; then cp "$_snarw" "$DEST/${typ}.snar" 2>/dev/null; fi
-    [ -n "$_snarw" ] && rm -f "$_snarw"
+    if [ "$MODE" = full ] && [ "${MK_SNAR:-0}" = 1 ]; then
+      [ -s "$_snarw" ] && cp "$_snarw" "$DEST/${typ}.snar" || { finish false ERR_BACKUP; return 1; }
+    fi
+    if [ -n "$_snarw" ]; then rm -f "$_snarw"; fi
+    return 0
   }
 
   # ART dexopt profiles: the app's compilation profiles (ref/<pkg> + cur/<u>/<pkg>) so a
@@ -1686,7 +1697,7 @@ backup() {
     --arg root "$ROOTSOL" \
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson epoch "$(date +%s)" \
     --arg fp "$FP" --argjson sdk "${SDK:-0}" --arg abi "$abi" --arg sel "${SEL:-unknown}" \
-    --argjson user "$U" --arg pkg "$PKG" --arg label "$LABEL" --arg icon "$ICON_B64" --arg vn "${VN:-}" --argjson vc "${VC:-0}" \
+    --argjson user "$U" --arg pkg "$PKG" --arg app_label "$LABEL" --arg icon "$ICON_B64" --arg vn "${VN:-}" --argjson vc "${VC:-0}" \
     --argjson issys "$ISSYS" --argjson ispriv "$ISPRIV" --argjson apks "$APKS" --slurpfile items "$IFILE" \
     --argjson perms "$PERMS_JSON" --argjson appops "$APPOPS_JSON" --argjson appops_uid "$APPOPS_UID_JSON" --arg ssaid "$SSAID" --arg netpolicy "$NETPOL" \
     --argjson doze "$DOZE" --argjson nl "$NLJSON" --argjson acc "$ACCJSON" \
@@ -1699,7 +1710,7 @@ backup() {
       base:(if $base=="" then null else $base end),
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel, root:$root},
       user_id:$user,
-      package:{name:$pkg, label:$label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys, isPriv:$ispriv,
+      package:{name:$pkg, label:$app_label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys, isPriv:$ispriv,
                installer:$installer, enabled:$enabled, apk:{files:$apks}},
       preserve:{selinux:true, uid_gid:true, xattr:true, caps:true, modes:true},
       permissions:{runtime:$perms, appops:$appops, appops_uid:$appops_uid, ssaid:$ssaid, netpolicy:$netpolicy,
@@ -1713,9 +1724,10 @@ backup() {
                keystore_secrets:$kssec,
                keystore_backend:(if $ksbk=="" then null else $ksbk end),
                types:[$items[].type]},
-      items:$items}' > "$DEST/manifest.json"
+      items:$items}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
   rm -f "$IFILE"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
+  _manifest_sha="$(sha256sum "$DEST/manifest.json")" && printf '%s\n' "${_manifest_sha%% *}" > "$DEST/manifest.json.sha256" \
+    || { finish false ERR_BACKUP; return; }
   media_own -R "$DEST"   # make the finished backup visible under /sdcard/VDBackup
 
   rm -f "$DUMPF"

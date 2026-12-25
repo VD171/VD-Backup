@@ -284,6 +284,7 @@ window.__I18N_EN = {
   "msg_err_dest_timeout": "The destination took too long to respond and the request timed out. Check the connection and try again.",
   "msg_err_dest_incompat": "This destination needs Snapshot (restic) mode. Pick Snapshot as the backup type, or choose a different destination.",
   "msg_err_no_base": "There is no full backup to build a differential on. Make a full local backup of this app first.",
+  "msg_err_diff_unsupported": "This version of tar does not support differential backups. Choose a full backup.",
   "msg_err_diff_local": "A differential backup can only go to the local store, since it needs its full base present on this device.",
   "msg_err_diff_enc": "A differential backup cannot be encrypted. Turn encryption off, or use Snapshot for an encrypted incremental backup.",
   "msg_err_dest_id": "The destination name is missing or invalid.",

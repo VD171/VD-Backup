@@ -714,6 +714,7 @@
   "special_import_no_calendar": "本设备上没有日历账户",
   "opt_mode_differential": "差异（已更改的文件）",
   "msg_err_no_base": "没有可用于构建差异备份的完整备份。请先为此应用创建一个完整的本地备份。",
+  "msg_err_diff_unsupported": "当前 tar 不支持差异备份。请选择完整备份。",
   "msg_err_diff_local": "差异备份只能保存到本地存储，因为它需要其完整基准存在于本设备上。",
   "msg_err_diff_enc": "差异备份无法加密。请关闭加密，或使用 Snapshot 进行加密的增量备份。"
 }
