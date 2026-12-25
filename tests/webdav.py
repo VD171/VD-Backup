@@ -63,8 +63,9 @@ def http_errors():
         finally:
             server.shutdown()
             thread.join()
-    cfg.write_text("[dav]\ntype = webdav\nurl = http://127.0.0.1:bad/\nvendor = other\n")
-    check("invalid-port", "ERR_DEST_PATH")
+    for url in ("http://127.0.0.1:bad/", "127.0.0.1:99", "http://[::1"):
+        cfg.write_text(f"[dav]\ntype = webdav\nurl = {url}\nvendor = other\n")
+        check("invalid-endpoint", "ERR_DEST_PATH")
 
 
 def loopback(rclone):
@@ -90,10 +91,11 @@ def loopback(rclone):
         check("absolute-root", (False, 0), "/")
         check("wrong-parent", "ERR_DEST_PATH", "missing")
         check("file", "ERR_DEST_PATH", "file")
+        # rclone includes the unquoted path in its file-collision error.
+        (remote / "timeout").mkdir()
+        (remote / "timeout/vdbackup").touch()
+        check("collision", "ERR_DEST_PATH", "timeout")
         folder = remote / "my phone/vdbackup"
-        folder.touch()
-        check("collision", "ERR_DEST_PATH")
-        folder.unlink()
         (remote / "empty/vdbackup").mkdir(parents=True)
         check("empty", (True, 0), "empty")
         manifest = root / "manifest.json"
@@ -145,7 +147,7 @@ case "$MODE" in
   unexec) exit 126 ;;
   auth) echo '401 Unauthorized' >&2; exit 1 ;;
   timeout) exit 124 ;;
-  stall) exec sleep 10 ;;
+  stall) trap '' TERM; exec sleep 10 ;;
   config) echo "didn't find section in config file" >&2; exit 1 ;;
   parse) echo '[bad' ;;
   partial) echo '[]'; exit 1 ;;

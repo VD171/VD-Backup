@@ -52,12 +52,15 @@ rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
   esac
   # Remove quoted targets before matching errors (paths can contain e.g. "timeout").
   case " $(printf '%s' "$_rcerr" | sed 's/"[^"]*"//g' | tr A-Z a-z) " in
+    # A file in place of a directory prints an unquoted target in this diagnostic.
+    *"limit to single files"*) echo ERR_DEST_PATH ;;
     *" 401 "*|*unauthorized*|*"authentication failed"*) echo ERR_DEST_AUTH ;;
     *" 403 "*|*forbidden*|*"permission denied"*|*"access denied"*) echo ERR_DEST_PERMISSION ;;
     *" 408 "*|*" 504 "*|*timeout*|*"timed out"*|*"deadline exceeded"*) echo ERR_DEST_TIMEOUT ;;
     *"config file"*|*"config section"*|*"find backend"*|*"unknown backend"*) echo ERR_DEST_CONFIG ;;
     *"protocol scheme"*|*"invalid url"*|*"invalid port"*|*"no host in request url"*) echo ERR_DEST_PATH ;;
-    *" 400 "*|*" 405 "*|*" 409 "*|*" 414 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*|*"limit to single files"*) echo ERR_DEST_PATH ;;
+    *"first path segment in url"*|*"missing ']' in host"*) echo ERR_DEST_PATH ;;
+    *" 400 "*|*" 405 "*|*" 409 "*|*" 414 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*) echo ERR_DEST_PATH ;;
     *" 404 "*|*"directory not found"*|*"directory does not exist"*|*"path does not exist"*) echo MISSING ;;
     *"connection refused"*|*"no such host"*|*"network is unreachable"*|*"dial tcp"*|*"no route to host"*) echo ERR_DEST_UNREACH ;;
     *"xml syntax"*|*"invalid json"*|*"unexpected eof"*|*"metadata failed: eof"*) echo ERR_DEST_PARSE ;;
@@ -72,7 +75,8 @@ rclone_query() {   # <target|parent> <lsjson args...>, share one wall-clock budg
   if [ "$_rcstage" = target ]; then _rcdeadline=$((_rcstart + _rcleft))
   else _rcleft=$((_rcdeadline - _rcstart)); fi
   if [ "$_rcleft" -le 0 ]; then _rccode=ERR_DEST_TIMEOUT; return; fi
-  _rcerr="$(net_ns "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
+  # A read-only probe must release the serial bridge even if rclone ignores TERM.
+  _rcerr="$(exec_ns timeout -s KILL "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
     --contimeout 10s --timeout "${_rcleft}s" --retries 1 --low-level-retries 1 \
     lsjson --no-modtime --no-mimetype "$@" 2>&1 >"$_rcout")"; _rcexit=$?
   _rccode="$(rclone_list_code "$_rcexit")"
