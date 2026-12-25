@@ -41,6 +41,87 @@ net_ns() {   # <seconds> <cmd...>
 }
 # default probe budget (seconds); the WebUI may pass a shorter .timeout on the auto-open path
 arg_timeout() { _at="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.timeout // empty' 2>/dev/null)"; case "$_at" in ''|*[!0-9]*|0) _at=30 ;; esac; printf '%s' "$_at"; }
+
+# HTTP failures often all have rclone exit status 1. Keep stderr (which can
+# contain URLs, credentials or a server response) out of both JSON and logs.
+rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
+  case "$1" in
+    0) echo OK; return ;;
+    124|137|143) echo ERR_DEST_TIMEOUT; return ;;
+    126|127) echo ERR_DEST_TOOL; return ;;
+  esac
+  # Remove quoted targets before matching errors (paths can contain e.g. "timeout").
+  case " $(printf '%s' "$_rcerr" | sed 's/"[^"]*"//g' | tr A-Z a-z) " in
+    # A file in place of a directory prints an unquoted target in this diagnostic.
+    *"limit to single files"*) echo ERR_DEST_PATH ;;
+    *" 401 "*|*unauthorized*|*"authentication failed"*) echo ERR_DEST_AUTH ;;
+    *" 403 "*|*forbidden*|*"permission denied"*|*"access denied"*) echo ERR_DEST_PERMISSION ;;
+    *" 408 "*|*" 504 "*|*timeout*|*"timed out"*|*"deadline exceeded"*) echo ERR_DEST_TIMEOUT ;;
+    *"config file"*|*"config section"*|*"find backend"*|*"unknown backend"*) echo ERR_DEST_CONFIG ;;
+    *"protocol scheme"*|*"invalid url"*|*"invalid port"*|*"no host in request url"*) echo ERR_DEST_PATH ;;
+    *"first path segment in url"*|*"missing ']' in host"*) echo ERR_DEST_PATH ;;
+    *" 400 "*|*" 405 "*|*" 409 "*|*" 414 "*|*"not a directory"*|*"invalid path"*|*"malformed path"*) echo ERR_DEST_PATH ;;
+    *" 404 "*|*"directory not found"*|*"directory does not exist"*|*"path does not exist"*) echo MISSING ;;
+    *"connection refused"*|*"no such host"*|*"network is unreachable"*|*"dial tcp"*|*"no route to host"*) echo ERR_DEST_UNREACH ;;
+    *"xml syntax"*|*"invalid json"*|*"unexpected eof"*|*"metadata failed: eof"*) echo ERR_DEST_PARSE ;;
+    *"unknown flag"*|*"cannot link executable"*) echo ERR_DEST_TOOL ;;
+    *) case "$1" in 3) echo MISSING ;; *) echo ERR_DEST_LIST ;; esac ;;
+  esac
+}
+
+rclone_query() {   # <target|parent> <lsjson args...>, share one wall-clock budget
+  _rcstage="$1"; shift
+  _rcstart="$(date +%s)"
+  if [ "$_rcstage" = target ]; then _rcdeadline=$((_rcstart + _rcleft))
+  else _rcleft=$((_rcdeadline - _rcstart)); fi
+  if [ "$_rcleft" -le 0 ]; then _rccode=ERR_DEST_TIMEOUT; return; fi
+  # A read-only probe must release the serial bridge even if rclone ignores TERM.
+  _rcerr="$(exec_ns timeout -s KILL "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
+    --contimeout 10s --timeout "${_rcleft}s" --retries 1 --low-level-retries 1 \
+    lsjson --no-modtime --no-mimetype "$@" 2>&1 >"$_rcout")"; _rcexit=$?
+  _rccode="$(rclone_list_code "$_rcexit")"
+  audit_line "\"op\":\"$verb\",\"stage\":\"$_rcstage\",\"rc\":$_rcexit,\"seconds\":$(( $(date +%s) - _rcstart )),\"code\":\"$_rccode\""
+}
+
+# Both Test and List walk the upload prefix (<remote>:<path>/vdbackup).
+# Only <package>/<version>/manifest.json matters, never recurse into app data.
+rclone_backups() {   # <destination JSON> <id> <timeout>
+  _rcbin="$BIN/rclone"
+  [ -x "$_rcbin" ] || _rcbin="$STATE/bin/rclone"
+  [ -x "$_rcbin" ] || _rcbin="$(command -v rclone 2>/dev/null)"
+  [ -x "$_rcbin" ] || { err ERR_DEST_TOOL "rclone unavailable"; return; }
+  _rcrem="$("$JQ" -r '.remote // empty' "$1")"
+  case "$_rcrem" in ''|-*|*:*|*/*) err ERR_DEST_CONFIG "invalid rclone remote"; return ;; esac
+  _rcpath="$("$JQ" -r '.path // empty' "$1")"
+  case "/$_rcpath/" in */../*) err ERR_DEST_PATH "invalid destination path"; return ;; esac
+  while [ "$_rcpath" != / ] && [ "${_rcpath%/}" != "$_rcpath" ]; do _rcpath="${_rcpath%/}"; done
+  _rcparent="$_rcrem:$_rcpath"
+  _rctarget="$_rcrem:${_rcpath:+${_rcpath%/}/}vdbackup"
+  _rcout="$(mktemp "$STAGING/rclone.XXXXXX")" || { err ERR_DEST_LIST "cannot stage listing"; return; }
+  trap 'rm -f "$_rcout"' EXIT
+  _rcleft="$3"
+  _rclisted=true
+  rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rctarget"
+  if [ "$_rccode" = MISSING ]; then
+    # Only a listable parent with no vdbackup entry confirms a fresh destination.
+    # A missing parent, a file collision or a nested 404 is a path error.
+    _rclisted=false
+    rclone_query parent --include /vdbackup --include /vdbackup/ "$_rcparent"
+    [ "$_rccode" != MISSING ] || _rccode=ERR_DEST_PATH
+  fi
+  [ "$_rccode" = OK ] || { err "$_rccode" "rclone listing failed"; return; }
+  "$JQ" -ces --arg d "$2" --arg verb "$verb" --argjson listed "$_rclisted" '
+    if length != 1 or (.[0] | type) != "array" then error("invalid listing")
+    elif $listed == false and (.[0] | length) > 0 then {ok:false,code:"ERR_DEST_PATH"}
+    else
+      [.[0][] | .Path | split("/") |
+        select(length == 3 and .[0] != "" and .[1] != "" and .[2] == "manifest.json") |
+        {dest:$d, rref:(.[0]+"/"+.[1]), package:.[0], tsvc:.[1]}] as $items |
+      {ok:true, dest:$d, reachable:true, listed:$listed, empty:($items == []), count:($items | length)} +
+      (if $verb == "rclone-list" then {backups:$items} else {} end)
+    end' "$_rcout" 2>/dev/null || err ERR_DEST_PARSE "invalid rclone listing"
+}
+
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
 # A backup sent to a local destination lives at that destination, not duplicated in the internal
 # store (destination-authoritative): the user picks a local dest to keep the backup OFF
@@ -120,6 +201,8 @@ secrets_init 2>/dev/null
 export RCLONE_CONFIG="$SECRETS/rclone.conf"
 [ -f "$MODDIR/etc/curl-ca.sh" ] && . "$MODDIR/etc/curl-ca.sh"
 
+. "$MODDIR/scripts/crypto.sh"
+
 # Listing fields for a backup dir. A plaintext backup exposes them in manifest.json; an
 # encrypted one keeps the real manifest sealed in manifest.full.age (passphrase) and the few
 # listing fields in a device-key stub, so the WebUI lists fast WITHOUT the passphrase while an
@@ -130,7 +213,7 @@ export RCLONE_CONFIG="$SECRETS/rclone.conf"
 backup_listing() {
   _bl_ref="$1"; _bl_m="$_bl_ref/manifest.json"
   if [ -f "$_bl_ref/manifest.full.age" ]; then
-    _bl_s="$("$BIN/age" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
+    _bl_s="$("$AGE" -d -i "$SECRETS/keys/age.key" "$_bl_ref/stub.dev.age" 2>/dev/null)"
     if [ -n "$_bl_s" ]; then
       printf '%s' "$_bl_s" | "$JQ" -c '{package:.package.name, label:(.package.label // .package.name),
         icon:(.package.icon // ""), versionName:(.package.versionName // ""), versionCode:(.package.versionCode // 0),
@@ -151,13 +234,21 @@ backup_listing() {
 # Reveal: decrypt the full manifest of an encrypted backup with the passphrase, so the info
 # panel can show the sealed details (permissions/items/device) on demand WITHOUT restoring. age reads
 # the passphrase from a controlling terminal, so it runs under a pty (`script`), like worker.sh.
-# Decrypts to a FILE (not a command substitution, which strips the trailing newline and breaks the
-# sha check against the recorded one); echoes the temp path, empty on wrong passphrase/failure.
-SCRIPTB="$(command -v "$BIN/script" 2>/dev/null || command -v script || echo script)"
-dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes its path (empty on failure)
-  _dpw="$STATE/staging/reveal.$$"; mkdir -p "$STATE/staging" 2>/dev/null
-  printf '%s\n' "$1" | AGE_BIN="$BIN/age" AGE_IN="$2" AGE_OUT="$_dpw" "$SCRIPTB" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  [ -s "$_dpw" ] && printf '%s' "$_dpw" || { rm -f "$_dpw"; return 1; }
+# Return a file in _dpw to preserve the final newline for the hash check.
+dec_mani_pw() {   # <passphrase> <age-file>
+  crypto_available || return 1
+  _dpw="$(mktemp "$STAGING/reveal.XXXXXX")" || { CRYPTO_CODE=ERR_CRYPTO_WRITE; return 1; }
+  printf '%s\n' "$1" | age_pty -d "$2" "$_dpw" 20 >/dev/null 2>&1
+  _dpw_rc=$?
+  [ "$_dpw_rc" = 0 ] && [ -s "$_dpw" ] && return 0
+  rm -f "$_dpw"
+  case "$_dpw_rc" in
+    124|137|143) CRYPTO_CODE=ERR_CRYPTO_TIMEOUT ;;
+    126|127) CRYPTO_CODE=ERR_CRYPTO_EXEC ;;
+    0) CRYPTO_CODE=ERR_CRYPTO_WRITE ;;
+    *) CRYPTO_CODE=ERR_CRYPTO_PASS ;;
+  esac
+  return 1
 }
 # Listing metadata for a special/path/adb backup dir (like backup_listing, but generic, these
 # have no app label/icon). Plaintext -> the manifest; encrypted -> the device-key stub (fast, no
@@ -165,7 +256,7 @@ dec_mani_pw() {   # <passphrase> <age-file> ; decrypts to a temp file, echoes it
 read_meta() {
   _rm="$1"
   if [ -f "$_rm/manifest.full.age" ]; then
-    _rs="$("$BIN/age" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
+    _rs="$("$AGE" -d -i "$SECRETS/keys/age.key" "$_rm/stub.dev.age" 2>/dev/null)"
     if [ -n "$_rs" ]; then printf '%s' "$_rs" | "$JQ" -c '. + {encrypted:true, locked:false}' 2>/dev/null
     else "$JQ" -c '{created_at, kind, mode} + {encrypted:true, locked:true}' "$_rm/manifest.json" 2>/dev/null; fi
   else
@@ -213,19 +304,22 @@ pct_dec() {   # <s> ; decodes %HH escapes, the rest is kept as typed
   printf '%s' "$_po$_pi"
 }
 
+. "$MODDIR/scripts/operations.sh"
+
 # --- detach a long operation (survives WebUI close) ---------------------
 detach() {               # detach <opid> <worker-verb> <b64args>
   opid="$1"; wverb="$2"; wargs="$3"
   # never spawn on an empty or garbage opid: it would write progress-.json and orphan a
   # worker the UI can never track. opids come from new_opid() (op-<epoch>-<pid>).
-  case "$opid" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  # seed a concrete progress state so the UI shows "starting" instantly instead of
-  # an empty file (the worker overwrites it with the first real phase right away).
-  printf '{"opid":"%s","percent":0,"phase":"starting","item":"","done":false}\n' "$opid" > "$LOGS/progress-$opid.json"
+  case "$opid" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  # Publish the launch marker BEFORE spawning. Only the actual worker knows
+  # its final PID, and it may already have exited by the time setsid returns.
+  printf '{"opid":"%s","percent":0,"phase":"starting","item":"","done":false}\n' "$opid" > "$LOGS/progress-$opid.json" &&
+    printf 'starting %s\n' "$(date +%s)" > "$LOGS/$opid.pid.tmp" &&
+    mv -f "$LOGS/$opid.pid.tmp" "$LOGS/$opid.pid" &&
+    printf '' > "$STATE/apply.busy" || { op_ended "$opid" ERR_WORKER_DIED >/dev/null; op_forget "$opid"; return 1; }
   setsid nohup "$MODDIR/scripts/worker.sh" "$wverb" "$opid" "$wargs" \
       >"$LOGS/$opid.out" 2>&1 </dev/null &
-  echo "$!" > "$LOGS/$opid.pid"
-  : > "$STATE/apply.busy"   # VDLU apply-busy: defer the updater's file-swap while this op runs; worker cleanup() drops it
 }
 
 # call the Drive companion synchronously (list/delete/check are quick): drive_hcmd <op> [-e k v...]
@@ -497,13 +591,9 @@ JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"   # global default; some ver
 case "$verb" in
 
   ping)
-    # crypto_ok: passphrase encryption needs the bundled `age` AND a pty helper (`script`).
-    # A stale/partial install missing `script` cannot encrypt or decrypt; surface that at
-    # load so the UI can warn before the user tries, instead of a late generic failure.
-    _cok=false
-    { [ -x "$BIN/age" ] || command -v age >/dev/null 2>&1; } \
-      && { [ -x "$BIN/script" ] || command -v script >/dev/null 2>&1; } && _cok=true
-    ok "\"version\":\"$(sed -n 's/^version=//p' "$MODDIR/module.prop")\",\"abi\":\"$abi\",\"crypto_ok\":$_cok" ;;
+    # The bridge serializes startup calls. Defer the scrypt round trip to first use.
+    _cok=false; crypto_available quick && _cok=true
+    ok "\"version\":\"$(sed -n 's/^version=//p' "$MODDIR/module.prop")\",\"abi\":\"$abi\",\"crypto_ok\":$_cok,\"crypto_code\":\"$CRYPTO_CODE\"" ;;
 
   log-prune)
     log_prune; ok '"pruned":true' ;;
@@ -737,7 +827,7 @@ case "$verb" in
 
   backup|backup-batch|restore|restore-batch|import|special-backup|special-restore|special-import|cloud-fetch|path-backup|path-restore|adb-backup|adb-restore|keystore-backup|keystore-restore|keystore-safeguard-restore|config-export|config-import|telegram-pull|rclone-pull|gdrive-pull|install-source|integrity-sweep)
     opid="$(new_opid)"
-    detach "$opid" "$verb" "$ARGS_B64"
+    detach "$opid" "$verb" "$ARGS_B64" || { err ERR_WORKER_DIED "could not start worker"; exit 0; }
     ok "\"opid\":\"$opid\"" ;;
 
   sweep-result)
@@ -763,26 +853,11 @@ case "$verb" in
     [ -n "$_o" ] && printf '%s\n' "$_o" || err ERR_TG_LIST "could not list the Telegram channel" ;;
 
   rclone-list)
-    # list Full backups stored remote-only on an rclone destination: walk <remote>:<pfx>/<pkg>/<ts_vc>/
-    # and emit one entry per manifest.json. The WebUI merges these (tagged by dest id), like telegram.
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     id="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null | "$JQ" -r '.dest // empty' 2>/dev/null)"
     f="$STATE/dests/$id.json"
     { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = rclone ]; } || { err ERR_DEST_NONE "no such rclone destination"; exit 0; }
-    rem="$("$JQ" -r '.remote // empty' "$f")"; dp="$("$JQ" -r '.path // empty' "$f")"; pfx="${dp:+$dp/}vdbackup"
-    _rc="$(command -v "$BIN/rclone" 2>/dev/null || command -v "$STATE/bin/rclone" 2>/dev/null || echo rclone)"
-    _lt="$(arg_timeout)"
-    _mf="$(net_ns "$_lt" "$_rc" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsf -R --files-only --include manifest.json "$rem:$pfx/" 2>/dev/null)"; _ec=$?
-    [ "$_ec" = 0 ] || { err ERR_DEST_AUTH "rclone remote unreachable"; exit 0; }   # distinguish an unreachable/timed-out remote from a reachable-but-empty one
-    printf '{"ok":true,"dest":"%s","backups":[' "$(jstr "$id")"
-    printf '%s\n' "$_mf" | { _first=1; while IFS= read -r _p; do
-      case "$_p" in */*/manifest.json) : ;; *) continue ;; esac
-      _rref="${_p%/manifest.json}"; _pkg="${_rref%%/*}"; _tsvc="${_rref#*/}"
-      case "$_tsvc" in */*) continue ;; esac
-      [ "$_first" = 1 ] || printf ','; _first=0
-      printf '{"dest":"%s","rref":"%s","package":"%s","tsvc":"%s"}' "$(jstr "$id")" "$(jstr "$_rref")" "$(jstr "$_pkg")" "$(jstr "$_tsvc")"
-    done; }
-    printf ']}\n' ;;
+    rclone_backups "$f" "$id" "$(arg_timeout)" ;;
 
   snapshot-list)
     # list restic snapshots this tool created on a restic destination: one entry per snapshot, the
@@ -1142,36 +1217,58 @@ case "$verb" in
     # An encrypted /data/adb backup seals its file index too; the tree picker needs the passphrase.
     if [ -f "$ref/index.txt.gz.age" ]; then
       [ -n "$_bipw" ] || { err ERR_CRYPTO_PASS "passphrase required"; exit 0; }
-      _ix="$(dec_mani_pw "$_bipw" "$ref/index.txt.gz.age")" || { err ERR_CRYPTO_PASS "wrong passphrase"; exit 0; }
+      dec_mani_pw "$_bipw" "$ref/index.txt.gz.age" || { err "$CRYPTO_CODE" "decryption failed"; exit 0; }; _ix="$_dpw"
       gzip -dc "$_ix" 2>/dev/null | "$JQ" -R -s -c '{ok:true,lines:(split("\n")|map(select(length>0)))}'; rm -f "$_ix"
     elif [ -f "$ref/index.txt.gz" ]; then
       gzip -dc "$ref/index.txt.gz" 2>/dev/null | "$JQ" -R -s -c '{ok:true,lines:(split("\n")|map(select(length>0)))}'
     else err ERR_NO_BACKUP "no index"; exit 0; fi ;;
 
-  progress)
+  progress|cancel)
     opid="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
-    case "$opid" in ''|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac   # same charset guard as detach(): opid feeds a path
+    case "$opid" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac
     f="$LOGS/progress-$opid.json"
-    if [ -s "$f" ]; then cat "$f"; else ok "\"opid\":\"$(jstr "$opid")\",\"percent\":0,\"phase\":\"starting\""; fi ;;
-
-  cancel)
-    opid="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
-    case "$opid" in ''|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac   # opid feeds a path
-    pid="$(cat "$LOGS/$opid.pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) pid="" ;; esac   # a non-numeric pid would make kill -"$pid" target a signal/arbitrary group
-    if [ -n "$pid" ]; then kill -TERM -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null; fi
-    ok "\"cancelled\":\"$(jstr "$opid")\"" ;;
+    if op_live "$opid"; then
+      if [ "$verb" = progress ]; then
+        if [ -s "$f" ]; then cat "$f"
+        else ok "\"opid\":\"$opid\",\"phase\":\"starting\",\"percent\":0,\"done\":false"; fi
+        exit 0
+      fi
+      if ! op_terminal "$f" && op_signal "$opid"; then
+        ok "\"cancelling\":true,\"opid\":\"$opid\""; exit 0
+      fi
+      if op_live "$opid" && ! op_terminal "$f"; then
+        err ERR_CANCEL_FAILED "could not signal worker"; exit 0
+      fi
+    fi
+    # SIGKILL/LMK bypass EXIT. Re-read after the liveness check to preserve
+    # any final result written while the helper was checking the process.
+    # Stream big batch results instead of passing them as one printf argument.
+    if [ "$verb" = cancel ]; then
+      status=worker_gone; op_terminal "$f" && status=already_done
+      printf '{"ok":true,"%s":true,"opid":"%s","progress":' "$status" "$opid"
+    fi
+    op_ended "$opid" ERR_WORKER_DIED
+    if [ "$verb" = cancel ]; then printf '}\n'; fi
+    op_live "$opid" || op_forget "$opid" ;;
 
   list-ops)
-    # active operations, so the UI can reattach after being reopened
     printf '{"ok":true,"ops":['
     first=1
     for p in "$LOGS"/*.pid; do
-      [ -e "$p" ] || continue
-      id="$(basename "$p" .pid)"
-      _lp="$(cat "$p" 2>/dev/null)"; case "$_lp" in ''|*[!0-9]*) : ;; *) kill -0 "$_lp" 2>/dev/null || continue ;; esac   # skip ops whose worker died (SIGKILL leaves a stale .pid) so the UI does not reattach to a dead op
+      [ -f "$p" ] || continue
+      id="${p##*/}"; id="${id%.pid}"
+      case "$id" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) continue ;; esac
+      f="$LOGS/progress-$id.json"
+      if ! op_live "$id"; then
+        op_ended "$id" ERR_WORKER_DIED >/dev/null
+        op_forget "$id"
+        continue
+      fi
+      op_terminal "$f" && continue
       [ "$first" = 1 ] || printf ','; first=0
-      printf '{"opid":"%s","progress":%s}' "$(jstr "$id")" "$(cat "$LOGS/progress-$id.json" 2>/dev/null || echo '{}')"
+      printf '{"opid":"%s","progress":' "$id"
+      if [ -s "$f" ]; then cat "$f"; else printf '{}'; fi
+      printf '}'
     done
     printf ']}\n' ;;
 
@@ -1444,7 +1541,7 @@ EOF
     # on demand, without restoring anything.
     if [ -f "$ref/manifest.full.age" ]; then
       if [ -n "$_bipw" ]; then
-        _fm="$(dec_mani_pw "$_bipw" "$ref/manifest.full.age")" || { err ERR_CRYPTO_PASS "wrong passphrase"; exit 0; }
+        dec_mani_pw "$_bipw" "$ref/manifest.full.age" || { err "$CRYPTO_CODE" "decryption failed"; exit 0; }; _fm="$_dpw"
         if [ -f "$ref/manifest.full.age.sha256" ] && [ "$(sha256sum "$_fm" | cut -d' ' -f1)" != "$(cat "$ref/manifest.full.age.sha256")" ]; then
           rm -f "$_fm"; err ERR_MANIFEST_SHA "integrity check failed"; exit 0; fi
         "$JQ" -c --argjson size "${size:-0}" --arg ref "$ref" --argjson enc true "$_bi_full" "$_fm" 2>/dev/null
@@ -1669,7 +1766,7 @@ EOF
     t="$("$JQ" -r '.type // "local"' "$f")"; _lt="$(arg_timeout)"
     case "$t" in
       local)  p="$("$JQ" -r '.path // empty' "$f")"; [ -d "${p:-$(bdir 0)}" ] && ok '"reachable":true' || err ERR_DEST_UNREACH "path not found" ;;
-      rclone) rem="$("$JQ" -r '.remote // empty' "$f")"; net_ns "$_lt" "$BIN/rclone" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout "${_lt}s" --retries 1 --low-level-retries 1 lsd "$rem:" >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "rclone remote unreachable" ;;
+      rclone) rclone_backups "$f" "$id" "$_lt" ;;
       restic) restic_repo "$("$JQ" -r '.repo // empty' "$f")"; _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
         mkdir -p "$STATE/cache"; net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" RESTIC_PASSWORD_FILE="$SECRETS/creds/$id.pass" "$_rb" -r "$RREPO" snapshots --tag vdbackup >/dev/null 2>&1 && ok '"reachable":true' || err ERR_DEST_AUTH "restic repo unreachable" ;;
       gdrive) cp="ru.vd171.vdbackup"; pm path "$cp" >/dev/null 2>&1 || { err ERR_COMPANION "Google Drive companion not installed"; exit 0; }

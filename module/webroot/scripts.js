@@ -73,6 +73,7 @@ function helper(verb, args, raw, timeoutMs) {
           : shq(b64(raw ? String(args) : JSON.stringify(args)));
   var cmd = "sh " + MOD + "/scripts/helper.sh " + verb + " " + arg;
   return execCommand(cmd, timeoutMs).then(function (r) {
+    if (r.errno === 124 && verb === "ping") return { ok: false, crypto_ok: false, crypto_code: "ERR_CRYPTO_TIMEOUT" };
     if (r.errno === 124) return { ok: false, code: "ERR_DEST_TIMEOUT" };
     try { return JSON.parse(r.stdout); }
     catch (e) { return { ok: false, code: "ERR_PARSE", raw: r.stdout, stderr: r.stderr }; }
@@ -84,7 +85,12 @@ function errMsg(r) {
   if (code && code !== "ERR_NONE") {
     var key = "msg_err_" + String(code).replace(/^ERR_/, "").toLowerCase();
     var s = I18N.t(key);
-    if (s !== key) return s;
+    if (s !== key) {
+      if (/^ERR_CRYPTO_/.test(code) && code !== "ERR_CRYPTO_PASS" && /^op-[0-9]+-[0-9]+(-[a-z0-9]+)?$/.test(r.opid)) {
+        return s + " (" + r.opid + ")";
+      }
+      return s;
+    }
   }
   if (r && r.message) return r.message;
   return I18N.t("msg_err_generic");
@@ -1461,12 +1467,20 @@ function addDest() {
     if (r && r.removable && !CFG.encrypt_data) modalAlert(I18N.t("msg_removable_unencrypted"), I18N.t("ui_removable_title"));
   }).catch(function () { modalAlert(errMsg()); });
 }
+function rcloneStatus(r) {
+  if (!r || !r.ok) return errMsg(r);
+  if (r.listed === false) return I18N.t("ui_rc_missing");
+  if (r.count === 0) return I18N.t("ui_rc_no_backups");
+  return I18N.t("ui_rc_count", { count: r.count });
+}
 function testDest(id) {
   var d = destById(id);
   if (d && d.type === "gdrive") { setupGdrive(id); return; }
   helper("dest-test", { id: id, timeout: 20 }, false, 30000).then(function (r) {
-    modalAlert(id + ": " + ((r && r.reachable) ? I18N.t("dest_ok") : errMsg(r)));
-  });
+    var status = d && d.type === "rclone" ? rcloneStatus(r)
+               : (r && r.reachable) ? I18N.t("dest_ok") : errMsg(r);
+    modalAlert(id + ": " + status);
+  }).catch(function () { modalAlert(id + ": " + errMsg()); });
 }
 function delDest(id) {
   modalConfirmAction(I18N.t("confirm_delete", { name: id }), "", function () { return helper("dest-del", { id: id }); }).then(function (r) {
@@ -1698,36 +1712,42 @@ function openRcloneBackups() {
   var m = $("#rc-backups"), box = $("#rc-backups-list");
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
-  helper("dests-list").then(function (r) {
-    var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
+  helper("dests-list", undefined, false, 30000).then(function (r) {
+    if (!r || !r.ok || !Array.isArray(r.dests)) { box.textContent = errMsg(r); return; }
+    var rdests = r.dests.filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     if (!rdests.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_dests") + "</li>"; return; }
-    var all = [], fails = [], pending = rdests.length;
+    var all = [], notices = [], pending = rdests.length;
     rdests.forEach(function (d) {
       var verb = d.type === "gdrive" ? "gdrive-list" : d.type === "restic" ? "snapshot-list" : "rclone-list";
+      var name = d.name || d.id;
+      function failure(res) {
+        var why = d.type === "rclone" ? name + ": " + errMsg({ code: (res && res.code) || "ERR_PARSE" })
+                                    : I18N.t("ui_rc_dest_failed", { name: name });
+        notices.push({ text: why });
+      }
       // bound each probe: 20s server-side budget + a 30s client backstop, so one unreachable remote
       // can never stall the whole list (or wedge the serial exec queue behind it).
       helper(verb, { dest: d.id, timeout: 20 }, false, 30000).then(function (res) {
-        if (res && res.ok && res.backups) {
+        if (res && res.ok && Array.isArray(res.backups)) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
           all = all.concat(res.backups);
-        } else {
-          fails.push({ name: d.name || d.id, code: (res && res.code) || "ERR_DEST_AUTH" });
-        }
-      }).catch(function () { fails.push({ name: d.name || d.id, code: "ERR_DEST_AUTH" }); }).then(function () {
-        if (--pending === 0) renderRcloneBackups(box, m, all, fails);
+          if (d.type === "rclone" && !res.backups.length) notices.push({ empty: true, text: name + ": " + rcloneStatus(res) });
+        } else failure(res);
+      }).catch(failure).then(function () {
+        if (--pending === 0) renderRcloneBackups(box, m, all, notices);
       });
     });
   }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
 }
-function renderRcloneBackups(box, m, items, fails) {
+function renderRcloneBackups(box, m, items, notices) {
   box.innerHTML = "";
-  // a dest that could not be reached is surfaced as its own row, never silently folded into "no backups"
-  if (fails && fails.length) fails.forEach(function (f) {
-    var li = el("li", "row warn"); li.appendChild(el("div", "grow", I18N.t("ui_rc_dest_failed", { name: f.name })));
+  // Keep each destination's empty state or exact failure visible alongside successful listings.
+  notices.forEach(function (n) {
+    var li = el("li", n.empty ? "row muted" : "row warn"); li.appendChild(el("div", "grow", n.text));
     box.appendChild(li);
   });
   if (!items.length) {
-    if (!(fails && fails.length)) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
+    if (!notices.length) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
     return;
   }
   items.forEach(function (b) {
@@ -1942,29 +1962,50 @@ function trackOp(opid, ctx) {
   // ops warn about a possibly-partial app; a reattached op (no ctx) uses the generic message.
   var isRestore = !!(ctx && (ctx.restoreRef || ctx.pathRef || ctx.specialRef));
   var cancelBtn = el("button", "btn small op-cancel", I18N.t("ui_cancel"));
+  var missing = 0, polling = false;
+  function active() { return box.parentNode && box._timer === timer; }
+  function retryCancel() {
+    if (!active()) return;
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = I18N.t("ui_cancel");
+    modalAlert(I18N.t("msg_err_cancel_failed"));
+  }
   cancelBtn.onclick = function () {
     modalConfirm(I18N.t(isRestore ? "msg_cancel_restore" : (ctx ? "msg_cancel_backup" : "msg_cancel_op"))).then(function (yes) {
-      if (!yes) return;
+      if (!yes || !active()) return;
       cancelBtn.disabled = true;
-      helper("cancel", opid, true);   // the poller below sees the op vanish and closes the card
+      helper("cancel", opid, true, 8000).then(function (r) {
+        if (!active()) return;
+        if (r && r.progress && r.progress.done) { showProgress(r.progress); return; }
+        if (!r || !r.ok || !r.cancelling) { retryCancel(); return; }
+        // TERM was sent. Only a terminal result confirms that the worker stopped.
+        cancelBtn.textContent = I18N.t("op_cancelling");
+        setTimeout(retryCancel, 10000);
+      }, retryCancel);
     });
   };
   box.appendChild(cancelBtn);
   layoutOps();
-  var missing = 0, stuck = 0;
   var timer = setInterval(function () {
-    if (!box.parentNode) { clearInterval(timer); return; }   // card was closed/cancelled: stop polling
-    helper("progress", opid, true).then(function (p) {
-      if (!p || (!p.phase && !p.done)) {   // op vanished (finished + cleaned, or never started)
-        if (++missing >= 3) { clearInterval(timer); closeCard(box); }
-        return;
-      }
+    if (!active()) { clearInterval(timer); return; }
+    if (polling) return;
+    polling = true;
+    helper("progress", opid, true, 8000).then(function (p) {
+      polling = false; showProgress(p);
+    }, function () { polling = false; showProgress(null); });
+  }, 1000);
+  box._timer = timer;
+  function showProgress(p) {
+    // Ignore late replies after a cancel response, reattach, or another poll won.
+    if (!active()) return;
+    if (p && (p.phase || p.done)) {
       missing = 0;
       fill.style.width = (p.percent || 0) + "%";
       label.textContent = I18N.t("op_phase", { phase: phaseLabel(p.phase) }) + " " + (p.percent || 0) + "%";
       updateProgSub(sub, p);
       if (p.done) {
-        clearInterval(timer);
+        clearInterval(timer); box._timer = null;
+        cancelBtn.disabled = false;
         backupsLoaded = false; loadBackupIndex();   // an op finished: refresh the Apps badge index now; the cached Backups panel reloads on its next visit
         cancelBtn.style.display = "none";
         if (!p.ok && ctx && ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") {
@@ -2024,7 +2065,7 @@ function trackOp(opid, ctx) {
             p.failed.forEach(function (f) {
               var row = el("div", "op-failed-row");
               row.appendChild(el("span", "op-failed-pkg", f.pkg));
-              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code })));
+              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code, opid: p.opid })));
               fl.appendChild(row);
             });
             box.appendChild(fl);
@@ -2047,17 +2088,16 @@ function trackOp(opid, ctx) {
           return;
         }
         if (ctx && ctx.onDone) ctx.onDone(p);
-        setTimeout(function () { closeCard(box); }, 4000);
-        return;
+        setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
       }
-      // a live op leaves "starting" within a second; if it is still stuck there
-      // with no progress, its worker died at launch; drop the stale card.
-      if (p.phase === "starting" && (p.percent || 0) === 0) {
-        if (++stuck >= 15) { clearInterval(timer); closeCard(box); }
-      } else stuck = 0;
-    }).catch(function () { if (++missing >= 3) { clearInterval(timer); closeCard(box); } });
-  }, 1000);
-  box._timer = timer;
+    } else if (++missing >= 3) {
+      // The bridge is unavailable. Don't claim that a detached job was cancelled.
+      clearInterval(timer); box._timer = null;
+      cancelBtn.style.display = "none";
+      label.textContent = I18N.t("msg_err_progress_lost");
+      setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
+    }
+  }
 }
 function reattachOps() {
   helper("list-ops").then(function (r) {
@@ -3634,6 +3674,18 @@ function autoCheckUpdates() {
 }
 
 // --- boot ---------------------------------------------------------------
+function loadModuleStatus() {
+  return helper("ping", undefined, false, 6000).then(function (r) {
+    if (r && r.version) { $("#ver").textContent = r.version; if ($("#about-ver")) $("#about-ver").textContent = r.version + ", " + (r.abi || ""); }
+    var hint = $("#set-crypto-check");
+    if (hint && r && r.crypto_ok === false && /^ERR_CRYPTO_/.test(r.crypto_code)) {
+      hint.dataset.i18n = "msg_" + r.crypto_code.toLowerCase();
+      hint.textContent = errMsg({ code: r.crypto_code });
+      hint.hidden = false;
+    }
+  }).catch(function () {});
+}
+
 function boot() {
   if (I18N.primeFromCache) I18N.primeFromCache();   // paint the saved language before the async config-get (no English flash)
   // cs-dropdown.js (shell) auto-enhances every static <select data-cs> on load; re-sync the themed
@@ -3791,9 +3843,6 @@ function boot() {
       loadUsers().then(rest, rest);
     });
 
-  helper("ping").then(function (r) {
-    if (r && r.version) { $("#ver").textContent = r.version; if ($("#about-ver")) $("#about-ver").textContent = r.version + ", " + (r.abi || ""); }
-  });
-
+  loadModuleStatus();
 }
 document.addEventListener("DOMContentLoaded", boot);
