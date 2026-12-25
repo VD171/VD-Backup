@@ -1942,29 +1942,50 @@ function trackOp(opid, ctx) {
   // ops warn about a possibly-partial app; a reattached op (no ctx) uses the generic message.
   var isRestore = !!(ctx && (ctx.restoreRef || ctx.pathRef || ctx.specialRef));
   var cancelBtn = el("button", "btn small op-cancel", I18N.t("ui_cancel"));
+  var missing = 0, polling = false;
+  function active() { return box.parentNode && box._timer === timer; }
+  function retryCancel() {
+    if (!active()) return;
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = I18N.t("ui_cancel");
+    modalAlert(I18N.t("msg_err_cancel_failed"));
+  }
   cancelBtn.onclick = function () {
     modalConfirm(I18N.t(isRestore ? "msg_cancel_restore" : (ctx ? "msg_cancel_backup" : "msg_cancel_op"))).then(function (yes) {
-      if (!yes) return;
+      if (!yes || !active()) return;
       cancelBtn.disabled = true;
-      helper("cancel", opid, true);   // the poller below sees the op vanish and closes the card
+      helper("cancel", opid, true, 8000).then(function (r) {
+        if (!active()) return;
+        if (r && r.progress && r.progress.done) { showProgress(r.progress); return; }
+        if (!r || !r.ok || !r.cancelling) { retryCancel(); return; }
+        // TERM was sent. Only a terminal result confirms that the worker stopped.
+        cancelBtn.textContent = I18N.t("op_cancelling");
+        setTimeout(retryCancel, 10000);
+      }, retryCancel);
     });
   };
   box.appendChild(cancelBtn);
   layoutOps();
-  var missing = 0, stuck = 0;
   var timer = setInterval(function () {
-    if (!box.parentNode) { clearInterval(timer); return; }   // card was closed/cancelled: stop polling
-    helper("progress", opid, true).then(function (p) {
-      if (!p || (!p.phase && !p.done)) {   // op vanished (finished + cleaned, or never started)
-        if (++missing >= 3) { clearInterval(timer); closeCard(box); }
-        return;
-      }
+    if (!active()) { clearInterval(timer); return; }
+    if (polling) return;
+    polling = true;
+    helper("progress", opid, true, 8000).then(function (p) {
+      polling = false; showProgress(p);
+    }, function () { polling = false; showProgress(null); });
+  }, 1000);
+  box._timer = timer;
+  function showProgress(p) {
+    // Ignore late replies after a cancel response, reattach, or another poll won.
+    if (!active()) return;
+    if (p && (p.phase || p.done)) {
       missing = 0;
       fill.style.width = (p.percent || 0) + "%";
       label.textContent = I18N.t("op_phase", { phase: phaseLabel(p.phase) }) + " " + (p.percent || 0) + "%";
       updateProgSub(sub, p);
       if (p.done) {
-        clearInterval(timer);
+        clearInterval(timer); box._timer = null;
+        cancelBtn.disabled = false;
         backupsLoaded = false; loadBackupIndex();   // an op finished: refresh the Apps badge index now; the cached Backups panel reloads on its next visit
         cancelBtn.style.display = "none";
         if (!p.ok && ctx && ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") {
@@ -2047,17 +2068,16 @@ function trackOp(opid, ctx) {
           return;
         }
         if (ctx && ctx.onDone) ctx.onDone(p);
-        setTimeout(function () { closeCard(box); }, 4000);
-        return;
+        setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
       }
-      // a live op leaves "starting" within a second; if it is still stuck there
-      // with no progress, its worker died at launch; drop the stale card.
-      if (p.phase === "starting" && (p.percent || 0) === 0) {
-        if (++stuck >= 15) { clearInterval(timer); closeCard(box); }
-      } else stuck = 0;
-    }).catch(function () { if (++missing >= 3) { clearInterval(timer); closeCard(box); } });
-  }, 1000);
-  box._timer = timer;
+    } else if (++missing >= 3) {
+      // The bridge is unavailable. Don't claim that a detached job was cancelled.
+      clearInterval(timer); box._timer = null;
+      cancelBtn.style.display = "none";
+      label.textContent = I18N.t("msg_err_progress_lost");
+      setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
+    }
+  }
 }
 function reattachOps() {
   helper("list-ops").then(function (r) {

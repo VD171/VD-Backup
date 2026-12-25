@@ -218,19 +218,22 @@ pct_dec() {   # <s> ; decodes %HH escapes, the rest is kept as typed
   printf '%s' "$_po$_pi"
 }
 
+. "$MODDIR/scripts/operations.sh"
+
 # --- detach a long operation (survives WebUI close) ---------------------
 detach() {               # detach <opid> <worker-verb> <b64args>
   opid="$1"; wverb="$2"; wargs="$3"
   # never spawn on an empty or garbage opid: it would write progress-.json and orphan a
   # worker the UI can never track. opids come from new_opid() (op-<epoch>-<pid>).
-  case "$opid" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  # seed a concrete progress state so the UI shows "starting" instantly instead of
-  # an empty file (the worker overwrites it with the first real phase right away).
-  printf '{"opid":"%s","percent":0,"phase":"starting","item":"","done":false}\n' "$opid" > "$LOGS/progress-$opid.json"
+  case "$opid" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  # Publish the launch marker BEFORE spawning. Only the actual worker knows
+  # its final PID, and it may already have exited by the time setsid returns.
+  printf '{"opid":"%s","percent":0,"phase":"starting","item":"","done":false}\n' "$opid" > "$LOGS/progress-$opid.json" &&
+    printf 'starting %s\n' "$(date +%s)" > "$LOGS/$opid.pid.tmp" &&
+    mv -f "$LOGS/$opid.pid.tmp" "$LOGS/$opid.pid" &&
+    printf '' > "$STATE/apply.busy" || { op_ended "$opid" ERR_WORKER_DIED >/dev/null; op_forget "$opid"; return 1; }
   setsid nohup "$MODDIR/scripts/worker.sh" "$wverb" "$opid" "$wargs" \
       >"$LOGS/$opid.out" 2>&1 </dev/null &
-  echo "$!" > "$LOGS/$opid.pid"
-  : > "$STATE/apply.busy"   # VDLU apply-busy: defer the updater's file-swap while this op runs; worker cleanup() drops it
 }
 
 # call the Drive companion synchronously (list/delete/check are quick): drive_hcmd <op> [-e k v...]
@@ -742,7 +745,7 @@ case "$verb" in
 
   backup|backup-batch|restore|restore-batch|import|special-backup|special-restore|special-import|cloud-fetch|path-backup|path-restore|adb-backup|adb-restore|keystore-backup|keystore-restore|keystore-safeguard-restore|config-export|config-import|telegram-pull|rclone-pull|gdrive-pull|install-source|integrity-sweep)
     opid="$(new_opid)"
-    detach "$opid" "$verb" "$ARGS_B64"
+    detach "$opid" "$verb" "$ARGS_B64" || { err ERR_WORKER_DIED "could not start worker"; exit 0; }
     ok "\"opid\":\"$opid\"" ;;
 
   sweep-result)
@@ -1153,30 +1156,52 @@ case "$verb" in
       gzip -dc "$ref/index.txt.gz" 2>/dev/null | "$JQ" -R -s -c '{ok:true,lines:(split("\n")|map(select(length>0)))}'
     else err ERR_NO_BACKUP "no index"; exit 0; fi ;;
 
-  progress)
+  progress|cancel)
     opid="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
-    case "$opid" in ''|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac   # same charset guard as detach(): opid feeds a path
+    case "$opid" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac
     f="$LOGS/progress-$opid.json"
-    if [ -s "$f" ]; then cat "$f"; else ok "\"opid\":\"$(jstr "$opid")\",\"percent\":0,\"phase\":\"starting\""; fi ;;
-
-  cancel)
-    opid="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
-    case "$opid" in ''|*[!A-Za-z0-9._-]*) err ERR_BAD_OPID "invalid opid"; exit 0 ;; esac   # opid feeds a path
-    pid="$(cat "$LOGS/$opid.pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) pid="" ;; esac   # a non-numeric pid would make kill -"$pid" target a signal/arbitrary group
-    if [ -n "$pid" ]; then kill -TERM -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null; fi
-    ok "\"cancelled\":\"$(jstr "$opid")\"" ;;
+    if op_live "$opid"; then
+      if [ "$verb" = progress ]; then
+        if [ -s "$f" ]; then cat "$f"
+        else ok "\"opid\":\"$opid\",\"phase\":\"starting\",\"percent\":0,\"done\":false"; fi
+        exit 0
+      fi
+      if ! op_terminal "$f" && op_signal "$opid"; then
+        ok "\"cancelling\":true,\"opid\":\"$opid\""; exit 0
+      fi
+      if op_live "$opid" && ! op_terminal "$f"; then
+        err ERR_CANCEL_FAILED "could not signal worker"; exit 0
+      fi
+    fi
+    # SIGKILL/LMK bypass EXIT. Re-read after the liveness check to preserve
+    # any final result written while the helper was checking the process.
+    # Stream big batch results instead of passing them as one printf argument.
+    if [ "$verb" = cancel ]; then
+      status=worker_gone; op_terminal "$f" && status=already_done
+      printf '{"ok":true,"%s":true,"opid":"%s","progress":' "$status" "$opid"
+    fi
+    op_ended "$opid" ERR_WORKER_DIED
+    if [ "$verb" = cancel ]; then printf '}\n'; fi
+    op_live "$opid" || op_forget "$opid" ;;
 
   list-ops)
-    # active operations, so the UI can reattach after being reopened
     printf '{"ok":true,"ops":['
     first=1
     for p in "$LOGS"/*.pid; do
-      [ -e "$p" ] || continue
-      id="$(basename "$p" .pid)"
-      _lp="$(cat "$p" 2>/dev/null)"; case "$_lp" in ''|*[!0-9]*) : ;; *) kill -0 "$_lp" 2>/dev/null || continue ;; esac   # skip ops whose worker died (SIGKILL leaves a stale .pid) so the UI does not reattach to a dead op
+      [ -f "$p" ] || continue
+      id="${p##*/}"; id="${id%.pid}"
+      case "$id" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) continue ;; esac
+      f="$LOGS/progress-$id.json"
+      if ! op_live "$id"; then
+        op_ended "$id" ERR_WORKER_DIED >/dev/null
+        op_forget "$id"
+        continue
+      fi
+      op_terminal "$f" && continue
       [ "$first" = 1 ] || printf ','; first=0
-      printf '{"opid":"%s","progress":%s}' "$(jstr "$id")" "$(cat "$LOGS/progress-$id.json" 2>/dev/null || echo '{}')"
+      printf '{"opid":"%s","progress":' "$id"
+      if [ -s "$f" ]; then cat "$f"; else printf '{}'; fi
+      printf '}'
     done
     printf ']}\n' ;;
 
