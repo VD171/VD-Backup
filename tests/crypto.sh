@@ -59,6 +59,14 @@ expect_error ERR_CRYPTO_EXEC
 chmod +x "$bin/age"
 expect_error ERR_CRYPTO_EXEC
 chmod +x "$bin/script"
+for tool in age script; do
+  mv "$bin/$tool" "$bin/$tool.saved"
+  expect_error ERR_CRYPTO_MISSING
+  : > "$bin/$tool"
+  chmod +x "$bin/$tool"
+  expect_error ERR_CRYPTO_EXEC
+  mv "$bin/$tool.saved" "$bin/$tool"
+done
 FAIL='exec'; expect_error ERR_CRYPTO_EXEC
 FAIL=abi; expect_error ERR_CRYPTO_EXEC
 FAIL=enoexec; expect_error ERR_CRYPTO_EXEC

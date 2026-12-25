@@ -53,7 +53,8 @@ _crypto_fail() { # stage rc fallback-code
 _crypto_probe() {
   for _cp_bin in "$AGE" "$SCRIPT"; do
     [ -e "$_cp_bin" ] || { _crypto_fail "${_cp_bin##*/}" 127 ERR_CRYPTO_MISSING; return 1; }
-    if [ ! -f "$_cp_bin" ] || [ ! -x "$_cp_bin" ]; then
+    # execvp may run a truncated, empty executable as a successful shell script.
+    if [ ! -f "$_cp_bin" ] || [ ! -s "$_cp_bin" ] || [ ! -x "$_cp_bin" ]; then
       _crypto_fail "${_cp_bin##*/}" 126 ERR_CRYPTO_EXEC; return 1
     fi
   done
