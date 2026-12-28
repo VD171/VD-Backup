@@ -63,9 +63,11 @@ AI アシスタントやエージェントは、ここでは後付けではな�
 ## 開発環境のセットアップ
 
 - テストにはルート化されたデバイス/エミュレータ（KernelSU、APatch、Magisk）が必要です。
-- フラッシュ可能な zip をビルド：`cd module && zip -r9 ../VD-Backup-dev.zip .` してからフラッシュします。
+- フラッシュ可能な zip をビルド：`.github/scripts/build_bin.sh`（ネイティブツール）と `dex/build.sh`
+  （フレームワークヘルパー）を一度実行し、次に `cd module && zip -r9 ../VD-Backup-dev.zip .` を実行してフラッシュします。
 - WebUI は `module/webroot/`（ルートマネージャから開きます）です。バックエンドは
-  `module/helper.sh`（ディスパッチャ）と `module/worker.sh`（デタッチエンジン）です。
+  `module/scripts/helper.sh`（ディスパッチャ）と `module/scripts/worker.sh`（デタッチエンジン）で、
+  共有コードは `module/scripts/common.sh` にあります。
 - ネイティブバイナリは `module/bin/<abi>/` にあり、CI
   （`.github/scripts/build_bin.sh`）によって生成されます。通常は手動で再ビルドしません。
 
@@ -75,7 +77,7 @@ AI アシスタントやエージェントは、ここでは後付けではな�
   プロジェクトのバナーヘッダ（既存のファイルからコピー）で始まります。例外はありません。
 - **コードとコメントは英語で。** コメントは最小限に、必要な箇所だけにします。
 - **em-dash も en-dash も使わない**。常に素のハイフン `-` を使います。
-- WebUI は **バニラ JS**（単一の `scripts.js`）です。フレームワークなし。ルートとの通信は
+- WebUI は **バニラ JS**（アプリのロジックは `scripts.js`）です。フレームワークなし。ルートとの通信は
   `helper(verb, args)` ラッパーのみを通じて行い、補間するすべての値をエスケープします。
 - 実際の機能（SELinux/uid/gid/モードの保持など）を **決して弱めない** でください。
 - 変更を伴うアクション（リストア、削除）は確認を求め、監査ログを書き込む必要があります。
@@ -99,7 +101,7 @@ AI アシスタントやエージェントは、ここでは後付けではな�
 ## 初心者向けの課題（Good first issues）
 
 `good first issue` と `help wanted` のラベルを探してください。翻訳、ドキュメント、新しい
-`rclone` 宛先プリセット、WebUI の仕上げは、どれも素晴らしい出発点です。
+`rclone` 保存先プリセット、WebUI の仕上げは、どれも素晴らしい出発点です。
 
 <!-- doc-footer -->
 

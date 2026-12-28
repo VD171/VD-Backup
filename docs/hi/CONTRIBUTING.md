@@ -63,9 +63,10 @@ AI assistants और agents यहाँ first-class योगदानकर्
 ## डेव सेटअप
 
 - टेस्ट करने के लिए आपको एक rooted device/emulator (KernelSU, APatch या Magisk) चाहिए।
-- Flashable zip बनाएं: `cd module && zip -r9 ../VD-Backup-dev.zip .` फिर इसे flash करें।
-- WebUI `module/webroot/` है (इसे root manager से खोलें)। Backend
-  `module/helper.sh` (dispatcher) और `module/worker.sh` (detached engine) है।
+- Flashable zip बनाएं: `.github/scripts/build_bin.sh` (native tools) और `dex/build.sh` (framework helper) को एक बार चलाएं, फिर `cd module && zip -r9 ../VD-Backup-dev.zip .` चलाकर इसे flash करें।
+- WebUI `module/webroot/` है (इसे root manager से खोलें)। Backend `module/scripts/helper.sh`
+  (dispatcher) और `module/scripts/worker.sh` (detached engine) है, और साझा code
+  `module/scripts/common.sh` में है।
 - Native binaries `module/bin/<abi>/` में रहते हैं और CI द्वारा produce किए जाते हैं
   (`.github/scripts/build_bin.sh`), आप आमतौर पर इन्हें हाथ से rebuild नहीं करते।
 
@@ -75,7 +76,7 @@ AI assistants और agents यहाँ first-class योगदानकर्
   header से शुरू होती है (इसे किसी भी मौजूदा फाइल से कॉपी करें)। कोई अपवाद नहीं।
 - **Code और comments अंग्रेजी में।** Comments कम से कम रखें और केवल जहाँ जरूरत हो।
 - **कोई em-dash या en-dash नहीं**, हमेशा एक plain hyphen `-` का उपयोग करें।
-- WebUI **vanilla JS** है (एक `scripts.js`), कोई frameworks नहीं। root से केवल
+- WebUI **vanilla JS** है (app logic `scripts.js` है), कोई frameworks नहीं। root से केवल
   `helper(verb, args)` wrapper के माध्यम से बात करें, और हर interpolated value को escape करें।
 - किसी real feature को **कभी कमजोर न करें** (जैसे SELinux/uid/gid/modes का संरक्षण)।
 - Mutating actions (restore, delete) को confirmation मांगनी चाहिए और एक audit log लिखना चाहिए।

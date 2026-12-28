@@ -50,21 +50,19 @@ sớm nhất có thể và ghi công bạn nếu bạn muốn.
 
 ## Ghi chú về phạm vi
 
-- Thông tin đăng nhập và cụm mật khẩu được lưu trữ ở dạng mã hóa khi nghỉ và không bao giờ được ghi dưới
-  dạng văn bản thuần. Các bản backup không bao giờ gắn với các khóa phần cứng gắn liền thiết bị (nên chúng vẫn
-  có tính di động), điều này cũng có nghĩa cụm mật khẩu là thứ bảo vệ một bản backup đã mã hóa -
-  hãy chọn một cụm mật khẩu mạnh.
-- Các thông tin xác thực đó nằm trên bộ nhớ mã hóa bằng thông tin xác thực (`/data/misc_ce`), bị khóa cho đến lần mở khóa đầu tiên sau khi khởi động lại, nên không bao giờ đọc được trước lần mở khóa đó, khác với `/data/adb`. Một bản cập nhật mô-đun chuyển các bản sao cũ sang đó vĩnh viễn (xác minh từng tệp trước khi xóa bản gốc), và chúng vẫn tồn tại qua các lần cài lại.
+- Thông tin đăng nhập và cụm mật khẩu đã lưu là các tệp chỉ root đọc được, nằm trên bộ nhớ do Android mã hóa.
+  Các bản backup không bao giờ gắn với các khóa phần cứng gắn liền thiết bị (nên chúng vẫn có tính di động),
+  điều này cũng có nghĩa cụm mật khẩu là thứ bảo vệ một bản backup đã mã hóa. Hãy chọn một cụm mật khẩu mạnh.
+- Các thông tin xác thực đó nằm trên bộ nhớ mã hóa bằng thông tin xác thực (`/data/misc_ce`), bị khóa cho đến lần mở khóa đầu tiên sau khi khởi động lại, nên không bao giờ đọc được trước lần mở khóa đó, khác với `/data/adb`. Một bản cập nhật mô-đun chuyển các bản sao cũ sang đó vĩnh viễn (xác minh từng tệp trước khi xóa bản gốc), và chúng vẫn tồn tại qua các lần cài lại. Có một ngoại lệ: thông tin đăng nhập gõ bên trong địa chỉ của một kho restic được lưu cùng đích đó dưới `/data/adb`, vì vậy hãy bảo vệ thích đáng một kho cần đến nó.
 - Một đích sao lưu cục bộ tự nó phải được mã hóa khi ở trạng thái nghỉ: chỉ cho phép bộ nhớ người dùng trong máy và rời, không bao giờ `/data/adb`, `/data/system` hay các đường dẫn khác đọc được trước lần mở khóa đầu tiên, và không bao giờ là một lần duyệt `..`. SD/USB rời hoàn toàn không được mã hóa khi nghỉ, nên bạn được cảnh báo (không bị chặn) để bật mã hóa sao lưu cho nó.
 - Ứng dụng đồng hành Google Drive tùy chọn luôn phải được ẩn bằng [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) để nó không
   làm lộ root hay bootloader đã mở khóa.
-- Việc khôi phục chạy với quyền root, nên mọi kho lưu trữ đều được kiểm tra trước khi ghi bất
-  cứ thứ gì: một bản backup có nội dung trỏ ra ngoài đích của nó (một đường dẫn tuyệt đối hoặc
-  một thành phần `..`) sẽ bị từ chối, và không tệp nào được giải nén cho đến khi toàn bộ kho
-  lưu trữ được chấp thuận.
-- Mọi tệp nhị phân và thư viện dựng sẵn đều có thể truy vết tới một nguồn thượng nguồn công khai đã ghim
-  với một SHA-256 được ghi lại, và bản kê khai được đóng gói trên thiết bị, nên tải trọng đi kèm có thể
-  được kiểm toán và tái tạo. Xem [BINARIES.md](BINARIES.md).
+- Việc khôi phục chạy với quyền root, nên mỗi kho lưu trữ đều được kiểm tra trước khi giải nén và trước khi
+  dữ liệu mà nó thay thế bị xóa: kho nào có nội dung trỏ ra ngoài đích của nó (một đường dẫn tuyệt đối hoặc
+  một thành phần `..`) sẽ bị từ chối.
+- Mọi tệp nhị phân và thư viện dựng sẵn đều có thể truy vết tới một nguồn thượng nguồn công khai, với phiên
+  bản, địa chỉ và SHA-256 chính xác được ghi lại, và bản kê khai được đóng gói trên thiết bị, nên tải trọng
+  đi kèm có thể được kiểm toán. Xem [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

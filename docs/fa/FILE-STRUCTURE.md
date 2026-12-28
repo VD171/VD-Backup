@@ -34,12 +34,16 @@
 ```
 VD-Backup/
 ├── module/                         # ماژول قابل فلش (همین ریشهٔ zip است)
-│   ├── module.prop                 # id، نام، نسخه (v1.0، v1.01...)، versionCode، نویسنده
+│   ├── module.prop                 # id، نام، نسخه (v1.29، v1.29.1...)، versionCode، نویسنده
 │   ├── customize.sh                # نصب: محافظ‌ها، مقداردهی اولیهٔ پیکربندی، تنظیم مجوزها
 │   ├── service.sh                  # قلاب بوت: منتظر بوت می‌ماند، زمان‌بند را آغاز می‌کند
+│   ├── post-fs-data.sh             # قلاب آغاز بوت: بازیابی آماده‌شدهٔ گاوصندوق KeyStore را اعمال می‌کند
 │   ├── uninstall.sh                # داده‌های کاربر را نگه می‌دارد، فقط وضعیت گذرا را حذف می‌کند
 │   ├── sepolicy.rule               # قواعد SELinux (هنوز هیچ‌کدام لازم نیست)
 │   ├── update.json                 # مانیفست به‌روزرسان درون‌برنامه‌ای
+│   ├── update-*.json               # همان مانیفست، یکی برای هر ویرایش بسته
+│   ├── vdlu/                       # موتور VDLiveUpdate، پیکربندی پیش‌فرض و بررسی‌کنندهٔ امضای آن
+│   ├── .vd/sha256-gate.sh          # بررسی یکپارچگی فایل‌های ارسال‌شده هنگام فلش
 │   ├── scripts/                    # بک‌اند shell (توزیع‌کننده + موتور جداشده)
 │   │   ├── common.sh               # SSOT بک‌اند مشترک، توسط helper + worker سورس می‌شود
 │   │   ├── helper.sh               # توزیع‌کنندهٔ فرمان‌های WebUI (فعل -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # همان WebUI
-│       ├── index.html              # layout (زبانه‌ها: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # چیدمان (زبانه‌ها: برنامه‌ها، پشتیبان‌ها، مقصدها، تنظیمات، زمان‌بندی، به‌روزرسانی‌ها، درباره)
 │       ├── ns.js                   # prime مربوط به namespace در WebUI (اول بارگذاری می‌شود)
 │       ├── boot.js                 # prime پوسته/مقیاس ضدِ FOUC در <head>
 │       ├── shell.js                # shell مشترک: پوسته، مقیاس رابط، رنگ تأکید، برچسب زبان
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # tokenهای پوستهٔ مشترک + ۳ حالت (روشن / تیره / auto) + مقیاس
 │       ├── fonts.css               # Poppins + Roboto Mono میزبانی‌شده به‌صورت محلی @font-face
 │       ├── styles.css              # سبک‌های مخصوص VDBackup (پالت + پایهٔ body از theme.css)
-│       ├── config.json             # مانیفست WebUI (عنوان، آیکون، CSP سخت‌گیرانه، بدون شبکه)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # مانیفست WebUI (عنوان، آیکون، CSP سخت‌گیرانه)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + ۲۱ فایل <code>.json دیگر
+├── companion/                      # برنامهٔ همراه اختیاری Google Drive (Gradle/Kotlin)
+├── dex/                            # کد منبع کمک‌کنندهٔ فریم‌ورک (Java) + اسکریپت ساخت
 ├── README.md + README.<code>.md    # انگلیسی + ۲۱ زبان استاندارد
 ├── CHANGELOG.md                    # فقط انگلیسی
 ├── CONTRIBUTING.md                 # نحوهٔ مشارکت
 ├── CODE_OF_CONDUCT.md              # آیین‌نامهٔ رفتار مشارکت‌کنندگان
 ├── SECURITY.md                     # سیاست امنیتی + نحوهٔ گزارش
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # اعلان‌های شخص ثالث
+├── module.yaml                     # فرادادهٔ فهرست ماژول‌ها
 ├── docs/                           # همهٔ مستندات عمومی (در ادامه گسترش یافته)
 ├── tools/screenshots/              # harness توسعه: WebUI را رندر می‌کند -> docs/screenshots (در بسته قرار نمی‌گیرد)
 └── .github/
     ├── workflows/ci.yml            # ساخت/بررسی سلامت در هر push و PR
     ├── workflows/VD-Backup.yml     # انتشار دستی (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # بررسی هفتگی: انتشار اصلاحی وقتی ابزاری همراه تغییر کرده باشد
+    ├── workflows/wiki-sync.yml     # docs/ را در ویکی بازتاب می‌دهد
     ├── workflows/refresh-release-notes.yml  # انتشار دوبارهٔ یادداشت‌های یک انتشار (bot، بدون ساخت مجدد)
-    ├── scripts/version.sh          # افزایش نسخه (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # نسخه‌های ابزارهای همراه در آخرین ساخت
+    ├── scripts/version.sh          # افزایش نسخه (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # ساخت باینری‌های ایستا برای هر ABI
+    ├── scripts/package-variants.sh # شش فایل zip انتشار را بسته‌بندی می‌کند
+    ├── scripts/gen_wiki.sh         # صفحه‌های ویکی را از docs/ می‌سازد
+    ├── scripts/provenance-check.sh # مانیفست باینری‌ها را پیش از انتشار بررسی می‌کند
+    ├── scripts/*-lint.sh           # بررسی‌هایی که CI اجرا می‌کند (دسترس‌پذیری، گردش‌کارها، آماده‌سازی)
     ├── scripts/release-notes-body.sh  # متن انتشار: changelog + بنر @Priv8_VD
     ├── ISSUE_TEMPLATE/             # قالب‌های باگ / ویژگی
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # همهٔ مستندات عمومی
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # توضیح‌های ترجمه‌شدهٔ همین درخت، برای هر زبان
 └── screenshots/<code>/             # اسکرین‌شات‌های تولیدشدهٔ WebUI، برای هر زبان
 ```
 

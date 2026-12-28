@@ -52,8 +52,9 @@ KI-Assistenten und -Agenten sind hier erstklassige Mitwirkende, kein nachträgli
 - Ein Agent kann **jeden** Inhalt und jede Aktion des Moduls headless über diese JSON-API
   verwalten, die vollständige Steuerungsfläche, Verben und Sicherheitsleitplanken stehen in
   [docs/AI-AGENTS.md](AI-AGENTS.md).
-- KI-unterstützte Patches werden zu denselben Bedingungen geprüft und akzeptiert wie alle anderen -
-  nach Korrektheit, Klarheit und den Konventionen unten, nicht danach, wer (oder was) sie geschrieben hat.
+- KI-unterstützte Patches werden zu denselben Bedingungen geprüft und akzeptiert wie alle anderen:
+  nach Korrektheit, Klarheit und den Konventionen unten, nicht danach, wer (oder was) sie
+  geschrieben hat.
 - Wenn du VDBackup von einem Agenten aus steuerst, nutze die JSON-Ausgabe von `helper.sh` als
   Vertrag, scrape nicht die WebUI.
 - Gleicher Maßstab für alle: echte Funktionen werden nie geschwächt, Geheimnisse und Gerätedaten
@@ -63,9 +64,12 @@ KI-Assistenten und -Agenten sind hier erstklassige Mitwirkende, kein nachträgli
 ## Dev-Setup
 
 - Du brauchst ein gerootetes Gerät/einen Emulator (KernelSU, APatch oder Magisk) zum Testen.
-- Baue das flashbare Zip: `cd module && zip -r9 ../VD-Backup-dev.zip .` und flashe es dann.
+- Baue das flashbare Zip: führe einmal `.github/scripts/build_bin.sh` (native Werkzeuge) und
+  `dex/build.sh` (Framework-Helfer) aus, dann `cd module && zip -r9 ../VD-Backup-dev.zip .`, und
+  flashe es.
 - Die WebUI ist `module/webroot/` (öffne sie aus dem Root-Manager). Das Backend ist
-  `module/helper.sh` (Dispatcher) und `module/worker.sh` (abgekoppelte Engine).
+  `module/scripts/helper.sh` (Dispatcher) und `module/scripts/worker.sh` (abgekoppelte Engine), mit
+  gemeinsamem Code in `module/scripts/common.sh`.
 - Native Binärdateien liegen in `module/bin/<abi>/` und werden von der CI erzeugt
   (`.github/scripts/build_bin.sh`), normalerweise baust du sie nicht von Hand neu.
 
@@ -75,8 +79,8 @@ KI-Assistenten und -Agenten sind hier erstklassige Mitwirkende, kein nachträgli
   Projekt-Banner-Header (kopiere ihn aus einer beliebigen vorhandenen Datei). Keine Ausnahmen.
 - **Code und Kommentare auf Englisch.** Halte Kommentare minimal und nur dort, wo nötig.
 - **Kein Geviert- oder Halbgeviertstrich**, verwende immer einen einfachen Bindestrich `-`.
-- Die WebUI ist **vanilla JS** (ein `scripts.js`), keine Frameworks. Sprich mit Root nur über
-  den `helper(verb, args)`-Wrapper und maskiere jeden interpolierten Wert.
+- Die WebUI ist **vanilla JS** (die App-Logik ist `scripts.js`), keine Frameworks. Sprich mit Root
+  nur über den `helper(verb, args)`-Wrapper und maskiere jeden interpolierten Wert.
 - **Schwäche nie** eine echte Funktion (z.B. Erhalt von SELinux/uid/gid/Modi).
 - Verändernde Aktionen (Restore, Delete) müssen eine Bestätigung verlangen und ein Audit-Log schreiben.
 

@@ -27,9 +27,9 @@
 
 Headless, optional, on-demand Google Drive companion for the **VDBackup** root module.
 
-> SCAFFOLD NOTICE: this project is structurally complete but has **not** been built or tested
-> in this environment. It needs a real Google Cloud OAuth client id and an on-device consent
-> test before it is production-ready. Do not treat it as shipped. No Gradle run has happened here.
+> It needs a Google Cloud OAuth client id, set at build time. The release workflow builds and
+> signs this app from source and bundles it in the module. A build without a client id installs
+> but cannot sign in, use the `rclone` Google Drive remote instead.
 
 ## What it is
 
@@ -50,13 +50,13 @@ consent Activity on first use.
 
 - The module embeds this APK and installs it with `pm install` **only** when the user explicitly
   picks the Google Drive destination. Never by default.
-- It is removed when the user disables the Google Drive destination.
-- The module stores the embedded APK's `versionCode` and **(re)installs only when embedded > installed**,
-  so a module bump does not reinstall the companion needlessly.
+- The module never uninstalls it. The user can remove it like any other app.
+- The module installs the embedded APK only when the companion is not installed yet. It does not
+  update one that is already there, so install a newer release of it by hand.
 - Alternative with no APK at all: Drive via the embedded `rclone` (see module docs). This companion is
   the native-OAuth path.
 
-## Independent versioning (owner rule, 01/11)
+## Independent versioning
 
 The companion version is **independent of the module version**. It carries its own `versionCode` /
 `versionName` in `app/build.gradle.kts` (starts at `versionCode = 1`, `versionName = "1.0"`). Do not
@@ -199,8 +199,8 @@ The signed APK (`app/build/outputs/apk/release/app-release.apk`) is what the mod
 
 - `applicationId` / namespace: `ru.vd171.vdbackup`
 - `minSdk` 26, `targetSdk` 35, `compileSdk` 35 (consistent with the module)
-- Kotlin, AndroidX, `play-services-auth` for the consent flow + `GoogleAuthUtil` for Drive tokens;
-  Drive REST over `HttpURLConnection` (no heavy Drive client library).
+- Kotlin, AndroidX, `play-services-auth` for the consent flow + `GoogleAuthUtil` for Drive tokens,
+  and Drive REST over `HttpURLConnection` (no heavy Drive client library).
 
 ## File layout
 

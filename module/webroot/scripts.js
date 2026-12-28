@@ -39,6 +39,14 @@ var DRIVE_CONSENT_CODES = ["ERR_DRIVE_CONSENT", "ERR_NO_CONSENT", "ERR_CONSENT_R
 function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
 function b64(s) { return btoa(unescape(encodeURIComponent(String(s)))); }
 
+// ksu.exec can hold the page until the command ends, so commands in a row would freeze it for their whole sum.
+// Let one frame through before each: a tap or a scroll is served in between. The timer covers a hidden page,
+// where no frame ever comes.
+function afterPaint(fn) {
+  var ran = false, go = function () { if (ran) return; ran = true; clearTimeout(t); fn(); };
+  var t = setTimeout(go, 100);
+  requestAnimationFrame(function () { setTimeout(go, 0); });
+}
 function execCommand(cmd, timeoutMs) {
   return new Promise(function (resolve, reject) {
     try {
@@ -55,12 +63,15 @@ function execCommand(cmd, timeoutMs) {
         // returns would wedge every later call (app list, icons, nav). The network verbs already
         // bound themselves server-side; this catches a truly stuck bridge. On expiry resolve with a
         // timeout result and neuter the callback so a late native fire is swallowed, not thrown.
-        if (timeoutMs > 0) tmr = setTimeout(function () {
-          if (done) return; done = true;
-          window[cb] = function () { delete window[cb]; };
-          resolve({ errno: 124, stdout: "", stderr: "timeout" });
-        }, timeoutMs);
-        ksu.exec(cmd, "{}", cb);
+        afterPaint(function () {
+          if (timeoutMs > 0) tmr = setTimeout(function () {
+            if (done) return; done = true;
+            window[cb] = function () { delete window[cb]; };
+            resolve({ errno: 124, stdout: "", stderr: "timeout" });
+          }, timeoutMs);
+          // the manager runs commands with umask 0: nothing written from here may be writable by everyone
+          try { ksu.exec("umask 022; " + cmd, "{}", cb); } catch (e) { done = true; delete window[cb]; reject(e); }
+        });
       } else reject(new Error("ksu.exec unavailable"));
     } catch (e) { reject(e); }
   });
@@ -76,6 +87,8 @@ function helper(verb, args, raw, timeoutMs) {
     if (r.errno === 124) return { ok: false, code: "ERR_DEST_TIMEOUT" };
     try { return JSON.parse(r.stdout); }
     catch (e) { return { ok: false, code: "ERR_PARSE", raw: r.stdout, stderr: r.stderr }; }
+  }, function (e) {   // a dead bridge is an answer too: callers only ever handle one failure shape
+    return { ok: false, code: "ERR_BRIDGE", stderr: String(e) };
   });
 }
 
@@ -87,12 +100,72 @@ function errMsg(r) {
     if (s !== key) return s;
   }
   if (r && r.message) return r.message;
-  return I18N.t("msg_err_generic");
+  // a code with no text of its own is still named, so a report can say which one it was
+  return I18N.t("msg_err_generic") + ((code && code !== "ERR_NONE") ? " (" + code + ")" : "");
 }
 
 // --- UI helpers ---------------------------------------------------------
 function $(sel, root) { return (root || document).querySelector(sel); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+// set a <select> from code: keeps the themed trigger in step, and keeps a stored value the list does not offer
+function setSel(sel, value) {
+  if (!sel) return;
+  value = String(value == null ? "" : value);
+  if (value && !Array.prototype.some.call(sel.options, function (o) { return o.value === value; })) {
+    var o = el("option", null, value); o.value = value; sel.appendChild(o);
+  }
+  sel.value = value;
+  if (typeof csSync === "function") csSync(sel);
+}
+// say why a dialog refused, where the user can see it: the message may sit far above the button just pressed
+function dialogErr(box, msg) { box.textContent = msg; if (msg && box.scrollIntoView) box.scrollIntoView({ block: "center" }); }
+// a list that could not be read must say so, never pass for an empty one
+function listFail(ul, r) {
+  if (!ul) return;
+  var row = el(ul.tagName === "UL" ? "li" : "div", "muted list-fail", errMsg(r));
+  row._fail = r;   // kept so a language change can translate the message
+  ul.innerHTML = ""; ul.appendChild(row);
+}
+// a short status that can stay on screen: a string is an i18n key, an object a failed reply, null means "not known yet".
+// Either way a language change translates it.
+function setState(e, v) {
+  if (!e) return;
+  var key = typeof v === "string";
+  if (key) e.setAttribute("data-i18n", v); else e.removeAttribute("data-i18n");
+  e.classList.toggle("list-fail", !key && v !== null);
+  e._fail = key ? null : v;
+  e.textContent = key ? I18N.t(v) : (v === null ? "-" : errMsg(v));
+}
+// a failed read is an error, never "not set"
+function passState(e, r, field) { setState(e, r && r.ok ? (r[field] ? "settings_gpass_set" : "settings_gpass_unset") : (r || {})); }
+function listFailed(ul) { return !!(ul && ul.querySelector(".list-fail")); }
+// make a row's text area reachable and operable from the keyboard (touch keeps the whole row)
+function rowAction(li, grow, fn) {
+  li.classList.add("tappable"); li.onclick = fn;
+  grow.tabIndex = 0; grow.setAttribute("role", "button");
+  grow.onkeydown = function (e) {
+    if (e.target !== grow || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault(); fn(e);
+  };
+}
+// A passphrase that protects a NEW backup is typed twice: a typo would make it impossible to open. The second
+// field follows the first one (shown, hidden and cleared with it); wanted() says whether this use creates one.
+function passTwice(input, wanted) {
+  var two = el("input"); two.type = "password"; two.id = input.id + "2"; two.autocomplete = "new-password"; two.spellcheck = false;
+  two.setAttribute("autocapitalize", "off"); two.setAttribute("data-i18n-ph", "settings_pass_confirm_ph"); two.placeholder = I18N.t("settings_pass_confirm_ph");
+  two.setAttribute("aria-label", two.placeholder);
+  input.parentNode.insertBefore(two, input.nextSibling);
+  input._two = two; input._wanted = wanted;
+  two.onkeydown = function (e) { if (input.onkeydown) input.onkeydown(e); };   // Enter works from either field
+  var sync = function () { two.hidden = input.hidden || !wanted(); two.value = ""; };
+  new MutationObserver(sync).observe(input, { attributes: true, attributeFilter: ["hidden"] });
+  input._syncTwo = sync; sync();
+}
+function passMatches(input) {   // false = told the user, stay in the dialog
+  var two = input._two;
+  if (!two || input.hidden || !input._wanted() || two.value === input.value) return true;
+  showToast(I18N.t("settings_pass_mismatch")); two.focus(); return false;
+}
 function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
 // pill badge on the semantic status scale (ok/info/warn/err, or accent when none)
@@ -184,13 +257,14 @@ function loadVdluI18n(lang) {
     document.head.appendChild(s);
   });
 }
+var _vdluInit = false;
 function initVdlu() {
   if (_vdluReady || !window.VDLU) return;
   _vdluReady = true;
   loadVdluI18n(currentUiLang()).then(function (dict) {
     var opts = { exec: vdluExec, moduleDir: MOD, vdluDir: VDLU_STATE_DIR, modid: "vdbackup", module: "VDBackup" };
     if (dict) opts.i18n = dict;
-    VDLU.init(opts);
+    VDLU.init(opts); _vdluInit = true;
     VDLU.onWebUIOpen().catch(function () {});
   });
 }
@@ -206,7 +280,7 @@ function switchTab(name) {
   document.querySelectorAll(".panel").forEach(function (p) { p.classList.toggle("active", p.id === name); });
   if (name === "apps") { loadOverview(); loadBackupIndex(); }
   if (name === "backups") ensureBackups();
-  if (name === "dests") loadDests();
+  if (name === "dests") { loadDests(); recoverPendingAuth(); }
   if (name === "settings") loadSettings();
   if (name === "schedule") loadSchedule();
   if (name === "updates") openUpdatesPanel();
@@ -231,6 +305,57 @@ function openModalEl() {
   }
   return top;
 }
+// Each dialog's own way out. Back and Esc press it, so handlers run, passwords are cleared and the promise
+// behind the dialog settles, exactly as if the user had tapped it.
+var MODAL_EXIT = {
+  "pw-modal": "pw-cancel", "msg-modal": "msg-cancel", "info-modal": "info-close", "cfg-import-modal": "cfg-import-close",
+  "appbk-modal": "appbk-close", "backup-modal": "backup-cancel", "appitems-modal": "appitems-cancel",
+  "sysmount-modal": "sysmount-cancel", "mount-hide-modal": "mount-hide-dismiss", "is-modal": "is-cancel",
+  "dir-modal": "dir-cancel", "prov-modal": "prov-close", "special-modal": "special-cancel", "pathbk-modal": "pb-cancel",
+  "adb-modal": "adb-cancel", "tg-login": "tg-cancel", "tg-backups": "tg-backups-close", "rc-backups": "rc-backups-close"
+};
+function dismissModal(m) {
+  var b = document.getElementById(MODAL_EXIT[m.id] || "");
+  if (b && b.style.display === "none") b = $("#msg-ok");   // a plain alert only has OK
+  if (!b) { m.hidden = true; return; }
+  if (!b.disabled) b.click();                              // disabled = an action is running: stay open
+}
+function modalFocusables(m) {
+  return Array.prototype.filter.call(m.querySelectorAll("button, input, select, textarea, a[href], [tabindex]"), function (e) {
+    return !e.disabled && e.tabIndex >= 0 && e.getClientRects().length > 0;
+  });
+}
+// Esc closes the top dialog, Tab stays inside it, and focus goes in when it opens and back out when it closes.
+function setupDialogs() {
+  var back = [];
+  document.addEventListener("keydown", function (e) {
+    var m = openModalEl(); if (!m) return;
+    if (e.key === "Escape") { e.preventDefault(); dismissModal(m); return; }
+    if (e.key !== "Tab" || (e.target.closest && e.target.closest(".cs-panel"))) return;
+    var f = modalFocusables(m); if (!f.length) return;
+    var first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (!m.contains(cur)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && (cur === first || cur === m.firstElementChild)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+  });
+  document.querySelectorAll(".modal").forEach(function (m) {
+    var card = m.querySelector(".modal-card"); if (card) card.tabIndex = -1;
+    var open = !m.hidden;
+    new MutationObserver(function () {
+      if (open === !m.hidden) return;
+      open = !m.hidden;
+      if (open) {
+        if (!m.contains(document.activeElement)) { back.push({ m: m, el: document.activeElement }); if (card) card.focus(); }
+        return;
+      }
+      for (var i = back.length - 1; i >= 0; i--) if (back[i].m === m) {
+        var to = back.splice(i, 1)[0].el;
+        if (to && to.isConnected && to !== document.body && to.getClientRects().length) to.focus();
+        break;
+      }
+    }).observe(m, { attributes: true, attributeFilter: ["hidden"] });
+  });
+}
 function navTab(name) {   // forward tab navigation (nav bar + swipe)
   if (!name || name === curTabId()) return;
   _tabStack.push(name);
@@ -240,7 +365,7 @@ function setupBackNav() {
   history.pushState({ vdb: 1 }, "");   // sentinel
   window.addEventListener("popstate", function () {
     var m = openModalEl();
-    if (m) { m.hidden = true; history.pushState({ vdb: 1 }, ""); return; }   // close dialog, re-arm
+    if (m) { dismissModal(m); history.pushState({ vdb: 1 }, ""); return; }   // close dialog, re-arm
     if (_tabStack.length > 1) {
       _tabStack.pop();
       switchTab(_tabStack[_tabStack.length - 1]);                            // previous tab
@@ -256,9 +381,11 @@ var USERS = [];
 var activeUser = 0;
 function loadUsers() {   // returns a promise that settles once the app list request has
   return helper("list-users").then(function (r) {
-    USERS = (r && r.users) ? r.users : [];
+    // no answer is not "one user": keep who was active instead of quietly moving to the owner's apps
+    var known = !!(r && r.users && r.users.length);
+    if (known) USERS = r.users;
     var sel = $("#user-sel"), field = $("#user-field");
-    if (sel) {
+    if (sel && known) {
       sel.innerHTML = "";
       USERS.forEach(function (u) {
         var o = document.createElement("option");
@@ -286,6 +413,14 @@ function setIcon(ic, b64) {
   ic.style.backgroundSize = "cover"; ic.textContent = "";
 }
 function iconKey(pkg, vc) { return "vdb_ic:" + pkg + ":" + vc; }
+// store an icon; when the quota is full drop every cached icon and try once more (they are fetched again on demand)
+function putIcon(key, val) {
+  try { localStorage.setItem(key, val); return; } catch (e) {}
+  try {
+    for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (/^vdb_b?ic:/.test(k || "")) localStorage.removeItem(k); }
+    localStorage.setItem(key, val);
+  } catch (e) {}
+}
 function cacheIcon(pkg, vc, b64) {
   try {
     var prefix = "vdb_ic:" + pkg + ":", key = prefix + vc;
@@ -293,7 +428,7 @@ function cacheIcon(pkg, vc, b64) {
       var k = localStorage.key(i);
       if (k && k.indexOf(prefix) === 0 && k !== key) localStorage.removeItem(k);
     }
-    localStorage.setItem(key, b64);
+    putIcon(key, b64);
   } catch (e) {}
 }
 // Icon loading is batched: many icons render in ONE helper call (one app_process)
@@ -328,16 +463,19 @@ var selected = {};   // package -> {package,label} while in select mode
 function appFilter() { var e = $("#app-filter"); return e ? e.value : "user"; }
 function appSort() { var e = $("#app-sort"); return e ? e.value : "name"; }
 function appBackupFilter() { var e = $("#app-backup-filter"); return e ? e.value : "any"; }
-function visibleApps(filter, ignoreTag) {
+// pick: for the pickers, which ignore the Apps tab filters. { blocked: true } also lists excluded apps, and
+// keep(pkg) always lists an app that already carries a setting, so a choice can never hide from its own editor.
+function visibleApps(filter, ignoreTag, pick) {
   var q = (filter || "").toLowerCase(), f = appFilter();
   var list = APPS.filter(function (a) {
+    if (pick && pick.keep && pick.keep(a.package)) return true;
     if (f === "user" && a.system) return false;
     if (f === "system" && !a.system) return false;
     // apps excluded from auto/scheduled backups are hidden from the manual list too, unless
     // "show excluded" is on (so a one-off manual backup of an excluded app is still possible).
-    if (isBlocked(a.package) && !($("#app-show-excluded") && $("#app-show-excluded").checked)) return false;
+    if (!(pick && pick.blocked) && isBlocked(a.package) && !($("#app-show-excluded") && $("#app-show-excluded").checked)) return false;
     if (!ignoreTag && tagFilters.length && !appTags(a.package).some(function (t) { return tagFilters.indexOf(t) >= 0; })) return false;
-    var _bf = appBackupFilter();
+    var _bf = pick ? "any" : appBackupFilter();
     if (_bf !== "any") {
       var _bv = backupIndex[a.package], _has = _bv != null;
       if (_bf === "none" && _has) return false;
@@ -353,10 +491,13 @@ function visibleApps(filter, ignoreTag) {
   });
   return list;
 }
+var _appsReady = false;   // until the first list arrives, "loading" stays up instead of an empty page
 function renderApps(filter) {
-  var ul = $("#applist"); ul.innerHTML = "";
+  if (!_appsReady) return;
+  var ul = $("#applist");
+  if (iconObserver) Array.prototype.forEach.call(ul.querySelectorAll(".app-ic"), function (ic) { iconObserver.unobserve(ic); });   // drop only THIS list's rows, not other lists' pending icons
+  ul.innerHTML = "";
   _iconQ = [];   // drop icon requests for the previous (now-removed) rows
-  if (iconObserver) iconObserver.disconnect();   // drop the now-detached rows before re-observing
   visibleApps(filter).forEach(function (a) {
     var li = el("li", "row");
     var ic = el("div", "app-ic", (a.label || a.package).charAt(0).toUpperCase());
@@ -390,8 +531,7 @@ function renderApps(filter) {
       var btn = el("button", "btn go small", I18N.t("backup"));
       btn.onclick = function (e) { e.stopPropagation(); startBackup(a.package, a.label); };
       li.appendChild(ic); li.appendChild(grow); li.appendChild(btn);
-      li.classList.add("tappable");
-      li.onclick = function () { openAppBackups(a.package, a.label || a.package); };
+      rowAction(li, grow, function () { openAppBackups(a.package, a.label || a.package); });
     }
     ul.appendChild(li);
     if (iconObserver) iconObserver.observe(ic); else loadIcon(ic);
@@ -418,12 +558,16 @@ function setSelectMode(on) {
   updateSelCount();
   renderApps($("#search").value);
 }
+var _appsSeq = 0;
 function loadApps() {
+  var seq = ++_appsSeq;   // a user switch mid-load must not paint the previous user's apps
   $("#applist").innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
   return helper("list-apps", { user: activeUser }).then(function (r) {
+    if (seq !== _appsSeq) return;
     APPS = (r && r.apps) ? r.apps : [];
     buildTagChips();
-    renderApps($("#search").value);
+    _appsReady = !!(r && r.apps);
+    if (_appsReady) renderApps($("#search").value); else listFail($("#applist"), r);
     buildBlockPicker();   // keep the Settings "Excluded apps" picker in sync with APPS
     buildAppItemsPicker(); // and the "Per-app items and tags" picker
   });
@@ -451,7 +595,9 @@ function rebuildBackupIndex() {
 // names only, so the badge/filter work without the full (slow) list-backups. The Backups tab
 // still loads the full list and rebuildBackupIndex() recomputes the same map from it.
 function loadBackupIndex() {
-  return helper("backup-index", { user: activeUser }).then(function (r) {
+  var u = activeUser;
+  return helper("backup-index", { user: u }).then(function (r) {
+    if (u !== activeUser) return;   // the user was switched meanwhile: this answer is about the other one
     if (r && r.index) { backupIndex = r.index; if (curTabId() === "apps") renderApps($("#search") ? $("#search").value : ""); }
   }).catch(function () {});
 }
@@ -469,6 +615,11 @@ function bkMatch(b, q) {
     || ((b.package || "").toLowerCase().indexOf(q) >= 0)
     || ((b.tags || []).some(function (t) { return (t || "").toLowerCase().indexOf(q) >= 0; }));
 }
+// what the list shows right now: every bulk action works on this, never on rows the search is hiding
+function shownBackups() {
+  var q = (bkQuery || "").toLowerCase().trim();
+  return q ? BACKUPS.filter(function (b) { return bkMatch(b, q); }) : BACKUPS;
+}
 var _bkIcons = [];
 function renderBackups(list) {
   var ul = $("#backuplist"); ul.innerHTML = "";
@@ -478,14 +629,13 @@ function renderBackups(list) {
   rebuildBackupIndex();
   // a backup just appeared or vanished: refresh the Apps badges/filter if that tab is showing.
   if (curTabId() === "apps") renderApps($("#search") ? $("#search").value : "");
-  var q = (bkQuery || "").toLowerCase().trim();
-  var shown = q ? BACKUPS.filter(function (b) { return bkMatch(b, q); }) : BACKUPS;
+  var shown = shownBackups();
   // the empty message means "no backups", never "no search matches": hide it while the user has
   // backups but the filter just hides them (the search box itself shows what is going on).
   $("#backups-empty").style.display = BACKUPS.length ? "none" : "";
   if (BACKUPS.length) showSusfsNotice(); else { var sb = $("#susfs-notice"); if (sb) sb.hidden = true; }
   shown.forEach(function (b) {
-    var li = el("li", "row tappable");
+    var li = el("li", "row");
     var ic = el("div", "app-ic", (b.note || b.label || b.package).charAt(0).toUpperCase());
     var grow = el("div", "grow");
     grow.appendChild(el("div", "name", b.note || b.label || b.package));
@@ -496,7 +646,7 @@ function renderBackups(list) {
       var cb = el("input", "selbox"); cb.type = "checkbox"; cb.checked = !!bkSelected[b.ref];
       cb.onclick = function (e) { e.stopPropagation(); toggleBkSel(b, cb.checked); li.classList.toggle("sel", cb.checked); };
       li.appendChild(cb); li.appendChild(ic); li.appendChild(grow);
-      if (bkSelected[b.ref]) li.classList.add("sel");
+      li.classList.add("tappable"); if (bkSelected[b.ref]) li.classList.add("sel");
       li.onclick = function () { cb.checked = !cb.checked; toggleBkSel(b, cb.checked); li.classList.toggle("sel", cb.checked); };
     } else if (bkSelectMode) {
       // A Mirror restores by dest+package, not by ref, so it is not part of the ref-list batch.
@@ -505,7 +655,7 @@ function renderBackups(list) {
       var btn = el("button", "btn go", I18N.t("restore"));
       btn.onclick = function (e) { e.stopPropagation(); startRestore(b.ref, b.package, b.items, b.mode, b.dest); };
       li.appendChild(ic); li.appendChild(grow); li.appendChild(btn);
-      li.onclick = function () { openBackupInfo(b); };
+      rowAction(li, grow, function () { openBackupInfo(b); });
     }
     ul.appendChild(li);
     // icon comes from the manifest, not the live app; loaded lazily on scroll, like app icons
@@ -533,7 +683,16 @@ function setBkSelectMode(on) {
 }
 // batch restore: one options modal (applies to all), then restore each in turn.
 function startBatchRestore() {
-  var refs = Object.keys(bkSelected); if (!refs.length) return;
+  // One backup per app, the newest: restoring several of the same app would overwrite it once each and leave
+  // whichever happened to be ticked last.
+  var newest = {}, when = {}, total = Object.keys(bkSelected);
+  BACKUPS.forEach(function (b) { when[b.ref] = new Date(b.created_at || 0).getTime() || 0; });
+  total.forEach(function (ref) {
+    var pkg = bkSelected[ref].package, cur = newest[pkg];
+    if (!cur || (when[ref] || 0) > (when[cur] || 0)) newest[pkg] = ref;
+  });
+  var refs = Object.keys(newest).map(function (p) { return newest[p]; }), older = total.length - refs.length;
+  if (!refs.length) return;
   // per-app SSAID list for the batch modal: one toggle per app being restored (off by default)
   var ssaidApps = refs.map(function (ref) {
     var b = (BACKUPS || []).filter(function (x) { return x.ref === ref; })[0];
@@ -550,31 +709,37 @@ function startBatchRestore() {
   openOpModal({ batchPassword: true, overwriteAck: true, allowTest: true, allowSpoof: true,
                 ssaidApps: ssaidApps, items: batchItems,
                 titleKey: "restore", confirmKey: "restore",
-                msg: I18N.t("confirm_restore_n", { n: refs.length }) }).then(function (res) {
+                msg: I18N.t("confirm_restore_n", { n: refs.length }) + (older ? " " + I18N.t("msg_restore_older", { n: older }) : "") }).then(function (res) {
     if (res == null) return;
     setBkSelectMode(false);
     // ONE detached op restores the whole list server-side (survives the WebUI closing).
-    var args = { refs: refs, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof };
+    var args = { refs: refs, user: activeUser, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof };
     // batch passes the ticked packages as ssaid_pkgs (per-app); single restore still uses .ssaid
     if (res.ssaid_pkgs) args.ssaid_pkgs = res.ssaid_pkgs; else args.ssaid = res.ssaid;
     if (res.batch_password) args.batch_password = res.batch_password;   // shared password for apps whose default fails
     if (res.items && res.items.length) args.items = res.items;   // restrict every app's restore to the picked item types
-    var run = function () { helper("restore-batch", args).then(function (r) { if (r && r.opid) trackOp(r.opid, { batch: true, retry: run }); else modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); };
-    run();
+    startOp("restore-batch", args, { batch: true, kind: "restore" });
   });
 }
 // batch delete: one confirm, then delete each selected backup and reload the list.
 function startBatchDelete() {
   var refs = Object.keys(bkSelected); if (!refs.length) return;
-  var size = 0;
-  (BACKUPS || []).forEach(function (b) { if (bkSelected[b.ref]) size += b.size || 0; });
+  var size = 0, diffs = {}, started = false;
+  (BACKUPS || []).forEach(function (b) { if (bkSelected[b.ref]) size += b.size || 0; if (b.mode === "differential") diffs[b.ref] = true; });
+  refs.sort(function (a, b) { return (diffs[b] ? 1 : 0) - (diffs[a] ? 1 : 0); });   // differentials first, or the full one they need is still in use
   modalConfirmAction(I18N.t(size ? "confirm_delete_n_size" : "confirm_delete_n", { n: refs.length, size: fmtSize(size) }), I18N.t("delete"), function () {
-    return Promise.all(refs.map(function (ref) {
-      return helper("delete-backup", { ref: ref }).then(function (r) { if (r && r.ok) clearBackupIconCache(ref); return r; });
-    }));
-  }).then(function (r) {
-    if (r === null) return;
+    // one after the other: the order above only holds if a differential is gone before its full one is asked for
+    var out = []; started = true;
+    return refs.reduce(function (p, ref) {
+      return p.then(function () { return helper("delete-backup", { ref: ref }); })
+        .then(function (r) { if (r && r.ok) clearBackupIconCache(ref); out.push(r); });
+    }, Promise.resolve()).then(function () { return out; });
+  }).then(function (rs) {
+    if (rs === null) { if (started) loadBackups(); return; }   // left while it was running: show what is really there
+    var bad = [];
+    (rs || []).forEach(function (r, i) { if (!r || !r.ok) bad.push((bkSelected[refs[i]] || {}).package + ": " + errMsg(r)); });
     setBkSelectMode(false); loadBackups();
+    if (bad.length) modalAlert(bad.join("\n"));
   });
 }
 // Backup-list icon: read the icon stored in the manifest, so it shows even when
@@ -601,7 +766,7 @@ function flushBackupIcons() {
       var ics = _bicPending[ref] || []; delete _bicPending[ref];
       // only an answered ref is cached ("" = no icon); a failed call is retried on a later render
       if (!map || !Object.prototype.hasOwnProperty.call(map, ref)) return;
-      try { localStorage.setItem("vdb_bic:" + ref, map[ref] || "0"); } catch (e) {}
+      putIcon("vdb_bic:" + ref, map[ref] || "0");
       if (map[ref]) ics.forEach(function (ic) { setIcon(ic, map[ref]); });
     });
   };
@@ -609,14 +774,16 @@ function flushBackupIcons() {
   if (_bicQ.length) _bicTimer = setTimeout(flushBackupIcons, 0);   // drain remaining
 }
 // backup details (tap a backup entry)
+var _infoSeq = 0;   // only the backup opened last may fill the dialog
 function openBackupInfo(b) {
+  var seq = ++_infoSeq;
   var m = $("#info-modal"), body = $("#info-body");
   $("#info-title").textContent = b.label || b.package;
   body.innerHTML = "<div class='muted'>" + I18N.t("apps_loading") + "</div>";
   m.hidden = false;
   $("#info-close").onclick = function () { m.hidden = true; };
   $("#info-restore").onclick = function () { m.hidden = true; startRestore(b.ref, b.package, b.items, b.mode, b.dest); };
-  $("#info-delete").onclick = function () { deleteBackup(b.ref, function () { m.hidden = true; loadBackups(); }); };
+  $("#info-delete").onclick = function () { deleteBackup(b, function () { m.hidden = true; loadBackups(); }); };
   // toggle whether retention keeps this backup forever (exempt from the keep-N prune).
   var pinBtn = $("#info-pin");
   if (pinBtn) {
@@ -664,6 +831,7 @@ function openBackupInfo(b) {
     return;
   }
   helper("backup-info", { ref: b.ref }).then(function (r) {
+    if (seq !== _infoSeq) return;
     if (!r || !r.ok) { body.textContent = errMsg(r); return; }
     // the full-detail render. Works for a plaintext backup and for an encrypted one once it has been
     // unlocked with the passphrase (the reveal returns the same shape).
@@ -754,6 +922,7 @@ function openBackupInfo(b) {
             if (!inp.value) { inp.focus(); return; }
             go.disabled = true; rerr.textContent = "";
             helper("backup-info", { ref: b.ref, password: inp.value }).then(function (rr) {
+              if (seq !== _infoSeq) return;
               go.disabled = false;
               if (rr && rr.ok && rr.unlocked) renderFull(rr);
               else rerr.textContent = errMsg(rr);
@@ -789,8 +958,23 @@ function fmtSize(n) {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (i === 0 ? n : n.toFixed(1)) + " " + u[i];
 }
+var _bkSeq = 0, _bkUser = null;
 function loadBackups() {
-  helper("list-backups").then(function (r) { renderBackups(r && r.backups ? r.backups : []); });
+  var seq = ++_bkSeq;
+  if (_bkUser !== activeUser) {   // the rows on screen belong to another user until this answers
+    _bkUser = activeUser; BACKUPS = []; $("#backups-empty").style.display = "none";
+    $("#backuplist").innerHTML = ""; $("#backuplist").appendChild(el("li", "muted", I18N.t("ui_loading")));
+  }
+  return helper("list-backups", { user: activeUser }).then(function (r) {
+    if (seq !== _bkSeq) return;
+    if (!r || !r.backups) {   // keep what is known, say why, and ask again on the next visit
+      listFail($("#backuplist"), r); $("#backups-empty").style.display = "none"; backupsLoaded = false; return;
+    }
+    var here = {}; r.backups.forEach(function (b) { here[b.ref] = true; });
+    Object.keys(bkSelected).forEach(function (ref) { if (!here[ref]) delete bkSelected[ref]; });
+    if (bkSelectMode) updateBkSelCount();
+    renderBackups(r.backups);
+  });
 }
 
 // --- home overview (bento stats + storage bar) --------------------------
@@ -799,7 +983,9 @@ function loadBackups() {
 // hidden, so a broken or empty state never shows.
 function loadOverview() {
   var box = $("#overview"); if (!box) return;
-  helper("overview", { user: activeUser }).then(function (r) {
+  var u = activeUser;
+  helper("overview", { user: u }).then(function (r) {
+    if (u !== activeUser) return;   // the user was switched meanwhile: this answer is about the other one
     if (!r || r.ok === false) { box.hidden = true; return; }
     $("#ov-apps").textContent = r.apps | 0;
     $("#ov-backups").textContent = r.instances | 0;
@@ -820,13 +1006,12 @@ function renderStorage(used, free, total) {
   wrap.hidden = false;
 }
 function startRestore(ref, pkg, items, mode, dest) {
-  // Snapshot (restic) and Mirror back up data only, never the APK, and their restore engines do not
-  // implement the staging restore-test or the mount-as-system path. Offer those toggles only for a
-  // Full restore so the UI never shows an option the engine would silently ignore.
-  var isFull = !mode || mode === "full";
+  // Snapshot (restic) and Mirror have no staging restore-test and no mount-as-system path, and a Mirror
+  // carries no device ID or network policy: offer only what the engine will really do.
+  var isFull = !mode || mode === "full" || mode === "differential", isMirror = mode === "mirror";
   openOpModal({
-    needPassword: false,
     overwriteAck: true,
+    allowSsaid: !isMirror,
     allowTest: isFull,
     allowSpoof: true,
     allowAsSystem: isFull,
@@ -836,21 +1021,25 @@ function startRestore(ref, pkg, items, mode, dest) {
     msg: I18N.t("confirm_restore", { name: pkg })
   }).then(function (res) {
     if (res == null) return;
-    var args = { ref: ref, ssaid: res.ssaid, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof, as_system: res.as_system };
+    var args = { ref: ref, user: activeUser, ssaid: res.ssaid, netpolicy: res.netpolicy, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof, as_system: res.as_system };
     if (res.items) args.items = res.items;
-    // A Mirror has no manifest and is not a <TS_VC> dir: the worker's restore() resolves it by
-    // dest+package (do_restore_mirror), not by ref, so tell it the mode and pass those.
-    if (mode === "mirror") { args.mode = "mirror"; args.package = pkg; args.dest = dest || "local"; }
-    var ctx = { restoreRef: ref, restorePkg: pkg, ssaid: res.ssaid, netpolicy: res.netpolicy, items: res.items, test: res.test, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof, as_system: res.as_system };
-    ctx.retry = function () { helper("restore", args).then(function (r) { if (r && r.opid) trackOp(r.opid, ctx); else modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); };
-    ctx.retry();
+    // A Mirror has no manifest and is not a <TS_VC> dir: the worker resolves it by dest+package, not by ref.
+    if (isMirror) { args.mode = "mirror"; args.package = pkg; args.dest = dest || "local"; }
+    startOp("restore", args, { kind: "restore", askPass: { titleKey: "restore", msg: I18N.t("msg_restore_passphrase", { name: pkg }) } });
   });
 }
-function deleteBackup(ref, onGone) {
-  modalConfirmAction(I18N.t("confirm_delete_backup"), I18N.t("delete"), function () { return helper("delete-backup", { ref: ref }); }).then(function (r) {
+// names what is about to go, so a wrong row is caught before it is gone
+function deleteBackup(b, onGone) {
+  var ref = b.ref, what = [b.note || b.label || b.package || b.source || b.keystore_backend || "", shortDate(b.created_at)].filter(Boolean).join(", ");
+  modalConfirmAction((what ? what + "\n\n" : "") + I18N.t("confirm_delete_backup"), I18N.t("delete"), function () { return helper("delete-backup", { ref: ref }); }).then(function (r) {
     if (r === null) return;
-    if (r && r.ok) { clearBackupIconCache(ref); if (onGone) onGone(); }
-    else modalAlert(errMsg(r));
+    if (r && r.ok) { clearBackupIconCache(ref); if (onGone) onGone(); return; }
+    if (!r || r.code !== "ERR_BASE_IN_USE") { modalAlert(errMsg(r)); return; }
+    // differential backups are built on this one: only a second, informed yes removes it
+    modalConfirmAction(errMsg(r) + "\n\n" + I18N.t("confirm_delete_backup"), I18N.t("delete"), function () { return helper("delete-backup", { ref: ref, force: true }); }).then(function (r2) {
+      if (r2 === null) return;
+      if (r2 && r2.ok) { clearBackupIconCache(ref); if (onGone) onGone(); } else modalAlert(errMsg(r2));
+    });
   });
 }
 function clearBackupIconCache(ref) { try { localStorage.removeItem("vdb_bic:" + ref); } catch (e) {} }
@@ -876,13 +1065,16 @@ function scanImports() {
   $("#importlist").innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
   $("#import-empty").hidden = true;
   helper("import-scan", { from: from }).then(function (r) {
-    renderImports(from, r && r.backups ? r.backups : []);
+    if ($("#import-from").value !== from) return;   // another source was picked meanwhile
+    if (!r || !r.backups) { listFail($("#importlist"), r); return; }
+    renderImports(from, r.backups);
   });
 }
 function startImport(from, entry, retry) {
   var needPw = !!entry.encrypted || !!retry;
   openOpModal({
     needPassword: needPw,
+    allowSsaid: false,   // those backups carry neither the device ID nor the network policy in a form we restore
     retry: retry,
     overwriteAck: true,
     titleKey: needPw ? "ui_import_password" : "ui_import_do",
@@ -890,19 +1082,25 @@ function startImport(from, entry, retry) {
     msg: needPw ? I18N.t("msg_import_password", { name: entry.label || entry.package }) : ""
   }).then(function (res) {
     if (res == null) return;
-    runImport(from, entry, res.password, res.ssaid);
+    runImport(from, entry, res.password);
   });
 }
-function runImport(from, entry, password, ssaid) {
-  var args = { from: from, ref: entry.ref, package: entry.package, user: activeUser, ssaid: !!ssaid };
+function runImport(from, entry, password) {
+  var args = { from: from, ref: entry.ref, package: entry.package, user: activeUser };
   if (password != null) args.password = password;
-  helper("import", args).then(function (r) {
-    args.password = ""; password = "";
-    if (r && r.opid) trackOp(r.opid, { from: from, entry: entry });
-    else modalAlert(errMsg(r));
-  }).catch(function () { modalAlert(errMsg()); });
+  startOp("import", args, { kind: "restore", from: from, entry: entry });
 }
-function openOpModal(o) {
+// One dialog element serves many callers: a request made while it is open waits for its turn instead of
+// taking the dialog over and leaving the first caller unanswered.
+var _slotTail = {};
+function modalSlot(name, open) {
+  var p = (_slotTail[name] || Promise.resolve()).then(open);
+  _slotTail[name] = p.then(function () {}, function () {});
+  return p;
+}
+function openOpModal(o) { return modalSlot("pw", function () { return opModal(o); }); }
+var _pwNew = false;   // the shared dialog is asking for the passphrase of something being created
+function opModal(o) {
   return new Promise(function (resolve) {
     var modal = $("#pw-modal"), input = $("#pw-input"), errBox = $("#pw-err"), ssaid = $("#pw-ssaid");
     var appnet = $("#pw-app-netpolicy");
@@ -928,6 +1126,7 @@ function openOpModal(o) {
     }
     var appnetRow = $("#pw-app-netpolicy-row"); appnetRow.hidden = (o.allowSsaid === false);   // same gating: system-file opt-ins are irrelevant for settings backup
     input.value = ""; ssaid.checked = false; appnet.checked = false; input.hidden = !(o.needPassword || o.batchPassword);
+    _pwNew = !!o.newPassword; input._syncTwo();
     var batchRow = $("#pw-batch-row"), batchApply = $("#pw-batch-apply"); batchApply.checked = false; batchRow.hidden = !o.batchPassword;
     errBox.textContent = (o.needPassword && o.retry) ? I18N.t("msg_import_password_wrong") : "";
     $("#pw-title").textContent = I18N.t(o.titleKey || "ui_import_password");
@@ -981,6 +1180,9 @@ function openOpModal(o) {
         try { ack.focus(); } catch (e) {}
         return;
       }
+      if (o.needPassword && !input.value) { dialogErr(errBox, I18N.t("msg_pass_required")); input.focus(); return; }
+      if (!passMatches(input)) return;
+      if (o.items && o.items.length && !itemsBox.querySelector("input:checked")) { dialogErr(errBox, I18N.t("msg_pick_item")); return; }
       var r = { password: o.needPassword ? input.value : null, netpolicy: appnet.checked };
       if (o.ssaidApps && o.ssaidApps.length) {   // batch: list of packages whose per-app toggle is ticked
         r.ssaid_pkgs = Array.prototype.map.call(ssaidAppsBox.querySelectorAll("input:checked"), function (c) { return c.dataset.pkg; });
@@ -1000,14 +1202,14 @@ function openOpModal(o) {
     $("#pw-ok").onclick = submit;
     $("#pw-cancel").onclick = cancel;
     input.onkeydown = function (e) {
-      if (e.key === "Enter") submit();
-      else if (e.key === "Escape") cancel();
+      if (e.key === "Enter") submit();   // Esc is handled for every dialog in setupDialogs()
     };
   });
 }
 
 // modern confirm/alert (replaces the native dialogs). Returns a Promise<boolean>.
-function openMsg(o) {
+function openMsg(o) { return modalSlot("msg", function () { return msgModal(o); }); }
+function msgModal(o) {
   return new Promise(function (resolve) {
     var m = $("#msg-modal"), ok = $("#msg-ok"), cancel = $("#msg-cancel");
     $("#msg-title").textContent = o.title || "";
@@ -1025,14 +1227,17 @@ function modalConfirm(body, title) { return openMsg({ body: body, title: title |
 // spinning, until the action settles, then it closes. actionFn returns a Promise (the async wait only; keep the
 // result-handling in the caller's .then). Resolves: null = cancelled (run nothing), the action's
 // value on success, or undefined if the action rejected (caller treats that as a failure, as before).
-function modalConfirmAction(body, title, actionFn) {
+function modalConfirmAction(body, title, actionFn) { return modalSlot("msg", function () { return confirmActionModal(body, title, actionFn); }); }
+function confirmActionModal(body, title, actionFn) {
   return new Promise(function (resolve) {
     var m = $("#msg-modal"), ok = $("#msg-ok"), cancel = $("#msg-cancel");
     $("#msg-title").textContent = title || "";
     $("#msg-body").textContent = body || "";
     cancel.style.display = "";
     m.hidden = false;
+    var over = false;
     function finish(v) {
+      if (over) return; over = true;   // an answer that comes after the user left must not close the next dialog
       m.hidden = true; ok.onclick = null; cancel.onclick = null;
       ok.disabled = false; cancel.disabled = false; ok.classList.remove("busy");
       resolve(v);
@@ -1041,13 +1246,16 @@ function modalConfirmAction(body, title, actionFn) {
     ok.onclick = function () {
       ok.disabled = true; cancel.disabled = true; ok.classList.add("busy");
       var p; try { p = actionFn(); } catch (e) { p = Promise.reject(e); }
+      setTimeout(function () { if (!over) cancel.disabled = false; }, 60000);   // no answer at all: leave a way out, later dialogs wait behind this one
       Promise.resolve(p).then(function (r) { finish(r); }, function () { finish(undefined); });
     };
   });
 }
 
 // per-app backup history: tap an app to see its backups and restore one
+var _appbkSeq = 0;
 function openAppBackups(pkg, label) {
+  var seq = ++_appbkSeq;
   var m = $("#appbk-modal"), ul = $("#appbk-list");
   $("#appbk-title").textContent = label || pkg;
   ul.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
@@ -1058,20 +1266,22 @@ function openAppBackups(pkg, label) {
   $("#appbk-items").onclick = function () { m.hidden = true; openAppItemsModal(pkg, label); };
   $("#appbk-sysmount").onclick = function () { m.hidden = true; openSysmount(pkg, label); };
   $("#appbk-installsource").onclick = function () { m.hidden = true; openInstallSource(pkg, label); };
-  helper("list-backups", { package: pkg }).then(function (r) {
-    var all = (r && r.backups) ? r.backups : [];
+  helper("list-backups", { package: pkg, user: activeUser }).then(function (r) {
+    if (seq !== _appbkSeq) return;   // another app was opened meanwhile
+    if (!r || !r.backups) { listFail(ul, r); return; }
+    var all = r.backups;
     var mine = all.filter(function (b) { return b.package === pkg; });
     ul.innerHTML = "";
     $("#appbk-empty").hidden = mine.length > 0;
     mine.forEach(function (b) {
       var li = el("li", "row");
       var grow = el("div", "grow");
-      grow.appendChild(el("div", "name", (b.versionName || b.versionCode || "") + ""));
-      grow.appendChild(el("div", "pkg", (b.created_at || "") + ", " + (b.items || []).join(", ")));
+      grow.appendChild(el("div", "name", (b.versionName || b.versionCode || shortDate(b.created_at)) + ""));
+      grow.appendChild(el("div", "pkg", [shortDate(b.created_at), (b.items || []).join(", ")].filter(Boolean).join(", ")));
       var btn = el("button", "btn go small", I18N.t("restore"));
       btn.onclick = function () { m.hidden = true; startRestore(b.ref, b.package, b.items, b.mode, b.dest); };
       var del = el("button", "btn danger small", I18N.t("delete"));
-      del.onclick = function () { deleteBackup(b.ref, function () { openAppBackups(pkg, label); }); };
+      del.onclick = function () { deleteBackup(b, function () { openAppBackups(pkg, label); backupsLoaded = false; loadBackupIndex(); }); };
       li.appendChild(grow); li.appendChild(btn); li.appendChild(del);
       ul.appendChild(li);
     });
@@ -1096,13 +1306,14 @@ function renderDests(list) {
   fillDestSelect();
 }
 function loadDests() {
-  helper("dests-list").then(function (r) { DESTS = (r && r.dests) ? r.dests : []; renderDests(DESTS); });
+  helper("dests-list").then(function (r) { if (r && r.dests) { DESTS = r.dests; renderDests(DESTS); } else listFail($("#destlist"), r); });
   loadRemotes();
   syncDestFields();
 }
 function loadRemotes() {
   helper("remote-list").then(function (r) {
-    REMOTES = (r && r.remotes) ? r.remotes : [];
+    if (!r || !r.remotes) { listFail($("#remotelist"), r); return; }
+    REMOTES = r.remotes;
     renderRemotes();
     fillRemoteSelect();
   });
@@ -1194,7 +1405,7 @@ function addRemote() {
       $("#r-params").innerHTML = ""; _authorizedToken = "";
       resetAuthorizeUI();
       loadRemotes();
-    } else { modalAlert(errMsg(r)); }
+    } else if (!offerCloudFetch(r, addRemote)) modalAlert(errMsg(r));
   });
 }
 // --- custom backend: repeatable key=value parameter rows ------------------
@@ -1257,7 +1468,7 @@ function startAuthorize() {
   $("#r-auth-cancel").hidden = false;
   authMsg("ui_r_authorizing");
   helper("remote-authorize", { backend: be }).then(function (r) {
-    if (!r || !r.ok) { resetAuthorizeUI(); $("#r-auth-err").textContent = errMsg(r); return; }
+    if (!r || !r.ok) { resetAuthorizeUI(); if (!offerCloudFetch(r, startAuthorize)) $("#r-auth-err").textContent = errMsg(r); return; }
     if (r.url && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)([:\/]|$))/i.test(r.url)) {
       var link = $("#r-auth-link");
       link.href = r.url; link.rel = "noopener noreferrer"; link.hidden = false;
@@ -1271,18 +1482,27 @@ function startAuthorize() {
   });
 }
 function clearPendingAuth() { try { localStorage.removeItem("vdb_pending_auth"); } catch (e) {} }
-// at boot, if an authorization was pending when the app last closed, poll once: the
-// token is already captured by rclone, so the remote is created without re-consenting.
+// an authorization still pending when the page was closed, or the tab left, is picked up here: finished = the
+// remote is stored without asking for consent again, still waiting = the form comes back and polling goes on.
 function recoverPendingAuth() {
   var p; try { p = JSON.parse(localStorage.getItem("vdb_pending_auth") || "null"); } catch (e) {}
-  if (!p || !p.name || !p.backend) return;
+  if (!p || !p.name || !p.backend || _authActive) return;
   helper("remote-authorize-poll").then(function (r) {
-    if (r && r.ok && r.done && r.token) {
-      helper("remote-add", { name: p.name, backend: p.backend, params: { token: r.token } }).then(function (res) {
-        clearPendingAuth();
-        if (res && res.ok) { if (typeof loadRemotes === "function") loadRemotes(); showToast(I18N.t("ui_r_authorized")); }
+    if (_authActive) return;
+    if (!r || !r.ok) { clearPendingAuth(); return; }   // nothing running and nothing captured: drop the marker
+    if (r.done && r.token) {
+      var params = { token: r.token }; if (p.backend === "drive") params.scope = "drive";
+      clearPendingAuth();
+      helper("remote-add", { name: p.name, backend: p.backend, params: params }).then(function (res) {
+        if (res && res.ok) { loadRemotes(); showToast(I18N.t("ui_r_authorized")); } else modalAlert(errMsg(res));
       });
-    } else { clearPendingAuth(); }   // nothing captured: drop the stale marker
+      return;
+    }
+    $("#r-name").value = p.name; setSel($("#r-backend"), p.backend); syncRemoteFields();
+    $("#r-authorize").disabled = true; $("#r-auth-status").hidden = false; $("#r-auth-cancel").hidden = false;
+    authMsg("ui_r_authorizing");
+    _authActive = true; _authDeadline = Date.now() + AUTH_TIMEOUT_MS; stopAuthorizePoll();
+    _authTimer = setInterval(pollAuthorize, AUTH_POLL_MS);
   });
 }
 function pollAuthorize() {
@@ -1292,15 +1512,13 @@ function pollAuthorize() {
     return;
   }
   helper("remote-authorize-poll").then(function (r) {
+    if (!_authActive) return;   // cancelled, finished or left while this poll was in flight
     if (!r || !r.ok) {
-      stopAuthorizePoll(); resetAuthorizeUI();
+      clearPendingAuth(); stopAuthorizePoll(); resetAuthorizeUI();
       $("#r-auth-err").textContent = errMsg(r || { code: "ERR_AUTHORIZE" });
       return;
     }
     if (r.done) {
-      // focus, visibilitychange and the interval can each have a poll in flight:
-      // only the first one that sees done may store the remote
-      if (!_authActive) return;
       _authActive = false;
       stopAuthorizePoll();
       _authorizedToken = r.token || "";
@@ -1331,13 +1549,18 @@ function delRemote(name) {
 function fillDestOptions(sel, value, allowTypes) {
   if (!sel) return; sel.innerHTML = "";
   function okType(t) { return !allowTypes || allowTypes.indexOf(t) >= 0; }
-  if (okType("local")) { var o0 = document.createElement("option"); o0.value = "local"; o0.textContent = "local"; sel.appendChild(o0); }
+  if (okType("local") || okType("internal")) { var o0 = document.createElement("option"); o0.value = "local"; o0.textContent = I18N.t("ui_vol_internal"); sel.appendChild(o0); }
   DESTS.forEach(function (d) {
     if (d.id === "local" || !okType(d.type)) return;
     var o = document.createElement("option"); o.value = d.id; o.textContent = d.id + " (" + d.type + ")"; sel.appendChild(o);
   });
-  sel.value = value || "local";
-  if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;   // chosen value was filtered out: fall back to the first compatible dest
+  // a stored destination that is not in the list (not loaded yet, or removed) stays selected as it is:
+  // falling back to another one here would silently send the next backups somewhere else
+  value = value || "local";
+  if (value !== "local" && !destById(value)) setSel(sel, value);
+  sel.value = value;
+  if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;   // known, but not usable in this mode: first compatible one
+  if (typeof csSync === "function") csSync(sel);
 }
 // which destination types each backup mode can write to (Full tars to any transport; Snapshot needs
 // a restic repo; Mirror syncs to a local path or rclone remote). Keeps the picker honest so a mode
@@ -1345,14 +1568,17 @@ function fillDestOptions(sel, value, allowTypes) {
 function destTypesForMode(mode) {
   if (mode === "snapshot") return ["restic"];
   if (mode === "mirror") return ["local", "rclone"];
-  if (mode === "differential") return ["local"];   // needs its Full base present in the local store, unencrypted
+  if (mode === "differential") return ["internal"];   // needs its Full base present in the internal store, unencrypted
   return ["local", "rclone", "gdrive", "telegram"];   // full
 }
-function fillDestSelect() { fillDestOptions($("#set-dest"), CFG.default_dest); }
+function fillDestSelect() {
+  fillDestOptions($("#set-dest"), CFG.default_dest, destTypesForMode(($("#set-mode") && $("#set-mode").value) || CFG.default_mode || "full"));
+  var c = $("#cfg-dest"); fillDestOptions(c, c && c.value, ["local"]);
+}
 function syncDestFields() {
   var type = $("#d-type").value;
   var set = function (sel, on) { var e = $(sel); if (e) e.style.display = on ? "" : "none"; };
-  set("#d-remote", type === "rclone");
+  set("#d-remote-box", type === "rclone");
   set("#d-repo", type === "restic");
   set("#d-pass", type === "restic");
   set("#d-path", type !== "restic");   // telegram reuses this field for the optional channel name/id
@@ -1392,7 +1618,7 @@ function openDirPicker(targetSel, mode) {
   loadDir((start && start.charAt(0) === "/") ? start : "/storage/emulated/0");
   loadVolumes();
   $("#dir-cancel").onclick = function () { m.hidden = true; };
-  $("#dir-use").onclick = function () { $(targetSel).value = _dirCur; m.hidden = true; };
+  $("#dir-use").onclick = function () { if (!_dirCur) return; $(targetSel).value = _dirCur; m.hidden = true; };
   if (nb) nb.onclick = function () { var r = $("#dir-newrow"); if (r) { r.hidden = !r.hidden; if (!r.hidden) $("#dir-newname").focus(); } };
   $("#dir-newok").onclick = function () {
     var name = ($("#dir-newname").value || "").trim(); if (!name) return;
@@ -1419,22 +1645,31 @@ function loadVolumes() {
     });
   });
 }
+var _dirSeq = 0;
 function loadDir(path) {
+  var seq = ++_dirSeq; $("#dir-use").disabled = true;
   var ul = $("#dir-list"); ul.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
   helper("list-dirs", _dirMode === "dir" ? { path: path } : { path: path, files: true }).then(function (r) {
-    if (!r || !r.ok) { ul.innerHTML = ""; $("#dir-path").textContent = errMsg(r); return; }
+    if (seq !== _dirSeq) return;
+    if (!r || !r.ok) {   // a path that does not exist (yet) must still leave a way to browse
+      _dirCur = ""; ul.innerHTML = ""; $("#dir-path").textContent = errMsg(r);
+      var home = "/storage/emulated/0"; if (path === home) return;
+      var hl = el("li", "row"), hg = el("div", "grow", home); rowAction(hl, hg, function () { loadDir(home); });
+      hl.appendChild(hg); ul.appendChild(hl); return;
+    }
+    $("#dir-use").disabled = false;
     _dirCur = r.path; $("#dir-path").textContent = r.path; ul.innerHTML = "";
     if (r.parent) {
-      var up = el("li", "row tappable"); up.appendChild(el("div", "grow", ".."));
-      up.onclick = function () { loadDir(r.parent); }; ul.appendChild(up);
+      var up = el("li", "row"), ug = el("div", "grow", ".."); up.appendChild(ug);
+      rowAction(up, ug, function () { loadDir(r.parent); }); ul.appendChild(up);
     }
     (r.dirs || []).forEach(function (name) {
-      var li = el("li", "row tappable"); li.appendChild(el("div", "grow", name + "/"));
-      li.onclick = function () { loadDir(r.path + "/" + name); }; ul.appendChild(li);
+      var li = el("li", "row"), g = el("div", "grow", name + "/"); li.appendChild(g);
+      rowAction(li, g, function () { loadDir(r.path + "/" + name); }); ul.appendChild(li);
     });
     if (_dirMode !== "dir") (r.files || []).forEach(function (name) {
-      var li = el("li", "row tappable"); li.appendChild(el("div", "grow", name));
-      li.onclick = function () { $(_dirTarget).value = r.path + "/" + name; $("#dir-modal").hidden = true; };
+      var li = el("li", "row"), g = el("div", "grow", name); li.appendChild(g);
+      rowAction(li, g, function () { $(_dirTarget).value = r.path + "/" + name; $("#dir-modal").hidden = true; });
       ul.appendChild(li);
     });
   });
@@ -1465,6 +1700,7 @@ function testDest(id) {
   var d = destById(id);
   if (d && d.type === "gdrive") { setupGdrive(id); return; }
   helper("dest-test", { id: id, timeout: 20 }, false, 30000).then(function (r) {
+    if (offerCloudFetch(r, function () { testDest(id); })) return;
     modalAlert(id + ": " + ((r && r.reachable) ? I18N.t("dest_ok") : errMsg(r)));
   });
 }
@@ -1502,11 +1738,11 @@ function launchConsent() {
   var res = "/data/data/" + COMPANION_PKG + "/files/consent." + Date.now();
   return execCommand("env -u LD_LIBRARY_PATH -u LD_PRELOAD /system/bin/am start -n " + shq(COMPANION_PKG + "/.ConsentActivity") + " -e result " + shq(res));
 }
-function driveTest(id) {
+function driveTest(id, installed) {   // installed: the companion was just set up, so do not start over
   return helper("dest-test", { id: id }).then(function (r) {
     if (r && r.ok) { modalAlert(I18N.t("msg_dest_drive_ready")); return true; }
     var code = r && r.code;
-    if (code === "ERR_COMPANION") return setupGdrive(id);
+    if (code === "ERR_COMPANION" && !installed) return setupGdrive(id);
     if (DRIVE_CONSENT_CODES.indexOf(code) >= 0) {
       return modalConfirm(I18N.t("msg_dest_consent_prompt")).then(function (ok) {
         if (!ok) return false;
@@ -1522,12 +1758,13 @@ function driveTest(id) {
 }
 function setupGdrive(id) {
   return helper("companion-status").then(function (s) {
-    if (s && s.installed) return driveTest(id);
+    if (s && s.installed) return driveTest(id, true);
     modalAlert(I18N.t("msg_dest_companion_installing"));
     return helper("companion-install").then(function (r) {
       if (r && r.code === "ERR_COMPANION") { modalAlert(I18N.t("msg_dest_companion_unavailable")); return false; }
-      if (r && r.ok && r.hma) showCompanionHma();
-      return driveTest(id);
+      if (!r || !r.ok) { modalAlert(errMsg(r)); return false; }
+      if (r.hma) showCompanionHma();
+      return driveTest(id, true);
     });
   });
 }
@@ -1600,10 +1837,10 @@ function openTelegramBackups() {
   if (q) { q.hidden = true; q.value = ""; }
   $("#tg-backups-close").onclick = function () { m.hidden = true; };
   helper("telegram-check", undefined, false, 30000).then(function (c) {
-    if (c && c.code === "ERR_DEST_TIMEOUT") { box.innerHTML = "<li class='muted'>" + errMsg(c) + "</li>"; return; }
+    if (c && c.code === "ERR_DEST_TIMEOUT") { listFail(box, c); return; }
     if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
     helper("telegram-list", undefined, false, 30000).then(function (r) {
-      if (r && !r.ok && r.code) { box.innerHTML = "<li class='muted'>" + errMsg(r) + "</li>"; return; }
+      if (r && !r.ok && r.code) { listFail(box, r); return; }
       var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb\.tar$/.test(b.name || ""); });
       // group by package, newest backup first inside each group
       var groups = {}, order = [];
@@ -1633,8 +1870,8 @@ function openTelegramBackups() {
       }
       if (q) { q.hidden = order.length < 6; q.oninput = render; }
       render();
-    }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
-  }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
+    }).catch(function () { box.textContent = ""; box.appendChild(el("li", "muted", errMsg())); });
+  }).catch(function () { box.textContent = ""; box.appendChild(el("li", "muted", errMsg())); });
 }
 function tgGroupCard(g, m) {
   // native <details>: every app starts collapsed, tapping its header shows its backups
@@ -1679,10 +1916,7 @@ function tgGroupCard(g, m) {
     btn.type = "button";
     btn.onclick = function () {
       m.hidden = true;
-      helper("telegram-pull", { message_id: b.message_id, name: b.name }).then(function (op) {
-        if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) { loadBackups(); modalAlert(I18N.t("msg_tg_pulled")); } } });
-        else modalAlert(errMsg(op));
-      }).catch(function () { modalAlert(errMsg()); });
+      startOp("telegram-pull", { message_id: b.message_id, name: b.name, user: activeUser }, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_tg_pulled")); } });
     };
     acts.appendChild(del); acts.appendChild(btn);
     row.appendChild(acts);
@@ -1699,7 +1933,8 @@ function openRcloneBackups() {
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
   helper("dests-list").then(function (r) {
-    var rdests = ((r && r.dests) ? r.dests : []).filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
+    if (!r || !r.dests) { listFail(box, r); return; }
+    var rdests = r.dests.filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     if (!rdests.length) { box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_dests") + "</li>"; return; }
     var all = [], fails = [], pending = rdests.length;
     rdests.forEach(function (d) {
@@ -1717,13 +1952,13 @@ function openRcloneBackups() {
         if (--pending === 0) renderRcloneBackups(box, m, all, fails);
       });
     });
-  }).catch(function () { box.innerHTML = "<li class='muted'>" + errMsg() + "</li>"; });
+  }).catch(function () { listFail(box); });
 }
 function renderRcloneBackups(box, m, items, fails) {
   box.innerHTML = "";
   // a dest that could not be reached is surfaced as its own row, never silently folded into "no backups"
   if (fails && fails.length) fails.forEach(function (f) {
-    var li = el("li", "row warn"); li.appendChild(el("div", "grow", I18N.t("ui_rc_dest_failed", { name: f.name })));
+    var li = el("li", "row warn"); li.appendChild(el("div", "grow", f.name + ": " + errMsg(f)));
     box.appendChild(li);
   });
   if (!items.length) {
@@ -1739,24 +1974,21 @@ function renderRcloneBackups(box, m, items, fails) {
       // restic restores in place from the repo (no local pull step); no remote-delete here.
       var rst = el("button", "btn small go", I18N.t("restore"));
       rst.onclick = function () {
-        m.hidden = true;
-        helper("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: activeUser }).then(function (op) {
-          if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) loadBackups(); } });
-          else modalAlert(errMsg(op));
-        }).catch(function () { modalAlert(errMsg()); });
+        openOpModal({ overwriteAck: true, allowSsaid: false, titleKey: "restore", confirmKey: "restore",
+                      msg: I18N.t("confirm_restore", { name: b.package }) }).then(function (res) {
+          if (res == null) return;
+          m.hidden = true;
+          startOp("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: activeUser }, { kind: "restore" });
+        });
       };
       li.appendChild(rst); box.appendChild(li); return;
     }
     var pull = el("button", "btn small go", I18N.t("ui_rc_pull"));
     pull.onclick = function () {
       m.hidden = true;
-      var pullReq = b.dtype === "gdrive"
-        ? helper("gdrive-pull", { dest: b.dest, rref: b.rref, folder: b.folder })
-        : helper("rclone-pull", { dest: b.dest, rref: b.rref });
-      pullReq.then(function (op) {
-        if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) { loadBackups(); modalAlert(I18N.t("msg_rc_pulled")); } } });
-        else modalAlert(errMsg(op));
-      }).catch(function () { modalAlert(errMsg()); });
+      var gd = b.dtype === "gdrive", a = { dest: b.dest, rref: b.rref, user: activeUser };
+      if (gd) a.folder = b.folder;
+      startOp(gd ? "gdrive-pull" : "rclone-pull", a, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_rc_pulled")); } });
     };
     var del = el("button", "btn small danger", I18N.t("delete"));
     del.onclick = function () {
@@ -1776,7 +2008,9 @@ function renderRcloneBackups(box, m, items, fails) {
 
 // --- operations (detached; survive WebUI close) -------------------------
 // ask which items to include before backing up
+var _bkmSeq = 0;
 function openBackupModal(pkg, label) {
+  var seq = ++_bkmSeq;
   return new Promise(function (resolve) {
     var m = $("#backup-modal"), pass = $("#backup-pass"), passInfo = $("#backup-pass-info");
     var enc = !!(CFG.encrypt_data || CFG.encrypt_apk);   // encryption needs a passphrase
@@ -1784,9 +2018,13 @@ function openBackupModal(pkg, label) {
     // flag up front when the app keeps KeyStore-backed secrets (logins may not survive a restore),
     // instead of only showing it in the backup's details afterwards.
     var ksNote = $("#backup-ks-note"); if (ksNote) { ksNote.hidden = true;
-      helper("keystore-app-check", { package: pkg, user: activeUser }).then(function (r) { if (r && r.keystore) ksNote.hidden = false; }).catch(function () {}); }
+      helper("keystore-app-check", { package: pkg, user: activeUser }).then(function (r) { if (seq === _bkmSeq && r && r.keystore) ksNote.hidden = false; }).catch(function () {}); }
     pass.value = "";
-    var modeSel = $("#backup-mode"); if (modeSel) modeSel.value = CFG.default_mode || "full";
+    var modeSel = $("#backup-mode"); setSel(modeSel, CFG.default_mode || "full");
+    $("#bi-verify").checked = CFG.verify !== false; $("#bi-dryrun").checked = false;   // never inherited from the last dialog
+    // what the user (or a preset / the app's own set) wants for the APK, kept apart from whether this mode can do it
+    var apk = $("#bi-apk"), apkWant = true;
+    apk.onchange = function () { apkWant = apk.checked; };
     // keep the destination list compatible with the chosen backup type, so an incompatible
     // mode+dest pair can never be submitted (a restic dest only under Snapshot, etc.).
     function refreshBackupMode() {
@@ -1794,7 +2032,8 @@ function openBackupModal(pkg, label) {
       fillDestOptions($("#backup-dest"), CFG.default_dest, destTypesForMode(mode));
       // Snapshot and Mirror back up data only, never the APK: disable the APK tick off-Full so the
       // option is never shown as available when the engine would ignore it.
-      var apk = $("#bi-apk"); if (apk) { var full = (mode === "full" || mode === "differential"); apk.disabled = !full; if (!full) apk.checked = false; else if (!apk.checked) apk.checked = true; }
+      var full = (mode === "full" || mode === "differential");
+      apk.disabled = !full; apk.checked = full && apkWant;
     }
     if (modeSel) modeSel.onchange = refreshBackupMode;
     // pre-fill the item ticks: a per-app override (set in Settings) is the default here;
@@ -1804,7 +2043,8 @@ function openBackupModal(pkg, label) {
       var e = $("#bi-" + k); if (e) e.checked = _ov ? (_ov.indexOf(k) >= 0) : true;
     });
     var _se = $("#backup-ssaid"); if (_se) _se.checked = !!CFG.ssaid;   // per-backup SSAID opt-in, defaults to the global setting
-    fillPresetSelect();   // preset picker (pre-fills the item ticks); hidden when no presets exist
+    apkWant = apk.checked;
+    fillPresetSelect(function () { apkWant = apk.checked; if (apk.disabled) apk.checked = false; });   // preset picker (pre-fills the item ticks); hidden when no presets exist
     refreshBackupMode();   // last: sets the mode-compatible dest list and APK availability after item ticks/preset
     function done(res) {
       m.hidden = true; pass.value = ""; $("#backup-ok").onclick = null; $("#backup-cancel").onclick = null;
@@ -1813,16 +2053,18 @@ function openBackupModal(pkg, label) {
     // the worker uses a stored passphrase automatically (this app's override, else the global
     // default), so when one exists we neither show the field nor require it, just note it is encrypted.
     function build(havePass) {
-      pass.hidden = !enc || havePass;
+      pass.hidden = !enc || havePass; pass._syncTwo();
       if (passInfo) passInfo.hidden = !(enc && havePass);
       m.hidden = false;
       $("#backup-ok").onclick = function () {
         var items = ["apk", "data", "data_de", "obb", "external", "media"].filter(function (k) {
           var e = $("#bi-" + k); return e && e.checked;
         });
-        if (!items.length) return done(null);          // nothing ticked = nothing to do
+        if (!items.length) { showToast(I18N.t("msg_pick_item")); return; }
         if (enc && !havePass && !pass.value) { pass.focus(); return; }   // require only when nothing is stored
+        if (!passMatches(pass)) return;
         var destSel = $("#backup-dest");
+        if (destSel && !destSel.value) { modalAlert(I18N.t("msg_err_dest_incompat")); return; }   // no destination can take this mode
         done({ items: items, password: (enc && !havePass) ? pass.value : null, dest: destSel ? destSel.value : null,
                mode: modeSel ? modeSel.value : null,
                ssaid: !!($("#backup-ssaid") && $("#backup-ssaid").checked),
@@ -1830,7 +2072,7 @@ function openBackupModal(pkg, label) {
       };
       $("#backup-cancel").onclick = function () { done(null); };
     }
-    if (enc) helper("pass-status", { package: pkg }).then(function (r) { build(!!(r && (r.app || r.global))); }).catch(function () { build(false); });
+    if (enc) helper("pass-status", { package: pkg }).then(function (r) { if (seq === _bkmSeq) build(!!(r && (r.app || r.global))); });
     else build(false);
   });
 }
@@ -1844,17 +2086,18 @@ function backupArgs(pkg, res, manual) {
   if (res.password) args.password = res.password;
   return args;
 }
-function startBackup(pkg, label) {
+function startBackup(pkg, label) { withCfg(function () { startBackupGo(pkg, label); }); }
+function startBackupGo(pkg, label) {
   openBackupModal(pkg, label).then(function (res) {
     if (!res) return;
     var args = backupArgs(pkg, res, true);
-    var run = function () { helper("backup", args).then(function (r) { if (r && r.opid) trackOp(r.opid, { retry: run }); else modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); };
-    run();
+    startOp("backup", args, { kind: "backup" });
   });
 }
 // batch: one modal (items/verify/pass apply to all), then ONE detached op backs up the
 // whole list server-side, so closing the WebUI or the root manager never stops it.
-function startBatchBackup() {
+function startBatchBackup() { withCfg(startBatchBackupGo); }
+function startBatchBackupGo() {
   var pkgs = Object.keys(selected);
   if (!pkgs.length) return;
   openBackupModal(I18N.t("ui_selected_n", { n: pkgs.length }), "").then(function (res) {
@@ -1867,14 +2110,15 @@ function startBatchBackup() {
 function runBatchBackup(pkgs, res) {
   var args = backupArgs(pkgs[0], res);   // shared settings (items/mode/dest/pass/verify/user)
   delete args.package; args.packages = pkgs;
-  var run = function () { helper("backup-batch", args).then(function (r) { if (r && r.opid) trackOp(r.opid, { batch: true, retry: run }); else modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); };
-  run();
+  startOp("backup-batch", args, { batch: true, kind: "backup" });
 }
 function phaseLabel(ph) {
   if (!ph) return "";
   var key = "phase_" + String(ph).replace(/-/g, "_");
   var tr = I18N.t(key);
-  return tr === key ? ph : tr;   // fall back to the raw phase if untranslated
+  if (tr !== key) return tr;
+  var word = String(ph).split(" ")[0];   // "mirror data": the detail is shown by the item line
+  return word !== ph ? phaseLabel(word) : ph;
 }
 // secondary progress line: current item + "N of M", and transfer rate + ETA. Every
 // field is optional (terminal writes omit them); a missing/empty/0 piece is dropped,
@@ -1896,14 +2140,18 @@ function updateProgSub(sub, p) {
 // lite edition: the cloud binaries (rclone + restic) are not bundled. On the first
 // cloud/snapshot action the engine returns ERR_CLOUD_FETCHABLE; ask the user, download
 // the per-ABI addon once (verified by sha256 in the engine), then retry the action.
+// true when the answer was "not downloaded yet" and the download was offered in its place
+function offerCloudFetch(r, retryFn) {
+  if (!r || r.code !== "ERR_CLOUD_FETCHABLE") return false;
+  fetchCloudThenRetry(retryFn); return true;
+}
 function fetchCloudThenRetry(retryFn) {
   helper("cloud-status").then(function (s) {
     var mb = (s && s.size) ? Math.round(s.size / 1048576) : 0;
     modalConfirmAction(I18N.t("cloud_fetch_prompt", { mb: mb }), I18N.t("cloud_fetch_title"), function () { return helper("cloud-fetch"); }).then(function (r) {
       if (r === null) return;
       if (r && r.opid) trackOp(r.opid, { onDone: function (p) {
-        if (p && p.ok) { if (retryFn) retryFn(); }
-        else modalAlert(errMsg(p));
+        if (p && p.ok && retryFn) retryFn();
       } });
       else modalAlert(errMsg(r));
     });
@@ -1915,7 +2163,7 @@ function fetchCloudThenRetry(retryFn) {
 function opCard(opid) {
   var ops = $("#ops");
   var box = ops.querySelector('.op-card[data-opid="' + opid + '"]');
-  if (box) { if (box._timer) { clearInterval(box._timer); box._timer = null; } return box; }
+  if (box) { if (box._timer) { clearTimeout(box._timer); box._timer = null; } return box; }
   box = el("div", "op-card"); box.dataset.opid = opid; ops.appendChild(box); return box;
 }
 function layoutOps() {
@@ -1929,135 +2177,111 @@ function layoutOps() {
   }
 }
 function closeCard(box) {
-  if (box) { if (box._timer) { clearInterval(box._timer); box._timer = null; } if (box.parentNode) box.parentNode.removeChild(box); }
+  if (box) { if (box._timer) { clearTimeout(box._timer); box._timer = null; } if (box.parentNode) box.parentNode.removeChild(box); }
   layoutOps();
 }
+// Start a detached operation and follow it. ctx: kind ("backup" | "restore", for the cancel wording), batch,
+// askPass ({ titleKey, msg }: ask for the passphrase and start again when the engine wants one), onDone(result).
+function startOp(verb, args, ctx) {
+  ctx = ctx || {};
+  if (!ctx.retry) ctx.retry = function () { startOp(verb, args, ctx); };
+  ctx.withPass = function (pw) { startOp(verb, Object.assign({}, args, { password: pw }), Object.assign({}, ctx, { retry: null })); };
+  return helper(verb, args).then(function (r) {
+    if (r && r.opid) trackOp(r.opid, ctx);
+    else if (!offerCloudFetch(r, ctx.retry)) modalAlert(errMsg(r));
+    return r;
+  });
+}
+var OP_WARN = { WARN_KEYSTORE_SECRETS: "msg_warn_keystore_secrets", WARN_KEYSTORE_BACKEND_CHANGED: "msg_warn_keystore_backend", WARN_KS_REBOOT: "msg_warn_ks_reboot", WARN_ACCESS_NOT_RESTORED: "msg_warn_access" };
 function trackOp(opid, ctx) {
   var box = opCard(opid); box.innerHTML = "";
+  var me = box._track = {};   // a newer tracker on the same card retires this one, with any answer still in flight
+  function live() { return box.parentNode && box._track === me; }
   var label = el("div", "op-label", I18N.t("op_running"));
   var bar = el("div", "bar"); var fill = el("i"); bar.appendChild(fill);
   var sub = el("div", "op-sub"); sub.hidden = true;
   box.appendChild(label); box.appendChild(bar); box.appendChild(sub);
-  // Cancel the running op (kills the detached worker group via the cancel verb). Known-restore
-  // ops warn about a possibly-partial app; a reattached op (no ctx) uses the generic message.
-  var isRestore = !!(ctx && (ctx.restoreRef || ctx.pathRef || ctx.specialRef));
+  // Cancel the running op (kills the detached worker group via the cancel verb). A reattached op (no ctx)
+  // does not know what it is, so it uses the generic message.
+  var kind = ctx && ctx.kind;
   var cancelBtn = el("button", "btn small op-cancel", I18N.t("ui_cancel"));
   cancelBtn.onclick = function () {
-    modalConfirm(I18N.t(isRestore ? "msg_cancel_restore" : (ctx ? "msg_cancel_backup" : "msg_cancel_op"))).then(function (yes) {
-      if (!yes) return;
+    modalConfirm(I18N.t(kind === "restore" ? "msg_cancel_restore" : kind === "backup" ? "msg_cancel_backup" : "msg_cancel_op")).then(function (yes) {
+      if (!yes || !live() || finished) return;
       cancelBtn.disabled = true;
-      helper("cancel", opid, true);   // the poller below sees the op vanish and closes the card
+      setTimeout(function () { if (!finished) cancelBtn.disabled = false; }, 10000);   // still running: let the user try again
+      helper("cancel", opid, true).then(function (r) { if (!finished && (!r || !r.ok)) { cancelBtn.disabled = false; modalAlert(errMsg(r)); } });
     });
   };
   box.appendChild(cancelBtn);
   layoutOps();
-  var missing = 0, stuck = 0;
-  var timer = setInterval(function () {
-    if (!box.parentNode) { clearInterval(timer); return; }   // card was closed/cancelled: stop polling
-    helper("progress", opid, true).then(function (p) {
-      if (!p || (!p.phase && !p.done)) {   // op vanished (finished + cleaned, or never started)
-        if (++missing >= 3) { clearInterval(timer); closeCard(box); }
-        return;
-      }
-      missing = 0;
+  var missing = 0, finished = false;
+  // one question at a time: the next is asked only after the answer, so a slow device never piles them up
+  function later() { if (live()) box._timer = setTimeout(poll, 1000); }
+  function poll() { if (live()) helper("progress", opid, true).then(function (p) { if (live() && !finished) onProgress(p); }); }
+  function keepOpen() {
+    cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.disabled = false; cancelBtn.style.display = "";
+    cancelBtn.onclick = function () { closeCard(box); };
+  }
+  function closeSoon() { cancelBtn.style.display = "none"; box._timer = setTimeout(function () { if (live()) closeCard(box); }, 4000); }
+  function onProgress(p) {
+    if (!p || (!p.phase && !p.done)) {   // no readable answer: the op was cleaned up, or the bridge is struggling
+      if (++missing < 10) { later(); return; }
+      finished = true; label.textContent = I18N.t("msg_err_bridge"); keepOpen();   // the op may still be running: say so, do not vanish
+      return;
+    }
+    missing = 0;
+    if (!p.done) {
       fill.style.width = (p.percent || 0) + "%";
       label.textContent = I18N.t("op_phase", { phase: phaseLabel(p.phase) }) + " " + (p.percent || 0) + "%";
       updateProgSub(sub, p);
-      if (p.done) {
-        clearInterval(timer);
-        backupsLoaded = false; loadBackupIndex();   // an op finished: refresh the Apps badge index now; the cached Backups panel reloads on its next visit
-        cancelBtn.style.display = "none";
-        if (!p.ok && ctx && ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") {
-          closeCard(box);
-          startImport(ctx.from, ctx.entry, true);
-          return;
-        }
-        if (!p.ok && ctx && ctx.specialRef && p.code === "ERR_CRYPTO_PASS") {
-          closeCard(box);
-          openOpModal({ needPassword: true, titleKey: "restore", confirmKey: "restore",
-                        msg: I18N.t("special_pass_msg") }).then(function (res) {
-            if (res == null) return;
-            var a = { ref: ctx.specialRef, confirm: true, categories: ctx.specialCats, password: res.password };
-            if (ctx.specialSysset) a.system_settings = true;
-            helper("special-restore", a).then(function (r) {
-              if (r && r.opid) trackOp(r.opid, ctx);
-              else modalAlert(errMsg(r));
-            }).catch(function () { modalAlert(errMsg()); });
-          });
-          return;
-        }
-        if (!p.ok && ctx && ctx.pathRef && p.code === "ERR_CRYPTO_PASS") {
-          closeCard(box);   // encrypted folder backup: ask for the passphrase and retry
-          openOpModal({ needPassword: true, titleKey: "ui_pathbk_restore_title", confirmKey: "restore",
-                        msg: I18N.t("ui_pathbk_restore_confirm", { path: ctx.pathSource }) }).then(function (res) {
-            if (res == null) return;
-            helper("path-restore", { ref: ctx.pathRef, confirm: true, password: res.password }).then(function (r) {
-              if (r && r.opid) trackOp(r.opid, ctx);
-            });
-          });
-          return;
-        }
-        if (!p.ok && ctx && ctx.restoreRef && p.code === "ERR_CRYPTO_PASS") {
-          closeCard(box);   // encrypted backup: ask for the passphrase and retry
-          openOpModal({ needPassword: true, titleKey: "restore", confirmKey: "restore",
-                        msg: I18N.t("msg_restore_passphrase", { name: ctx.restorePkg }) }).then(function (res) {
-            if (res == null) return;
-            helper("restore", { ref: ctx.restoreRef, ssaid: ctx.ssaid, netpolicy: ctx.netpolicy, items: ctx.items, test: ctx.test, spoof_installer: ctx.spoof_installer, deep_spoof: ctx.deep_spoof, as_system: ctx.as_system, password: res.password }).then(function (r) {
-              if (r && r.opid) trackOp(r.opid, ctx);
-            });
-          });
-          return;
-        }
-        if (!p.ok && ctx && ctx.retry && p.code === "ERR_CLOUD_FETCHABLE") {
-          closeCard(box);        // lite edition: offer the one-time rclone+restic download, then retry
-          fetchCloudThenRetry(ctx.retry);
-          return;
-        }
-        if (ctx && ctx.batch && typeof p.of === "number" && p.of > 0) {
-          label.textContent = I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });   // e.g. "148 of 150 done"
-          if (p.skipped > 0) {   // apps intentionally skipped (root manager / not installed), distinct from failures
-            box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_skipped", { n: p.skipped })));
-          }
-          if (p.failed && p.failed.length) {   // list WHICH apps failed (package + reason); keep the card open with a Close button
-            var fl = el("div", "op-failed");
-            fl.appendChild(el("div", "op-failed-h", I18N.t("msg_batch_failed_head", { n: p.failed.length })));
-            p.failed.forEach(function (f) {
-              var row = el("div", "op-failed-row");
-              row.appendChild(el("span", "op-failed-pkg", f.pkg));
-              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code })));
-              fl.appendChild(row);
-            });
-            box.appendChild(fl);
-            cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-            if (ctx && ctx.onDone) ctx.onDone(p);
-            return;   // no auto-close: the user reads the failed list and closes it
-          }
-        } else {
-          label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
-        }
-        if (p.ok && (p.warn === "WARN_KEYSTORE_SECRETS" || p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" || p.warn === "WARN_KS_REBOOT")) {
-          // non-fatal notices kept visible (card stays open with a Close button): the app's secrets
-          // may not survive a restore (generic / backend-changed), or a KeyStore vault restore is
-          // staged and will apply on the next reboot.
-          var wmsg = p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" ? "msg_warn_keystore_backend"
-                   : p.warn === "WARN_KS_REBOOT" ? "msg_warn_ks_reboot" : "msg_warn_keystore_secrets";
-          box.appendChild(el("div", "op-warn", I18N.t(wmsg)));
-          cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-          if (ctx && ctx.onDone) ctx.onDone(p);
-          return;
-        }
-        if (ctx && ctx.onDone) ctx.onDone(p);
-        setTimeout(function () { closeCard(box); }, 4000);
+      later(); return;
+    }
+    finished = true;
+    fill.style.width = "100%"; sub.hidden = true;
+    backupsLoaded = false; loadBackupIndex();   // the cached Backups panel reloads on its next visit, or now if it is the one showing
+    if (curTabId() === "backups") { backupsLoaded = true; loadBackups(); }
+    if (!p.ok && ctx) {
+      if (ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") { closeCard(box); startImport(ctx.from, ctx.entry, true); return; }
+      if (ctx.askPass && p.code === "ERR_CRYPTO_PASS") {
+        closeCard(box);
+        openOpModal({ needPassword: true, allowSsaid: false, titleKey: ctx.askPass.titleKey, confirmKey: "restore", msg: ctx.askPass.msg }).then(function (res) {
+          if (res != null) ctx.withPass(res.password);
+        });
         return;
       }
-      // a live op leaves "starting" within a second; if it is still stuck there
-      // with no progress, its worker died at launch; drop the stale card.
-      if (p.phase === "starting" && (p.percent || 0) === 0) {
-        if (++stuck >= 15) { clearInterval(timer); closeCard(box); }
-      } else stuck = 0;
-    }).catch(function () { if (++missing >= 3) { clearInterval(timer); closeCard(box); } });
-  }, 1000);
-  box._timer = timer;
+      if (ctx.retry && p.code === "ERR_CLOUD_FETCHABLE") { closeCard(box); fetchCloudThenRetry(ctx.retry); return; }
+    }
+    showResult(p);
+    if (ctx && ctx.onDone) ctx.onDone(p);
+  }
+  function showResult(p) {
+    var stay = !p.ok && p.code !== "ERR_CANCELLED";   // a failure waits to be read, a success or a cancel does not
+    if (((ctx && ctx.batch) || Array.isArray(p.failed)) && p.of > 0) {
+      label.textContent = I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });   // e.g. "148 of 150 done"
+      // apps intentionally skipped (root manager / not installed), distinct from failures
+      if (p.skipped > 0) box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_skipped", { n: p.skipped })));
+      if (p.failed && p.failed.length) {   // WHICH apps failed, and why
+        var fl = el("div", "op-failed");
+        fl.appendChild(el("div", "op-failed-h", I18N.t(kind === "restore" ? "msg_batch_failed_restore" : "msg_batch_failed_head", { n: p.failed.length })));
+        p.failed.forEach(function (f) {
+          var row = el("div", "op-failed-row");
+          row.appendChild(el("span", "op-failed-pkg", f.pkg));
+          row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code })));
+          fl.appendChild(row);
+        });
+        box.appendChild(fl);
+      } else if (!p.ok) box.appendChild(el("div", "op-warn", errMsg(p)));   // the batch as a whole was refused (no space, ...)
+    } else if (p.ok && p.dry_run && p.plan) {
+      label.textContent = I18N.t("msg_dry_run", { size: fmtSize(p.plan.total_bytes) });
+      (p.plan.items || []).forEach(function (it) { box.appendChild(el("div", "op-skipped", I18N.t("item_" + it.type) + ": " + fmtSize(it.bytes))); });
+      stay = true;
+    } else label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
+    if (p.ok && OP_WARN[p.warn]) { box.appendChild(el("div", "op-warn", I18N.t(OP_WARN[p.warn]))); stay = true; }
+    box.appendChild(cancelBtn);   // stays below whatever was added
+    if (stay) keepOpen(); else closeSoon();
+  }
+  later();
 }
 function reattachOps() {
   helper("list-ops").then(function (r) {
@@ -2084,7 +2308,7 @@ function buildJobPicker() {
   var ul = $("#job-applist"); if (!ul) return;
   if (iconObserver) _jobIcons.forEach(function (ic) { iconObserver.unobserve(ic); });
   _jobIcons = []; ul.innerHTML = "";
-  visibleApps("", true).forEach(function (a) {
+  visibleApps("", true, {}).forEach(function (a) {
     var li = el("li", "row tappable");
     var ic = el("div", "app-ic", (a.label || a.package).charAt(0).toUpperCase());
     ic.dataset.pkg = a.package;
@@ -2116,19 +2340,33 @@ function filterJobPicker(q) {
 // refresh only the saved-jobs list, leaving the form untouched: rebuilding the form
 // (loadSchedule) after a save would reset the destination dropdown to its first option,
 // so the Destination the user just picked appeared to revert to "local".
+var JOBS = [];
 function refreshJobs() {
-  helper("schedule-list").then(function (r) { renderJobs(r && r.jobs ? r.jobs : []); });
+  return helper("schedule-list").then(function (r) {
+    if (r && r.jobs) { JOBS = r.jobs; renderJobs(JOBS); return true; }
+    $("#jobs-empty").hidden = true; listFail($("#joblist"), r); return r || { ok: false };
+  });
+}
+function fillJobDest() { var d = $("#job-dest"); fillDestOptions(d, (d && d.value) || CFG.default_dest, destTypesForMode($("#job-mode").value)); }
+// Two schedules are the same one when they do the same thing to the same apps, users and destination: saving
+// it again updates it. Anything else is a schedule of its own and never overwrites another.
+function jobKey(j) {
+  var users = j.users === "all" ? "all" : (Array.isArray(j.users) ? j.users : [j.user || 0]).map(Number).sort().join(",");
+  var what = j.all ? "*" : (j.packages && j.packages.length ? j.packages : [j.package]).slice().sort().join(",");
+  return [j.action || "backup", what, users, (j.action || "backup") === "backup" ? (j.dest || "local") : ""].join("|");
+}
+function jobIdFor(job, base) {
+  var key = jobKey(job), same = JOBS.filter(function (j) { return jobKey(j) === key; })[0];
+  if (same) return same.id;
+  var id = base, n = 1;
+  while (JOBS.some(function (j) { return j.id === id; })) id = base + "-" + (++n);
+  return id;
 }
 function loadSchedule() {
   jobSel = {};
   var sb = $("#job-app-search"); if (sb) sb.value = "";
   buildJobPicker();
-  var dest = $("#job-dest");
-  if (dest) {
-    dest.innerHTML = "";
-    var o0 = document.createElement("option"); o0.value = "local"; o0.textContent = "local"; dest.appendChild(o0);
-    DESTS.forEach(function (d) { if (d.id === "local") return; var o = document.createElement("option"); o.value = d.id; o.textContent = d.id; dest.appendChild(o); });
-  }
+  fillJobDest();
   buildDayToggles();
   buildJobUsers();
   refreshJobs();
@@ -2191,7 +2429,7 @@ function renderJobs(jobs) {
     var when = j.cron + (j.at ? " " + j.at : "");
     var last = j.last_run ? shortDate(new Date(j.last_run * 1000).toISOString()) : I18N.t("job_never");
     var parts = [when];
-    if ((j.action || "backup") === "backup") { parts.push(j.mode); if (j.dest) parts.push(j.dest); parts.push(I18N.t("job_keep_n", { n: j.keep })); }
+    if ((j.action || "backup") === "backup") { if (j.mode) parts.push(j.mode); if (j.dest) parts.push(j.dest); parts.push(I18N.t("job_keep_n", { n: j.keep })); }
     parts.push(I18N.t("job_last", { when: last }));
     grow.appendChild(el("div", "sub", parts.join(" · ")));
     var badges = [];
@@ -2243,7 +2481,7 @@ function saveJob() {
   else job.packages = pkgs;
   if (action === "backup") {
     job.mode = $("#job-mode").value; job.dest = $("#job-dest").value;
-    job.keep = parseInt($("#job-keep").value, 10) || 5;
+    job.keep = Math.max(1, parseInt($("#job-keep").value, 10) || 5);
     job.items = ["apk", "data", "data_de", "obb", "external", "media"];
   }
   // gates (optional): only sent when meaningfully set; absent/false = no constraint.
@@ -2254,8 +2492,10 @@ function saveJob() {
   var days = selectedDays();
   if (days.length) job.days = days;
   var tgt = all ? "all" : (pkgs.length === 1 ? pkgs[0] : ("set-" + hashStr(pkgs.slice().sort().join(","))));
-  job.id = "job-" + action + "-" + tgt;
-  helper("schedule-set", job).then(function (r) {
+  if (action === "backup" && !job.dest) { $("#job-status").textContent = I18N.t("msg_err_dest_incompat"); return; }
+  refreshJobs().then(function (known) {
+    if (known !== true) return known;   // without the current list a new id could land on another schedule
+    job.id = jobIdFor(job, "job-" + action + "-" + tgt); return helper("schedule-set", job); }).then(function (r) {
     $("#job-status").textContent = (r && r.ok) ? I18N.t("saved") : errMsg(r);
     refreshJobs();
   });
@@ -2290,7 +2530,7 @@ function mountSysapp(pkg, label, priv, force) {
     if (r && r.ok) { showMountHide(label || pkg, r.location, r.live); return; }
     if (r && r.code === "ERR_ALREADY_MOUNTED") {
       var tool = { vdbackup: "VDBackup", vdinstaller: "VDInstaller" }[r.by] || r.by || "?";
-      modalConfirmAction(I18N.t("ui_sm_collision").replace("{tool}", tool), "", function () {
+      modalConfirmAction(I18N.t("ui_sm_collision", { tool: tool }), "", function () {
         return mountSysapp(pkg, label, priv, true);
       });
       return;
@@ -2318,6 +2558,7 @@ function loadSysmounts() {
       : (s && s.metamodule) ? I18N.t("ui_sysmount_reboot") : I18N.t("ui_sysmount_nonomount");
   });
   helper("sysmount-verify", {}).then(function (r) {
+    if (!r || !r.verifies) { listFail(ul, r); return; }
     ul.innerHTML = "";
     var arr = (r && r.verifies) || [];
     var empty = $("#sysmount-empty"); if (empty) empty.hidden = !!arr.length;
@@ -2326,8 +2567,8 @@ function loadSysmounts() {
       var li = el("li", "row"), grow = el("div", "grow");
       grow.appendChild(el("div", "name", m.package));
       var status = m.mounted_system ? I18N.t("ui_sm_active") : m.reboot_pending ? I18N.t("ui_sm_reboot") : "";
-      var sub = "/system/" + m.sub + (status ? "  -  " + status : "");
-      if (!m.ctx_ok) sub += "  -  " + I18N.t("ui_sm_ctxbad");
+      var sub = "/system/" + m.sub + (status ? " · " + status : "");
+      if (!m.ctx_ok) sub += " · " + I18N.t("ui_sm_ctxbad");
       grow.appendChild(el("div", "sub", sub));
       rowHma[m.package] = el("div", "sub", ""); grow.appendChild(rowHma[m.package]);
       li.appendChild(grow);
@@ -2359,15 +2600,17 @@ function unmountSysapp(pkg) {
 }
 
 // --- set or clear an installed app's recorded install source --------------
+var _isSeq = 0;
 function openInstallSource(pkg, label) {
-  var m = $("#is-modal");
+  var seq = ++_isSeq, m = $("#is-modal");
   $("#is-sub").textContent = label || pkg;
   $("#is-tell").hidden = true;
   $("#is-clear").checked = true;
   var cur = $("#is-current"); cur.textContent = I18N.t("apps_loading");
   m.hidden = false;
   helper("install-source-status", { package: pkg }).then(function (s) {
-    if (!s || !s.ok) { cur.textContent = ""; return; }
+    if (seq !== _isSeq) return;
+    if (!s || !s.ok) { cur.textContent = errMsg(s); return; }
     var src = s.installer || s.initiating || I18N.t("info_sideloaded");
     cur.textContent = I18N.t("ui_is_current", { src: src });
     $("#is-tell").hidden = !s.is_tell;
@@ -2376,10 +2619,7 @@ function openInstallSource(pkg, label) {
   $("#is-ok").onclick = function () {
     var mode = $("#is-store").checked ? "store" : "clear";
     m.hidden = true;
-    helper("install-source", { package: pkg, mode: mode }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_is_done", { pkg: pkg })); } });
-      else modalAlert(errMsg(r));
-    }).catch(function () { modalAlert(errMsg()); });
+    startOp("install-source", { package: pkg, mode: mode }, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_is_done", { pkg: pkg })); } });
   };
 }
 
@@ -2411,7 +2651,8 @@ function openLog() {
   $("#log-empty").hidden = true;
   var res = $("#log-export-result"); if (res) { res.hidden = true; res.innerHTML = ""; }
   helper("log-read", { limit: 200 }).then(function (r) {
-    var entries = (r && r.entries) ? r.entries : [];
+    if (!r || !r.entries) { listFail(ul, r); return; }
+    var entries = r.entries;
     ul.innerHTML = "";
     $("#log-empty").hidden = entries.length > 0;
     entries.forEach(function (e) {
@@ -2459,7 +2700,7 @@ function setupSwipe() {
   document.addEventListener("touchmove", function () { moved = true; }, { passive: true });
   document.addEventListener("touchend", function (e) {
     if (x0 === null) return;
-    var pw = $("#pw-modal"); if (pw && !pw.hidden) { x0 = null; return; }
+    if (openModalEl()) { x0 = null; return; }   // a drag inside any dialog must not flip the tab behind it
     var c = e.changedTouches[0], dx = c.clientX - x0, dy = c.clientY - y0, dt = Date.now() - t0;
     x0 = null;
     if (!moved || dt > 700) return;
@@ -2473,6 +2714,27 @@ function setupSwipe() {
 
 // --- settings -----------------------------------------------------------
 var CFG = {};
+// false until the stored settings were really read. Saving before that would write the defaults over them,
+// turning encryption off without a word, so nothing is saved while it is false.
+var CFG_OK = false;
+function readCfg() {
+  return helper("config-get").then(function (c) {
+    if (!c || c.ok === false) return c || { ok: false };
+    CFG = c; CFG_OK = true; return c;
+  });
+}
+// The settings object the Settings form was last filled from. The form is only ever saved over that same one:
+// a form still showing the defaults, or an older read, must never be written over what is stored.
+var _formCfg = null;
+// The stored settings have to be read (again) before anything can be saved. The change that got here is
+// gone with the old values, so say so instead of letting it look saved.
+function reloadBeforeSave() {
+  return (CFG_OK ? Promise.resolve(CFG) : readCfg()).then(function (c) {
+    if (!CFG_OK) { modalAlert(errMsg(c)); return; }
+    loadSettings();
+    modalAlert(I18N.t("msg_settings_reloaded"));
+  });
+}
 // language option labels: each language shown in the current UI language AND in its
 // own native name (e.g. "Ingles / English"); the chosen UI language shows once.
 // Intl.DisplayNames localizes both when the webview supports it; a static endonym
@@ -2484,11 +2746,8 @@ var LANG_ENDONYM = {
   ja: "日本語", ko: "한국어", nl: "Nederlands", pl: "Polski", pt: "Português",
   ru: "Русский", sv: "Svenska", th: "ไทย", tr: "Türkçe", uk: "Українська", vi: "Tiếng Việt", zh: "中文"
 };
-function currentUiLang() {
-  var c = CFG.language;
-  if (c && c !== "auto" && I18N.AVAILABLE.indexOf(c) >= 0) return c;
-  var l = (navigator.language || "en").toLowerCase().slice(0, 2);
-  if (l === "in") l = "id";
+function currentUiLang() {   // the language on screen, which i18n.js records on <html>
+  var l = document.documentElement.getAttribute("lang");
   return I18N.AVAILABLE.indexOf(l) >= 0 ? l : "en";
 }
 function capFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -2515,40 +2774,40 @@ function buildLangOptions() {
   sel.innerHTML = "";
   ["auto"].concat(I18N.AVAILABLE).forEach(function (c) {
     var o = document.createElement("option"); o.value = c;
-    o.textContent = (c === "auto") ? "auto" : langLabel(c, uiLang);
+    o.textContent = (c === "auto") ? I18N.t("opt_theme_auto") : langLabel(c, uiLang);
     sel.appendChild(o);
   });
-  sel.value = prev;
+  setSel(sel, prev);
 }
 function loadSettings() {
+  _formCfg = CFG;
   var sel = $("#set-lang");
   buildLangOptions();
-  if ($("#set-comp"))     $("#set-comp").value = CFG.compression || "zstd:10";
+  if ($("#set-comp"))     setSel($("#set-comp"), CFG.compression || "zstd:10");
   if ($("#set-gpass")) {
     $("#set-gpass").value = "";
-    helper("pass-status", {}).then(function (r) { var e = $("#set-gpass-state"); if (e) e.textContent = I18N.t((r && r.global) ? "settings_gpass_set" : "settings_gpass_unset"); }).catch(function () {});
-    if ($("#set-gpass-clear")) $("#set-gpass-clear").onclick = function () { helper("pass-set-global", { password: "" }).then(function (r) { if (!r || !r.ok) { modalAlert(errMsg(r)); return; } var e = $("#set-gpass-state"); if (e) e.textContent = I18N.t("settings_gpass_unset"); $("#set-gpass").value = ""; }); };
+    helper("pass-status", {}).then(function (r) { passState($("#set-gpass-state"), r, "global"); }).catch(function () { setState($("#set-gpass-state"), {}); });
+    if ($("#set-gpass-clear")) $("#set-gpass-clear").onclick = function () { helper("pass-set-global", { password: "" }).then(function (r) { if (!r || !r.ok) { modalAlert(errMsg(r)); return; } setState($("#set-gpass-state"), "settings_gpass_unset"); $("#set-gpass").value = ""; }); };
   }
   if ($("#set-integrity-run")) $("#set-integrity-run").onclick = function () {
-    helper("integrity-sweep", { user: activeUser }).then(function (op) {
-      if (!op || !op.opid) { modalAlert(errMsg(op)); return; }
-      trackOp(op.opid, { onDone: function () {
+    startOp("integrity-sweep", { user: activeUser }, { onDone: function (p) {
+        if (!p.ok) return;   // the card says why; a verdict needs a sweep that finished
         helper("sweep-result").then(function (r) {
           var s = r && r.result;
-          if (!s || !s.failed || !s.failed.length) { modalAlert(I18N.t("msg_sweep_ok", { n: (s && s.checked) || 0 })); return; }
+          if (!s || !s.failed) { modalAlert(errMsg(r)); return; }
+          if (!s.failed.length) { modalAlert(I18N.t("msg_sweep_ok", { n: (s && s.checked) || 0 })); return; }
           var list = s.failed.map(function (f) { return f.package + " / " + f.backup; }).join("\n");
           modalAlert(I18N.t("msg_sweep_bad", { bad: s.failed.length, n: s.checked }) + "\n\n" + list);
-        }).catch(function () { modalAlert(errMsg()); });
-      } });
-    }).catch(function () { modalAlert(errMsg()); });
+        });
+    } });
   };
   if ($("#set-enc-data")) $("#set-enc-data").checked = !!CFG.encrypt_data;
   if ($("#set-enc-apk"))  $("#set-enc-apk").checked = !!CFG.encrypt_apk;
   if ($("#set-ssaid"))    $("#set-ssaid").checked = !!CFG.ssaid;
   if ($("#set-app-netpolicy")) $("#set-app-netpolicy").checked = !!CFG.app_netpolicy;
   if ($("#set-relaunch")) $("#set-relaunch").checked = !!CFG.relaunch_apps;
-  if ($("#set-mode"))     $("#set-mode").value = CFG.default_mode || "full";
-  if ($("#set-netpolicy")) $("#set-netpolicy").value = CFG.network_policy || "any";
+  if ($("#set-mode"))     setSel($("#set-mode"), CFG.default_mode || "full");
+  if ($("#set-netpolicy")) setSel($("#set-netpolicy"), CFG.network_policy || "any");
   if ($("#set-auto"))     $("#set-auto").checked = !!CFG.auto_backup;
   if ($("#set-auto-keep")) $("#set-auto-keep").value = CFG.auto_backup_keep || 5;
   if ($("#set-manual-keep")) $("#set-manual-keep").checked = (CFG.manual_keep === true);
@@ -2567,7 +2826,7 @@ function loadSettings() {
   if (sel)                sel.value = CFG.language || "auto";
   if ($("#set-theme"))    $("#set-theme").value = getTheme();
   buildAccentSwatches();
-  syncSegments();
+  csEnhanceAll();
   if ($("#verifier-residue")) {
     helper("verifier-health", {}).then(function (r) { $("#verifier-residue").hidden = !(r && r.is_tell); }).catch(function () {});
     if ($("#verifier-clean")) $("#verifier-clean").onclick = function () {
@@ -2581,6 +2840,7 @@ function loadSettings() {
   }
 }
 function saveSettings() {
+  if (!CFG_OK || _formCfg !== CFG) { reloadBeforeSave(); return; }
   var _prevLang = CFG.language;
   CFG.compression = $("#set-comp").value;
   CFG.encrypt_data = $("#set-enc-data").checked;
@@ -2589,11 +2849,14 @@ function saveSettings() {
   CFG.app_netpolicy = $("#set-app-netpolicy").checked;
   if ($("#set-relaunch")) CFG.relaunch_apps = $("#set-relaunch").checked;
   CFG.default_mode = $("#set-mode").value;
-  CFG.default_dest = $("#set-dest").value;
+  if ($("#set-dest").value) CFG.default_dest = $("#set-dest").value;
   if ($("#set-gpass") && $("#set-gpass").value) {   // setting a NEW passphrase must be confirmed (typo -> unrecoverable backups)
     var _gc = $("#set-gpass-confirm");
-    if (_gc && _gc.value !== $("#set-gpass").value) { var _ge = $("#set-gpass-state"); if (_ge) _ge.textContent = I18N.t("settings_pass_mismatch"); }
-    else { helper("pass-set-global", { password: $("#set-gpass").value }).then(function (r) { var e = $("#set-gpass-state"); if (e) e.textContent = (r && r.ok !== false) ? I18N.t("settings_gpass_set") : errMsg(r); }); $("#set-gpass").value = ""; if (_gc) _gc.value = ""; }
+    if (_gc && _gc.value !== $("#set-gpass").value) setState($("#set-gpass-state"), "settings_pass_mismatch");
+    else helper("pass-set-global", { password: $("#set-gpass").value }).then(function (r) {
+      setState($("#set-gpass-state"), (r && r.ok) ? "settings_gpass_set" : (r || {}));
+      if (r && r.ok) { $("#set-gpass").value = ""; if (_gc) _gc.value = ""; }   // a failed save keeps what was typed
+    });
   }
   if ($("#set-netpolicy")) CFG.network_policy = $("#set-netpolicy").value;
   if ($("#set-auto")) CFG.auto_backup = $("#set-auto").checked;
@@ -2606,42 +2869,33 @@ function saveSettings() {
   if ($("#set-local-copy")) CFG.local_copy = $("#set-local-copy").checked;
   if ($("#set-spoof")) CFG.spoof_installer = $("#set-spoof").checked;
   CFG.language = $("#set-lang").value;
-  helper("config-set", CFG).then(function (r) {
-    $("#set-status").textContent = (r && r.ok !== false) ? I18N.t("saved") : errMsg(r);
+  cfgWrite().then(function (r) {
+    if (!r || !r.ok) { saveFailed(r); return; }
+    $("#set-status").textContent = I18N.t("saved");
     // Only re-init i18n when the language actually changed; auto-save fires on every field, and
     // re-rendering the whole UI on each toggle would be jarring (and lose focus).
-    if (CFG.language !== _prevLang) {
-      I18N.init(CFG.language || "auto").then(function () {
-        I18N.apply(); buildLangOptions();
-        // Re-render the app list so dynamically-built labels (e.g. the per-app "Back up"
-        // button, created with I18N.t at render time) pick up the new language too.
-        if (typeof renderApps === "function") renderApps($("#search") ? $("#search").value : "");
-        backupsLoaded = false; loadBackupIndex();   // refresh the Apps badge index now; the cached Backups panel (Restore buttons) re-renders on its next visit
-      });
-    }
+    if (CFG.language !== _prevLang) I18N.init(CFG.language || "auto");   // the page follows through webui:i18n-applied
   });
 }
 
 // --- settings backup (export / import / wipe credentials) ----------------
 // The bundle (config + jobs + dests + creds + keys) carries remote passwords, so a
 // passphrase is always required; the detached worker writes it under VDBackup/.export.
+function cfgDest() { return ($("#cfg-dest") && $("#cfg-dest").value) || "local"; }   // internal storage or a local folder (SD card)
 function exportConfig() {
-  openOpModal({ needPassword: true, allowSsaid: false, titleKey: "settings_config_export",
+  openOpModal({ needPassword: true, newPassword: true, allowSsaid: false, titleKey: "settings_config_export",
                 msg: I18N.t("settings_config_pass_msg"), confirmKey: "settings_config_export" }).then(function (res) {
     if (res == null) return;
     $("#cfg-config-status").textContent = I18N.t("settings_config_exporting");
-    helper("config-export", { password: res.password }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { config: true, onDone: function (p) {
-        $("#cfg-config-status").textContent = p.ok
-          ? I18N.t("settings_config_exported", { path: p.path || "" }) : errMsg(p);
-      } });
-      else $("#cfg-config-status").textContent = errMsg(r);
-    });
+    startOp("config-export", { password: res.password, dest: cfgDest(), user: activeUser }, { onDone: function (p) {
+      $("#cfg-config-status").textContent = p.ok ? I18N.t("settings_config_exported", { path: p.path || "" }) : errMsg(p);
+    } }).then(function (r) { if (!r || !r.opid) $("#cfg-config-status").textContent = ""; });
   });
 }
 function importConfig() {
-  helper("config-exports").then(function (r) {
-    var list = (r && r.exports) ? r.exports : [];
+  helper("config-exports", { dest: cfgDest(), user: activeUser }).then(function (r) {
+    if (!r || !r.exports) { modalAlert(errMsg(r)); return; }
+    var list = r.exports;
     var m = $("#cfg-import-modal"), ul = $("#cfg-import-list");
     ul.innerHTML = "";
     $("#cfg-import-empty").hidden = list.length > 0;
@@ -2669,16 +2923,13 @@ function runConfigImport(ex) {
                 confirmKey: "settings_config_import" }).then(function (res) {
     if (res == null) return;
     $("#cfg-config-status").textContent = I18N.t("settings_config_importing");
-    helper("config-import", { ref: ex.ref, password: res.password }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { config: true, onDone: function (p) {
-        $("#cfg-config-status").textContent = p.ok
-          ? I18N.t("settings_config_imported") : errMsg(p);
-        if (p.ok) helper("config-get").then(function (c) {
-          CFG = c || {}; I18N.apply(); loadSettings(); loadDests();
-        });
-      } });
-      else $("#cfg-config-status").textContent = errMsg(r);
-    });
+    startOp("config-import", { ref: ex.ref, password: res.password }, { onDone: function (p) {
+      $("#cfg-config-status").textContent = p.ok ? I18N.t("settings_config_imported") : errMsg(p);
+      if (p.ok) readCfg().then(function (c) {
+        if (!c || c.ok === false) { modalAlert(errMsg(c)); return; }
+        I18N.init(CFG.language || "auto"); loadSettings(); loadDests();
+      });
+    } }).then(function (r) { if (!r || !r.opid) $("#cfg-config-status").textContent = ""; });
   });
   });
 }
@@ -2694,7 +2945,8 @@ function resetData() {
 function wipeCredentials() {
   modalConfirmAction(I18N.t("settings_wipe_credentials_confirm"), I18N.t("settings_wipe_credentials"), function () { return helper("wipe-credentials"); }).then(function (r) {
     if (r === null) return;
-    $("#cfg-config-status").textContent = (r && r.ok !== false) ? I18N.t("settings_wipe_credentials_done") : errMsg(r);
+    $("#cfg-config-status").textContent = (r && r.ok) ? I18N.t("settings_wipe_credentials_done") : errMsg(r);
+    loadRemotes();
   });
 }
 
@@ -2726,8 +2978,27 @@ function reflectBlockInApps(pkg, on) {
   var showExcl = $("#app-show-excluded") && $("#app-show-excluded").checked;
   row.style.display = (on && !showExcl) ? "none" : "";
 }
+var _cfgQ = Promise.resolve();
+function cfgWrite() {
+  // a write that waited behind one that failed is dropped: what is on screen is being read again
+  var p = _cfgQ.then(function () { return CFG_OK ? helper("config-set", CFG) : { ok: false, skipped: true }; });
+  _cfgQ = p.then(function () {}, function () {});
+  return p;
+}
 // persist CFG; surface a failure instead of letting the in-memory toggle silently diverge from disk
-function saveCfg() { helper("config-set", CFG).then(function (r) { if (r && r.ok === false) modalAlert(errMsg(r)); }).catch(function () { modalAlert(errMsg()); }); }
+function saveCfg() {
+  if (!CFG_OK) { reloadBeforeSave(); return; }
+  cfgWrite().then(function (r) { if (!r || !r.ok) saveFailed(r); });
+}
+// a change that was not stored must not stay on screen as if it were: say so and show what is stored
+function saveFailed(r) {
+  if (r && r.skipped) return;   // the failure before it already said so
+  $("#set-status").textContent = "";
+  modalAlert(errMsg(r));
+  CFG_OK = false;
+  // read again in the same queue as the writes: read ahead of one still on its way, it would show the old state
+  _cfgQ = _cfgQ.then(readCfg).then(function () { if (CFG_OK) { loadSettings(); renderApps($("#search").value); } }, function () {});
+}
 function persistBlocklist() { saveCfg(); }
 // The Settings pickers each hold a row per app. They are built only while the Settings tab is
 // shown (loadSettings rebuilds both whenever the tab opens), so loading the app list on the Apps
@@ -2737,7 +3008,7 @@ function buildBlockPicker() {
   var ul = $("#block-applist"); if (!ul || !settingsShown()) return;
   if (iconObserver) _blockIcons.forEach(function (ic) { iconObserver.unobserve(ic); });
   _blockIcons = []; ul.innerHTML = "";
-  visibleApps("", true).forEach(function (a) {
+  visibleApps("", true, { blocked: true, keep: isBlocked }).forEach(function (a) {
     var li = el("li", "row tappable");
     var ic = el("div", "app-ic", (a.label || a.package).charAt(0).toUpperCase());
     ic.dataset.pkg = a.package;
@@ -2807,8 +3078,10 @@ function openAppItemsModal(pkg, label) {
   var ne = $("#ai-note"); if (ne) ne.value = appNote(pkg);
   if ($("#ai-pass")) {
     $("#ai-pass").value = "";
-    helper("pass-status", { package: pkg }).then(function (r) { var e = $("#ai-pass-state"); if (e) e.textContent = I18N.t((r && r.app) ? "settings_gpass_set" : "settings_gpass_unset"); }).catch(function () {});
-    if ($("#ai-pass-clear")) $("#ai-pass-clear").onclick = function () { helper("pass-set-app", { package: pkg, password: "" }).then(function (r) { if (!r || !r.ok) { modalAlert(errMsg(r)); return; } var e = $("#ai-pass-state"); if (e) e.textContent = I18N.t("settings_gpass_unset"); $("#ai-pass").value = ""; }); };
+    setState($("#ai-pass-state"), null);   // never show the previous app's state while this one loads
+    helper("pass-status", { package: pkg }).then(function (r) { if (_aiPkg === pkg) passState($("#ai-pass-state"), r, "app"); })
+      .catch(function () { if (_aiPkg === pkg) setState($("#ai-pass-state"), {}); });
+    if ($("#ai-pass-clear")) $("#ai-pass-clear").onclick = function () { helper("pass-set-app", { package: pkg, password: "" }).then(function (r) { if (!r || !r.ok) { modalAlert(errMsg(r)); return; } setState($("#ai-pass-state"), "settings_gpass_unset"); $("#ai-pass").value = ""; }); };
   }
   $("#appitems-modal").hidden = false;
 }
@@ -2817,7 +3090,7 @@ function buildAppItemsPicker() {
   var ul = $("#ai-applist"); if (!ul || !settingsShown()) return;
   if (iconObserver) _aiIcons.forEach(function (ic) { iconObserver.unobserve(ic); });
   _aiIcons = []; ul.innerHTML = "";
-  visibleApps("", true).forEach(function (a) {
+  visibleApps("", true, { blocked: true, keep: hasAppItems }).forEach(function (a) {
     var li = el("li", "row tappable");
     var ic = el("div", "app-ic", (a.label || a.package).charAt(0).toUpperCase());
     ic.dataset.pkg = a.package;
@@ -2829,7 +3102,7 @@ function buildAppItemsPicker() {
     li.appendChild(ic); li.appendChild(grow);
     if (hasAppItems(a.package)) li.classList.add("sel");
     li.dataset.hay = ((a.label || "") + " " + a.package).toLowerCase();
-    li.onclick = function () { openAppItemsModal(a.package, a.label || a.package); };
+    rowAction(li, grow, function () { openAppItemsModal(a.package, a.label || a.package); });
     ul.appendChild(li); _aiIcons.push(ic);
     if (iconObserver) iconObserver.observe(ic); else loadIcon(ic);
   });
@@ -2877,7 +3150,7 @@ function removeAppTag(pkg, t) { setAppTagList(pkg, appTags(pkg).filter(function 
 function tagChip(text, onRemove) {
   var c = el("span", "tag-chip"); c.appendChild(el("span", null, text));
   if (onRemove) {
-    var x = el("button", null, "×"); x.type = "button"; x.setAttribute("aria-label", "remove");
+    var x = el("button", null, "×"); x.type = "button"; x.setAttribute("aria-label", I18N.t("delete") + ": " + text);
     x.onclick = function (e) { e.stopPropagation(); onRemove(); };
     c.appendChild(x);
   }
@@ -2914,7 +3187,8 @@ function buildTagChips() {   // tap-to-toggle filter chips (multi-select, OR); r
 }
 // the apps a tag backup would act on: respects the user/system filter, ignores the search box
 function tagFilterApps() { return tagFilters.length ? visibleApps("") : []; }
-function startTagBackup() {
+function startTagBackup() { withCfg(startTagBackupGo); }
+function startTagBackupGo() {
   var pkgs = tagFilterApps().map(function (a) { return a.package; });
   if (!pkgs.length) return;
   openBackupModal(I18N.t("ui_tag_backup_title", { tag: tagFilters.join(", "), n: pkgs.length }), "").then(function (res) {
@@ -2955,7 +3229,7 @@ function addPreset() {
   if (nm) nm.value = "";
   buildPresetsList();
 }
-function fillPresetSelect() {
+function fillPresetSelect(onApply) {
   var sel = $("#backup-preset"), row = $("#backup-preset-row"); if (!sel || !row) return;
   var ps = CFG.presets || [];
   if (!ps.length) { row.hidden = true; return; }
@@ -2968,6 +3242,7 @@ function fillPresetSelect() {
     ["apk", "data", "data_de", "obb", "external", "media"].forEach(function (k) {
       var e = $("#bi-" + k); if (e) e.checked = p.items.indexOf(k) >= 0;
     });
+    if (onApply) onApply();
   };
 }
 
@@ -2975,6 +3250,7 @@ function fillPresetSelect() {
 var SPECIAL_CATS = [];
 function loadSpecial() {
   helper("special-categories", { user: activeUser }).then(function (r) {
+    if (!r || !r.categories) { listFail($("#special-cats"), r); return; }
     SPECIAL_CATS = (r && r.categories) ? r.categories : [];
     var box = $("#special-cats"); box.innerHTML = "";
     var ssNotice = $("#special-syssettings"), ssCb = $("#special-syssettings-cb");
@@ -2993,10 +3269,27 @@ function loadSpecial() {
       lab.appendChild(cb); lab.appendChild(sp); box.appendChild(lab);
     });
   });
-  helper("special-list", { user: activeUser }).then(function (r) { renderSpecialList(r && r.backups ? r.backups : []); });
+  // Destination picker (local destinations only: internal + any configured local-dir dest like an SD
+  // card). The selector drives BOTH where a new special backup is written and which destination's
+  // backups the list below shows.
+  helper("dests-list").then(function (r) {
+    DESTS = (r && r.dests) ? r.dests : DESTS;
+    var sd = $("#special-dest");
+    fillDestOptions(sd, (sd && sd.value) || "local", ["local"]);
+    if (sd) sd.onchange = loadSpecialBackupsList;
+    loadSpecialBackupsList();
+  });
   loadPathBackups();
   loadAdbBackups();
   loadKeystore();
+}
+// list the special backups stored at the currently-selected destination (internal or a local-dir dest).
+function loadSpecialBackupsList() {
+  var dest = ($("#special-dest") && $("#special-dest").value) || "local";
+  helper("special-list", { user: activeUser, dest: dest }).then(function (r) {
+    if ((($("#special-dest") && $("#special-dest").value) || "local") !== dest) return;   // another destination was picked meanwhile
+    if (r && r.backups) renderSpecialList(r.backups); else { $("#special-empty").hidden = true; listFail($("#special-list"), r); }
+  });
 }
 // --- KeyStore vault (advanced): key material + active backend crypto ------------------------------
 function ksTsDate(ts) {   // "20261217T141840Z" -> ISO so shortDate can format it
@@ -3006,8 +3299,8 @@ function ksTsDate(ts) {   // "20261217T141840Z" -> ISO so shortDate can format i
 function loadKeystore() {
   if (!$("#ks-backend")) return;
   helper("keystore-info", {}).then(function (r) { var e = $("#ks-backend"); if (e) e.textContent = (r && r.backend) || "-"; });
-  helper("keystore-backups", {}).then(function (o) { renderKsBackups(o && o.backups ? o.backups : []); }).catch(function () { renderKsBackups([]); });
-  helper("keystore-safeguards", {}).then(function (o) { renderKsSafeguards(o && o.safeguards ? o.safeguards : []); }).catch(function () { renderKsSafeguards([]); });
+  helper("keystore-backups", {}).then(function (o) { if (o && o.backups) renderKsBackups(o.backups); else { $("#ksbk-empty").hidden = true; listFail($("#ksbk-list"), o); } });
+  helper("keystore-safeguards", {}).then(function (o) { if (o && o.safeguards) renderKsSafeguards(o.safeguards); else { $("#kssg-empty").hidden = true; listFail($("#kssg-list"), o); } });
 }
 function renderKsBackups(list) {
   var ul = $("#ksbk-list"); if (!ul) return; ul.innerHTML = "";
@@ -3020,7 +3313,7 @@ function renderKsBackups(list) {
     var btn = el("button", "btn go small", I18N.t("restore"));
     btn.onclick = function () { ksRestore(bk.ref); };
     var del = el("button", "btn danger small", I18N.t("delete"));
-    del.onclick = function () { deleteBackup(bk.ref, loadKeystore); };
+    del.onclick = function () { deleteBackup(bk, loadKeystore); };
     li.appendChild(grow); li.appendChild(btn); li.appendChild(del);
     ul.appendChild(li);
   });
@@ -3040,62 +3333,57 @@ function renderKsSafeguards(list) {
   });
 }
 function ksBackupOpen() {
-  openOpModal({ needPassword: true, titleKey: "ui_ks_do", confirmKey: "ui_ks_do", msg: I18N.t("ui_ks_backup_msg") }).then(function (res) {
+  openOpModal({ needPassword: true, newPassword: true, allowSsaid: false, titleKey: "ui_ks_do", confirmKey: "ui_ks_do", msg: I18N.t("ui_ks_backup_msg") }).then(function (res) {
     if (res == null) return;
-    if (!res.password) { modalAlert(I18N.t("msg_err_crypto_pass")); return; }
-    helper("keystore-backup", { password: res.password }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
-    }).catch(function () { modalAlert(errMsg()); });
+    startOp("keystore-backup", { password: res.password }, { kind: "backup", onDone: loadKeystore });
   });
 }
 function ksRestore(ref) {
-  openOpModal({ needPassword: true, titleKey: "ui_ks_restore_title", confirmKey: "restore", msg: I18N.t("ui_ks_restore_msg") }).then(function (res) {
+  openOpModal({ needPassword: true, allowSsaid: false, titleKey: "ui_ks_restore_title", confirmKey: "restore", msg: I18N.t("ui_ks_restore_msg") }).then(function (res) {
     if (res == null) return;
-    if (!res.password) { modalAlert(I18N.t("msg_err_crypto_pass")); return; }
-    helper("keystore-restore", { ref: ref, confirm: true, password: res.password }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
-    }).catch(function () { modalAlert(errMsg()); });
+    startOp("keystore-restore", { ref: ref, confirm: true, password: res.password }, { onDone: loadKeystore });
   });
 }
 function ksSafeguardRestore(ref) {
   modalConfirmAction(I18N.t("ui_ks_sg_restore_msg"), I18N.t("ui_ks_restore_title"), function () {
-    return helper("keystore-safeguard-restore", { ref: ref, confirm: true }).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { onDone: loadKeystore }); else modalAlert(errMsg(r));
-    });
+    return startOp("keystore-safeguard-restore", { ref: ref, confirm: true }, { onDone: loadKeystore });
   });
 }
 function renderSpecialList(list) {
   var ul = $("#special-list"); ul.innerHTML = "";
   $("#special-empty").hidden = !!(list && list.length);
   (list || []).forEach(function (bk) {
-    var li = el("li", "row tappable"), grow = el("div", "grow");
+    var li = el("li", "row"), grow = el("div", "grow");
+    if (bk.encrypted) grow.appendChild(statusBadge("info", I18N.t("info_encrypted")));
     grow.appendChild(el("div", "name", (bk.categories || []).map(function (c) {
       var t = I18N.t("special_cat_" + c); return t === "special_cat_" + c ? c : t; }).join(", ")));
     grow.appendChild(el("div", "sub", shortDate(bk.created_at)));
     li.appendChild(grow);
-    li.onclick = function () { openSpecialRestore(bk); };
+    rowAction(li, grow, function () { openSpecialRestore(bk); });
     ul.appendChild(li);
   });
 }
-function startSpecialBackup() {
+// The backup dialogs take encryption and destination from the settings: without them a backup could go out
+// in the clear, or to the wrong place. So read them first, and do not open when they cannot be read.
+function withCfg(fn) {
+  if (CFG_OK) return fn();
+  return readCfg().then(function (c) { if (CFG_OK) { loadSettings(); return fn(); } modalAlert(errMsg(c)); });
+}
+function startSpecialBackup() { withCfg(specialBackupGo); }
+function specialBackupGo() {
   var cats = Array.prototype.map.call($("#special-cats").querySelectorAll("input:checked"), function (c) { return c.dataset.cat; });
   var ssCb = $("#special-syssettings-cb"), ssOn = !$("#special-syssettings").hidden && ssCb.checked;
   if (ssOn) cats.push(ssCb.dataset.cat || "system_settings");
-  if (!cats.length) return;
-  var args = { categories: cats, mode: "full", dest: "local", user: activeUser, portable: $("#special-portable").checked };
+  if (!cats.length) { modalAlert(I18N.t("msg_pick_item")); return; }
+  var args = { categories: cats, mode: "full", encrypt_data: !!CFG.encrypt_data, dest: (($("#special-dest") && $("#special-dest").value) || "local"), user: activeUser, portable: $("#special-portable").checked };
   if (ssOn) args.system_settings = true;   // opt-in: only sent when explicitly enabled
-  var enc = !!CFG.encrypt_data;
-  var go = function (pw) {
-    if (pw) args.password = pw;
-    helper("special-backup", args).then(function (r) {
-      args.password = "";
-      if (r && r.opid) trackOp(r.opid, { onDone: loadSpecial });
-      else modalAlert(errMsg(r));
-    }).catch(function () { modalAlert(errMsg()); });
-  };
-  if (enc) openOpModal({ needPassword: true, titleKey: "backup", confirmKey: "backup",
-                         msg: I18N.t("special_pass_msg") }).then(function (res) { if (res != null) go(res.password); });
-  else go(null);
+  var go = function (pw) { if (pw) args.password = pw; startOp("special-backup", args, { kind: "backup", onDone: loadSpecialBackupsList }); };
+  if (!CFG.encrypt_data) { go(null); return; }
+  // a saved default passphrase is used by the engine on its own; otherwise ask, and never go on without one
+  helper("pass-status", {}).then(function (st) {
+    if (st && st.global) { go(null); return; }
+    openOpModal({ needPassword: true, newPassword: true, allowSsaid: false, titleKey: "backup", confirmKey: "backup", msg: I18N.t("msg_backup_pass_ask") }).then(function (res) { if (res != null) go(res.password); });
+  });
 }
 function openSpecialRestore(bk) {
   var m = $("#special-modal"), ack = $("#special-ack"), ok = $("#special-ok"), pass = $("#special-pass");
@@ -3113,16 +3401,13 @@ function openSpecialRestore(bk) {
     if (sp.textContent === "special_cat_" + c) sp.textContent = c;
     lab.appendChild(cb); lab.appendChild(sp); box.appendChild(lab);
   });
-  ack.checked = false; pass.value = ""; pass.hidden = true;
+  ack.checked = false; pass.value = ""; pass.hidden = !(bk.encrypted || bk.locked);
   err.textContent = ""; ackRow.classList.remove("needsack");
   ack.onchange = function () { if (ack.checked) { err.textContent = ""; ackRow.classList.remove("needsack"); } };
   m.hidden = false;
   $("#special-cancel").onclick = function () { m.hidden = true; };
   $("#special-delete").onclick = function () {
-    modalConfirmAction(I18N.t("confirm_delete_backup"), I18N.t("delete"), function () { return helper("delete-backup", { ref: bk.ref }); }).then(function (r) {
-      if (r === null) return;
-      m.hidden = true; loadSpecial();
-    });
+    deleteBackup({ ref: bk.ref, label: (bk.categories || []).join(", "), created_at: bk.created_at }, function () { m.hidden = true; loadSpecialBackupsList(); });
   };
   ok.onclick = function () {
     if (!ack.checked) {   // data-loss confirmation required: tell the user instead of doing nothing
@@ -3134,37 +3419,35 @@ function openSpecialRestore(bk) {
     var cats = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (c) { return c.dataset.cat; });
     var ssOn = hasSS && ssCb.checked;
     if (ssOn) cats.push("system_settings");
-    var args = { ref: bk.ref, confirm: true, categories: cats };
+    if (!cats.length && (bk.categories || []).length) { dialogErr(err, I18N.t("msg_pick_item")); return; }
+    var args = { ref: bk.ref, confirm: true, categories: cats, user: activeUser };   // user is used only for a local-dir (SD) ref whose path does not encode it; an internal ref takes the user from its path
     if (ssOn) args.system_settings = true;   // opt-in: only sent when explicitly enabled
     if (pass.value) args.password = pass.value;
     m.hidden = true;
-    helper("special-restore", args).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { specialRef: bk.ref, specialCats: cats, specialSysset: ssOn });
-      else modalAlert(errMsg(r));
-    }).catch(function () { modalAlert(errMsg()); });
+    startOp("special-restore", args, { kind: "restore", askPass: { titleKey: "restore", msg: I18N.t("special_pass_msg") } });
   };
   // Cross-device import (merge into the live providers) of the selected categories. Additive, so it
   // is gated by an explicit warning. Shows a per-category tally (imported / skipped / unsupported).
   $("#special-import").onclick = function () {
     var cats = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (c) { return c.dataset.cat; });
-    modalConfirmAction(I18N.t("special_import_warn"), I18N.t("special_import"), function () {
-      var a = { ref: bk.ref, categories: cats };
+    if (!cats.length && (bk.categories || []).length) { dialogErr(err, I18N.t("msg_pick_item")); return; }
+    modalConfirm(I18N.t("special_import_warn"), I18N.t("special_import")).then(function (yes) {
+      if (!yes) return;
+      var a = { ref: bk.ref, categories: cats, user: activeUser };
       if (pass.value) a.password = pass.value;
-      return helper("special-import", a);
-    }).then(function (op) {
-      if (op === null) return;
-      if (!op || !op.opid) { modalAlert(errMsg(op)); return; }
       m.hidden = true;
-      trackOp(op.opid, { onDone: function () {
+      startOp("special-import", a, { onDone: function (p) {
+        if (!p.ok) return;   // the card says why; the tally belongs to an import that finished
         helper("import-result").then(function (r) {
           var s = r && r.result;
-          if (!s || !s.imported || !s.imported.length) { modalAlert(I18N.t("special_import_none")); return; }
+          if (!s || !s.imported) { modalAlert(errMsg(r)); return; }
+          if (!s.imported.length) { modalAlert(I18N.t("special_import_none")); return; }
           var lines = s.imported.map(function (x) {
             if (x.status === "imported") return I18N.t("special_import_line", { cat: x.category, n: x.count, skipped: x.skipped });
             return x.category + ": " + I18N.t("special_import_" + x.status);
           });
           modalAlert(I18N.t("special_import_done") + "\n\n" + lines.join("\n"));
-        }).catch(function () {});
+        });
       } });
     });
   };
@@ -3176,8 +3459,8 @@ function openSpecialRestore(bk) {
 var PATH_BACKUPS = [];
 function loadPathBackups() {
   helper("path-list", { user: activeUser | 0 }).then(function (out) {
-    renderPathBackups(out && out.backups ? out.backups : []);
-  }).catch(function () { renderPathBackups([]); });
+    if (out && out.backups) renderPathBackups(out.backups); else { $("#pathbk-empty").hidden = true; listFail($("#pathbk-list"), out); }
+  });
 }
 function renderPathBackups(list) {
   PATH_BACKUPS = list || [];
@@ -3191,42 +3474,39 @@ function renderPathBackups(list) {
     var btn = el("button", "btn go small", I18N.t("restore"));
     btn.onclick = function () { startPathRestore(bk); };
     var del = el("button", "btn danger small", I18N.t("delete"));
-    del.onclick = function () { deleteBackup(bk.ref, loadPathBackups); };
+    del.onclick = function () { deleteBackup(bk, loadPathBackups); };
     li.appendChild(grow); li.appendChild(btn); li.appendChild(del);
     ul.appendChild(li);
   });
 }
-function openPathBackup() {
+function openPathBackup() { withCfg(openPathBackupGo); }
+function openPathBackupGo() {
   var p = ($("#pb-path").value || "").trim();
   if (!p || p.charAt(0) !== "/") { modalAlert(I18N.t("ui_pathbk_need_path")); return; }
   var m = $("#pathbk-modal");
   $("#pathbk-sub").textContent = p;
   var comp = $("#pb-comp"), enc = $("#pb-enc"), pass = $("#pb-pass");
-  comp.value = CFG.compression || "zstd:10";
+  setSel(comp, CFG.compression || "zstd:10");
+  fillDestOptions($("#pb-dest"), CFG.default_dest, ["local", "rclone", "gdrive"]);
   enc.checked = !!CFG.encrypt_data; pass.value = ""; pass.hidden = !enc.checked;
   enc.onchange = function () { pass.hidden = !enc.checked; };
   m.hidden = false;
   $("#pb-cancel").onclick = function () { m.hidden = true; enc.onchange = null; };
   $("#pb-ok").onclick = function () {
     if (enc.checked && !pass.value) { pass.focus(); return; }
-    var args = { path: p, dest: CFG.default_dest || "local", user: activeUser,
+    if (!passMatches(pass)) return;
+    var args = { path: p, dest: $("#pb-dest").value || "local", user: activeUser,
                  compression: comp.value, encrypt_data: enc.checked };
     if (enc.checked) args.password = pass.value;
     m.hidden = true; enc.onchange = null;
-    var run = function () {
-      helper("path-backup", args).then(function (r) {
-        if (r && r.opid) trackOp(r.opid, { retry: run, onDone: loadPathBackups });
-        else modalAlert(errMsg(r));
-      });
-    };
-    run();
+    startOp("path-backup", args, { kind: "backup", onDone: loadPathBackups });
   };
 }
 function startPathRestore(bk) {
   var msg = I18N.t("ui_pathbk_restore_confirm", { path: bk.source || bk.ref });
-  var encd = bk.encryption && bk.encryption !== "none";
+  var encd = bk.encrypted || bk.locked || (bk.encryption && bk.encryption !== "none");
   if (encd) {
-    openOpModal({ needPassword: true, overwriteAck: true, titleKey: "ui_pathbk_restore_title",
+    openOpModal({ needPassword: true, allowSsaid: false, overwriteAck: true, titleKey: "ui_pathbk_restore_title",
                   confirmKey: "restore", msg: msg }).then(function (res) {
       if (res == null) return;
       runPathRestore(bk, res.password);
@@ -3241,12 +3521,8 @@ function startPathRestore(bk) {
 function runPathRestore(bk, password) {
   var args = { ref: bk.ref, confirm: true };
   if (password) args.password = password;
-  var ctx = { pathRef: bk.ref, pathSource: bk.source || bk.ref, onDone: loadPathBackups };
-  helper("path-restore", args).then(function (r) {
-    args.password = "";
-    if (r && r.opid) trackOp(r.opid, ctx);
-    else modalAlert(errMsg(r));
-  });
+  startOp("path-restore", args, { kind: "restore", onDone: loadPathBackups,
+    askPass: { titleKey: "ui_pathbk_restore_title", msg: I18N.t("ui_pathbk_restore_confirm", { path: bk.source || bk.ref }) } });
 }
 
 // --- /data/adb filesystem backup (lazy tree picker) ------------------------
@@ -3281,15 +3557,17 @@ function adbHelperList(path, cb) {
     cb(r.entries || []);
   }).catch(function () { cb([]); });
 }
-function adbOpenBackup() {
+function adbOpenBackup() { withCfg(adbOpenBackupGo); }
+function adbOpenBackupGo() {
   ADB = { mode: "backup", nodes: [], seq: ++_adbSeq };
   $("#adb-title").textContent = I18N.t("ui_adb_opts_title");
   $("#adb-sub").textContent = I18N.t("ui_adb_pick");
   $("#adb-bkopts").hidden = false; $("#adb-restwarn").hidden = true;
-  fillDestOptions($("#adb-dest"), CFG.default_dest);
+  fillDestOptions($("#adb-dest"), CFG.default_dest, ["local", "rclone", "gdrive"]);
+  $("#adb-pass").onkeydown = null;
   var enc = $("#adb-enc"); enc.checked = !!CFG.encrypt_data;
-  $("#adb-comp").value = CFG.compression || "zstd:10";
-  $("#adb-pass").hidden = !enc.checked; $("#adb-pass").value = "";
+  setSel($("#adb-comp"), CFG.compression || "zstd:10");
+  $("#adb-pass").hidden = !enc.checked; $("#adb-pass").value = ""; $("#adb-pass")._syncTwo();
   enc.onchange = function () { $("#adb-pass").hidden = !enc.checked; };
   $("#adb-ok").textContent = I18N.t("ui_adb_do");
   adbShow();
@@ -3301,11 +3579,11 @@ function adbOpenBackup() {
   });
 }
 function adbOpenRestore(bk) {
-  ADB = { mode: "restore", nodes: [], ref: bk.ref, enc: !!(bk.encryption && bk.encryption !== "none"), idx: {}, seq: ++_adbSeq };
+  ADB = { mode: "restore", nodes: [], ref: bk.ref, enc: !!(bk.encrypted || bk.locked || (bk.encryption && bk.encryption !== "none")), idx: {}, seq: ++_adbSeq };
   $("#adb-title").textContent = I18N.t("ui_adb_restore_title");
   $("#adb-sub").textContent = I18N.t("ui_adb_restore_pick");
   $("#adb-bkopts").hidden = true; $("#adb-restwarn").hidden = false;
-  $("#adb-pass").hidden = !ADB.enc; $("#adb-pass").value = "";
+  $("#adb-pass").hidden = !ADB.enc; $("#adb-pass").value = ""; $("#adb-pass")._syncTwo();
   $("#adb-ok").textContent = I18N.t("restore");
   adbShow();
   var _s = ADB.seq;
@@ -3322,13 +3600,14 @@ function adbOpenRestore(bk) {
       $("#adb-sub").textContent = I18N.t("ui_adb_restore_pick");
       var parsed = adbParseIndex(r.lines || []);
       ADB.idx = parsed.map; ADB.dirs = parsed.dirs;
-      ADB.nodes = adbIdxLevel("", null);
+      ADB.nodes = adbIdxLevel("", null); ADB.indexed = true;
       adbRender();
     });
   };
   if (ADB.enc) {
     $("#adb-sub").textContent = I18N.t("msg_err_crypto_pass");
-    var _ap = $("#adb-pass");
+    $("#adb-tree").innerHTML = ""; $("#adb-ok").disabled = false;   // the button opens the index first, then restores
+    var _ap = $("#adb-pass"); ADB.open = function () { if (_ap.value) loadAdbIndex(_ap.value); else _ap.focus(); };
     _ap.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); if (_ap.value) loadAdbIndex(_ap.value); } };
   } else {
     loadAdbIndex("");
@@ -3399,7 +3678,13 @@ function adbRowEl(n) {
   var row = el("div", "adb-row"); row.style.paddingInlineStart = (10 + n.depth * 16) + "px";
   var branch = n.type === "dir" && n.hasKids;
   var tw = el("span", "adb-twisty" + (branch ? "" : " leaf"), n.expanded ? "▾" : "▸");
-  if (branch) tw.onclick = function (e) { e.stopPropagation(); adbToggle(n); };
+  if (branch) {
+    tw.setAttribute("role", "button"); tw.tabIndex = 0;
+    tw.setAttribute("aria-expanded", n.expanded ? "true" : "false");
+    tw.setAttribute("aria-label", n.name);
+    tw.onclick = function (e) { e.stopPropagation(); adbToggle(n); };
+    tw.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); adbToggle(n); } };
+  }
   var cb = el("input", "adb-cb"); cb.type = "checkbox";
   cb.checked = n.state === 1; cb.indeterminate = n.state === 2;
   cb.onclick = function (e) { e.stopPropagation(); adbSet(n, cb.checked); };
@@ -3458,22 +3743,22 @@ function adbUpdateSel() {
   var total = $("#adb-total").checked, paths = total ? [] : adbSelPaths(), info = $("#adb-selinfo");
   info.textContent = total ? I18N.t("ui_adb_sel_all")
     : (paths.length ? I18N.t("ui_adb_sel_n", { n: paths.length }) : I18N.t("ui_adb_sel_none"));
-  $("#adb-ok").disabled = !total && !paths.length;
+  $("#adb-ok").disabled = !total && !paths.length && !(ADB.enc && !ADB.indexed);
 }
 function adbSubmit() {
   var total = $("#adb-total").checked, paths = total ? [] : adbSelPaths();
+  if (ADB.enc && !ADB.indexed) { ADB.open(); return; }
   if (!total && !paths.length) return;
   if (ADB.mode === "backup") {
     var enc = $("#adb-enc").checked, pass = $("#adb-pass").value;
     if (enc && !pass) { $("#adb-pass").focus(); return; }
+    if (!passMatches($("#adb-pass"))) return;
     var a = { compression: $("#adb-comp").value, encrypt_data: enc };
     var _ds = $("#adb-dest"); if (_ds && _ds.value) a.dest = _ds.value;
     if (!total) a.paths = paths;
     if (enc) a.password = pass;
     adbHide(); $("#adb-pass").value = "";
-    helper("adb-backup", a).then(function (r) {
-      if (r && r.opid) trackOp(r.opid, { onDone: loadAdbBackups }); else modalAlert(errMsg(r));
-    });
+    startOp("adb-backup", a, { kind: "backup", onDone: loadAdbBackups });
   } else {
     var p2 = ADB.enc ? $("#adb-pass").value : null;
     if (ADB.enc && !p2) { $("#adb-pass").focus(); return; }
@@ -3481,16 +3766,13 @@ function adbSubmit() {
     if (!total) a2.paths = paths;
     if (p2) a2.password = p2;
     adbHide(); $("#adb-pass").value = "";
-    helper("adb-restore", a2).then(function (r) {
-      a2.password = "";
-      if (r && r.opid) trackOp(r.opid, { onDone: function () { loadAdbBackups(); modalAlert(I18N.t("ui_adb_restore_reboot")); } }); else modalAlert(errMsg(r));
-    });
+    startOp("adb-restore", a2, { onDone: function (p) { loadAdbBackups(); if (p.ok) modalAlert(I18N.t("ui_adb_restore_reboot")); } });
   }
 }
 function loadAdbBackups() {
   helper("adb-backups", {}).then(function (out) {
-    renderAdbBackups(out && out.backups ? out.backups : []);
-  }).catch(function () { renderAdbBackups([]); });
+    if (out && out.backups) renderAdbBackups(out.backups); else { $("#adbbk-empty").hidden = true; listFail($("#adbbk-list"), out); }
+  });
 }
 function renderAdbBackups(list) {
   var ul = $("#adbbk-list"); if (!ul) return; ul.innerHTML = "";
@@ -3504,7 +3786,7 @@ function renderAdbBackups(list) {
     var btn = el("button", "btn go small", I18N.t("restore"));
     btn.onclick = function () { adbOpenRestore(bk); };
     var del = el("button", "btn danger small", I18N.t("delete"));
-    del.onclick = function () { deleteBackup(bk.ref, loadAdbBackups); };
+    del.onclick = function () { deleteBackup(bk, loadAdbBackups); };
     li.appendChild(grow); li.appendChild(btn); li.appendChild(del);
     ul.appendChild(li);
   });
@@ -3519,7 +3801,7 @@ function buildAccentSwatches() {
   // reset first, then the preset swatches and the custom picker, in one non-wrapping
   // horizontal row that scrolls sideways (see .swatches in the CSS).
   var reset = el("button", "swatch swatch-reset", "×"); reset.type = "button";
-  reset.title = "Default"; reset.onclick = function () { applyAccent(""); };
+  reset.title = I18N.t("ui_accent_default"); reset.setAttribute("data-i18n-title", "ui_accent_default"); reset.onclick = function () { applyAccent(""); };
   box.appendChild(reset);
   ACCENTS.forEach(function (c) {
     var b = el("button", "swatch"); b.style.background = c; b.title = c; b.type = "button";
@@ -3536,51 +3818,6 @@ function buildAccentSwatches() {
 // the aliases at the top of this file map them to the names used below. The scale control
 // is auto-wired by shell.js (<input data-scale> + [data-scale-readout]); nothing to do here.
 
-// --- segmented controls (small 2-3 option selects) ----------------------
-// Render an inline Material segmented button group for a <select>, keeping the
-// native element in the DOM (hidden) as the value source so every downstream
-// .value read/write and .onchange handler keeps working. A segment click sets the
-// select's value and dispatches "change"; syncSegments() reflects programmatic
-// value changes back onto the buttons.
-var SEGMENTED = ["#set-theme", "#set-mode", "#set-netpolicy", "#job-action", "#job-mode", "#import-from",
-                 "#app-filter", "#app-sort", "#d-type", "#job-cron", "#job-minbat"];
-function segmentize(sel) {
-  if (!sel || sel._seg) return; sel._seg = true;
-  var group = el("div", "segmented"); group.setAttribute("role", "radiogroup");
-  var buttons = [];
-  function setActive() {
-    buttons.forEach(function (b) {
-      var on = b.dataset.val === sel.value;
-      b.classList.toggle("on", on);
-      b.setAttribute("aria-checked", on ? "true" : "false");
-      b.tabIndex = on ? 0 : -1;
-    });
-  }
-  Array.prototype.forEach.call(sel.options, function (o) {
-    var b = el("button", "segment"); b.type = "button"; b.dataset.val = o.value;
-    b.setAttribute("role", "radio");
-    var key = o.getAttribute("data-i18n");
-    if (key) { b.setAttribute("data-i18n", key); b.textContent = I18N.t(key); }
-    else b.textContent = o.textContent;
-    b.onclick = function () {
-      if (sel.value === o.value) return;
-      sel.value = o.value; setActive(); sel.dispatchEvent(new Event("change"));
-    };
-    b.onkeydown = function (e) {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      var i = buttons.indexOf(b), ni = i + (e.key === "ArrowRight" ? 1 : -1);
-      if (ni < 0 || ni >= buttons.length) return;
-      buttons[ni].focus(); buttons[ni].click();
-    };
-    group.appendChild(b); buttons.push(b);
-  });
-  sel.style.display = "none"; sel._segSync = setActive;
-  sel.parentNode.insertBefore(group, sel.nextSibling);
-  setActive();
-}
-function setupSegments() { SEGMENTED.forEach(function (s) { segmentize($(s)); }); }
-function syncSegments() { SEGMENTED.forEach(function (s) { var e = $(s); if (e && e._segSync) e._segSync(); }); }
 
 // --- update check (button-triggered; never auto-runs on load) ------------
 // Fills and shows the dismissible update banner from an update-check result that
@@ -3633,6 +3870,25 @@ function autoCheckUpdates() {
   }).catch(function () {});
 }
 
+// Text built by script does not carry data-i18n: rebuild it when the language really changes.
+var _shownLang = null;
+function refreshLanguage() {
+  var l = currentUiLang(), was = _shownLang; _shownLang = l;
+  if (was === null || was === l) return;
+  renderApps($("#search").value);
+  buildTagChips(); updateSelCount(); updateJobSelCount(); updateBlockCount();
+  // a list that failed to load keeps saying so: drawing it from the empty array would pass for "none"
+  if (listFailed($("#destlist"))) fillDestSelect(); else renderDests(DESTS);
+  if (!listFailed($("#remotelist"))) renderRemotes();
+  fillRemoteSelect(); syncDestFields();
+  if (!listFailed($("#joblist"))) renderJobs(JOBS);
+  document.querySelectorAll(".list-fail").forEach(function (row) { row.textContent = errMsg(row._fail); });
+  $("#app-select").textContent = I18N.t(selectMode ? "ui_cancel" : "ui_select");
+  $("#bk-select").textContent = I18N.t(bkSelectMode ? "ui_cancel" : "ui_select");
+  buildLangOptions(); buildPresetsList(); buildAppItemsPicker();
+  backupsLoaded = false; if (curTabId() === "backups") ensureBackups();
+}
+
 // --- boot ---------------------------------------------------------------
 function boot() {
   if (I18N.primeFromCache) I18N.primeFromCache();   // paint the saved language before the async config-get (no English flash)
@@ -3640,6 +3896,11 @@ function boot() {
   // triggers whenever i18n (re)applies, since that rewrites <option> text the per-select observer misses.
   document.addEventListener("webui:i18n-applied", function () {
     if (typeof csEnhanceAll === "function") csEnhanceAll();
+    refreshLanguage();
+    if ($("#update-banner-x")) $("#update-banner-x").setAttribute("aria-label", I18N.t("ui_close"));
+    if (_vdluInit && window.VDLU && typeof VDLU.applyI18n === "function") {   // re-translate the VDLU widget on a runtime language change, once it exists
+      loadVdluI18n(currentUiLang()).then(function (dict) { VDLU.applyI18n(dict || {}); });
+    }
   });
   applyTheme(getTheme());
   applyAccent(getAccent());
@@ -3659,21 +3920,22 @@ function boot() {
   $("#app-backupsel").onclick = startBatchBackup;
   $("#bk-select").onclick = function () { setBkSelectMode(!bkSelectMode); };
   if ($("#bk-search")) $("#bk-search").oninput = debounce(function () { bkQuery = $("#bk-search").value; renderBackups(BACKUPS); }, 120);
-  $("#bk-selall").onclick = function () { (BACKUPS || []).forEach(function (b) { bkSelected[b.ref] = { ref: b.ref, package: b.package, items: b.items }; }); updateBkSelCount(); renderBackups(BACKUPS); };
+  $("#bk-selall").onclick = function () { shownBackups().forEach(function (b) { if (b.mode !== "mirror") bkSelected[b.ref] = { ref: b.ref, package: b.package, items: b.items }; }); updateBkSelCount(); renderBackups(BACKUPS); };
   $("#bk-selnone").onclick = function () { bkSelected = {}; updateBkSelCount(); renderBackups(BACKUPS); };
   if ($("#bk-seluninstalled")) $("#bk-seluninstalled").onclick = function () {
     // select the backups whose app is no longer installed, so they can be bulk-deleted to free
     // space. Selects only (does not delete), the user reviews and uses the existing Delete button.
-    // a failed app list must not read as "nothing installed": that would select every backup
-    return helper("list-apps", { user: activeUser }).then(function (r) {
-      if (!r || !r.apps) { modalAlert(errMsg(r)); return false; }
-      var inst = {}; r.apps.forEach(function (a) { inst[a.package] = true; });
-      (BACKUPS || []).forEach(function (b) {
+    // A destination can hold backups of every Android user, so an app only counts as gone when no user has it.
+    // Any list that cannot be read stops this: guessing here would offer backups of installed apps for deletion.
+    return helper("installed-packages").then(function (r) {
+      if (!r || !r.packages || !r.packages.length) { modalAlert(errMsg(r)); return false; }
+      var inst = {}; r.packages.forEach(function (p) { inst[p] = true; });
+      shownBackups().forEach(function (b) {
         if (b.mode !== "mirror" && b.package && b.package.indexOf(".") >= 0 && !inst[b.package]) bkSelected[b.ref] = { ref: b.ref, package: b.package, items: b.items };
       });
       updateBkSelCount(); renderBackups(BACKUPS);
       return true;
-    }).catch(function () { modalAlert(errMsg()); });
+    });
   };
   $("#bk-restoresel").onclick = startBatchRestore;
   if ($("#bk-deletesel")) $("#bk-deletesel").onclick = startBatchDelete;
@@ -3681,6 +3943,8 @@ function boot() {
   if ($("#rc-backups-open")) $("#rc-backups-open").onclick = openRcloneBackups;
   $("#job-save").onclick = saveJob;
   $("#job-all").onchange = updateJobForm;
+  $("#job-mode").onchange = fillJobDest;
+  if ($("#set-mode")) $("#set-mode").onchange = fillDestSelect;
   $("#job-action").onchange = updateJobForm;
   $("#job-app-search").oninput = function () { filterJobPicker(this.value); };
   $("#log-open").onclick = function () { navTab("log"); };
@@ -3696,11 +3960,13 @@ function boot() {
   if ($("#appitems-save")) $("#appitems-save").onclick = function () {
     if (!_aiPkg) return;
     var items = AI_ITEMS.filter(function (k) { var e = $("#ai-" + k); return e && e.checked; });
+    if (!items.length) { showToast(I18N.t("msg_pick_item")); return; }   // none ticked must not turn into "everything"
     if ($("#ai-note")) setAppNote(_aiPkg, $("#ai-note").value);
     if ($("#ai-pass") && $("#ai-pass").value) {   // confirm a NEW passphrase before saving (typo -> unrecoverable backups)
       var _ac = $("#ai-pass-confirm");
-      if (_ac && _ac.value !== $("#ai-pass").value) { var _ae = $("#ai-pass-state"); if (_ae) _ae.textContent = I18N.t("settings_pass_mismatch"); return; }
-      helper("pass-set-app", { package: _aiPkg, password: $("#ai-pass").value }).then(function (r) { if (!r || !r.ok) modalAlert(errMsg(r)); }); $("#ai-pass").value = ""; if (_ac) _ac.value = "";
+      if (_ac && _ac.value !== $("#ai-pass").value) { setState($("#ai-pass-state"), "settings_pass_mismatch"); return; }
+      helper("pass-set-app", { package: _aiPkg, password: $("#ai-pass").value }).then(function (r) { if (!r || !r.ok) modalAlert(errMsg(r)); });
+      $("#ai-pass").value = ""; if (_ac) _ac.value = "";
     }
     setAppItems(_aiPkg, items); closeAppItemsModal(); buildAppItemsPicker(); renderApps($("#search") ? $("#search").value : "");
   };
@@ -3721,7 +3987,10 @@ function boot() {
   if ($("#prov-open")) $("#prov-open").onclick = openProvenance;
   if ($("#update-check")) $("#update-check").onclick = checkForUpdates;
   if ($("#update-banner-x")) $("#update-banner-x").onclick = function () { $("#update-banner").classList.remove("show"); };
-  $("#user-sel").onchange = function () { activeUser = this.value | 0; CFG.user = activeUser; backupsLoaded = false; loadApps().then(loadBackupIndex); loadOverview(); };
+  $("#user-sel").onchange = function () { activeUser = this.value | 0; CFG.user = activeUser; backupsLoaded = false;
+    // nothing ticked or listed for the previous user may be acted on for this one
+    if (selectMode) setSelectMode(false);
+    BACKUPS = []; backupIndex = {}; if (bkSelectMode) setBkSelectMode(false); loadApps().then(loadBackupIndex); loadOverview(); };
   $("#set-save").onclick = saveSettings;
   // Auto-save: persist every Settings control the moment it changes (the app-pickers already did),
   // removing the deferred-Save island where toggling a field and leaving silently lost it. Scoped to
@@ -3759,7 +4028,7 @@ function boot() {
   }
   if ($("#ks-backup-open")) $("#ks-backup-open").onclick = ksBackupOpen;
   $("#r-save").onclick = addRemote;
-  $("#r-backend").onchange = syncRemoteFields;
+  $("#r-backend").onchange = function () { clearPendingAuth(); syncRemoteFields(); };
   $("#r-add-param").onclick = addParamRow;
   $("#r-authorize").onclick = startAuthorize;
   $("#r-auth-cancel").onclick = cancelAuthorize;
@@ -3771,17 +4040,20 @@ function boot() {
   $("#import-scan").onclick = scanImports;
   $("#theme-btn").onclick = function () {
     applyTheme(effectiveTheme() === "light" ? "dark" : "light");
-    if ($("#set-theme")) { $("#set-theme").value = getTheme(); syncSegments(); }
+    if ($("#set-theme")) { $("#set-theme").value = getTheme(); csEnhanceAll(); }
   };
   if ($("#set-theme")) $("#set-theme").onchange = function () { applyTheme(this.value); };
-  setupSegments();
+  passTwice($("#pw-input"), function () { return _pwNew; });
+  passTwice($("#backup-pass"), function () { return true; });
+  passTwice($("#pb-pass"), function () { return true; });
+  passTwice($("#adb-pass"), function () { return !!(ADB && ADB.mode === "backup"); });
   setupSwipe();
+  setupDialogs();
   setupBackNav();
   initVdlu();   // VDLU: evaluate reboot banner + auto_on_webui_open on load (panel mounts on tab open)
 
-  helper("config-get").then(function (c) { CFG = c || {}; activeUser = (CFG.user != null) ? (CFG.user | 0) : 0; return I18N.init(CFG.language || "auto"); })
+  readCfg().then(function () { activeUser = (CFG.user != null) ? (CFG.user | 0) : 0; return I18N.init(CFG_OK ? (CFG.language || "auto") : undefined); })   // settings not read: keep the language last shown
     .then(function () {
-      I18N.apply();
       // The bridge runs one exec at a time, so call order is load order. The app list is the
       // first screen: ask for it first, and queue what the other tabs need only behind it.
       var rest = function () {

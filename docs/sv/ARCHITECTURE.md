@@ -38,7 +38,7 @@ behörighetsfråga och ingen följeslagarapp för kärnfunktionerna.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ behörighetsfråga och ingen följeslagarapp för kärnfunktionerna.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Viktiga punkter
@@ -70,15 +70,18 @@ behörighetsfråga och ingen följeslagarapp för kärnfunktionerna.
   arbetet är rent shell (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Frånkopplad exekvering.** Backup/återställning körs via `setsid nohup`, som en fristående
   root-process. Att stänga WebUI avbryter dem inte, gränssnittet återansluter genom att läsa
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Varje operation avslutas med ett resultat där, även en som
+  avbrutits eller dödats.
 - **Framework-hjälpare (~15 %).** Finkorniga behörigheter, AppOps, SSAID, StorageStats,
   ikoner och privilegierat Wi-Fi behöver Android-ramverket. En liten `dex` körd via
   `app_process` (ingen installerad app) hanterar dessa, med en shell-reserv.
 - **Portabilitet.** Endast standardformat, säkerhetskopior öppnas på en PC utan denna modul.
-- **Tillstånd** ligger i `/data/adb/vdbackup/` (konfiguration, jobb, destinationer, krypterade
-  autentiseringsuppgifter, loggar, staging). **Säkerhetskopior** skrivs till användarsynlig,
-  autentiseringskrypterad lagring på `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per användare),
-  inte i `/data/adb` (som är enhetskrypterad och läsbar före första upplåsningen).
+- **Tillstånd** ligger i `/data/adb/vdbackup/` (konfiguration, jobb, destinationer, loggar,
+  staging). **Inloggningsuppgifter** och nycklar ligger i `/data/misc_ce/0/vdbackup/`,
+  autentiseringskrypterade och låsta fram till den första upplåsningen. **Säkerhetskopior** skrivs
+  till användarsynlig, autentiseringskrypterad lagring på `/sdcard/VDBackup/`
+  (`/data/media/<user>/VDBackup`, per användare), inte i `/data/adb` (som är enhetskrypterad och
+  läsbar före första upplåsningen).
 
 ## Kompatibilitetsgaranti
 

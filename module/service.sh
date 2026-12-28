@@ -22,6 +22,7 @@
 #  E-mail         : vd.priv8@pm.me
 # ======================================================================
 
+umask 022   # the root manager starts module scripts with umask 0: nothing we create may be writable by everyone
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d" 2>/dev/null && pwd || echo "$d")"
 STATE_DIR=/data/adb/vdbackup
 LOGS="$STATE_DIR/logs"
@@ -35,6 +36,9 @@ until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
 sleep 5
 
 mkdir -p "$LOGS"
+# close what earlier versions created under that umask (our own folders and the two shared
+# with the sibling tools, never the backups)
+find "$STATE_DIR" "$MODDIR" /data/adb/.vdverifier /data/adb/modules/vdsysmount \( -type f -o -type d \) -perm /022 -exec chmod go-w {} + 2>/dev/null
 
 # self-heal backup-folder perms every boot (independent of the scheduler), so
 # folders stay openable by a file manager under /sdcard/VDBackup.
@@ -81,23 +85,29 @@ setsid nohup sh -c '
   done
 ' sh "$LOOPPID" "$MODDIR/scripts/helper.sh" "$INTERVAL" >/dev/null 2>&1 &
 
-# VDLU flashless update on boot (opt-in, detached, no-op without a reachable feed).
-# VDBackup is self-contained (no Zygisk .so, no system overlay, no real sepolicy rule), so
-# the update applies live with nothing to swap and needs no pre-zygote window; late_start is
-# fine. Fail-safe: seed the config if missing, bail unless auto_on_reboot=1, run detached so a
-# slow or unreachable source never blocks boot. The engine reaches its bundled curl/zstd via
-# the per-ABI bin dir; an unpublished or 404 feed just makes the engine a no-op.
+# VDLU flashless update on boot (detached, no-op without a reachable feed).
+# auto_on_reboot=0 means "do not look for updates at boot". A file that an update already staged (sepolicy.rule is
+# swapped only at boot) is always put in place, or it would wait forever with the WebUI asking for a reboot. A failed
+# update waits for the user. No Zygisk library and no system overlay here, so late_start is early enough. Fail-safe: the
+# config is seeded if missing, and it runs detached so a slow or unreachable source never blocks boot. The engine finds
+# its bundled curl/zstd in the per-ABI bin dir.
 VDLU_DIR="$STATE_DIR/vdlu"
 if [ -f "$MODDIR/vdlu/update.sh" ]; then
   if [ ! -f "$VDLU_DIR/config" ] && [ -f "$MODDIR/vdlu/config.default" ]; then
     mkdir -p "$VDLU_DIR"; cp -f "$MODDIR/vdlu/config.default" "$VDLU_DIR/config"; chmod 600 "$VDLU_DIR/config"
   fi
-  # migrate already-seeded configs (seed-if-missing above only covers fresh installs): add the
-  # apply-busy key so the mid-op deferral activates fleet-wide after an upgrade, not just new installs.
-  if [ -f "$VDLU_DIR/config" ] && ! grep -q '^apply_busy_file=' "$VDLU_DIR/config" 2>/dev/null; then
-    printf 'apply_busy_file=%s/apply.busy\n' "$STATE_DIR" >> "$VDLU_DIR/config"
+  # The config is created once, so a key added later never reaches an existing install: add the missing ones,
+  # never touching a value the user already has. The values are written here, not read from config.default,
+  # because an update from the feed is not allowed to replace that file.
+  if [ -f "$VDLU_DIR/config" ]; then
+    [ -n "$(tail -c 1 "$VDLU_DIR/config" 2>/dev/null)" ] && echo >> "$VDLU_DIR/config"
+    for _kv in "source=https://vd171.github.io/VD-Modules/VD-Backup" "channel=stable" \
+               "apply_busy_file=$STATE_DIR/apply.busy" "boot_retry_minutes=1440"; do
+      grep -q "^${_kv%%=*}=" "$VDLU_DIR/config" 2>/dev/null || printf '%s\n' "$_kv" >> "$VDLU_DIR/config"
+    done
   fi
-  if grep -q '^auto_on_reboot=1' "$VDLU_DIR/config" 2>/dev/null; then
+  if grep '"reboot_pending":true' "$VDLU_DIR/journal.json" 2>/dev/null | grep -qv '"state":"ERROR"' \
+     || grep -q '^auto_on_reboot=1' "$VDLU_DIR/config" 2>/dev/null; then
     case "$(getprop ro.product.cpu.abi)" in
       arm64-v8a) VBINABI=arm64-v8a ;; armeabi-v7a) VBINABI=armeabi-v7a ;;
       x86_64) VBINABI=x86_64 ;; x86) VBINABI=x86 ;; *) VBINABI=arm64-v8a ;;

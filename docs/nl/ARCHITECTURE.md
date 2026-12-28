@@ -38,7 +38,7 @@ toestemmingsvraag en geen begeleidende app voor de kernfuncties.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,31 +60,34 @@ toestemmingsvraag en geen begeleidende app voor de kernfuncties.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Kernpunten
 
 - **Al root.** Het moduleproces is root, dus de engine is gewone shell. ~85% van
   het werk is pure shell (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
-- **Losgekoppelde uitvoering.** Backup/restore draaien via `setsid nohup`, als een onafhankelijk root-
-  proces. Het sluiten van de WebUI onderbreekt ze niet, de UI koppelt zich opnieuw door
-  `logs/progress-<opid>.json` te lezen.
+- **Losgekoppelde uitvoering.** Back-up/restore draaien via `setsid nohup`, als een onafhankelijk
+  root-proces. Het sluiten van de WebUI onderbreekt ze niet, de UI koppelt zich opnieuw door
+  `logs/progress-<opid>.json` te lezen. Elke operatie eindigt daar met een resultaat, ook een
+  geannuleerde of afgebroken operatie.
 - **Framework-helper (~15%).** Fijnmazige rechten, AppOps, SSAID, StorageStats,
   pictogrammen en geprivilegieerde wifi hebben het Android-framework nodig. Een kleine `dex`-run via
   `app_process` (geen geïnstalleerde app) handelt deze af, met een shell-fallback.
-- **Portabiliteit.** Alleen standaardformaten, backups openen op een pc zonder deze module.
-- **De staat** leeft in `/data/adb/vdbackup/` (configuratie, jobs, bestemmingen, versleutelde
-  inloggegevens, logs, staging). **Backups** worden geschreven naar voor de gebruiker zichtbare, met
-  inloggegevens versleutelde opslag op `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per gebruiker),
-  niet in `/data/adb` (dat apparaatversleuteld en leesbaar is vóór de eerste ontgrendeling).
+- **Portabiliteit.** Alleen standaardformaten, back-ups openen op een pc zonder deze module.
+- **De staat** leeft in `/data/adb/vdbackup/` (configuratie, jobs, bestemmingen, logs, staging).
+  **Inloggegevens** en sleutels staan in `/data/misc_ce/0/vdbackup/`, credential-versleuteld en
+  vergrendeld tot de eerste ontgrendeling. **Back-ups** worden geschreven naar voor de gebruiker
+  zichtbare, credential-versleutelde opslag op `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`,
+  per gebruiker), niet in `/data/adb` (dat apparaatversleuteld en leesbaar is vóór de eerste
+  ontgrendeling).
 
 ## Compatibiliteitsgarantie
 
-Een backup moet voor altijd herstelbaar blijven. Dit is een harde regel, geen loze inspanning:
+Een back-up moet voor altijd herstelbaar blijven. Dit is een harde regel, geen loze inspanning:
 
-**Reikwijdte.** De garantie dekt backups geschreven door **v1.01 en later** (de eerste officieel
+**Reikwijdte.** De garantie dekt back-ups geschreven door **v1.01 en later** (de eerste officieel
 gepubliceerde release) en alleen door officieel gepubliceerde, uitgebrachte versies. v1.00 was een
 alleen-voor-tests-build en valt uitdrukkelijk buiten de reikwijdte, pre-release- en
 ontwikkelingsbuilds vallen er niet onder. Vanaf de eerste publieke release is de onderstaande
@@ -92,7 +95,7 @@ belofte absoluut:
 
 - **Alleen standaardformaten.** Elk archief is een gewone `tar`, gecomprimeerd met `zstd`,
   `gzip` of `lz4`, optioneel omhuld met `age`. Er is geen propriëtaire container, dus
-  een backup kan op elke pc met gewone hulpmiddelen worden geopend, zelfs zonder deze module (zie
+  een back-up kan op elke pc met gewone hulpmiddelen worden geopend, zelfs zonder deze module (zie
   `etc/RECOVERY.md`). Een formaat dat we niet kunnen laten vallen.
 - **Alleen-toevoegende metadata.** `manifest.json` draagt `format_version`. Het schema groeit altijd
   alleen maar: velden mogen worden *toegevoegd*, nooit verwijderd, hernoemd of hergebruikt. Restore leest
@@ -100,21 +103,21 @@ belofte absoluut:
   APK's en pakt archieven uit op basis van hun bestandsnaam en extensie, niet door een vaste
   manifestvorm aan te nemen.
 - **Verzegelde metadata bij versleuteling.** Wanneer de data is versleuteld, wordt het volledige
-  manifest met de wachtwoordzin versleuteld in `manifest.full.age`, zodat een backup geen metadata
+  manifest met de wachtwoordzin versleuteld in `manifest.full.age`, zodat een back-up geen metadata
   (machtigingen, app-label, groottes, de bestandslijst) lekt naar wie alleen de bestanden heeft,
   `manifest.json` blijft een kleine, niet-gevoelige markering zodat elk pad dat uitgaat van "hier
-  staat een backup" blijft werken. Een piepkleine listing-stub wordt tweemaal bewaard, versleuteld
+  staat een back-up" blijft werken. Een piepkleine listing-stub wordt tweemaal bewaard, versleuteld
   met een apparaatsleutel (de WebUI vermeldt snel zonder de wachtwoordzin) en met de wachtwoordzin
-  (een backup die naar een ander apparaat is verplaatst blijft daar vermeldbaar). De map houdt zijn
+  (een back-up die naar een ander apparaat is verplaatst blijft daar vermeldbaar). De map houdt zijn
   `<package>/<timestamp>`-naam, dus het pakket is het enige wat het pad nog prijsgeeft, en al het
   andere is verzegeld.
-- **Voorwaarts compatibel herstel.** Restore weigert een backup nooit omdat deze oud is, en een
+- **Voorwaarts compatibel herstel.** Restore weigert een back-up nooit omdat deze oud is, en een
   ouder VDBackup slaat stilletjes itemtypen over die het niet kent in plaats van te falen. Een nieuwer
-  VDBackup herstelt daarom elk ouder backup, en de standaardformaat-archieven blijven hoe dan ook
+  VDBackup herstelt daarom elk ouder back-up, en de standaardformaat-archieven blijven hoe dan ook
   met de hand herstelbaar.
 
 Kortom: alles wat VDBackup ooit heeft geschreven, kan elk toekomstig VDBackup (en een gewone pc)
-nog steeds herstellen. Het formaat wijzigen op een manier die een eerdere backup breekt, is niet
+nog steeds herstellen. Het formaat wijzigen op een manier die een eerdere back-up breekt, is niet
 toegestaan, nieuwe mogelijkheden worden toegevoegd achter `format_version` en nieuwe, toevoegende velden.
 
 Voor het volledige technische ontwerp (archiefformaat, metadataschema, pijplijnen, crypto,

@@ -54,11 +54,11 @@
 
 > **Languages:** [English](README.md) · [العربية](README.ar.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · Svenska · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-| Home | Apps | Schedule |
+| Hem | Appar | Schema |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/sv/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/sv/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/sv/schedule-dark.png" alt="Schedule" width="100%"> |
+| <img src="docs/screenshots/sv/home-dark.png" alt="Hem" width="100%"> | <img src="docs/screenshots/sv/apps-dark.png" alt="Appar" width="100%"> | <img src="docs/screenshots/sv/schedule-dark.png" alt="Schema" width="100%"> |
 | **Mål** | **Inställningar** | **Aktivitetslogg** |
-| <img src="docs/screenshots/sv/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/sv/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/sv/activitylog-dark.png" alt="Activity log" width="100%"> |
+| <img src="docs/screenshots/sv/destinations-dark.png" alt="Mål" width="100%"> | <img src="docs/screenshots/sv/settings-dark.png" alt="Inställningar" width="100%"> | <img src="docs/screenshots/sv/activitylog-dark.png" alt="Aktivitetslogg" width="100%"> |
 
 ---
 
@@ -78,28 +78,31 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
 - **Appar:** APK (bas + splits), appdata (`/data/data`), enhetsskyddad data
   (`/data/user_de`), extern data (`Android/data`), OBB, media.
 - **System-/specialdata:** behörigheter, AppOps och (valfritt) SSAID, där root tillåter.
-- **Säkerhetskopieringslägen:** **Fullständig** (portabel `tar.zst`), **Ögonblicksbild** (inkrementell +
-  versionshanterad, via `restic`) **Spegel** (1:1-synkronisering, via `rclone`/`rsync`) och **Differentiell** (endast det som
-  ändrats sedan den senaste Fullständiga, som en vanlig `tar`).
+- **Säkerhetskopieringslägen:** **Fullständig** (portabel `tar.zst`), **Ögonblicksbild**
+  (inkrementell + versionshanterad, via `restic`), **Spegel** (1:1-synkronisering, via
+  `rclone`/`rsync`) och **Differentiell** (endast det som ändrats sedan den senaste Fullständiga,
+  som en inkrementell `tar` i standardformat, komprimerad som en Fullständig).
 - **Troget bevarande:** SELinux-kontexter, uid/gid, lägen, xattr och capabilities.
 - **Komprimering:** ingen / lz4 / zstd / gzip (gzip = "kompatibilitetsläge", öppnas överallt).
 - **Kryptering:** valfri och portabel (`age` + lösenfras), aldrig bunden
   till enhetens hårdvara, så att en säkerhetskopia återställs på en annan enhet eller öppnas på en dator.
   En krypterad säkerhetskopia förseglar även sin metadata (behörigheter, appens etikett, fillistan), så enbart filerna avslöjar ingenting, medan WebUI fortfarande listar den direkt.
-- **Destinationer:** lokalt, SFTP, SCP, SMB, WebDAV, FTP, S3 och 70+ till (`rclone`),
-  plus `rsync`-förråd och `restic`-förråd. Valfritt Google Drive via en pytteliten valfri följeslagare.
+- **Destinationer:** lokal lagring, SD-kort eller USB-minne, SFTP, SMB, WebDAV, FTP, S3 och 70+
+  till (`rclone`), plus `restic`-förråd. Valfritt Google Drive via en pytteliten valfri
+  följeslagare.
 - **Telegram:** säkerhetskopiera till en privat Telegram-kanal som obegränsad molnlagring via MTProto, återställ och ta bort även från WebUI.
-- **Integritet:** varje arkiv verifieras mot manifestet, torrkörning (dry-run) och
-  återställningstest låter dig kontrollera en säkerhetskopia utan att röra något.
+- **Integritet:** dataarkiven verifieras mot manifestet efter varje säkerhetskopiering, en
+  skadekontroll läser om de säkerhetskopior du redan har, och torrkörning (dry-run) och
+  återställningstest låter dig kontrollera utan att röra något.
 - **Selektiv återställning och batchåterställning:** återställ valfri delmängd av en säkerhetskopias
   objekt, eller markera flera säkerhetskopior och återställ dem alla på en gång, radera säkerhetskopior
   och för en aktivitets-/revisionslogg över varje destruktiv åtgärd.
 - **Särskilda säkerhetskopior:** meddelanden (SMS/MMS/RCS), kontakter och samtalslogg, Wi-Fi och
   Bluetooth, kalender, bakgrundsbild, privat DNS och (valfritt) alla systeminställningar, med en valfri
-  portabel JSON-export av meddelanden, samtalslogg och kalender som du kan öppna på en PC.
+  portabel JSON-export av meddelanden, samtalslogg, kontakter och kalender som du kan öppna på en PC.
 - **Systemfiler (`/data/adb`):** säkerhetskopiera själva root-miljön (moduler, deras data och
   konfigurationer) allt eller ett delträd som du väljer i ett filträd, där varje fil återställs
-  med sin ursprungliga ägare och SELinux-kontext så att root fortsätter att fungera. Avancerat;
+  med sin ursprungliga ägare och SELinux-kontext så att root fortsätter att fungera. Avancerat,
   bara det du väljer.
 - **KeyStore-baserade hemligheter:** upptäcker appar vars inloggningar ligger bakom en Android KeyStore-nyckel
   (AndroidX EncryptedSharedPreferences, flutter_secure_storage, eller vilken app som helst som äger en nyckel),
@@ -113,7 +116,7 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
 - **Installationskälla:** återställda appar anger som standard Play Store som sin
   installationskälla (växlingsbart), ett avancerat tillval förfalskar även det initierande paketet och källan.
 - **Montering som systemapp:** montera en installerad app, eller återställ en säkerhetskopierad, som en
-  systemapp utan att röra den riktiga `/system`-partitionen (systemlöst overlay-undermodul, NoMount-medvetet),
+  systemapp utan att röra den riktiga `/system`-partitionen (systemless overlay-undermodul, NoMount-medvetet),
   med ett förslag och en kontroll för att dölja den med HMA-OSS och SUSFS.
 - **Bakgrund:** säkerhetskopiering/återställning körs frikopplat och överlever att WebUI
   stängs, med aviseringar vid start/slut.
@@ -122,39 +125,45 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
 
 ## AI-agenter
 
-VDBackup är byggt för att välkomna AI-assistenter och -agenter, inte bara människor.
-Motorn talar JSON (varje `helper.sh`-verb returnerar ett enda JSON-objekt), koden,
-dokumentationen och filstrukturen är upplagda för maskinläsning, och AI-stödda bidrag
-granskas och accepteras som alla andra. En agent kan administrera **varje** åtgärd i
-modulen huvudlöst via samma API som WebUI använder, se
-**[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** för hela styrytan, och
+VDBackup är byggt för att välkomna AI-assistenter och -agenter, inte bara människor. Motorn talar
+JSON (varje `helper.sh`-verb returnerar ett enda JSON-objekt), koden, dokumentationen och
+filstrukturen är upplagda för maskinläsning, och AI-stödda bidrag granskas och accepteras som alla
+andra. En agent kan administrera **varje** åtgärd i modulen huvudlöst via samma API som WebUI
+använder. Se **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** för hela styrytan, och
 [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome) för att bidra.
 
 ## Installation
 
-1. Ladda ner den senaste `VD-Backup-vX.Y.zip` från [Utgåvor](https://github.com/VD171/VD-Backup/releases).
+1. Ladda ner den senaste `VD-Backup-<version>-<edition>.zip` från
+   [Utgåvor](https://github.com/VD171/VD-Backup/releases) (Android 8.0 eller senare, utgåvorna
+   förklaras nedan).
 2. Flasha den i KernelSU- / APatch- / Magisk-hanteraren, användbar direkt, ingen omstart behövs.
 3. Öppna modulens **WebUI** för att konfigurera och köra säkerhetskopior. Det är allt.
 
-**Utgåvor.** Sex zip-filer per release. `universal-full`, alla arkitekturer och alla
-binärer inbäddade (inkl. `rclone` för molnleverantörer, `restic` för ögonblicksbilder),
-helt offline, inget laddas någonsin ner, alla enheter, störst. `universal-lite`, alla
-arkitekturer utan de två största binärerna (`rclone`, `restic`), minst, klarar fortfarande
-lokala, SSH/SFTP och `rsync` utan nedladdning, och första gången du använder en
-molndestination (`rclone`) eller ögonblicksbildsläge (`restic`) erbjuder den sig att ladda
-ner det lilla arkitekturspecifika tillägget en gång (verifierat med SHA-256) och cachar det,
-så att även de funktionerna fungerar. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`,
-`x86_64`), en enda arkitektur med alla binärer inbäddade, mindre än `universal-full`. Vet
-du din arkitektur -> välj `<abi>-full`, vill du ha minst och har inget emot en
-engångsnedladdning för moln eller ögonblicksbilder -> `universal-lite`, vill du ha allt
-inbäddat utan några nedladdningar (offline / återställning) -> en full-utgåva. Se
-[Utgåvor](https://github.com/VD171/VD-Backup/releases).
+**Utgåvor.** Sex zip-filer per release. `universal-full`: alla arkitekturer och alla binärer
+inbäddade (inkl. `rclone` för molnleverantörer, `restic` för ögonblicksbilder), helt offline,
+inget laddas någonsin ner, alla enheter, störst. `universal-lite`: alla arkitekturer utan de två
+största binärerna (`rclone`, `restic`), minst, klarar fortfarande lokala säkerhetskopior och en
+lokal Spegel utan nedladdning, och första gången du använder en molndestination (`rclone`) eller
+ögonblicksbildsläge (`restic`) erbjuder den sig att ladda ner det lilla arkitekturspecifika
+tillägget en gång (verifierat med SHA-256) och cachar det, så att även de funktionerna fungerar.
+`<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): en enda arkitektur med alla binärer
+inbäddade, mindre än `universal-full`. Vet du din arkitektur -> välj `<abi>-full`, vill du ha
+minst och har inget emot en engångsnedladdning för moln eller ögonblicksbilder ->
+`universal-lite`, vill du ha allt inbäddat utan några nedladdningar (offline / återställning) ->
+en full-utgåva. Se [Utgåvor](https://github.com/VD171/VD-Backup/releases).
 
 Ny här? [Användarguiden](docs/USER-GUIDE.md) tar dig från installation till återställning.
 
 ## Säkerhet
 
-VDBackup körs som root och hanterar dina appdata och, valfritt, dina autentiseringsuppgifter och krypteringslösenfraser, en säkerhetskopia kan innehålla känsliga data, så skydda den med en lösenfras och förvara den på en plats du litar på. Autentiseringsuppgifter lagras krypterade i vila, aldrig i klartext, och krypteringen är aldrig bunden till enhetens hårdvara, så det är lösenfrasen som skyddar en krypterad säkerhetskopia. Rapportera en sårbarhet enligt [SECURITY.md](SECURITY.md).
+VDBackup körs som root och hanterar dina appdata och, valfritt, dina autentiseringsuppgifter och
+krypteringslösenfraser, en säkerhetskopia kan innehålla känsliga data, så skydda den med en
+lösenfras och förvara den på en plats du litar på. Autentiseringsuppgifterna ligger i filer som
+bara root kommer åt, på Androids autentiseringskrypterade lagring, låsta fram till den första
+upplåsningen efter en omstart. Krypteringen av säkerhetskopior är aldrig bunden till enhetens
+hårdvara, så det är lösenfrasen som skyddar en krypterad säkerhetskopia. Rapportera en sårbarhet
+enligt [SECURITY.md](SECURITY.md).
 
 ## Bygga
 
@@ -165,20 +174,23 @@ Modulen är shell + WebUI plus statiska binärer per ABI (`tar`, `zstd`,
 ## Portabilitet
 
 Dina säkerhetskopior **är inte låsta till den här modulen**. Allt använder standardformat
-(`tar`, `gzip`, `zstd`, `age`, `restic`) som öppnas på Windows, macOS och Linux med
+(`tar`, `gzip`, `zstd`, `lz4`, `age`, `restic`) som öppnas på Windows, macOS och Linux med
 vanliga verktyg eller filhanterare. Varje krypterad säkerhetskopia levereras med en
 **RECOVERY**-anteckning som innehåller de exakta kommandona för att dekryptera och packa upp på en dator.
 
 ## Inkrementella uppdateringar (VDLU)
 
-VD Backup levereras med **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)**-motorn (inbäddad i `vdlu/`): modulen uppdaterar sig själv genom att bara
+VDBackup levereras med **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)**-motorn (inbäddad i `vdlu/`): modulen uppdaterar sig själv genom att bara
 hämta de filer som har ändrats (innehållsadresserade blobbar + en signerad `manifest.json`), i stället för att
-ladda ner hela `.zip`-filen igen. **Härdad** profil: ed25519-signaturen är obligatorisk och nedgraderingar
+ladda ner hela `.zip`-filen igen. **Hardened**-profil: ed25519-signaturen är obligatorisk och nedgraderingar
 blockeras, den fullständiga `.zip`-filen förblir giltig som reservalternativ.
 
-- **Endast LIVE** (ingen omstart): uppdateringar tillämpas vid nästa start via `service.sh`, i bakgrunden, en no-op när ingen feed går att nå.
+- **Live** (ingen omstart för nästan allt): uppdateringar tillämpas när WebUI öppnas eller i
+  bakgrunden vid start via `service.sh`, och inget händer när ingen feed går att nå. De få
+  filer som Android bara läser vid start väntar till nästa omstart, och WebUI talar om det.
 - **Tillstånd** i `/data/adb/vdbackup/vdlu/`, utanför modulen, så att det överlever en omflashning.
-- **WebUI:** en **Uppdateringar**-panel med en förloppstoast och avbryt, automatisk uppdatering är opt-in.
+- **WebUI:** en **Uppdateringar**-panel med en förloppstoast och avbryt. Automatiska uppdateringar
+  är på som standard, vid start och när WebUI öppnas, och kan stängas av där.
 
 ## Dokumentation
 
@@ -195,7 +207,7 @@ blockeras, den fullständiga `.zip`-filen förblir giltig som reservalternativ.
 
 ## Se även
 
-- **[COPG-VD](https://github.com/VD171/COPG-VD)**: global spoofing av enhetens fingeravtryck och Play Integrity, för hela enheten med omfattning per app och ett WebUI.
+- **[COPG-VD](https://github.com/VD171/COPG-VD)**: global spoofing av enhetens fingeravtryck, för hela enheten med omfattning per app och ett WebUI.
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: en fristående SSH-daemon med root (Dropbear).
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: dina Google-tjänster (RCS, Wallet, Play Integrity-intyg), lästa på din enhet via root.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: en friktionsfri root-sideload-installerare för enstaka, batch- och delade APK:er, med en växel för Play Protect-verifieraren och spoofing av installationskällan.
@@ -225,9 +237,9 @@ blockeras, den fullständiga `.zip`-filen förblir giltig som reservalternativ.
 
 ## Varumärken
 
-VD Backup är ett oberoende, inofficiellt projekt. Det är inte anslutet till, rekommenderat av eller sponsrat av Google LLC eller någon annan leverantör. "Google Drive", "Android" och relaterade namn och logotyper är varumärken som tillhör sina respektive ägare. VD Backup körs på din enhet och laddar bara upp till de destinationer du konfigurerar.
+VDBackup är ett oberoende, inofficiellt projekt. Det är inte anslutet till, rekommenderat av eller sponsrat av Google LLC eller någon annan leverantör. "Google Drive", "Android" och relaterade namn och logotyper är varumärken som tillhör sina respektive ägare. VDBackup körs på din enhet och laddar bara upp till de destinationer du konfigurerar.
 
-## Tags
+## Taggar
 
 `android` `backup` `restore` `app-data` `migration` `neo-backup` `databackup` `kernelsu` `apatch` `magisk` `webui` `root` `tar` `zstd` `restic` `rclone` `age` `encryption` `ssaid` `appops` `on-device` `agpl` `ai-friendly` `telegram` `rcs` `vdbackup`
 

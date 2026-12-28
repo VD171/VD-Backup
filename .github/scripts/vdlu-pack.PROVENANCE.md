@@ -25,13 +25,13 @@
 
 # vdlu-pack (vendored, keyless)
 
-Byte-identical copy of the canonical [VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU) producer `vdlu-pack`, vendored so the
+Copy of the canonical [VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU) producer `vdlu-pack` (same code, this module's banner), vendored so the
 github CI can generate per-variant `vdlu/baseline.json` (the install "from:0" seed)
 **without any private key**, `vdlu-pack` only hashes + gzips, it never signs.
 
-- Source   : VD/Sources/VDLiveUpdate/producer/vdlu-pack
-- Commit    : 08dfab4f5f554621ca8442f3eeec66f5f523ccc7
-- sha256    : be873f9a4064750b54ff4cd30bcea820f475ae1dde692f1a7192cff7266f4e00
+- Source   : `producer/vdlu-pack` in the VDLiveUpdate repository
+- Commit    : b16a1bcc8e219a27764e1946d5f0ef893b80ceef
+- sha256    : f752a8034ee98eddcf5277454a268a54e9328e7c6bce48be439e676ca271374b (the canonical file, before the banner swap)
 - Stdlib-only (argparse, hashlib, json, os, shutil, subprocess, sys), no local imports.
 
 The signed FEED (for the Pages site) is still produced + signed on the release

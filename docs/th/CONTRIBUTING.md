@@ -35,7 +35,7 @@
 ## ภาพรวมโครงการ
 
 VDBackup เป็น **โมดูล WebUI ของ KernelSU/APatch/Magisk**: shell script + WebUI แบบ vanilla-JS
-+ binary แบบ static ต่อ ABI ไม่ต้องใช้แอปสำหรับฟีเจอร์หลัก ดู
+และ binary แบบ static ต่อ ABI ไม่ต้องใช้แอปสำหรับฟีเจอร์หลัก ดู
 [ARCHITECTURE.md](ARCHITECTURE.md) และ [docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md)
 
 เป็น **ผู้สืบทอดแบบเปิดและ root-native ของ Swift Backup, Neo-Backup และ
@@ -50,9 +50,9 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
   JSON object เดียว เอนจินเป็น POSIX shell ล้วน และโครงสร้างไฟล์มีบันทึกไว้ใน
   [docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md)
 - agent สามารถบริหารจัดการ **ทุก** เนื้อหาและการกระทำของโมดูลแบบ headless ผ่าน
-  JSON API นั้น, พื้นผิวการควบคุมทั้งหมด, verb และราวกันภัยอยู่ใน
+  JSON API นั้น พื้นผิวการควบคุมทั้งหมด verb และราวกันภัยอยู่ใน
   [docs/AI-AGENTS.md](AI-AGENTS.md)
-- แพตช์ที่ช่วยเขียนโดย AI จะได้รับการตรวจและยอมรับด้วยเกณฑ์เดียวกับอื่น ๆ, โดยดูที่
+- แพตช์ที่ช่วยเขียนโดย AI จะได้รับการตรวจและยอมรับด้วยเกณฑ์เดียวกับแพตช์อื่น ๆ โดยดูที่
   ความถูกต้อง ความชัดเจน และข้อตกลงด้านล่าง ไม่ใช่ว่าใคร (หรืออะไร) เป็นคนเขียน
 - หากคุณขับเคลื่อน VDBackup จาก agent ให้ใช้ output แบบ JSON ของ `helper.sh` เป็น
   สัญญา (contract) อย่าขูด (scrape) WebUI
@@ -63,9 +63,12 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
 ## การตั้งค่าสำหรับนักพัฒนา
 
 - คุณต้องมีอุปกรณ์/อีมูเลเตอร์ที่ root แล้ว (KernelSU, APatch หรือ Magisk) เพื่อทดสอบ
-- สร้าง zip ที่แฟลชได้: `cd module && zip -r9 ../VD-Backup-dev.zip .` แล้วแฟลชมัน
+- สร้าง zip ที่แฟลชได้: รัน `.github/scripts/build_bin.sh` (เครื่องมือเนทีฟ) และ `dex/build.sh`
+  (ตัวช่วย framework) หนึ่งครั้ง จากนั้นรัน `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  แล้วแฟลชไฟล์ที่ได้
 - WebUI คือ `module/webroot/` (เปิดจากตัวจัดการ root) แบ็กเอนด์คือ
-  `module/helper.sh` (dispatcher) และ `module/worker.sh` (เอนจินแบบ detached)
+  `module/scripts/helper.sh` (dispatcher) และ `module/scripts/worker.sh` (เอนจินแบบ detached)
+  โดยมีโค้ดที่ใช้ร่วมกันอยู่ใน `module/scripts/common.sh`
 - binary เนทีฟอยู่ใน `module/bin/<abi>/` และสร้างโดย CI
   (`.github/scripts/build_bin.sh`) ปกติคุณไม่ต้อง rebuild มันด้วยมือ
 
@@ -75,7 +78,7 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
   banner header ของโครงการ (คัดลอกจากไฟล์ที่มีอยู่) ไม่มีข้อยกเว้น
 - **โค้ดและคอมเมนต์เป็นภาษาอังกฤษ** คอมเมนต์ให้น้อยที่สุดและเฉพาะที่จำเป็น
 - **ห้ามใช้ em-dash หรือ en-dash** ให้ใช้ hyphen ธรรมดา `-` เสมอ
-- WebUI เป็น **vanilla JS** (`scripts.js` ไฟล์เดียว) ไม่มีเฟรมเวิร์ก คุยกับ root ผ่าน
+- WebUI เป็น **vanilla JS** (ลอจิกของแอปอยู่ใน `scripts.js`) ไม่มีเฟรมเวิร์ก คุยกับ root ผ่าน
   wrapper `helper(verb, args)` เท่านั้น และ escape ทุกค่าที่แทรกเข้าไป
 - **ห้ามทำให้อ่อนลง** ฟีเจอร์จริง (เช่น การคงไว้ซึ่ง SELinux/uid/gid/modes)
 - การกระทำที่เปลี่ยนแปลงข้อมูล (restore, delete) ต้องขอการยืนยันและเขียน audit log
@@ -87,14 +90,14 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
 - การเพิ่มหรือแก้สตริง: แก้ `en.js` **และ** `en.json` จากนั้นอัปเดตทุก
   `<code>.json` การแตะ label ที่มองเห็นได้หมายถึงต้องอัปเดตไฟล์ภาษา **ทั้งหมด** และ
   `README.<code>.md` **ทั้งหมด**
-- คำแปลเป็น JSON ล้วน, เป็นการร่วมพัฒนาครั้งแรกที่ดีเยี่ยม ดูรายการภาษาใน
+- คำแปลเป็น JSON ล้วน จึงเป็นการร่วมพัฒนาครั้งแรกที่ดีเยี่ยม ดูรายการภาษาใน
   `module/webroot/i18n.js`
 
 ## Commits และ PRs
 
 - ทำ PR ให้โฟกัส อธิบายว่าทำอะไรและทำไม
 - Sign off commit ของคุณ (DCO): `git commit -s` (เพิ่ม `Signed-off-by:`)
-- CI ต้องผ่าน (เขียว) เสมอ ใจดีในการรีวิว, ดู [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- CI ต้องผ่าน (เขียว) เสมอ ใจดีในการรีวิว ดู [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## issue แรกที่ดีสำหรับมือใหม่
 

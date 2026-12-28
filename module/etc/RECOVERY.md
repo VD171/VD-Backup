@@ -31,8 +31,9 @@
 
 Your VDBackup backups use **standard formats**, so you can open them anywhere,
 without this module. A backup folder contains a `manifest.json`, the APKs
-(`*.apk.zst`) and the data archives (`<item>.tar.zst`, `.tar.gz` or `.tar.lz4`),
-optionally encrypted with a trailing `.age`.
+(`*.apk.zst`) and the data archives (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` or plain
+`.tar`), optionally encrypted with a trailing `.age`. Special, folder and `/data/adb`
+backups are the same kind of folder, with archives named after what they hold.
 
 **If the data is encrypted**, the metadata is encrypted too, so none of it leaks to
 anyone who only has the files. The folder then also holds `manifest.full.age` (the full
@@ -48,6 +49,9 @@ cache. You can ignore them on a PC.
 - **age** (only for `.age` files): https://github.com/FiloSottile/age/releases
 - `tar` is built into macOS, Linux and modern Windows 10/11.
 - `gzip` is built in everywhere, for `.tar.gz` you need nothing extra.
+- **lz4** (only for `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (only for a Differential backup, macOS: `brew install gnu-tar`, then use `gtar`).
+- **restic** (only for a Snapshot backup): https://github.com/restic/restic/releases
 
 ## 1. Decrypt (only if the file ends with `.age`)
 
@@ -79,11 +83,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd reads lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (compression off):
+
+```
+tar -xf data.tar
 ```
 
 APKs are just zstd-compressed APK (ZIP) files:
@@ -91,6 +101,32 @@ APKs are just zstd-compressed APK (ZIP) files:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Differential backups
+
+A Differential holds only what changed since the Full backup it was made from. Extract the
+Full first, then the Differential over it, in the same folder and with GNU tar. The option
+below makes tar apply the deletions too:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Backups that are not a folder
+
+- **Telegram:** each backup is one `.vdb.tar` file. Extract it with `tar -xf` and you get the
+  folder described above.
+- **Snapshot (restic):** list what the repository holds, then restore one by its id:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Mirror:** plain files, copied as they are. Only the APKs are compressed (`*.apk.zst`).
+- **Settings export:** `vdbackup-config-<date>.tar.zst.age`, opened with steps 1 and 2. It
+  holds your saved credentials, so treat it like a password.
 
 ## Notes
 

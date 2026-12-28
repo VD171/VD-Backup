@@ -63,9 +63,12 @@ Yapay zeka asistanları ve ajanları burada sonradan akla gelen değil, birinci 
 ## Geliştirme kurulumu
 
 - Test için köklenmiş bir cihaz/emülatör (KernelSU, APatch veya Magisk) gerekir.
-- Flashlanabilir zip'i oluşturun: `cd module && zip -r9 ../VD-Backup-dev.zip .` ardından flashlayın.
+- Flashlanabilir zip'i oluşturun: `.github/scripts/build_bin.sh` (yerel araçlar) ve `dex/build.sh`
+  (framework yardımcısı) betiklerini bir kez çalıştırın, ardından `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  komutunu verip flashlayın.
 - WebUI `module/webroot/` içindedir (root yöneticisinden açın). Arka uç
-  `module/helper.sh` (dağıtıcı) ve `module/worker.sh` (ayrık motor) dosyalarıdır.
+  `module/scripts/helper.sh` (dağıtıcı) ve `module/scripts/worker.sh` (ayrık motor) dosyalarıdır,
+  ortak kod `module/scripts/common.sh` içindedir.
 - Yerel ikili dosyalar `module/bin/<abi>/` içindedir ve CI tarafından üretilir
   (`.github/scripts/build_bin.sh`), normalde elle yeniden derlemezsiniz.
 
@@ -75,7 +78,7 @@ Yapay zeka asistanları ve ajanları burada sonradan akla gelen değil, birinci 
   banner başlığıyla başlar (mevcut herhangi bir dosyadan kopyalayın). İstisnasız.
 - **Kod ve yorumlar İngilizce.** Yorumları minimumda tutun ve yalnızca gerektiğinde kullanın.
 - **Em-dash veya en-dash yok**, her zaman düz tire `-` kullanın.
-- WebUI **vanilla JS**'tir (tek bir `scripts.js`), framework yok. Root ile yalnızca
+- WebUI **vanilla JS**'tir (uygulama mantığı `scripts.js` içindedir), framework yok. Root ile yalnızca
   `helper(verb, args)` sarmalayıcısı üzerinden konuşun ve her interpole edilen değeri kaçırın.
 - Gerçek bir özelliği (örneğin SELinux/uid/gid/modlarının korunması) **asla zayıflatmayın**.
 - Değiştiren eylemler (geri yükleme, silme) onay istemeli ve bir denetim günlüğü yazmalıdır.

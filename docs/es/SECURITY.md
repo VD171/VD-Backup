@@ -30,7 +30,7 @@
 # Política de seguridad
 
 VDBackup corre como root y maneja tus datos y (opcionalmente) tus credenciales y
-frases de cifrado. Nos tomamos la seguridad en serio.
+frases de contraseña de cifrado. Nos tomamos la seguridad en serio.
 
 ## Reportar una vulnerabilidad
 
@@ -50,21 +50,20 @@ pronto como podamos y te daremos crédito si lo deseas.
 
 ## Notas de alcance
 
-- Las credenciales y las frases de cifrado se almacenan cifradas en reposo y nunca se escriben en
-  texto claro. Los backups nunca se atan a claves de hardware ligadas al dispositivo (así que se mantienen
-  portables), lo que también significa que la frase de cifrado es lo que protege un backup cifrado -
-  elige una fuerte.
-- Esas credenciales se guardan en almacenamiento cifrado por credencial (`/data/misc_ce`), bloqueado hasta el primer desbloqueo tras reiniciar, así que nunca son legibles antes de ese desbloqueo, a diferencia de `/data/adb`. Una actualización del módulo mueve allí las copias antiguas de forma permanente (verificando cada una antes de borrar el original), y persisten entre reinstalaciones.
+- Las credenciales y frases de contraseña guardadas son archivos de solo root en un almacenamiento que Android
+  cifra. Los backups nunca se atan a claves de hardware ligadas al dispositivo (así que se mantienen
+  portables), lo que también significa que la frase de contraseña es lo que protege un backup cifrado.
+  Elige una fuerte.
+- Esas credenciales se guardan en almacenamiento cifrado por credencial (`/data/misc_ce`), bloqueado hasta el primer desbloqueo tras reiniciar, así que nunca son legibles antes de ese desbloqueo, a diferencia de `/data/adb`. Una actualización del módulo mueve allí las copias antiguas de forma permanente (verificando cada una antes de borrar el original), y persisten entre reinstalaciones. Una excepción: un inicio de sesión escrito dentro de la dirección de un repositorio restic se guarda con ese destino bajo `/data/adb`, así que protege en consecuencia un repositorio que lo necesite.
 - Un destino de copia local debe permanecer cifrado en reposo: solo se permite almacenamiento interno y extraíble del usuario, nunca `/data/adb`, `/data/system` u otras rutas legibles antes del primer desbloqueo, ni un salto `..`. El medio extraíble SD/USB no está cifrado en reposo, por lo que se te avisa (no se bloquea) para activar el cifrado de la copia en él.
 - La aplicación complementaria opcional de Google Drive siempre debe ocultarse con [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) para que no
   revele root ni un bootloader desbloqueado.
 - La restauración se ejecuta como root, así que cada archivo comprimido se verifica antes de
-  escribir nada: un backup cuyo contenido apunte fuera de su destino (una ruta absoluta o un
-  componente `..`) se rechaza, y no se extrae ningún fichero hasta que todo el archivo quede
-  aprobado.
-- Cada binario y biblioteca precompilados son rastreables hasta un upstream público fijado, con un
-  SHA-256 registrado, y el manifiesto se incluye en el dispositivo, de modo que la carga empaquetada
-  puede auditarse y reproducirse. Consulta [BINARIES.md](BINARIES.md).
+  extraerlo y antes de borrar los datos que reemplaza: uno cuyo contenido apunte fuera de su destino (una
+  ruta absoluta o un componente `..`) se rechaza.
+- Cada binario y biblioteca precompilados son rastreables hasta un upstream público, con su versión
+  exacta, dirección y SHA-256 registrados, y el manifiesto se incluye en el dispositivo, de modo que la
+  carga empaquetada puede auditarse. Consulta [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

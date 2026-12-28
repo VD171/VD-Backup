@@ -44,7 +44,7 @@ Was du erwartet hast, dass passiert.
 - Android-Version:
 - Root (KernelSU / APatch / Magisk) + Version:
 - VDBackup-Version:
-- Backup-Modus (Full / Snapshot / Mirror) und Ziel:
+- Backup-Modus (Full / Snapshot / Mirror / Differential) und Ziel:
 
 **Logs**
 Wenn möglich, füge die relevanten Zeilen aus `/data/adb/vdbackup/logs/` an.

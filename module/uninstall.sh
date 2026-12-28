@@ -36,6 +36,33 @@ _lp="$(cat "$STATE_DIR/logs/scheduler.loop.pid" 2>/dev/null)"
 _lb="$(cat "$STATE_DIR/logs/scheduler.loop.boot" 2>/dev/null)"
 _bid="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
 case "$_lp" in ''|*[!0-9]*) : ;; *) [ "$_lb" = "$_bid" ] && kill "$_lp" 2>/dev/null ;; esac
+# An operation cut short leaves its work folder outside the state dir, and the sweep that drops it at boot goes away
+# with the module: drop every folder the register names, here and in a staging folder set by an older version.
+STAGEREG="$STATE_DIR/.staging"
+_sd="$(sed -n 's/.*"staging_dir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE_DIR/config.json" 2>/dev/null | head -n 1)"
+case "$_sd" in /*) : ;; *) _sd=/data/local/tmp ;; esac
+case "$_sd" in *..*) _sd=/data/local/tmp ;; esac
+for _m in "$STAGEREG"/*; do
+  [ -e "$_m" ] || continue
+  rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null
+done
+rmdir "$STAGEREG" 2>/dev/null
 rm -rf "$STATE_DIR/staging" "$STATE_DIR/iconcache" 2>/dev/null
-rm -f "$STATE_DIR/logs"/*.pid "$STATE_DIR/logs"/scheduler.loop.boot "$STATE_DIR/logs"/*.out "$STATE_DIR/logs"/progress-*.json 2>/dev/null
+rm -f "$STATE_DIR/logs"/*.pid "$STATE_DIR/logs"/*.start "$STATE_DIR/logs"/scheduler.loop.boot "$STATE_DIR/logs"/*.out "$STATE_DIR/logs"/progress-*.json 2>/dev/null
+VDLU_DIR=/data/adb/vdbackup/vdlu
+# >>> vdlu-uninstall >>>  (uninstall-lint: byte-identical to the canonical uninstall.sh)
+# The update state belongs to this install, not to the user. Left behind, it keeps the rollback copies and the
+# download cache on the device for good and hands a later install a transaction that is not its own. `config`
+# holds the user's choices and stays.
+# A state dir that is a link is left alone: what it points to is not this module's to empty.
+case "${VDLU_DIR:-}" in
+  /data/adb/?*/vdlu)
+    if [ -d "$VDLU_DIR" ] && [ ! -L "$VDLU_DIR" ]; then
+      for _v in "$VDLU_DIR"/* "$VDLU_DIR"/.[!.]* "$VDLU_DIR"/..?*; do
+        [ -e "$_v" ] || [ -L "$_v" ] || continue
+        [ "${_v##*/}" = config ] || rm -rf "$_v"
+      done
+    fi ;;
+esac
+# <<< vdlu-uninstall <<<
 exit 0

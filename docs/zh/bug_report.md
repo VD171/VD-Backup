@@ -44,7 +44,7 @@ labels: bug
 - Android 版本：
 - Root（KernelSU / APatch / Magisk）+ 版本：
 - VDBackup 版本：
-- 备份模式（Full / Snapshot / Mirror）和目标：
+- 备份模式（Full / Snapshot / Mirror / Differential）和目标：
 
 **日志**
 如有可能，附上 `/data/adb/vdbackup/logs/` 中相关的行。

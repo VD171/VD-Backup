@@ -43,10 +43,10 @@ miejscu, bez niczego do "zezwolenia".
 - [4. Przewodnik po WebUI](#4-przewodnik-po-webui)
 - [5. Tworzenie kopii](#5-tworzenie-kopii)
   - [5.1 Wybór tego, co kopiować](#51-wybór-tego-co-kopiować)
-  - [5.2 Tryby kopii: Full, Snapshot, Mirror, Differential](#52-tryby-kopii-full-snapshot-mirror-differential)
+  - [5.2 Tryby kopii: Pełna, Migawka, Kopia lustrzana, Różnicowa](#52-tryby-kopii-pełna-migawka-kopia-lustrzana-różnicowa)
   - [5.3 Kompresja](#53-kompresja)
   - [5.4 Szyfrowanie](#54-szyfrowanie)
-  - [5.5 Verify i dry-run](#55-verify-i-dry-run)
+  - [5.5 Zweryfikuj po kopii i próbny przebieg](#55-zweryfikuj-po-kopii-i-próbny-przebieg)
   - [5.6 Kopie specjalne (wiadomości, rejestr połączeń, Wi-Fi, Bluetooth, kalendarz, tapeta, DNS, ustawienia systemowe)](#56-kopie-specjalne-wiadomości-rejestr-połączeń-wi-fi-bluetooth-kalendarz-tapeta-dns-ustawienia-systemowe)
   - [5.7 Samodzielne kopie folderów i plików](#57-samodzielne-kopie-folderów-i-plików)
   - [5.8 Pliki systemowe (/data/adb)](#58-pliki-systemowe-dataadb)
@@ -80,7 +80,7 @@ menedżera root**, a moduł jest już rootem. Nie ma aplikacji towarzyszącej do
 instalacji dla podstawowych funkcji, żadnego monitu "przyznaj su" do zatwierdzenia i niczego do włączenia.
 Otwierasz WebUI, wybierasz, co skopiować, i uruchamiasz.
 
-Wszystko, co produkuje VDBackup, używa **standardowych formatów** (tar, gzip, zstd, age, zip,
+Wszystko, co produkuje VDBackup, używa **standardowych formatów** (tar, gzip, zstd, lz4, age,
 restic), więc twoje kopie nigdy nie są zamknięte w module i nigdy nie są związane z twoim
 konkretnym urządzeniem. Zobacz [sekcja 11](#11-przenośność-otwieranie-kopii-na-pc).
 
@@ -96,11 +96,12 @@ konkretnym urządzeniem. Zobacz [sekcja 11](#11-przenośność-otwieranie-kopii-
 
 - **Urządzenie z Androidem z rootem** zarządzane przez **KernelSU**, **APatch** lub **Magisk**.
   VDBackup instaluje się jako moduł z tego menedżera.
-- Wystarczająco wolnego miejsca na twoje kopie (kopie lokalne żyją pod katalogiem stanu
-  modułu, zobacz [sekcja 3](#3-instalacja-i-pierwsze-uruchomienie)).
-- Nic więcej. Moduł dołącza wszystkie binaria, których potrzebuje (tar, zstd, lz4, rclone,
-  rsync, ssh, restic), więc **lokalna kopia i przywracanie działają w pełni offline**. Tylko cele
-  chmurowe komunikują się z siecią.
+- **Android 8.0 lub nowszy.**
+- Wystarczająco wolnego miejsca na twoje kopie (kopie lokalne znajdują się w `/sdcard/VDBackup`,
+  zobacz [sekcja 3](#3-instalacja-i-pierwsze-uruchomienie)).
+- Nic więcej. Moduł dołącza binaria, których potrzebuje (tar, zstd, age, rclone, rsync, ssh,
+  restic i kilka innych, edycja **lite** pobiera rclone i restic przy pierwszym użyciu), więc
+  **lokalna kopia i przywracanie działają w pełni offline**.
 
 Niektóre drobnoziarniste dodatki (AppOps, SSAID, kilka uprzywilejowanych fragmentów systemu) polegają na
 frameworku Androida, moduł obsługuje je wewnętrznie, z fallbackiem plain-shell,
@@ -108,11 +109,12 @@ i degradują się elegancko, gdy nie są dostępne na twoim urządzeniu.
 
 ## 3. Instalacja i pierwsze uruchomienie
 
-1. Pobierz najnowsze wydanie `VD-Backup-vX.Y.zip`.
+1. Pobierz plik zip najnowszego wydania (`VD-Backup-<ver>-<edition>.zip`, który wybrać, zobacz
+   poniżej).
 2. W swoim menedżerze KernelSU / APatch / Magisk flashnij zip modułu jak każdy inny
    moduł.
-3. Jest używalny natychmiast, **restart nie jest potrzebny**. (Restart jest istotny tylko
-   przy przywracaniu SSAID, zobacz [sekcja 10](#10-ssaid-android_id-urządzenia).)
+3. Jest używalny natychmiast, **restart nie jest potrzebny**. (Wymagają go tylko niektóre przywrócenia,
+   na przykład SSAID, dane specjalne i sejf KeyStore, a każda sekcja o tym informuje.)
 4. Otwórz **WebUI** modułu z menedżera. To jest cały interfejs.
 
 **Którą edycję pobrać.** Każde wydanie jest dostarczane jako kilka flashowalnych edycji zip, więc
@@ -124,11 +126,11 @@ pobierasz tylko to, czego potrzebujesz. Wybierz jedną:
   urządzeniu. Największy plik do pobrania.
 - **`VD-Backup-<ver>-universal-lite.zip`**: każda architektura, ale **bez** dwóch największych
   plików binarnych (`rclone` i `restic`). Najmniejszy plik do pobrania, nadal wykonuje kopie
-  lokalne oraz przez SSH/SFTP i rsync bez pobierania, z przenośnym szyfrowaniem `age`. Przy
+  lokalne i lokalną **Kopię lustrzaną** bez pobierania, z przenośnym szyfrowaniem `age`. Przy
   pierwszym użyciu miejsca docelowego w chmurze (`rclone`) lub trybu migawek (`restic`) WebUI
-  proponuje jednorazowe pobranie tego małego dodatku dla danej architektury (zweryfikowanego
-  przez SHA-256) i zapisuje go w pamięci podręcznej, potem te funkcje też działają.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (jedna z `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) -
+  proponuje jednorazowe pobranie tego małego dodatku dla danej architektury (zweryfikowanego przez
+  SHA-256) i zapisuje go w pamięci podręcznej. Potem te funkcje też działają.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (jedna z `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`),
   pojedyncza architektura z każdym plikiem binarnym wbudowanym (te same funkcje co `universal-full`, ale
   tylko dla architektury twojego urządzenia, więc mniejszy niż `universal-full`).
 
@@ -143,13 +145,15 @@ tylko architekturę twojego urządzenia, niezależnie od tego, którą edycję f
 Przy pierwszym uruchomieniu moduł zasiewa domyślną konfigurację (tylko jeśli żadna jeszcze nie istnieje), więc
 twoje ustawienia są zachowane przez aktualizacje modułu.
 
-**Gdzie żyje stan.** Dane robocze VDBackup, twoja konfiguracja, zaplanowane zadania,
-zapisane cele, zaszyfrowane poświadczenia, logi i ścieżka audytu oraz obszar staging -
-żyją pod:
+**Gdzie żyje stan.** Dane robocze VDBackup (twoja konfiguracja, zaplanowane zadania, zapisane
+cele, logi i ścieżka audytu oraz obszar staging) żyją pod:
 
 ```
 /data/adb/vdbackup/
 ```
+
+Hasła, loginy do chmury i klucz urządzenia są trzymane osobno, w `/data/misc_ce/0/vdbackup`, które
+pozostaje zablokowane, dopóki nie odblokujesz urządzenia po raz pierwszy po restarcie.
 
 **Gdzie żyją kopie.** Same kopie są zapisywane do widocznego dla użytkownika, szyfrowanego
 poświadczeniami magazynu (więc są czytelne dopiero po odblokowaniu urządzenia i
@@ -166,34 +170,47 @@ Miej to na uwadze z dwóch powodów: kopie zajmują miejsce pod `/sdcard/VDBacku
 
 WebUI jest zorganizowane w kilka zakładek:
 
-- **Home**: przegląd startowy pokazujący liczby twoich kopii (aplikacje, kopie, foldery i zaplanowane zadania) oraz pasek pamięci, ile miejsca zajmują twoje kopie w stosunku do wolnego, ze znaczkami statusu, kopiowaniem hashów i ścieżek do schowka oraz akcją **Sprawdź aktualizacje**.
-- **Aplikacje**: lista zainstalowanych aplikacji (użytkownika i systemowych), każda pokazana ze swoją prawdziwą
-  nazwą, nazwą pakietu i ikoną (ikony ładują się leniwie i są cachowane, więc lista
+- **Aplikacje**: otwiera się przeglądem twoich kopii (aplikacje, kopie, foldery i zaplanowane
+  zadania) oraz paskiem pamięci pokazującym, ile miejsca zajmują w stosunku do wolnego. Poniżej
+  jest lista zainstalowanych aplikacji (użytkownika i systemowych), każda pokazana ze swoją
+  prawdziwą nazwą, nazwą pakietu i ikoną (ikony ładują się leniwie i są cachowane, więc lista
   pozostaje responsywna). Przycisk w wierszu tworzy kopię aplikacji, dotknięcie wiersza otwiera
-  historię kopii tej aplikacji, gdzie możesz przywrócić dowolną wcześniejszą kopię. Listę możesz filtrować
-  według **stanu kopii**, bez kopii, z kopią lub zaktualizowane od ostatniej kopii, a każdy wiersz ma małą
-  odznakę dla swojego stanu, dzięki czemu aplikacje, które wciąż potrzebują kopii, albo świeżej po
-  aktualizacji, łatwo znaleźć.
-- **Kopie**: kopie, które już masz, każda pokazująca nazwę aplikacji w jednej linii i
-  pakiet w następnej. Dotknij kopii, aby zobaczyć jej pełne szczegóły (wersja, data, rozmiar,
-  dołączone elementy, liczby uprawnień oraz urządzenie, z którego pochodzi). Tu również
-  przywracasz, uruchamiasz restore-test, usuwasz kopię lub importujesz kopie z Neo-Backup lub
-  Android-DataBackup.
+  historię kopii tej aplikacji, gdzie możesz przywrócić dowolną wcześniejszą kopię. Listę możesz
+  filtrować według **stanu kopii**, bez kopii, z kopią lub zaktualizowane od ostatniej kopii, a
+  każdy wiersz ma małą odznakę dla swojego stanu, dzięki czemu aplikacje, które wciąż potrzebują
+  kopii, albo świeżej po aktualizacji, łatwo znaleźć. **Wybierz** tworzy kopie kilku aplikacji
+  naraz.
+- **Kopie**: kopie, które już masz, każda pokazująca nazwę aplikacji w jednej linii i pakiet w
+  następnej. Dotknij kopii, aby zobaczyć jej pełne szczegóły (wersja, data, rozmiar, dołączone
+  elementy, liczby uprawnień oraz urządzenie, z którego pochodzi). Tu również przywracasz,
+  uruchamiasz restore-test, usuwasz kopię lub importujesz kopie z Neo-Backup lub
+  Android-DataBackup. Możesz też nadać kopii nazwę i tagi i po nich wyszukiwać, a także użyć
+  **Przypnij**, aby retencja keep-N nigdy jej nie usunęła.
 - **Cele**: zarządzaj, dokąd trafiają kopie: magazyn lokalny plus dowolne zdalne
   cele, które dodasz (zobacz [sekcja 7](#7-cele-lokalne-i-zdalne)). Możesz tu
   przetestować cel, zanim na nim polegniesz.
-- **Ustawienia**: przełącznik motywu jasny/ciemny, selektor koloru akcentu (gotowe ustawienia,
-  własny kolor lub reset), selektor języka (interfejs jest renderowany od prawej do lewej dla
-  języka arabskiego i perskiego), suwak skali interfejsu, który przeciągasz, aby przeskalować
-  cały interfejs (nagłówek, treść i dolna nawigacja razem) od 85% do 120% (100% jest domyślne), do ekranów o różnej
-  gęstości pikseli, domyślne wartości dla nowych
-  zadań (domyślna kompresja, verify wł/wył, domyślne szyfrowanie), polityka sieciowa dla
-  przesyłów chmurowych (zobacz [sekcja 7](#7-cele-lokalne-i-zdalne)), automatyczna kopia i lista wykluczonych
-  aplikacji, opcja źródła instalacji, klucz
-  szyfrowania oraz planowanie. Ustawienia wł/wył używają przełączników w stylu Androida.
-- **O aplikacji**: wersja, linki, powiązane moduły VD (See also), manifest audytu dołączonych plików binarnych oraz akcja **Sprawdź aktualizacje**, która zgłasza, czy opublikowano nowszą wersję (wraz z jej informacjami o wydaniu). Każdą aktualizację instalujesz przez swojego menedżera roota, tak samo jak flashowałeś moduł.
+- **Ustawienia**: selektor motywu (Systemowy, Ciemny lub Jasny), selektor koloru akcentu (gotowe
+  ustawienia, własny kolor lub reset), selektor języka (interfejs jest renderowany od prawej do
+  lewej dla języka arabskiego i perskiego), suwak skali interfejsu, który przeciągasz, aby
+  przeskalować cały interfejs (nagłówek, treść i dolna nawigacja razem) od 85% do 120% (100% jest
+  domyślne), do ekranów o różnej gęstości pikseli, domyślne wartości dla nowych zadań (domyślna
+  kompresja, weryfikacja wł/wył, domyślne szyfrowanie), polityka sieciowa dla przesyłów chmurowych
+  (zobacz [sekcja 7](#7-cele-lokalne-i-zdalne)), automatyczna kopia i lista wykluczonych
+  aplikacji, opcja źródła instalacji, domyślne hasło, ustawienia predefiniowane, sprawdzanie kopii
+  pod kątem uszkodzeń, eksport ustawień i reset. Ustawienia wł/wył używają przełączników w stylu
+  Androida.
+- **Harmonogram**: twoje zaplanowane zadania, formularz do dodania nowego oraz dziennik aktywności
+  (zobacz [sekcja 8](#8-planowanie-i-retencja)).
+- **Aktualizacje**: własny aktualizator modułu i jego opcje oraz **Sprawdź aktualizacje**, które
+  zgłasza, czy opublikowano nowszą wersję. Aktualizator pobiera tylko pliki, które się zmieniły, i
+  stosuje je bez flashowania. Uruchamia się sam przy rozruchu i przy otwarciu WebUI, a jedno i
+  drugie możesz tu wyłączyć. Sflashowanie nowszego zipa w menedżerze roota też działa.
+- **O aplikacji**: wersja, linki, powiązane moduły VD (See also) oraz manifest audytu dołączonych
+  plików binarnych.
 
-Aplikacja sama też sprawdza nowszą wersję przy każdym otwarciu (najwyżej raz na godzinę) i pokazuje baner aktualizacji tylko, gdy jest dostępna, milczy, gdy jest aktualna lub offline.
+Aplikacja sama też sprawdza nowszą wersję przy każdym otwarciu (najwyżej raz na godzinę) i
+pokazuje baner aktualizacji na zakładce **Aktualizacje** tylko wtedy, gdy taka istnieje, milczy,
+gdy wszystko jest aktualne lub jesteś offline.
 
 Potwierdzenia i komunikaty używają dialogów w aplikacji (nie starych systemowych wyskakujących okien), a
 przywracanie lub import prosi cię o potwierdzenie, że nadpisuje bieżące dane aplikacji, zanim
@@ -213,11 +230,23 @@ Podstawowy przepływ: otwórz **Aplikacje**, wybierz aplikację, zaznacz, co do�
 ustaw kompresję i (opcjonalnie) szyfrowanie, a następnie uruchom. Postęp pojawia się na żywo, a
 powiadomienie mówi ci, kiedy jest gotowe.
 
-Gdy trwa tworzenie kopii lub przywracanie, jego karta postępu ma przycisk **Anuluj**. Anulowanie kopii zatrzymuje ją i usuwa każdą częściową kopię, którą już rozpoczęto, więc nie zostaje nic zapisanego w połowie. Anulowanie przywracania również je zatrzymuje, ale aplikacja może pozostać częściowo przywrócona, dlatego VDBackup najpierw cię ostrzega, uruchom przywracanie ponownie, aby je dokończyć.
+Gdy trwa tworzenie kopii lub przywracanie, jego karta postępu ma przycisk **Anuluj**. Anulowanie
+kopii zatrzymuje ją i usuwa każdą częściową kopię, którą już rozpoczęto, więc nie zostaje nic
+zapisanego w połowie. Anulowanie przywracania również je zatrzymuje, ale aplikacja może pozostać
+częściowo przywrócona, dlatego VDBackup najpierw cię ostrzega, uruchom przywracanie ponownie, aby
+je dokończyć. W obu przypadkach operacja jest potem zgłaszana jako anulowana i nigdy nie zostaje
+zawieszona.
 
 W oknie kopii zapasowej możesz też wybrać **miejsce docelowe** tej kopii, pamięć lokalną lub dowolne dodane miejsce w chmurze/zdalne, bez wcześniejszej zmiany domyślnego miejsca w Ustawieniach.
 
 VDBackup uruchamia podczas kopii dwa automatyczne zabezpieczenia, oba domyślnie włączone w Ustawieniach. **"Wstrzymaj w celu schłodzenia, gdy urządzenie się nagrzewa"** pozwala długiemu zadaniu złapać oddech i czeka, aż urządzenie ostygnie, jeśli naprawdę jest gorące, więc duża kopia nigdy nie przegrzewa telefonu, zmienia się tylko tempo, nigdy wierność. **"Sprawdź wolne miejsce przed kopią wsadową"** szacuje, ile będzie potrzebować kopia wielu aplikacji, i zatrzymuje się na początku, a nie w połowie, jeśli pamięć by jej nie pomieściła.
+
+Kilka dalszych przełączników w Ustawieniach dostraja przebieg kopii. **"Dołącz pamięci podręczne
+aplikacji do kopii"** jest domyślnie wyłączone, ponieważ aplikacja odbudowuje pamięć podręczną
+sama, a ta tylko powiększa kopię. **"Limit czasu na aplikację w partii (sekundy)"** pomija
+aplikację, która trwa zbyt długo, aby reszta partii szła dalej (domyślnie 1800, 0 go wyłącza).
+**"Ponownie otwieraj aplikacje po kopii zapasowej"** uruchamia aplikację ponownie po pojedynczej
+kopii, jeśli wcześniej działała.
 
 ### 5.1 Wybór tego, co kopiować
 
@@ -239,7 +268,11 @@ duże elementy OBB/media.
 VDBackup zachowuje też rzeczy, które czynią przywracanie wiernym: konteksty SELinux,
 własność uid/gid, tryby plików, atrybuty rozszerzone (xattr) i capabilities.
 
-### 5.2 Tryby kopii: Full, Snapshot, Mirror, Differential
+Niektóre ROM-y pozwalają zablokować sieć dla pojedynczej aplikacji. **Uwzględnij zasady sieci dla
+poszczególnych aplikacji** w Ustawieniach zapisuje ten wybór w kopii i stosuje go ponownie przy
+przywracaniu. Jest to opcjonalne i domyślnie wyłączone, tak jak SSAID.
+
+### 5.2 Tryby kopii: Pełna, Migawka, Kopia lustrzana, Różnicowa
 
 VDBackup oferuje cztery tryby. WebUI wstępnie wybiera **Pełna**, co jest właściwym wyborem
 dla większości osób.
@@ -258,14 +291,14 @@ dla większości osób.
   dla: szybkiej, zawsze aktualnej kopii, na przykład do zdalnego chmurowego. Zauważ, że APK
   nadal jest przechowywane skompresowane nawet w mirrorze, nigdy surowe.
 - **Różnicowa**: tylko to, co zmieniło się od ostatniej lokalnej kopii **Pełnej**, zapisane
-  jako zwykły `tar`, który otwiera się na PC bez restic. Przywracanie najpierw kładzie bazową
+  jako standardowy przyrostowy `tar`, skompresowany tak jak Pełna, który otwiera się na PC bez restic. Przywracanie najpierw kładzie bazową
   Pełną, a potem nakłada na wierzch kopię różnicową. Najlepsze dla: szybkiego, niewielkiego
   uzupełnienia między kopiami Pełnymi. Dostępne dla lokalnych, niezaszyfrowanych kopii (wymaga
   obecnej bazowej Pełnej i jej indeksu zmian).
 
 ### 5.3 Kompresja
 
-Możesz wybrać kompresję dla kopii Full:
+Możesz wybrać kompresję dla kopii Pełnej:
 
 - **brak**: brak kompresji (najszybsze, największe).
 - **lz4**: bardzo szybka, lekka kompresja.
@@ -280,8 +313,8 @@ Jeśli nie wybierzesz, VDBackup użyje swojego skonfigurowanego domyślnego (zst
 ### 5.4 Szyfrowanie
 
 Szyfrowanie jest **opcjonalne** i przenośne. VDBackup szyfruje za pomocą **age** używając
-passphrase (scrypt), co zostało wybrane specjalnie pod kątem przenośności: dowolne standardowe
-narzędzie `age` na dowolnym systemie operacyjnym potrafi odszyfrować twoją kopię za pomocą samej passphrase.
+hasła (scrypt), co zostało wybrane specjalnie pod kątem przenośności: dowolne standardowe
+narzędzie `age` na dowolnym systemie operacyjnym potrafi odszyfrować twoją kopię za pomocą samego hasła.
 Szyfrowanie **nigdy** nie jest związane z kluczami sprzętowymi twojego urządzenia, więc zaszyfrowana kopia
 przywraca się na innym urządzeniu i otwiera na PC.
 
@@ -290,13 +323,17 @@ aplikacji, rozmiary plików i lista plików są w całości zaszyfrowane, więc 
 same pliki (kopię z chmury, wyjętą kartę SD), niczego się z nich nie dowie. WebUI nadal
 wyświetla twoje zaszyfrowane kopie natychmiast, ponieważ mały skrawek listowania jest
 przechowywany zaszyfrowany kluczem tylko dla tego urządzenia, a kopia przeniesiona na inne
-urządzenie pozostaje tam możliwa do wylistowania, gdy wpiszesz jej passphrase. Tylko nazwa
+urządzenie pozostaje tam możliwa do wylistowania, gdy wpiszesz jej hasło. Tylko nazwa
 pakietu aplikacji pozostaje widoczna w nazwie folderu, więc kopie pozostają przenośne i łatwe w
 zarządzaniu.
 
-Aby użyć szyfrowania, wygeneruj klucz szyfrujący raz (Settings), następnie włącz
-szyfrowanie dla swojego zadania i ustaw passphrase. Passphrase jest tym, co chroni
-kopię, więc wybierz silne, nie ma klucza sprzętowego ani tylnej furtki do odzyskiwania.
+Aby użyć szyfrowania, włącz **Szyfruj dane** w Ustawieniach i wpisz hasło przy tworzeniu kopii.
+Jeśli wolisz nie wpisywać go za każdym razem, zapisz **Domyślne hasło** w Ustawieniach, a
+aplikacja może mieć zamiast tego własne hasło (**Elementy i tagi dla aplikacji**). Jeśli
+szyfrowanie jest włączone, a żadne hasło nie jest dostępne, tworzenie kopii zatrzymuje się z
+błędem. Kopia nigdy nie jest zapisywana bez szyfrowania. Hasło jest tym, co chroni kopię, więc
+wybierz silne, nie ma klucza sprzętowego ani tylnej furtki do odzyskiwania.
+Przy tworzeniu kopii wpisuje się je dwa razy, aby literówka nie uniemożliwiła jej otwarcia.
 
 **Reguła APK (ważne):**
 
@@ -306,32 +343,34 @@ kopię, więc wybierz silne, nie ma klucza sprzętowego ani tylnej furtki do odz
   danych **nie** szyfruje APK. Jeśli konkretnie chcesz zaszyfrować też APK,
   włącz przełącznik szyfrowania APK jawnie.
 
-### 5.5 Verify i dry-run
+### 5.5 Zweryfikuj po kopii i próbny przebieg
 
 Dwie opcje bezpieczeństwa pomagają ci zaufać kopii, zanim na niej polegniesz:
 
-- **Verify**: po zapisie VDBackup ponownie hashuje każde archiwum i sprawdza je względem
-  manifestu. To jest **domyślnie włączone dla kopii Full**. Jeśli plik się nie zgadza,
-  zadanie kończy się niepowodzeniem z czytelnym błędem, zamiast zostawiać cię z cicho uszkodzoną
-  kopią.
-- **Dry-run**: planuje zadanie i raportuje rozmiary, które by wyprodukowało, **bez zapisywania
+- **Zweryfikuj po kopii**: po zapisie VDBackup ponownie hashuje każde archiwum danych i sprawdza je względem
+  manifestu. To jest **domyślnie włączone dla kopii Pełnych**. Jeśli plik się nie zgadza, zadanie
+  kończy się niepowodzeniem z czytelnym błędem, zamiast zostawiać cię z cicho uszkodzoną kopią.
+- **Próbny przebieg (tylko szacowanie)**: planuje zadanie i raportuje rozmiary, które by wyprodukowało, **bez zapisywania
   czegokolwiek**. Użyj tego, by oszacować miejsce lub sprawdzić swój wybór elementów przed uruchomieniem
   prawdziwej rzeczy.
 
-Gdy kopia trafia do celu w **chmurze**, VDBackup dodaje dwa dodatkowe zabezpieczenia. Uruchamia
-końcowy krok **checksum-verified**, który ponownie porównuje przesłaną kopię z oryginałem na zdalnym
-celu, i kończy zadanie niepowodzeniem (zamiast zostawiać uszkodzoną kopię w chmurze), jeśli się nie
-zgadzają. A przed wysyłką Full sprawdza **wolne miejsce** zdalnego celu i zatrzymuje się wcześnie z
-czytelnym błędem **"not enough space"**, jeśli kopia by się nie zmieściła, zamiast zapełniać zdalny
-cel i zawieść w połowie. (Kontrola miejsca dotyczy wysyłek Full, Mirror jest synchronizacją delta i
-jest z tego wyłączony.)
+Gdy kopia Pełna trafia do zdalnego celu **rclone**, VDBackup dodaje dwa dodatkowe zabezpieczenia.
+Uruchamia końcowy krok **checksum-verified**, który ponownie porównuje przesłaną kopię z
+oryginałem na zdalnym celu, i kończy zadanie niepowodzeniem (zamiast zostawiać uszkodzoną kopię w
+chmurze), jeśli się nie zgadzają. A przed wysyłką kopii Pełnej sprawdza **wolne miejsce** zdalnego celu i
+zatrzymuje się wcześnie z czytelnym błędem **"not enough space"**, jeśli kopia by się nie
+zmieściła, zamiast zapełniać zdalny cel i zawieść w połowie. (Sprawdzenie jest pomijane, gdy zdalny cel
+nie zgłasza wolnego miejsca lub nie ma wspólnego typu sumy kontrolnej. Sama kopia i tak zostanie wykonana.)
 
 ### 5.6 Kopie specjalne (wiadomości, rejestr połączeń, Wi-Fi, Bluetooth, kalendarz, tapeta, DNS, ustawienia systemowe)
 
 Pod listami aplikacji na zakładce **Kopie** sekcja **Kopie specjalne** obejmuje dane
 ogólnosystemowe, które nie są powiązane z pojedynczą aplikacją. Wybierz kategorie i wykonaj ich
 kopię, są one archiwizowane z tym samym zachowaniem SELinux/xattr i opcjonalnym szyfrowaniem co
-kopie aplikacji. Kategorie to:
+kopie aplikacji. Selektor **Cel** w tym miejscu decyduje, gdzie są zapisywane i które z nich
+pokazuje lista: pamięć wewnętrzna albo lokalny folder dodany w zakładce Cele, na przykład na
+karcie SD. Karta musi być włożona, a cele chmurowe nie są dostępne dla kopii specjalnych.
+Kategorie to:
 
 | Kategoria | Czym jest |
 |-----------|-----------|
@@ -345,7 +384,7 @@ kopie aplikacji. Kategorie to:
 | **DNS** | Twój tryb i serwer prywatnego DNS. |
 | **Ustawienia systemowe** | Pełny zrzut ustawień system, global i secure urządzenia. |
 
-Dla wiadomości, rejestru połączeń i kontaktów zapisywana jest też **przenośna kopia** (otwieralny
+Dla wiadomości, rejestru połączeń, kontaktów i kalendarza zapisywana jest też **przenośna kopia** (otwieralny
 JSON), więc masz kopię międzyurządzeniową, którą możesz odczytać na komputerze bez modułu.
 
 **Ustawienia systemowe są opt-in i nadpisują ustawienia twojego urządzenia przy przywracaniu.**
@@ -363,20 +402,20 @@ prostu ponownie stosowane.
 
 ### 5.7 Samodzielne kopie folderów i plików
 
-Czasami chcesz zrobić kopię zwykłego folderu lub pliku, który nie jest aplikacją, folderu
-aparatu, katalogu dokumentów, pojedynczej bazy danych. VDBackup potrafi zrobić kopię **dowolnej
-ścieżki bezwzględnej** w pamięci współdzielonej lub pod `/data`, w tym samym przenośnym formacie
-co kopia aplikacji: archiwum `tar.zst` plus `manifest.json`, zapieczętowane SHA-256, z notatką
-RECOVERY, gdy je zaszyfrujesz. Te kopie ścieżek są trzymane osobno, pod folderem `.paths` w twoim
-katalogu kopii.
+Czasami chcesz zrobić kopię zwykłego folderu lub pliku, który nie jest aplikacją, folderu aparatu,
+katalogu dokumentów, pojedynczej bazy danych. VDBackup potrafi zrobić kopię **dowolnej ścieżki
+bezwzględnej** w pamięci współdzielonej, na karcie SD lub dysku USB albo pod `/data`, w tym samym
+przenośnym formacie co kopia aplikacji: archiwum `tar.zst` plus `manifest.json`, zapieczętowane
+SHA-256, z notatką RECOVERY, gdy je zaszyfrujesz. Te kopie ścieżek są trzymane osobno, pod
+folderem `.paths` w twoim katalogu kopii.
 
 - **Wybierz ścieżkę i wykonaj jej kopię.** Źródło musi być ścieżką bezwzględną pod jedną z
-  dozwolonych lokalizacji (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`). Ścieżki, które
-  próbują wyjść na zewnątrz za pomocą `..`, są odrzucane.
+  dozwolonych lokalizacji (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` albo zamontowana
+  karta SD lub dysk USB). Ścieżki, które próbują wyjść na zewnątrz za pomocą `..`, są odrzucane.
 - **Przywracanie zapisuje z powrotem do oryginalnej lokalizacji**, więc, jak każde przywracanie,
   jest destrukcyjne i prosi cię o **potwierdzenie**, zanim cokolwiek nadpisze.
 - Jak kopie aplikacji, kopie i przywracania ścieżek działają **odłączone** z żywym postępem,
-  używają wybranej przez ciebie kompresji i mogą być zaszyfrowane za pomocą passphrase.
+  używają wybranej przez ciebie kompresji i mogą być zaszyfrowane hasłem.
 
 ### 5.8 Pliki systemowe (`/data/adb`)
 
@@ -399,6 +438,7 @@ abyś mógł przenieść swoją konfigurację root przez wyczyszczenie lub zmian
   cokolwiek nadpisze, VDBackup robi migawkę rollbacku dokładnie tych ścieżek, których dotknie,
   przechowywaną poza `/data/adb`, więc przywracanie można cofnąć, a jeśli tej migawki nie da się zrobić,
   przywracanie zatrzymuje się, zamiast nadpisać w sposób nieodwracalny.
+  Jeśli kopia jest zaszyfrowana, migawka wycofania jest szyfrowana tym samym hasłem.
 
 ### 5.9 Sekrety aplikacji powiązane z urządzeniem (KeyStore)
 
@@ -409,7 +449,7 @@ go przenieść**, łącznie z VDBackup. Zaszyfrowane dane logowania są w kopii,
 już nie.
 
 VDBackup wykrywa te aplikacje (rozpoznaje AndroidX EncryptedSharedPreferences, flutter_secure_storage oraz
-każdą aplikację, która posiada klucz KeyStore) i oznacza kopię plakietką **sekrety KeyStore** w szczegółach
+każdą aplikację, która posiada klucz KeyStore) i oznacza kopię plakietką **Sekrety KeyStore** w szczegółach
 kopii. Gdy przywracasz taką kopię, wszystko jest zapisywane z powrotem, ale te konkretne sekrety mogą się nie
 odszyfrować na przywróconej instalacji, więc **możesz musieć zalogować się do aplikacji ponownie**. To
 ograniczenie KeyStore Androida, nie błąd kopii.
@@ -427,7 +467,7 @@ kluczy razem z keystore urządzenia.
 Sekcja 5.9 wyjaśnia, dlaczego loginy powiązane z KeyStore nie przeżywają zwykłego przywracania: klucz, który
 je odblokowuje, żyje w backendzie KeyMint urządzenia, nie w aplikacji. Na **programowym** backendzie KeyMint
 (moduł root taki jak TEESimulator, OhMyKeymint lub TrickyStore) ten materiał klucza jest na dysku, więc
-VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**, w sekcji zaawansowanej razem z
+VDBackup może zrobić jego migawkę i wgrać ją z powrotem. To jest **sejf KeyStore**, w sekcji zaawansowanej razem z
 /data/adb.
 
 - **Zrób kopię sejfu.** Robi migawkę keystore urządzenia (`/data/misc/keystore`) razem z własną kryptografią
@@ -435,14 +475,15 @@ VDBackup może zrobić jego migawkę i go odłożyć. To jest **sejf KeyStore**,
   wybierasz. Panel pokazuje **aktywny backend**, więc wiesz, od czego sejf zależy.
 - **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał. Jeśli backend się
   zmienił, VDBackup odmawia i ci to mówi, ponieważ klucze już by się nie odszyfrowały. Przywracanie
-  **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy keystore, więc żywa baza
-  danych nigdy nie jest nadpisywana pod spodem), a bieżący keystore jest **najpierw zrzucany do migawki**, aby
+  **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy keystore, więc baza
+  danych nigdy nie jest nadpisywana podczas używania), a bieżący keystore jest **najpierw zrzucany do migawki**, aby
   przywracanie dało się cofnąć.
-- **Automatyczne zabezpieczenia.** Abyś był zabezpieczony nawet bez ręcznej kopii sejfu, VDBackup utrzymuje
-  mały pierścień **znanych-dobrych migawek** keystore, robionych automatycznie przy rozruchu (nowa tylko, gdy
-  się zmienił). Jeśli błąd poza VDBackup, taki jak zamiana backendu KeyMint, wyloguje twoje aplikacje,
-  przywróć zabezpieczenie **sprzed** błędu, po dacie. Wyłącz to w Ustawieniach, jeśli wolisz. Jest
-  lekkie (deduplikowane, keep-last-N).
+- **Automatyczne kopie zabezpieczające.** Aby chronić cię nawet bez ręcznej kopii sejfu, VDBackup
+  utrzymuje mały pierścień **znanych-dobrych migawek** keystore, robionych automatycznie przy
+  rozruchu (nowa tylko, gdy się zmienił). Jeśli błąd poza VDBackup, taki jak zamiana backendu
+  KeyMint, wyloguje twoje aplikacje, przywróć kopię zabezpieczającą **sprzed** błędu, po dacie.
+  Jest to lekkie (deduplikowane, keep-last-N). Aby to wyłączyć, ustaw `keystore_safeguard` na
+  `false` w `/data/adb/vdbackup/config.json`.
 
 To ta sama doktryna bezpieczeństwa, którą VDBackup już stosuje do innych wrażliwych plików systemowych, które
 edytuje: dokładna co do bajtu kopia zapasowa `settings_ssaid.xml` i `packages.xml` jest zapisywana **przed**
@@ -450,29 +491,34 @@ każdą zmianą i zachowywana, aby te edycje też były odwracalne.
 
 ### 5.11 Sprawdzanie przechowywanych kopii pod kątem uszkodzeń (przegląd integralności)
 
-Kopia pomaga tylko wtedy, gdy nadal jest nienaruszona, kiedy jej potrzebujesz. Ustawienia mają
-przycisk **przeglądu integralności**, który ponownie sprawdza każdą lokalną kopię względem sum
-kontrolnych zapisanych przez VDBackup przy zapisie każdej z nich, tak aby ciche uszkodzenie
-przechowywanej kopii, bit rot lub dysk zapełniony w połowie kopiowania, zostało wykryte teraz, a
-nie w chwili, gdy spróbujesz przywracać. Kopia jawna jest w pełni **ponownie haszowana** archiwum
-po archiwum, zaszyfrowanej kopii nie da się zahaszować bez jej passphrase, więc sprawdzana jest
-pod kątem kompletnego zestawu obecnych, niepustych archiwów oraz jej zapieczętowanego
-`manifest.full.age`. Przegląd działa w tle i zawsze się kończy, zgłasza, ile kopii sprawdzono, ile
-przeszło, i wypisuje te, które zawiodły, wraz z plikiem, który się nie zgadzał, abyś mógł usunąć i
-odtworzyć uszkodzoną.
+Kopia pomaga tylko wtedy, gdy nadal jest nienaruszona, kiedy jej potrzebujesz. **Sprawdź kopie pod
+kątem uszkodzeń** w Ustawieniach ponownie sprawdza twoje przechowywane kopie względem sum
+kontrolnych zapisanych przez VDBackup przy tworzeniu każdej z nich, tak aby ciche uszkodzenie,
+degradacja bitów lub dysk zapełniony w połowie kopiowania, zostało wykryte teraz, a nie w chwili,
+gdy spróbujesz przywracać. Obejmuje kopie aplikacji, kopie specjalne, kopie folderów, /data/adb
+i sejfu KeyStore, w pamięci wewnętrznej i w twoich celach lokalnych. Kopie lustrzane nie są nim
+objęte.
+
+W kopii jawnej każde archiwum danych jest **ponownie haszowane**, a każdy APK sprawdzany pod kątem
+uszkodzeń. Zaszyfrowanej kopii nie da się zahaszować bez jej hasła, więc sprawdzana jest pod kątem
+pustych plików oraz brakujących archiwów danych, jeśli powstała na tym urządzeniu. Przegląd działa
+w tle i zawsze się kończy, zgłasza, ile kopii sprawdzono, ile przeszło, i wypisuje te, które
+zawiodły, wraz z plikiem, który się nie zgadzał, dzięki czemu możesz usunąć i odtworzyć
+uszkodzoną.
 
 ### 5.12 Importowanie danych specjalnych na inne urządzenie
 
 Kopia specjalna (sekcja 5.6) zapisuje przenośne pliki towarzyszące `sms`, `calls` i `calendar`,
-które możesz przenieść na inny telefon. **Import** scala te pliki towarzyszące z żywymi
-wiadomościami, rejestrem połączeń i kalendarzem nowego urządzenia przez providerów Androida, więc
-przenosisz swoje SMS-y, historię połączeń i wydarzenia między urządzeniami. Import jest
-**addytywny**: dodaje wiersze, zamiast je zastępować, więc uruchomienie go na danych, które już
-masz, może utworzyć duplikaty, WebUI mówi o tym, zanim zaczniesz. Wiersza, którego tekst zawiera
-złamanie linii, nie da się zaimportować tą drogą, jest pomijany i liczony, nigdy po cichu
-porzucany, a wynik mówi ci, ile z każdej kategorii weszło i ile zostało pominiętych. **Kontakty i
-RCS nie są obsługiwane** przez import międzyurządzeniowy (kontakty wymagają powiązanych wierszy
-raw-contact i data, RCS nie ma API importu) i są zgłaszane jako nieobsługiwane.
+które możesz przenieść na inny telefon, na przykład na karcie SD. **Importuj (scal)** dodaje te
+pliki towarzyszące do bieżących wiadomości, rejestru połączeń i kalendarza nowego urządzenia przez
+providerów Androida, więc przenosisz swoje SMS-y, historię połączeń i wydarzenia między
+urządzeniami. Import jest **addytywny**: dodaje wiersze, zamiast je zastępować, więc uruchomienie
+go na danych, które już masz, może utworzyć duplikaty, WebUI mówi o tym, zanim zaczniesz. Wiersza,
+którego tekst zawiera złamanie linii, nie da się zaimportować tą drogą, podobnie jak takiego,
+którego odmówi Android. Jedne i drugie są pomijane i liczone, nigdy po cichu porzucane, a wynik
+mówi ci, ile z każdej kategorii weszło i ile zostało pominiętych. **Kontakty i RCS nie są
+obsługiwane** przez import międzyurządzeniowy (kontakty wymagają powiązanych wierszy raw-contact i
+data, RCS nie ma API importu) i są zgłaszane jako nieobsługiwane.
 
 ## 6. Przywracanie kopii
 
@@ -494,14 +540,15 @@ Przydatne opcje przywracania:
   **bez dotykania żywej aplikacji**. To bezpieczny sposób na potwierdzenie, że kopia jest
   nienaruszona i możliwa do przywrócenia, zanim cokolwiek nadpiszesz. Jeśli test się nie powiedzie, otrzymasz
   czytelny błąd, a twoja zainstalowana aplikacja pozostaje nietknięta.
-- **Częściowe przywracanie**: przywróć tylko niektóre z elementów, które zostały skopiowane. Na przykład
-  przywróć same dane aplikacji bez reinstalacji APK, lub przywróć pliki
-  zapisu bez dużych OBB/media. Wybierz elementy, które chcesz, na ekranie przywracania.
+- **Częściowe przywracanie**: przywróć tylko niektóre z elementów, które zostały skopiowane. Na
+  przykład przywróć same dane aplikacji bez reinstalacji APK, lub przywróć pliki zapisu bez dużych
+  OBB/media. Wybierz elementy, które chcesz, na ekranie przywracania, co najmniej jeden musi być
+  zaznaczony. Działa to także dla **Kopii lustrzanej**.
 - Dla kopii **Migawka** i **Kopia lustrzana** przywracanie pobiera odpowiednio z wersjonowanego
   repozytorium lub z mirrorowanej kopii.
 - **Źródło instalacji**: domyślnie przywrócona aplikacja zgłasza **Sklep Play** jako swoje
   źródło instalacji (zamiast wyglądać na sideloaded), czego oczekuje większość aplikacji i
-  kontroli aplikacji. Możesz to wyłączyć globalnie w Settings lub dla pojedynczego przywracania,
+  kontroli aplikacji. Możesz to wyłączyć globalnie w Ustawieniach lub dla pojedynczego przywracania,
   a po wyłączeniu zachowywane jest oryginalne źródło instalacji. Zaawansowany, opcjonalny
   przełącznik **"sfałszuj źródło inicjujące"** idzie dalej i sprawia też, że pakiet inicjujący i
   źródło pakietu aplikacji wyglądają na zainstalowane z Play, edytuje on systemową bazę pakietów
@@ -513,24 +560,26 @@ Przydatne opcje przywracania:
   z zaszyfrowanej kopii przywraca się ręcznie po tym restarcie. Jak przy każdej aplikacji zamontowanej jako
   systemowa, rozważ ukrycie jej za pomocą **HMA-OSS**, a jej ścieżki montowania za pomocą **SUSFS**.
 
-**Przywracanie wsadowe.** Zakładka **Kopie** ma tryb **Wybierz**, tak samo jak zakładka Apps ma go
-do wsadowego tworzenia kopii. Włącz **Wybierz**, zaznacz polami wyboru kopie, które chcesz, i przywróć
-je wszystkie naraz. Jedno okno opcji obejmuje cały wybór, potwierdzenie nadpisania, restore-test oraz
+**Przywracanie wsadowe.** Zakładka **Kopie** ma tryb **Wybierz**, tak samo jak zakładka Aplikacje
+ma go do wsadowego tworzenia kopii. Włącz **Wybierz**, zaznacz polami wyboru kopie, które chcesz,
+i przywróć je wszystkie naraz. **Odinstalowane** zaznacza kopie aplikacji, których nie ma już na
+urządzeniu. Jedno okno opcji obejmuje cały wybór: potwierdzenie nadpisania, restore-test oraz
 wybór źródła instalacji dotyczą każdej wybranej przez ciebie kopii, a są one przywracane jedna po
-drugiej.
+drugiej. Jeśli niektóre się nie powiodą, wynik je wymienia.
+Każda aplikacja jest przywracana raz, z najnowszej zaznaczonej kopii.
 
-**Usuwanie kopii.** Otwórz szczegóły kopii (lub historię aplikacji) i użyj **Usuń**.
-Zostaniesz poproszony o potwierdzenie, a usunięcie jest zapisywane w dzienniku aktywności.
-Możesz też ograniczyć, ile kopii zachować na aplikację (retencja), aby stare były przycinane
+**Usuwanie kopii.** Otwórz szczegóły kopii (lub historię aplikacji) i użyj **Usuń**. Pojawi się
+prośba o potwierdzenie, a usunięcie jest zapisywane w dzienniku aktywności. Możesz też ograniczyć,
+ile kopii zachować na aplikację (retencja), aby stare w pamięci wewnętrznej były przycinane
 automatycznie.
 
-**Zamontuj zainstalowaną aplikację jako systemową.** Z historii kopii aplikacji **Mount as
-system** przygotowuje APK aplikacji w podmodule overlay VDBackup, aby menedżer root serwował ją
+**Zamontuj zainstalowaną aplikację jako systemową.** Z historii kopii aplikacji
+**Zamontuj jako systemową** przygotowuje APK aplikacji w podmodule overlay VDBackup, aby menedżer root serwował ją
 z `/system/app` (lub `/system/priv-app`), rzeczywista partycja `/system` nigdy nie jest
 naruszana. Uprzywilejowana aplikacja otrzymuje też automatycznie zapisaną swoją listę dozwolonych privapp-permissions, więc jej uprzywilejowane uprawnienia są przyznawane na ROM-ach, które je egzekwują. Z **NoMount** na KernelSU stosuje się na żywo, w przeciwnym razie stosuje się po
-restarcie. Nigdy nie zależy to od tego, czy NoMount jest zainstalowany. Lista **Mounted system apps** na
-zakładce **Kopie** pokazuje każdą aplikację zamontowaną w ten sposób, pozwala jedną z nich zrobić
-**Unmount**, i sprawdza, czy każda jest faktycznie ukryta w HMA-OSS. Po zamontowaniu VDBackup sugeruje
+restarcie. Nigdy nie zależy to od tego, czy NoMount jest zainstalowany. Lista **Zamontowane aplikacje systemowe** na
+zakładce **Kopie** pokazuje każdą aplikację zamontowaną w ten sposób, pozwala odmontować wybraną
+i sprawdza, czy każda jest faktycznie ukryta w **HMA-OSS**. Po zamontowaniu VDBackup sugeruje
 ukrycie aplikacji za pomocą **HMA-OSS**, a jej ścieżki montowania za pomocą **SUSFS**, aby dodana przez
 ciebie aplikacja systemowa nie ujawniała roota.
 
@@ -545,30 +594,32 @@ kolejny krok po zamontowaniu aplikacji jako systemowej.
 
 ## 7. Cele: lokalne i zdalne
 
-Domyślnie kopie są zapisywane do magazynu **lokalnego** pod katalogiem stanu
-modułu. Możesz też dodać cele zdalne w zakładce **Cele**. Dla celu lokalnego **Przeglądaj**
-otwiera selektor folderów, abyś mógł wybrać podfolder zamiast wpisywać ścieżkę. Selektor pokazuje skrót
-do każdego woluminu pamięci, więc możesz robić kopię na pamięć wewnętrzną lub na wyjmowaną
-**kartę SD lub dysk USB**, cele, które nie pozostałyby zaszyfrowane w spoczynku (ścieżki systemowe takie
-jak `/data/adb`), są odrzucane. Dla celu **zdalnego** (chmura lub remote rclone) opcjonalne pole **path** to podfolder na
-remote, w którym przechowywane są kopie, na przykład `Backups/Phone`, zamiast jego katalogu głównego. Zostaw
-puste, aby użyć katalogu głównego. Każda aplikacja nadal otrzymuje w nim własny folder.
+Domyślnie kopie są zapisywane do magazynu **lokalnego**, w `/sdcard/VDBackup`. Możesz też dodać
+cele zdalne w zakładce **Cele**. Dla celu lokalnego **Przeglądaj** otwiera selektor folderów,
+dzięki czemu możesz wybrać podfolder zamiast wpisywać ścieżkę. Selektor pokazuje skrót do każdego
+woluminu pamięci, więc możesz robić kopię na pamięć wewnętrzną lub na wyjmowaną **kartę SD lub
+dysk USB**. Karta nie jest zaszyfrowana, więc VDBackup przypomina, aby włączyć dla niej
+szyfrowanie kopii. Ścieżki systemowe takie jak `/data/adb`, które są czytelne przed pierwszym
+odblokowaniem, są odrzucane. Dla celu **zdalnego** (chmura lub remote rclone) opcjonalne pole
+**ścieżka / podfolder** to podfolder na remote, w którym przechowywane są kopie, na przykład `Backups/Phone`,
+zamiast jego katalogu głównego. Zostaw puste, aby użyć katalogu głównego. Każda aplikacja nadal
+otrzymuje w nim własny folder.
 
 Transport zdalny jest obsługiwany przez dołączone narzędzia:
 
 - **rclone**: hub dla ogromnego zakresu zdalnych: **SFTP, SMB, WebDAV, FTP, S3,
   Google Drive** i 70+ innych usług.
-- **rsync** oraz pakiet **ssh/scp/sftp**: dla delta sync i zwykłych celów SSH.
+- **rsync**: utrzymuje **Kopię lustrzaną** zsynchronizowaną w pamięci lokalnej.
 - **restic**: zaszyfrowane, deduplikowane repozytoria **Migawka** (lokalne lub zdalne).
-- **Telegram**: twoje własne konto Telegram jako nielimitowana pamięć zdalna. Wybierz cel **Telegram**, zaloguj się raz (telefon -> kod -> hasło dwuskładnikowe, jeśli je masz), a kopie trafiają do prywatnego kanału. **Przywróć z Telegrama** w zakładce Backups pobiera kopię z powrotem na to urządzenie, gdzie przywraca się jak każda lokalna. Przywracanie na **tym samym urządzeniu** to niezawodny przypadek (sesja zostaje na tym urządzeniu).
+- **Telegram**: twoje własne konto Telegram jako nielimitowana pamięć zdalna. Wybierz cel **Telegram**, zaloguj się raz (telefon -> kod -> hasło dwuskładnikowe, jeśli je masz), a kopie trafiają do prywatnego kanału. **Przywróć z Telegrama** w zakładce Kopie pobiera kopię z powrotem na to urządzenie, gdzie przywraca się jak każda lokalna. Przywracanie na **tym samym urządzeniu** to niezawodny przypadek (sesja zostaje na tym urządzeniu).
 
-**Tworzenie zdalnego chmurowego (SSH niepotrzebne).** W zakładce Destinations wybierz
-typ celu **rclone** i użyj **Add cloud remote**. Możesz połączyć **dowolny backend rclone**:
+**Tworzenie zdalnego chmurowego (SSH niepotrzebne).** W zakładce Cele wybierz
+typ celu **rclone** i użyj **Dodaj zdalne w chmurze**. Możesz połączyć **dowolny backend rclone**:
 lista rozwijana oferuje popularne (**Google Drive, Dropbox, OneDrive, Box, pCloud, Mega,
 Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) oraz opcję **Niestandardowy (zaawansowane)**, w której wpisujesz
 dowolny inny typ backendu i jego parametry `key=value`. Wypełnij pola (host/user/password, lub
 na przykład klucze S3) i zapisz. Dla dostawców, którzy logują cię przez przeglądarkę (Google
-Drive, Dropbox, OneDrive, Box, pCloud), użyj przycisku **Authorize in browser**: loguje cię przez
+Drive, Dropbox, OneDrive, Box, pCloud), użyj przycisku **Autoryzuj w przeglądarce**: loguje cię przez
 własną przeglądarkę telefonu i automatycznie przechwytuje token, więc **nie jest potrzebny PC**
 (ręczne wklejenie tokena nadal działa jako rozwiązanie zapasowe). Zdalny pojawia się wtedy na
 liście zdalnych celu. Hasła są przechowywane zaciemnione, nigdy w postaci jawnej. Możesz
@@ -576,19 +627,30 @@ wylistować i usunąć swoje zdalne z tego samego miejsca.
 
 Dwie reguły utrzymują użycie zdalnych bezpiecznym:
 
-- **Poświadczenia są przechowywane zaszyfrowane** w spoczynku w katalogu stanu modułu, nigdy
-  w postaci jawnej.
-- **Waliduj przed użyciem.** Użyj testu celu w zakładce Destinations, by
+- **Poświadczenia pozostają w szyfrowanej pamięci.** Są trzymane w plikach dostępnych tylko dla
+  roota pod `/data/misc_ce/0/vdbackup`, które Android utrzymuje zablokowane do pierwszego
+  odblokowania po restarcie. Wyjątkiem jest login wpisany w adresie repozytorium restic: jest on
+  zapisywany razem z celem pod `/data/adb/vdbackup`.
+- **Waliduj przed użyciem.** Użyj testu celu w zakładce Cele, by
   potwierdzić, że cel działa, zanim wymierzysz w niego prawdziwą kopię.
 
-**Polityka sieciowa (Wi-Fi vs dane mobilne).** W Settings "Cloud transfers over" pozwala ci
-ograniczyć, które połączenie mogą użyć przesyły chmurowe: **Wi-Fi i dane mobilne** (
-domyślne), **Tylko Wi-Fi**, lub **Tylko dane mobilne**. Gdy to ograniczysz, każdy chmurowy
-przesył, ręczny lub zaplanowany, upload lub przywracanie, najpierw sprawdza aktywne połączenie
-i odmawia działania na niewłaściwym, więc polityka tylko-Wi-Fi nigdy nie wyda danych mobilnych.
-Kopie lokalne nigdy nie są dotknięte.
+**Polityka sieciowa (Wi-Fi vs dane mobilne).** W Ustawieniach "Transfery do chmury przez" pozwala
+ci ograniczyć, którego połączenia mogą używać przesyły chmurowe: **Wi-Fi i dane mobilne**
+(domyślne), **Tylko Wi-Fi**, **Tylko dane mobilne** lub **Wyłączone (bez sieci)**, co zatrzymuje
+wszystkie transfery chmurowe. Gdy to ograniczysz, każdy przesył chmurowy, ręczny lub zaplanowany,
+wysyłanie lub przywracanie, najpierw sprawdza aktywne połączenie i odmawia działania na
+niewłaściwym, więc polityka "tylko Wi-Fi" nigdy nie zużyje danych mobilnych. Kopii lokalnych to
+nigdy nie dotyczy.
 
-**Zachowaj kopię lokalną albo działaj tylko zdalnie.** Gdy kopia trafia do zdalnego miejsca, które VDBackup potrafi sam wylistować i pobrać z powrotem (Telegram lub zdalne rclone), domyślnie jest **tylko zdalna**: kopia jest wysyłana i nic nie zostaje na tym urządzeniu, co oszczędza miejsce i nie zostawia lokalnego śladu. Włącz **"Zachowaj kopię lokalną, gdy kopia trafia do celu"** w Settings, aby zachować kopię także na urządzeniu dla natychmiastowego lokalnego przywracania. Tak czy inaczej możesz odzyskać zdalną kopię za pomocą **Przywróć ze zdalnego zasobu w chmurze** na karcie Backups, która wylistuje twoje zdalne kopie i pobierze tę, którą wybierzesz.
+**Zachowaj kopię lokalną albo działaj tylko zdalnie.** Gdy kopia trafia do zdalnego miejsca, które
+VDBackup potrafi sam wylistować i pobrać z powrotem (Telegram lub zdalne rclone), domyślnie jest
+**tylko zdalna**: kopia jest wysyłana i nic nie zostaje na tym urządzeniu, co oszczędza miejsce i
+nie zostawia lokalnego śladu. Kopia wysłana do innego folderu lokalnego, na przykład na kartę SD,
+tak samo pozostaje tylko tam. Dysk Google przez aplikację towarzyszącą zawsze zachowuje też kopię
+lokalną. Włącz **"Zachowaj kopię lokalną, gdy kopia trafia do celu"** w Ustawieniach, aby zachować
+kopię także na urządzeniu dla natychmiastowego lokalnego przywracania. Tak czy inaczej możesz
+odzyskać zdalną kopię za pomocą **Przywróć ze zdalnego zasobu w chmurze** na zakładce Kopie, która
+wylistuje twoje zdalne kopie i pobierze tę, którą wybierzesz.
 
 **Google Drive.** Masz dwa sposoby, by dotrzeć do Google Drive:
 
@@ -596,21 +658,34 @@ Kopie lokalne nigdy nie są dotknięte.
    dodatkowej aplikacji i **bez konta Google Cloud**. Na dowolnym komputerze uruchom
    `rclone authorize "drive"` raz, zaloguj się na swoje konto Google w przeglądarce, i
    wklej token, który wypisze, do pola tokenu zdalnego Drive.
-2. **Przez opcjonalny companion**: niewielka, opt-in aplikacja towarzysząca, która obsługuje
-   logowanie Google i upload do Drive. Instaluje się **tylko gdy jawnie wybierzesz
-   cel companion Google Drive**, nigdy domyślnie, i jest usuwana, gdy
-   ją wyłączysz. Jednorazowy ekran zgody Google to jedyny krok, który dzieje się
-   poza WebUI. Gdy companion jest zainstalowany, VDBackup przypomina ci, by
-   **zawsze ukrywać go za pomocą [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)**, aby jego obecność nie ujawniała roota lub
-   odblokowanego bootloadera, i oferuje dodanie go do listy [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) za ciebie. VDBackup przypomina też, gdy masz lokalne kopie, aby z tego samego powodu ukryć folder kopii (/sdcard/VDBackup) za pomocą SUSFS.
+2. **Przez opcjonalną aplikację towarzyszącą**: niewielka, opt-in aplikacja, która obsługuje
+   logowanie Google i wysyłanie na Dysk. Instaluje się **tylko gdy jawnie wybierzesz cel Google
+   Drive z aplikacją towarzyszącą**, nigdy domyślnie, i możesz ją odinstalować jak każdą inną
+   aplikację, gdy już jej nie używasz. Jednorazowy ekran zgody Google to jedyny krok, który dzieje
+   się poza WebUI. Gdy aplikacja towarzysząca jest zainstalowana, VDBackup przypomina ci, by
+   **zawsze ukrywać ją za pomocą [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)**, aby jej
+   obecność nie ujawniała roota lub odblokowanego bootloadera, i oferuje dodanie jej do listy
+   [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) za ciebie. VDBackup przypomina też, gdy masz
+   lokalne kopie, aby z tego samego powodu ukryć folder kopii (/sdcard/VDBackup) za pomocą SUSFS.
 
 ### 7.1 Kopia twoich ustawień
 
 Samą konfigurację VDBackup, czyli miejsca docelowe, harmonogramy, ustawienia wstępne i zapisane dane logowania, można zapisać do jednego pliku i przenieść na inne urządzenie lub przywrócić po czystej instalacji. W **Ustawieniach**, w sekcji **Kopia ustawień**:
 
-- **Eksportuj ustawienia** zapisuje zaszyfrowany plik do `VDBackup/.export`. Zawsze prosi o hasło, ponieważ plik zawiera twoje hasła zdalne.
-- **Importuj ustawienia** wczytuje taki plik z powrotem i scala go z tym urządzeniem, nie usuwając niczego, co już istnieje.
-- **Usuń zapisane dane logowania** usuwa zapisane hasła zdalne i klucz szyfrowania urządzenia w jednym kroku, twoje miejsca docelowe, harmonogramy i kopie pozostają na miejscu.
+- **Eksportuj ustawienia** zapisuje zaszyfrowany plik do `VDBackup/.export` albo do lokalnego
+  celu, który tam wybierzesz, na przykład na kartę SD. Zawsze prosi o hasło, ponieważ plik zawiera
+  twoje hasła zdalne.
+- **Importuj ustawienia** wczytuje taki plik z powrotem i scala go z tym urządzeniem. Wpisy o tej
+  samej nazwie są zastępowane importowanymi, wszystko inne zostaje.
+- **Usuń zapisane dane logowania** usuwa każdy zapisany login w jednym kroku: hasła zdalne,
+  domyślne hasła, zdalne zasoby w chmurze, sesję Telegrama i klucz szyfrowania urządzenia. Twoje
+  miejsca docelowe, harmonogramy i kopie pozostają na miejscu.
+
+Logowanie do Telegrama nie jest częścią pliku, więc na nowym urządzeniu zaloguj się ponownie.
+
+**Resetowanie / zacznij od nowa**, również w Ustawieniach, czyści własne ustawienia tego modułu,
+jego lokalne kopie albo jedno i drugie, zależnie od tego, co zaznaczysz. Nie można tego cofnąć.
+Zresetowanie ustawień usuwa też loginy do chmury zapisane na tym urządzeniu. To, co jest przechowywane w chmurze, nigdy nie jest ruszane.
 
 ## 8. Planowanie i retencja
 
@@ -622,12 +697,12 @@ definiujesz zadanie z:
 - **użytkownikami do skopiowania**: na urządzeniu z więcej niż jednym użytkownikiem wybierz konkretnych
   użytkowników lub **Wszyscy użytkownicy** (co obejmuje też użytkownika dodanego później, na przykład profil
   służbowy), a zadanie wykonuje wtedy jedną kopię na użytkownika,
-- **akcją**: **Utwórz kopię** (domyślna) lub **Przywróć najnowszą**, która przywraca najnowszą kopię każdej
-  aplikacji docelowej,
+- **akcją**: **Utwórz kopię** (domyślna) lub **Przywróć najnowszą**, która przywraca najnowszą
+  kopię każdej aplikacji docelowej z pamięci wewnętrznej,
 - celem (miejscem docelowym),
 - **harmonogramem w stylu cron**: co godzinę, codziennie lub co tydzień, o wybranej przez ciebie porze (HH:MM),
-- ustawieniem **retencji**: **zachowaj N** najnowszych kopii dla tego zadania, starsze są
-  przycinane automatycznie,
+- ustawieniem **retencji**: **zachowaj N** najnowszych kopii każdej aplikacji, starsze są
+  przycinane automatycznie (tylko pamięć wewnętrzna, zobacz poniżej),
 - opcjonalnymi **warunkami uruchomienia**: tylko przez **Wi-Fi**, tylko podczas **ładowania**, tylko
   przy **minimalnym poziomie baterii** lub wyższym, i tylko w wybrane **dni tygodnia**.
 
@@ -636,12 +711,19 @@ należne, uruchamia się, zapisuje czas ostatniego uruchomienia, by nie wystrzel
 retencję, by przyciąć stare kopie. Ponieważ wszystko działa jako root w tle,
 zaplanowane kopie nie potrzebują otwartego WebUI.
 
-**Warunki uruchomienia (bramki).** Zaplanowane zadanie może nieść warunki, które muszą być spełnione,
-aby się uruchomiło: tylko Wi-Fi, tylko ładowanie, minimalny poziom baterii oraz określone dni
-tygodnia. Gdy zadanie jest należne, ale warunek nie jest spełniony, jest ono **pomijane i ponawiane
-przy następnym sprawdzeniu**: jego harmonogram się nie przesuwa, więc uruchamia się, gdy tylko
-warunek zostanie spełniony. Wbudowane zabezpieczenie termiczne również pomija zaplanowane zadanie,
-gdy urządzenie jest zbyt gorące. Każde takie pominięcie jest zapisywane w dzienniku aktywności.
+**Co obejmuje retencja.** Keep-N działa na kopiach w `/sdcard/VDBackup`. Kopie, które istnieją
+tylko na karcie SD, w zdalnym zasobie w chmurze lub w Telegramie, nie są przycinane, więc stare
+usuwaj tam samodzielnie z WebUI. Przypięte kopie są zawsze zachowywane, podobnie jak kopia Pełna,
+której nadal potrzebuje Różnicowa. Kopie uruchamiane ręcznie są przycinane tylko wtedy, gdy
+włączysz **Zastosuj "Zachowaj ostatnie N" także do ręcznych kopii**.
+
+**Warunki uruchomienia (bramki).** Zaplanowane zadanie może nieść warunki, które muszą być
+spełnione, aby się uruchomiło: tylko Wi-Fi, tylko ładowanie, minimalny poziom baterii oraz
+określone dni tygodnia. Gdy nadchodzi pora zadania, ale warunek nie jest spełniony, jest ono
+**pomijane i ponawiane przy następnym sprawdzeniu**. Jego harmonogram się nie przesuwa, więc
+uruchamia się, gdy tylko warunek zostanie spełniony. Wbudowane zabezpieczenie termiczne również
+pomija zaplanowane zadanie, gdy urządzenie jest zbyt gorące. Każde takie pominięcie jest
+zapisywane w dzienniku aktywności.
 
 **Zaplanowane przywracanie nadpisuje przy każdym uruchomieniu.** Zadanie **Przywróć najnowszą** ponownie
 przywraca najnowszą kopię każdej aplikacji docelowej za każdym razem, gdy się uruchamia, a przywracanie
@@ -649,13 +731,13 @@ jest destrukcyjne: przy każdym uruchomieniu **nadpisuje bieżące dane aplikacj
 zamierzone i opcjonalne (opt-in), wybieraj to tylko wtedy, gdy chcesz utrzymywać cele na ich najnowszej
 kopii.
 
-**Automatyczna kopia przy instalacji/aktualizacji.** W Settings możesz włączyć **automatyczną
+**Automatyczna kopia przy instalacji/aktualizacji.** W Ustawieniach możesz włączyć **automatyczną
 kopię zapasową**: ten sam heartbeat w tle zauważa aplikacje, które zostały właśnie zainstalowane
 lub zaktualizowane, i wykonuje ich kopię za ciebie (z retencją keep-N). Pierwsze uruchomienie
 jedynie rejestruje, co jest zainstalowane, więc jej włączenie nigdy nie tworzy kopii całego
 urządzenia naraz.
 
-**Wykluczone aplikacje (blocklist).** Również w Settings możesz wykluczyć aplikacje, których
+**Wykluczone aplikacje (blocklist).** Również w Ustawieniach możesz wykluczyć aplikacje, których
 nigdy nie chcesz kopiować automatycznie ani według harmonogramu, możesz dodać kilka naraz
 (wielokrotny wybór), a wykluczone aplikacje są pomijane przez oba mechanizmy.
 
@@ -663,9 +745,14 @@ nigdy nie chcesz kopiować automatycznie ani według harmonogramu, możesz doda�
 
 **Elementy kopii dla aplikacji.** Również w Ustawieniach możesz wybrać dokładnie, które elementy każda aplikacja kopiuje w kopiach zbiorczych, automatycznych i zaplanowanych, na przykład tylko APK lub APK + OBB. Pojedyncza ręczna kopia nadal pozwala wybrać na miejscu, zaczynając od zestawu aplikacji. Aplikacje, których tu nie ustawisz, kopiują wszystko.
 
-**Tagi aplikacji.** Dotknij aplikacji w Ustawieniach (Elementy i tagi dla aplikacji), aby nadać jej swobodne etykiety, na przykład games lub work. Twoje etykiety pojawią się wtedy jako przełączane dotknięciem chipy nad listą aplikacji: dotknij jednej lub kilku, aby pokazać aplikacje mające którąkolwiek z nich, i utwórz kopię całej grupy naraz. Możesz też otworzyć to z karty Aplikacje: dotknij aplikacji, a potem Elementy i tagi.
+**Tagi aplikacji.** Dotknij aplikacji w Ustawieniach (Elementy i tagi dla aplikacji), aby nadać
+jej swobodne etykiety, na przykład gry lub praca. Twoje etykiety pojawią się wtedy jako
+przełączane dotknięciem chipy nad listą aplikacji: dotknij jednej lub kilku, aby pokazać aplikacje
+mające którąkolwiek z nich, i utwórz kopię całej grupy naraz. Do etykiet dojdziesz też z zakładki
+Aplikacje: dotknij aplikacji, a potem Elementy i tagi. W tym samym miejscu jest **Notatka** z
+dowolnym tekstem dla aplikacji.
 
-**Dziennik aktywności.** Zakładka Schedule ma przycisk **Pokaż dziennik aktywności**, który otwiera pełny
+**Dziennik aktywności.** Zakładka Harmonogram ma przycisk **Pokaż dziennik aktywności**, który otwiera pełny
 ekran (natychmiast) pokazujący lokalny ślad audytu, kopie, przywracania, usunięcia, zaplanowane i
 automatyczne uruchomienia oraz przycięcia, od najnowszych. Akcja **Eksportuj dziennik** zapisuje plik
 dziennika (w folderze kopii zapasowych), który możesz dołączyć do zgłoszenia opinii lub błędu.
@@ -692,8 +779,8 @@ dotyka, więc jest obsługiwana z dodatkową ostrożnością:
 
 - **Jest OPCJONALNE i domyślnie WYŁĄCZONE.** VDBackup **nigdy** nie przechwyci ani nie przywróci
   SSAID, chyba że włączysz to jawnie dla tego zadania. WebUI pokazuje wyraźnie
-  oznaczone, podświetlone powiadomienie "Optional" wszędzie, gdzie pojawia się SSAID (backup, restore i
-  import), i pozostaje wyłączone, dopóki się nie zapiszesz.
+  oznaczone, podświetlone powiadomienie "Optional" wszędzie, gdzie pojawia się SSAID (backup i
+  restore), i pozostaje wyłączone, dopóki się nie zapiszesz.
 - **Stosuje się dopiero po restarcie przy przywracaniu.** Dostawca ustawień Androida cachuje
   te wartości, więc przywrócone SSAID zaczyna działać dopiero po ponownym uruchomieniu urządzenia.
 - **Poprzednia wartość jest zawsze najpierw kopiowana.** Przed nadpisaniem jakiegokolwiek SSAID
@@ -711,18 +798,25 @@ Twoje kopie **nie są zamknięte w tym module** i **nigdy nie są związane ze s
 Wszystko używa standardowych formatów, więc możesz otworzyć kopię na Windows, macOS lub Linux
 bez zainstalowanego VDBackup.
 
-Folder kopii Full zawiera `manifest.json` (źródło prawdy opisujące każdy
-plik, wersję aplikacji i oryginalnego właściciela/kontekst), APK jako `*.apk.zst`, oraz
-archiwa danych jako `<item>.tar.zst` (lub `.tar.gz` / `.tar.lz4`), opcjonalnie z
+Folder kopii Pełnej zawiera `manifest.json` (źródło prawdy opisujące każdy plik, wersję aplikacji i
+oryginalnego właściciela/kontekst), APK jako `*.apk.zst`, oraz archiwa danych jako
+`<item>.tar.zst` (lub `.tar.gz`, `.tar.lz4` albo zwykły `.tar` bez kompresji), opcjonalnie z
 końcowym `.age`, gdy zaszyfrowane.
 
 Jak otworzyć jedną na PC, w skrócie:
 
-- **Odszyfruj** (tylko jeśli plik kończy się na `.age`) standardowym narzędziem `age` i swoją
-  passphrase lub keyfile.
-- **Zdekompresuj i rozpakuj**: `.tar.zst` za pomocą `zstd` następnie `tar`, `.tar.gz` za pomocą `tar`
-  bezpośrednio, `.tar.lz4` przez `zstd --format=lz4`. APK to po prostu skompresowane zstd APK,
-  więc dekompresja `base.apk.zst` daje ci normalne instalowalne `base.apk`.
+- **Odszyfruj** (tylko jeśli plik kończy się na `.age`) standardowym narzędziem `age` i swoim
+  hasłem.
+- **Zdekompresuj i rozpakuj**: `.tar.zst` za pomocą `zstd`, następnie `tar`, `.tar.gz` za pomocą
+  `tar` bezpośrednio, `.tar.lz4` narzędziem `lz4` (`lz4 -d`), następnie `tar`. APK to po prostu
+  skompresowane zstd APK, więc dekompresja `base.apk.zst` daje ci normalne instalowalne
+  `base.apk`.
+- Kopie **Różnicowe** potrzebują kopii Pełnej, z której powstały, wskazanej w `base` wewnątrz
+  `manifest.json`. Najpierw rozpakuj Pełną, a na nią różnicową, obie za pomocą GNU tar i
+  `--listed-incremental=/dev/null`. Bez tej opcji wracają pliki usunięte od czasu Pełnej.
+- Kopie z **Telegrama** pobierają się jako jeden `<package>__<date>_<version>.vdb.tar`. Rozpakuj
+  go za pomocą `tar`, a otrzymasz zwykły folder kopii.
+- Repozytoria **Migawka** otwierają się standardowym narzędziem `restic` i hasłem repozytorium.
 
 Każda zaszyfrowana kopia jest dostarczana z notatką **RECOVERY** zawierającą dokładne
 polecenia copy-paste dla Windows, macOS i Linux. Zobacz
@@ -764,23 +858,31 @@ działającej operacji i pokaże bieżący postęp.
 - `ERR_UNSAFE_ARCHIVE`, archiwum zostało odrzucone, ponieważ próbowało zapisać poza swoim
   katalogiem docelowym (ścieżki bezwzględne lub z `..`). To chroni cię przed zmanipulowaną kopią.
   Nic nie zostało zapisane.
-- `ERR_QUOTA`, zdalny cel w chmurze nie miał dość wolnego miejsca na wysyłkę Full, kopia została
+- `ERR_QUOTA`, zdalny cel w chmurze nie miał dość wolnego miejsca na wysyłkę kopii Pełnej, kopia została
   zatrzymana, zanim cokolwiek wysłano.
+- `ERR_CRYPTO_PASS`, szyfrowanie jest włączone, ale nie podano ani nie zapisano hasła, albo podane
+  jest błędne.
+- `ERR_DEST_AUTH`, cel nie odpowiedział. W przypadku karty SD lub dysku USB sprawdź, czy są włożone.
+- `ERR_CANCELLED`, operacja została przez ciebie anulowana.
+- `ERR_WORKER_DIED`, operacja zatrzymała się przed ukończeniem, często dlatego, że urządzeniu
+  zabrakło pamięci. Uruchom ją ponownie.
 
-**Mój zdalny cel zawodzi.** Użyj **testu** celu w zakładce Destinations,
+**Mój zdalny cel zawodzi.** Użyj **testu** celu w zakładce Cele,
 by zwalidować poświadczenia i łączność. Pamiętaj, że tylko cele chmurowe potrzebują
 sieci, lokalna kopia/przywracanie jest w pełni offline.
 
-**Czy coś z tego dzwoni do domu lub pobiera w czasie działania?** Nie. Wszystkie binaria są dołączone
-w module w czasie buildu, nic nie jest pobierane na urządzenie w czasie działania. Tylko cele
-chmurowe (rclone/restic/ssh) komunikują się z siecią, i tylko gdy ich używasz.
+**Czy coś z tego dzwoni do domu lub pobiera w czasie działania?** Nikomu nie zgłasza niczego o
+tobie ani o twoich kopiach. Poza celami chmurowymi, które skonfigurujesz, używa sieci do dwóch
+rzeczy. Sprawdza aktualizacje modułu i je instaluje, a automatyczną instalację można wyłączyć w
+zakładce **Aktualizacje**. Tylko w edycji **lite** pobiera jednorazowo `rclone` i `restic`, za
+twoją zgodą.
 
 **Czy moja kopia przywróci się na innym telefonie?** Tak, kopie są przenośne i nie są
 związane ze sprzętem urządzenia. (SSAID to jedyny wyjątek specyficzny dla urządzenia, i jest opt-in
 oraz stosowany po restarcie, zobacz [sekcja 10](#10-ssaid-android_id-urządzenia).)
 
-**Moja zaszyfrowana kopia się nie otworzy, zgubiłem passphrase.** Nie ma tylnej furtki
-do odzyskiwania z założenia, passphrase jest tym, co chroni kopię. Trzymaj ją bezpiecznie.
+**Moja zaszyfrowana kopia się nie otworzy, hasło przepadło.** Nie ma tylnej furtki
+do odzyskiwania z założenia, hasło jest tym, co chroni kopię. Trzymaj je w bezpiecznym miejscu.
 
 ## 14. Odinstalowanie
 

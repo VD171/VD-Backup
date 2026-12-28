@@ -44,7 +44,7 @@ Olmasını beklediğiniz şey.
 - Android sürümü:
 - Root (KernelSU / APatch / Magisk) + sürüm:
 - VDBackup sürümü:
-- Yedekleme modu (Full / Snapshot / Mirror) ve hedef:
+- Yedekleme modu (Full / Snapshot / Mirror / Differential) ve hedef:
 
 **Günlükler**
 Mümkünse, `/data/adb/vdbackup/logs/` dizinindeki ilgili satırları ekleyin.

@@ -63,9 +63,12 @@ Asisten dan agen AI adalah kontributor kelas satu di sini, bukan sekadar pelengk
 ## Penyiapan dev
 
 - Anda butuh perangkat/emulator yang di-root (KernelSU, APatch atau Magisk) untuk menguji.
-- Build zip yang dapat di-flash: `cd module && zip -r9 ../VD-Backup-dev.zip .` lalu flash.
+- Build zip yang dapat di-flash: jalankan `.github/scripts/build_bin.sh` (alat native) dan
+  `dex/build.sh` (pembantu framework) sekali, lalu `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  dan flash hasilnya.
 - WebUI ada di `module/webroot/` (buka dari root manager). Backend ada di
-  `module/helper.sh` (dispatcher) dan `module/worker.sh` (mesin terlepas).
+  `module/scripts/helper.sh` (dispatcher) dan `module/scripts/worker.sh` (mesin terlepas),
+  dengan kode bersama di `module/scripts/common.sh`.
 - Biner native berada di `module/bin/<abi>/` dan dihasilkan oleh CI
   (`.github/scripts/build_bin.sh`), Anda biasanya tidak membangunnya ulang secara manual.
 
@@ -75,7 +78,7 @@ Asisten dan agen AI adalah kontributor kelas satu di sini, bukan sekadar pelengk
   header banner proyek (salin dari berkas mana pun yang sudah ada). Tanpa kecuali.
 - **Kode dan komentar dalam bahasa Inggris.** Jaga komentar tetap minimal dan hanya di tempat yang diperlukan.
 - **Tanpa em-dash atau en-dash**, selalu gunakan tanda hubung biasa `-`.
-- WebUI adalah **vanilla JS** (satu `scripts.js`), tanpa framework. Berbicara ke root hanya melalui
+- WebUI adalah **vanilla JS** (logika aplikasinya ada di `scripts.js`), tanpa framework. Berbicara ke root hanya melalui
   pembungkus `helper(verb, args)`, dan escape setiap nilai yang diinterpolasi.
 - **Jangan pernah melemahkan** fitur nyata (mis. pelestarian SELinux/uid/gid/modes).
 - Aksi yang mengubah (restore, delete) harus meminta konfirmasi dan menulis log audit.

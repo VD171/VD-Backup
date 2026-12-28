@@ -34,12 +34,16 @@
 ```
 VD-Backup/
 ├── module/                         # โมดูลที่แฟลชได้ (นี่คือ root ของ zip)
-│   ├── module.prop                 # id, ชื่อ, เวอร์ชัน (v1.0, v1.01...), versionCode, ผู้เขียน
+│   ├── module.prop                 # id, ชื่อ, เวอร์ชัน (v1.29, v1.29.1...), versionCode, ผู้เขียน
 │   ├── customize.sh                # ติดตั้ง: การ์ด, สร้างคอนฟิกเริ่มต้น, ตั้งค่าสิทธิ์
 │   ├── service.sh                  # บูตฮุก: รอการบูต แล้วเริ่มตัวจัดกำหนดการ
+│   ├── post-fs-data.sh             # ฮุกช่วงต้นของการบูต: ใช้การกู้คืนวอลต์ KeyStore ที่เตรียมไว้
 │   ├── uninstall.sh                # เก็บข้อมูลผู้ใช้ไว้ ลบเฉพาะสถานะชั่วคราว
 │   ├── sepolicy.rule               # กฎ SELinux (ยังไม่จำเป็นต้องมี)
 │   ├── update.json                 # มานิเฟสต์ตัวอัปเดตในแอป
+│   ├── update-*.json               # มานิเฟสต์เดียวกัน หนึ่งไฟล์ต่อรุ่นย่อย
+│   ├── vdlu/                       # เอนจิน VDLiveUpdate คอนฟิกเริ่มต้น และตัวตรวจสอบลายเซ็น
+│   ├── .vd/sha256-gate.sh          # ตรวจความสมบูรณ์ของไฟล์ที่มาพร้อมตอนแฟลช
 │   ├── scripts/                    # แบ็กเอนด์ shell (ตัวจัดส่ง + เอนจินที่แยกออก)
 │   │   ├── common.sh               # SSOT ของแบ็กเอนด์ที่ใช้ร่วมกัน, source โดย helper + worker
 │   │   ├── helper.sh               # ตัวจัดส่งคำสั่ง WebUI (verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # layout (แท็บ: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # layout (แท็บ: Apps, Backups, Destinations, Settings, Schedule, Updates, About)
 │       ├── ns.js                   # prime ของ namespace ใน WebUI (โหลดก่อน)
 │       ├── boot.js                 # prime ธีม/สเกล แบบ anti-FOUC ใน <head>
 │       ├── shell.js                # shell ที่ใช้ร่วมกัน: ธีม, สเกลอินเทอร์เฟซ, สีเน้น, ป้ายกำกับภาษา
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # theme tokens ที่ใช้ร่วมกัน + 3 สถานะ (สว่าง / มืด / auto) + สเกล
 │       ├── fonts.css               # Poppins + Roboto Mono แบบโฮสต์เอง @font-face
 │       ├── styles.css              # สไตล์เฉพาะของ VDBackup (พาเลตต์ + body เบสจาก theme.css)
-│       ├── config.json             # มานิเฟสต์ WebUI (ชื่อ, ไอคอน, CSP แบบเข้มงวด, ไม่มีเครือข่าย)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # มานิเฟสต์ WebUI (ชื่อ, ไอคอน, CSP แบบเข้มงวด)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + <code>.json อีก 21 ไฟล์
+├── companion/                      # แอปคู่หู Google Drive แบบเลือกใช้ (Gradle/Kotlin)
+├── dex/                            # ซอร์สของตัวช่วย framework (Java) + สคริปต์ build
 ├── README.md + README.<code>.md    # อังกฤษ + 21 ภาษามาตรฐาน
 ├── CHANGELOG.md                    # อังกฤษเท่านั้น
 ├── CONTRIBUTING.md                 # วิธีมีส่วนร่วม
 ├── CODE_OF_CONDUCT.md              # จรรยาบรรณของผู้มีส่วนร่วม
 ├── SECURITY.md                     # นโยบายความปลอดภัย + วิธีรายงาน
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # ประกาศเกี่ยวกับซอฟต์แวร์ของบุคคลที่สาม
+├── module.yaml                     # เมทาดาทาของโมดูลสำหรับแค็ตตาล็อก
 ├── docs/                           # เอกสารสาธารณะทั้งหมด (ขยายด้านล่าง)
 ├── tools/screenshots/              # harness สำหรับนักพัฒนา: เรนเดอร์ WebUI -> docs/screenshots (ไม่รวมในแพ็กเกจ)
 └── .github/
     ├── workflows/ci.yml            # build/ตรวจความถูกต้อง ในทุก push และ PR
     ├── workflows/VD-Backup.yml     # รีลีสแบบแมนนวล (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # ตรวจรายสัปดาห์: ออกรีลีสแพตช์เมื่อเครื่องมือที่รวมมามีการเปลี่ยนแปลง
+    ├── workflows/wiki-sync.yml     # คัดลอก docs/ ไปยัง wiki
     ├── workflows/refresh-release-notes.yml  # เผยแพร่บันทึกของรีลีสอีกครั้ง (bot, ไม่มีการ rebuild)
-    ├── scripts/version.sh          # เพิ่มเวอร์ชัน (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # เวอร์ชันของเครื่องมือที่รวมมาใน build ล่าสุด
+    ├── scripts/version.sh          # เพิ่มเวอร์ชัน (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # สร้างไบนารีสแตติกต่อ ABI
+    ├── scripts/package-variants.sh # แพ็ก zip ทั้งหกไฟล์ของรีลีส
+    ├── scripts/gen_wiki.sh         # สร้างหน้า wiki จาก docs/
+    ├── scripts/provenance-check.sh # ตรวจมานิเฟสต์ของไบนารีก่อนออกรีลีส
+    ├── scripts/*-lint.sh           # ตัวตรวจที่ CI รัน (การเข้าถึง, workflows, staging)
     ├── scripts/release-notes-body.sh  # เนื้อหารีลีส: changelog + แบนเนอร์ @Priv8_VD
     ├── ISSUE_TEMPLATE/             # เทมเพลตบั๊ก / ฟีเจอร์
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # เอกสารสาธารณะท
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # คำแปลคอมเมนต์ของแผนผังนี้ ต่อภาษา
 └── screenshots/<code>/             # สกรีนช็อต WebUI ที่สร้างขึ้น, ต่อภาษา
 ```
 

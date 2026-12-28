@@ -38,7 +38,7 @@ prompt de permission ni d'application compagnon pour les fonctions centrales.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,25 +60,28 @@ prompt de permission ni d'application compagnon pour les fonctions centrales.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Points clés
 
 - **Déjà root.** Le processus du module est root, donc le moteur est du shell pur. ~85% du
   travail est du shell pur (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
-- **Exécution détachée.** Les sauvegardes/restaurations s'exécutent via `setsid nohup`, en tant que processus root
-  indépendant. Fermer la WebUI ne les interrompt pas, l'UI se rattache en lisant
-  `logs/progress-<opid>.json`.
+- **Exécution détachée.** Les sauvegardes/restaurations s'exécutent via `setsid nohup`, en tant que
+  processus root indépendant. Fermer la WebUI ne les interrompt pas, l'UI se rattache en lisant
+  `logs/progress-<opid>.json`. Chaque opération s'y termine par un résultat, y compris une opération
+  annulée ou tuée.
 - **Helper de framework (~15%).** Les permissions fines, AppOps, SSAID, StorageStats,
   les icônes et le Wi-Fi privilégié nécessitent le framework Android. Une petite exécution `dex` via
   `app_process` (sans application installée) s'en charge, avec un fallback en shell.
 - **Portabilité.** Uniquement des formats standard, les sauvegardes s'ouvrent sur un PC sans ce module.
-- **L'état** réside dans `/data/adb/vdbackup/` (config, jobs, destinations, identifiants
-  chiffrés, logs, staging). **Les sauvegardes** sont écrites dans un stockage visible par l'utilisateur et chiffré
-  par identifiants dans `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, par utilisateur),
-  pas dans `/data/adb` (qui est chiffré par l'appareil et lisible avant le premier déverrouillage).
+- **L'état** réside dans `/data/adb/vdbackup/` (config, jobs, destinations, logs, staging). **Les
+  identifiants** et les clés résident dans `/data/misc_ce/0/vdbackup/`, chiffrés par identifiants et
+  verrouillés jusqu'au premier déverrouillage. **Les sauvegardes** sont écrites dans un stockage
+  visible par l'utilisateur et chiffré par identifiants dans `/sdcard/VDBackup/`
+  (`/data/media/<user>/VDBackup`, par utilisateur), pas dans `/data/adb` (qui est chiffré par
+  l'appareil et lisible avant le premier déverrouillage).
 
 ## Garantie de compatibilité
 
@@ -98,14 +101,15 @@ sont pas couvertes. À partir de la première version publique, la promesse ci-d
   chaque champ de manière défensive (les champs optionnels manquants retombent sur une valeur par défaut) et installe
   les APK et extrait les archives par leur nom et extension de fichier, sans supposer une forme fixe de
   manifest.
-- **Métadonnées scellées quand c'est chiffré.** Quand les données sont chiffrées, le manifeste complet
-  est chiffré avec la phrase de passe dans `manifest.full.age`, donc une sauvegarde ne laisse fuir aucune
-  métadonnée (permissions, nom de l'app, tailles, liste des fichiers) vers quiconque ne détient que les
-  fichiers, `manifest.json` reste un petit marqueur non sensible pour que tout chemin du type "une sauvegarde
-  se trouve ici" continue de fonctionner. Un minuscule stub de listage est conservé deux fois, chiffré avec
-  une clé d'appareil (la WebUI liste vite sans la phrase de passe) et avec la phrase de passe (une sauvegarde
-  déplacée vers un autre appareil y reste listable). Le répertoire garde son nom `<package>/<timestamp>`, donc
-  le package est la seule chose que le chemin révèle encore, et tout le reste est scellé.
+- **Métadonnées scellées quand c'est chiffré.** Quand les données sont chiffrées, le manifeste
+  complet est chiffré avec la phrase secrète dans `manifest.full.age`, donc une sauvegarde ne laisse
+  fuir aucune métadonnée (permissions, nom de l'application, tailles, liste des fichiers) vers
+  quiconque ne détient que les fichiers, `manifest.json` reste un petit marqueur non sensible pour
+  que tout chemin du type "une sauvegarde se trouve ici" continue de fonctionner. Un minuscule stub
+  de listage est conservé deux fois, chiffré avec une clé d'appareil (la WebUI liste vite sans la
+  phrase secrète) et avec la phrase secrète (une sauvegarde déplacée vers un autre appareil y reste
+  listable). Le répertoire garde son nom `<package>/<timestamp>`, donc le package est la seule chose
+  que le chemin révèle encore, et tout le reste est scellé.
 - **Restauration compatible en avant.** La restauration ne rejette jamais une sauvegarde parce qu'elle est ancienne, et un
   VDBackup plus ancien ignore silencieusement les types d'élément qu'il ne connaît pas plutôt que d'échouer. Un VDBackup plus récent
   restaure donc n'importe quelle sauvegarde plus ancienne, et les archives au format standard restent

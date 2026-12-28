@@ -54,11 +54,11 @@
 
 > **Languages:** [English](README.md) · [العربية](README.ar.md) · [Čeština](README.cs.md) · Deutsch · [Español](README.es.md) · [فارسی](README.fa.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-| Home | Apps | Schedule |
+| Start | Apps | Zeitplan |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/de/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/de/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/de/schedule-dark.png" alt="Schedule" width="100%"> |
+| <img src="docs/screenshots/de/home-dark.png" alt="Start" width="100%"> | <img src="docs/screenshots/de/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/de/schedule-dark.png" alt="Zeitplan" width="100%"> |
 | **Ziele** | **Einstellungen** | **Aktivitätsprotokoll** |
-| <img src="docs/screenshots/de/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/de/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/de/activitylog-dark.png" alt="Activity log" width="100%"> |
+| <img src="docs/screenshots/de/destinations-dark.png" alt="Ziele" width="100%"> | <img src="docs/screenshots/de/settings-dark.png" alt="Einstellungen" width="100%"> | <img src="docs/screenshots/de/activitylog-dark.png" alt="Aktivitätsprotokoll" width="100%"> |
 
 ---
 
@@ -78,36 +78,38 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
 - **Apps:** APK (Basis + Splits), App-Daten (`/data/data`), gerätegeschützte Daten
   (`/data/user_de`), externe Daten (`Android/data`), OBB, Medien.
 - **System-/Spezialdaten:** Berechtigungen, AppOps und (opt-in) SSAID, wo root es erlaubt.
-- **Backup-Modi:** **Voll** (portables `tar.zst`), **Snapshot** (inkrementell +
-  versioniert, über `restic`), **Spiegel** (1:1-Synchronisierung, über `rclone`/`rsync`) und
-  **Differenziell** (nur das, was sich seit dem letzten Voll-Backup geändert hat, als schlichtes `tar`).
+- **Backup-Modi:** **Voll** (portables `tar.zst`), **Snapshot** (inkrementell + versioniert, über
+  `restic`), **Spiegel** (1:1-Synchronisierung, über `rclone`/`rsync`) und **Differenziell** (nur
+  das, was sich seit dem letzten Voll-Backup geändert hat, als standardmäßiges inkrementelles `tar`, komprimiert wie ein Voll-Backup).
 - **Originalgetreue Bewahrung:** SELinux-Kontexte, uid/gid, modes, xattr und capabilities.
 - **Komprimierung:** keine / lz4 / zstd / gzip (gzip = "Kompatibilitätsmodus", öffnet sich überall).
 - **Verschlüsselung:** optional und portabel (`age` + Passphrase), nie
   an die Geräte-Hardware gebunden, sodass ein Backup sich auf einem anderen Gerät wiederherstellen oder auf einem PC öffnen lässt.
   Ein verschlüsseltes Backup versiegelt zudem seine Metadaten (Berechtigungen, App-Bezeichnung, die Dateiliste), sodass die Dateien allein nichts preisgeben, während die WebUI es weiterhin sofort auflistet.
-- **Ziele:** lokal, SFTP, SCP, SMB, WebDAV, FTP, S3 und 70+ weitere (`rclone`),
-  dazu `rsync`-Repos und `restic`-Repos. Google Drive optional über einen winzigen opt-in-Begleiter.
+- **Ziele:** lokaler Speicher, SD-Karte oder USB-Laufwerk, SFTP, SMB, WebDAV, FTP, S3 und 70+
+  weitere (`rclone`), dazu `restic`-Repos. Google Drive optional über einen winzigen
+  opt-in-Begleiter.
 - **Telegram:** sichere in einen privaten Telegram-Kanal als unbegrenzten Cloud-Speicher über MTProto, Wiederherstellen und Löschen ebenfalls aus der WebUI.
-- **Integrität:** jedes Archiv wird gegen das Manifest geprüft, Dry-Run und
-  Restore-Test lassen dich ein Backup kontrollieren, ohne etwas anzufassen.
+- **Integrität:** Datenarchive werden nach jedem Backup gegen das Manifest geprüft, eine Prüfung auf
+  Beschädigung liest die bereits vorhandenen Backups erneut, und Dry-Run und Restore-Test lassen
+  dich kontrollieren, ohne etwas anzufassen.
 - **Selektive & stapelweise Wiederherstellung:** stelle eine beliebige Teilmenge der Elemente
   eines Backups wieder her oder wähle mehrere Backups aus und stelle sie alle auf einmal wieder
   her, lösche Backups und führe ein Aktivitäts-/Audit-Protokoll jeder destruktiven Aktion.
 - **Spezial-Backups:** Nachrichten (SMS/MMS/RCS), Kontakte und Anrufliste, WLAN und Bluetooth,
   Kalender, Hintergrund, privates DNS und (opt-in) die vollständigen Systemeinstellungen, mit einem
-  optionalen portablen JSON-Export von Nachrichten, Anrufliste und Kalender, den du auf einem PC öffnen kannst.
+  optionalen portablen JSON-Export von Nachrichten, Anrufliste, Kontakten und Kalender, den du auf einem PC öffnen kannst.
 - **Systemdateien (`/data/adb`):** sichere die root-Umgebung selbst (Module, ihre Daten und
   Konfigurationen) alles davon oder einen Teilbaum, den du aus einem Dateibaum auswählst, wobei jede
   Datei mit ihrem ursprünglichen Eigentümer und SELinux-Kontext wiederhergestellt wird, sodass root
   weiter funktioniert. Fortgeschritten, nur was du auswählst.
 - **KeyStore-gestützte Geheimnisse:** erkennt Apps, deren Anmeldungen hinter einem
-  Android-KeyStore-Schlüssel liegen (AndroidX EncryptedSharedPreferences, flutter_secure_storage oder
-  jede App, die einen Schlüssel besitzt), kennzeichnet sie vor und nach einem Backup und warnt, dass der
-  Schlüssel selbst nicht gesichert werden kann, sodass du dich eventuell erneut anmelden musst. Ein
-  fortgeschrittener **KeyStore-Tresor** kann den Geräte-Keystore auf dem **selben
+  Android-KeyStore-Schlüssel liegen (AndroidX EncryptedSharedPreferences, flutter_secure_storage
+  oder jede App, die einen Schlüssel besitzt), kennzeichnet sie vor und nach einem Backup und warnt,
+  dass der Schlüssel selbst nicht gesichert werden kann, sodass du dich eventuell erneut anmelden
+  musst. Ein fortgeschrittener **KeyStore-Tresor** kann den Geräte-Keystore auf dem **selben
   Software-KeyMint-Backend** (TEESimulator, OhMyKeymint, TrickyStore) als Snapshot sichern und
-  wiederherstellen, mit automatischen bekannt-guten Sicherungen beim Booten.
+  wiederherstellen, mit automatischen, nachweislich intakten Schutzkopien beim Booten.
 - **Zeitplanung + Automatisierung:** wiederkehrende **Backup- oder Wiederherstellungs**-Jobs,
   die auf eine App, einen Satz oder alle Apps zielen, für einen oder mehrere Android-Nutzer (ein Arbeitsprofil eingeschlossen), mit keep-N-Bereinigung, dazu
   opt-in-Auto-Backup bei Installation/Update und eine Liste ausgeschlossener Apps.
@@ -115,9 +117,8 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
   Installationsquelle (umschaltbar), ein erweitertes Opt-in fälscht zusätzlich das initiierende
   Paket und die Quelle.
 - **System-App-Einhängung:** hänge eine installierte App ein oder stelle eine gesicherte als
-  System-App wieder her, ohne die echte `/system`-Partition anzufassen (systemloses
-  Overlay-Submodul, NoMount-fähig), mit einem Vorschlag und einer Prüfung, sie mit HMA-OSS und
-  SUSFS zu verbergen.
+  System-App wieder her, ohne die echte `/system`-Partition anzufassen (systemless Overlay-Submodul,
+  NoMount-fähig), mit einem Vorschlag und einer Prüfung, sie mit HMA-OSS und SUSFS zu verbergen.
 - **Im Hintergrund:** Backup/Restore laufen losgelöst und überleben das Schließen der WebUI, mit
   Start-/Ende-Benachrichtigungen.
 - **Hierher migrieren:** importiert vorhandene Backups von Neo-Backup und Android-DataBackup,
@@ -126,26 +127,46 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
 ## KI-Agenten
 
 VDBackup ist so gebaut, dass es KI-Assistenten und -Agenten willkommen heißt, nicht nur Menschen.
-Der Engine spricht JSON (jedes Verb von `helper.sh` gibt ein einzelnes JSON-Objekt zurück), der
+Die Engine spricht JSON (jedes Verb von `helper.sh` gibt ein einzelnes JSON-Objekt zurück), der
 Code, die Dokumentation und die Dateistruktur sind auf maschinelles Lesen ausgelegt, und
-KI-unterstützte Beiträge werden wie alle anderen geprüft und angenommen. Ein Agent kann
-**jede** Aktion des Moduls kopflos über dieselbe API verwalten, die die WebUI nutzt -
-siehe **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** für die vollständige Steuerungsfläche, und
+KI-unterstützte Beiträge werden wie alle anderen geprüft und angenommen. Ein Agent kann **jede**
+Aktion des Moduls ohne Oberfläche über dieselbe API verwalten, die die WebUI nutzt. Siehe
+**[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** für die vollständige Steuerungsfläche, und
 [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome) zum Mitwirken.
 
 ## Installation
 
-1. Lade das neueste `VD-Backup-vX.Y.zip` von [Versionen](https://github.com/VD171/VD-Backup/releases) herunter.
+1. Lade das neueste `VD-Backup-<version>-<edition>.zip` von
+   [Versionen](https://github.com/VD171/VD-Backup/releases) herunter (Android 8.0 oder neuer, die
+   Editionen werden unten erklärt).
 2. Flashe es im KernelSU- / APatch- / Magisk-Manager, sofort nutzbar, kein Neustart nötig.
 3. Öffne die **WebUI** des Moduls, um Backups zu konfigurieren und auszuführen. Das war's.
 
-**Editionen.** Jedes Release wird als sechs Zips ausgeliefert. `universal-full`, jede Architektur und jede Binärdatei eingebettet (inkl. `rclone` für Cloud-Anbieter, `restic` für Snapshots), vollständig offline, nie wird etwas heruntergeladen, jedes Gerät, am größten. `universal-lite`, jede Architektur ohne die zwei größten Binärdateien (`rclone`, `restic`), am kleinsten, macht weiterhin lokale, SSH/SFTP- und `rsync`-Backups ohne jeden Download, und beim ersten Mal, wenn du ein Cloud-Ziel (`rclone`) oder den Snapshot-Modus (`restic`) nutzt, bietet es an, dieses kleine, architekturspezifische Add-on einmalig herunterzuladen (per SHA-256 verifiziert) und zwischenzuspeichern, sodass auch diese Funktionen laufen. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), eine einzelne Architektur mit jeder Binärdatei eingebettet, kleiner als `universal-full`. Kennst du deine Architektur -> nimm `<abi>-full`, willst du das kleinste und hast nichts gegen einen einmaligen Download für Cloud oder Snapshots -> `universal-lite`, willst du alles eingebettet ohne jeden Download (offline / Wiederherstellung) -> eine full-Edition. Siehe [Versionen](https://github.com/VD171/VD-Backup/releases).
+**Editionen.** Jedes Release wird als sechs Zips ausgeliefert. `universal-full`, jede Architektur
+und jede Binärdatei eingebettet (inkl. `rclone` für Cloud-Anbieter, `restic` für Snapshots),
+vollständig offline, nie wird etwas heruntergeladen, jedes Gerät, am größten. `universal-lite`, jede
+Architektur ohne die zwei größten Binärdateien (`rclone`, `restic`), am kleinsten, macht weiterhin
+lokale Backups und einen lokalen Spiegel ohne jeden Download, und beim ersten Mal, wenn du ein
+Cloud-Ziel (`rclone`) oder den Snapshot-Modus (`restic`) nutzt, bietet es an, dieses kleine,
+architekturspezifische Add-on einmalig herunterzuladen (per SHA-256 verifiziert) und
+zwischenzuspeichern, sodass auch diese Funktionen laufen. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`,
+`x86`, `x86_64`), eine einzelne Architektur mit jeder Binärdatei eingebettet, kleiner als
+`universal-full`. Kennst du deine Architektur -> nimm `<abi>-full`, willst du das kleinste und hast
+nichts gegen einen einmaligen Download für Cloud oder Snapshots -> `universal-lite`, willst du alles
+eingebettet ohne jeden Download (offline / Wiederherstellung) -> eine full-Edition. Siehe
+[Versionen](https://github.com/VD171/VD-Backup/releases).
 
 Neu hier? Das [Benutzerhandbuch](docs/USER-GUIDE.md) begleitet dich von der Installation bis zur Wiederherstellung.
 
 ## Sicherheit
 
-VDBackup läuft als root und verarbeitet deine App-Daten und, optional, deine Zugangsdaten und Verschlüsselungs-Passphrasen, ein Backup kann sensible Daten enthalten, schütze es also mit einer Passphrase und bewahre es an einem Ort auf, dem du vertraust. Zugangsdaten werden im Ruhezustand verschlüsselt gespeichert, nie im Klartext, und die Verschlüsselung ist nie an die Geräte-Hardware gebunden, sodass die Passphrase das ist, was ein verschlüsseltes Backup schützt. Melde eine Sicherheitslücke gemäß [SECURITY.md](SECURITY.md).
+VDBackup läuft als root und verarbeitet deine App-Daten und, optional, deine Zugangsdaten und
+Verschlüsselungs-Passphrasen, ein Backup kann sensible Daten enthalten, schütze es also mit einer
+Passphrase und bewahre es an einem Ort auf, dem du vertraust. Zugangsdaten liegen in nur für root
+lesbaren Dateien auf Androids credential-verschlüsseltem Speicher, der nach einem Neustart bis zur
+ersten Entsperrung gesperrt bleibt. Die Backup-Verschlüsselung ist nie an die Geräte-Hardware
+gebunden, sodass die Passphrase das ist, was ein verschlüsseltes Backup schützt. Melde eine
+Sicherheitslücke gemäß [SECURITY.md](SECURITY.md).
 
 ## Build
 
@@ -156,26 +177,30 @@ Das Modul besteht aus Shell + WebUI plus statischen Binaries pro ABI (`tar`, `zs
 ## Portabilität
 
 Deine Backups **sind nicht an dieses Modul gebunden**. Alles nutzt Standardformate
-(`tar`, `gzip`, `zstd`, `age`, `restic`), die sich unter Windows, macOS und
+(`tar`, `gzip`, `zstd`, `lz4`, `age`, `restic`), die sich unter Windows, macOS und
 Linux mit gängigen Werkzeugen oder Dateimanagern öffnen lassen. Jedes verschlüsselte Backup bringt eine
 **RECOVERY**-Notiz mit den genauen Befehlen zum Entschlüsseln und Entpacken auf einem PC mit.
 
 ## Inkrementelle Aktualisierungen (VDLU)
 
-VD Backup bringt den **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)**-Engine mit (eingebettet in `vdlu/`): Das Modul aktualisiert sich selbst, indem es
+VDBackup bringt den **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)**-Engine mit (eingebettet in `vdlu/`): Das Modul aktualisiert sich selbst, indem es
 nur die geänderten Dateien lädt (inhaltsadressierte Blobs + eine signierte `manifest.json`), statt das ganze
-`.zip` erneut herunterzuladen. **Gehärtetes** Profil: Die ed25519-Signatur ist verpflichtend und Downgrades
+`.zip` erneut herunterzuladen. **Hardened**-Profil: Die ed25519-Signatur ist verpflichtend und Downgrades
 werden blockiert, das vollständige `.zip` bleibt als Rückfalloption gültig.
 
-- **Nur LIVE** (kein Neustart): Aktualisierungen werden beim nächsten Start über `service.sh` angewendet, im Hintergrund, ein No-op, wenn kein Feed erreichbar ist.
+- **Live** (kein Neustart für fast alles): Aktualisierungen werden beim Öffnen der WebUI oder beim
+  Booten im Hintergrund über `service.sh` angewendet, ein No-op, wenn kein Feed erreichbar ist.
+  Die wenigen Dateien, die Android nur beim Booten liest, warten auf den nächsten Neustart, und die WebUI zeigt das an.
 - **Zustand** in `/data/adb/vdbackup/vdlu/`, außerhalb des Moduls, sodass er ein erneutes Flashen übersteht.
-- **WebUI:** ein Panel **Aktualisierungen** mit einem Fortschritts-Toast und Abbrechen, die automatische Aktualisierung ist opt-in.
+- **WebUI:** ein Panel **Aktualisierungen** mit einem Fortschritts-Toast und Abbrechen. Automatische
+  Aktualisierungen sind standardmäßig an, beim Booten und beim Öffnen der WebUI, und lassen sich
+  dort ausschalten.
 
 ## Dokumentation
 
 - **[Wiki](https://github.com/VD171/VD-Backup/wiki/de-Home)**: die Dokumentation, online durchsuchbar.
 - **[Benutzerhandbuch](https://github.com/VD171/VD-Backup/wiki/de-USER-GUIDE)**: von Anfang bis Ende, von der Installation bis zur Wiederherstellung.
-- **[KI-Agenten](https://github.com/VD171/VD-Backup/wiki/de-AI-AGENTS)**: steuere jede Aktion kopflos über die JSON-API.
+- **[KI-Agenten](https://github.com/VD171/VD-Backup/wiki/de-AI-AGENTS)**: steuere jede Aktion ohne Oberfläche über die JSON-API.
 - **[Architektur](https://github.com/VD171/VD-Backup/wiki/de-ARCHITECTURE)** und **[Dateistruktur](https://github.com/VD171/VD-Backup/wiki/de-FILE-STRUCTURE)**: wie es funktioniert.
 - **[Mitgelieferte Binaries](https://github.com/VD171/VD-Backup/wiki/de-BINARIES)**: Herkunft und SHA-256 jeder vorkompilierten Binärdatei, für eine vollständige Prüfung.
 - **[Wiederherstellung](https://github.com/VD171/VD-Backup/wiki/de-RECOVERY)**: ein Backup auf einem PC öffnen und entschlüsseln, ohne das Modul.
@@ -186,7 +211,7 @@ werden blockiert, das vollständige `.zip` bleibt als Rückfalloption gültig.
 
 ## Siehe auch
 
-- **[COPG-VD](https://github.com/VD171/COPG-VD)**: globales Spoofing von Geräte-Fingerprint und Play Integrity, geräteweit mit App-spezifischem Bereich und einer WebUI.
+- **[COPG-VD](https://github.com/VD171/COPG-VD)**: globales Spoofing des Geräte-Fingerprints, geräteweit mit App-spezifischem Bereich und einer WebUI.
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: ein eigenständiger SSH-Daemon mit Root-Rechten (Dropbear).
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: deine Google-Dienste (RCS, Wallet, Play-Integrity-Attestierungen), auf deinem Gerät gelesen, per Root.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: ein reibungsloser Root-Sideload-Installer für einzelne, Batch- und Split-APKs, mit einem Schalter für den Play Protect-Prüfer und Spoofing der Installationsquelle.
@@ -216,9 +241,9 @@ auch als Dienst, musst du deren Quellcode anbieten.
 
 ## Markenzeichen
 
-VD Backup ist ein unabhängiges, inoffizielles Projekt. Es ist weder mit Google LLC noch mit einem anderen Anbieter verbunden, noch wird es von diesen unterstützt oder gesponsert. "Google Drive", "Android" und zugehörige Namen und Logos sind Marken ihrer jeweiligen Eigentümer. VD Backup läuft auf deinem Gerät und lädt nur zu den von dir konfigurierten Zielen hoch.
+VDBackup ist ein unabhängiges, inoffizielles Projekt. Es ist weder mit Google LLC noch mit einem anderen Anbieter verbunden, noch wird es von diesen unterstützt oder gesponsert. "Google Drive", "Android" und zugehörige Namen und Logos sind Marken ihrer jeweiligen Eigentümer. VDBackup läuft auf deinem Gerät und lädt nur zu den von dir konfigurierten Zielen hoch.
 
-## Tags
+## Schlagwörter
 
 `android` `backup` `restore` `app-data` `migration` `neo-backup` `databackup` `kernelsu` `apatch` `magisk` `webui` `root` `tar` `zstd` `restic` `rclone` `age` `encryption` `ssaid` `appops` `on-device` `agpl` `ai-friendly` `telegram` `rcs` `vdbackup`
 

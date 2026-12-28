@@ -38,7 +38,7 @@ prompt de permiso ni app complementaria para las funciones centrales.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ prompt de permiso ni app complementaria para las funciones centrales.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Puntos clave
@@ -70,15 +70,17 @@ prompt de permiso ni app complementaria para las funciones centrales.
   trabajo es shell puro (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Ejecución desacoplada.** Backup/restauración corren vía `setsid nohup`, como proceso root
   independiente. Cerrar la WebUI no los interrumpe, la UI se reconecta leyendo
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Cada operación termina ahí con un resultado, incluida una cancelada o
+  terminada a la fuerza.
 - **Helper de framework (~15%).** Permisos granulares, AppOps, SSAID, StorageStats,
   iconos y Wi-Fi privilegiado necesitan el framework de Android. Una pequeña ejecución `dex` vía
   `app_process` (sin app instalada) se ocupa de esto, con fallback en shell.
 - **Portabilidad.** Solo formatos estándar, los backups se abren en un PC sin este módulo.
-- **El estado** vive en `/data/adb/vdbackup/` (config, jobs, destinos, credenciales
-  cifradas, logs, staging). **Los backups** se escriben en almacenamiento visible al usuario y con
-  credenciales cifradas en `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, por usuario),
-  no en `/data/adb` (que está cifrado por el dispositivo y es legible antes del primer desbloqueo).
+- **El estado** vive en `/data/adb/vdbackup/` (config, jobs, destinos, logs, staging).
+  **Las credenciales** y claves viven en `/data/misc_ce/0/vdbackup/`, cifradas por credencial y bloqueadas
+  hasta el primer desbloqueo. **Los backups** se escriben en almacenamiento visible al usuario y cifrado por
+  credencial en `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, por usuario), no en `/data/adb` (que
+  está cifrado por el dispositivo y es legible antes del primer desbloqueo).
 
 ## Garantía de compatibilidad
 
@@ -99,11 +101,11 @@ desarrollo no están cubiertas. Desde la primera versión pública en adelante, 
   APKs y extrae archives por su nombre y extensión de archivo, sin asumir una forma fija de
   manifest.
 - **Metadatos sellados cuando está cifrado.** Cuando los datos están cifrados, el manifest
-  completo se cifra con la passphrase en `manifest.full.age`, así que un backup no filtra ningún
+  completo se cifra con la frase de contraseña en `manifest.full.age`, así que un backup no filtra ningún
   metadato (permisos, etiqueta de la app, tamaños, la lista de archivos) a quien solo tenga los
   archivos, `manifest.json` queda como un pequeño marcador no sensible para que toda ruta del tipo
   "aquí vive un backup" siga funcionando. Se guarda dos veces un stub de listado diminuto, cifrado
-  con una clave del dispositivo (la WebUI lista rápido sin la passphrase) y con la passphrase (un
+  con una clave del dispositivo (la WebUI lista rápido sin la frase de contraseña) y con la frase de contraseña (un
   backup movido a otro dispositivo sigue siendo listable allí). El directorio conserva su nombre
   `<package>/<timestamp>`, así que el paquete es lo único que la ruta todavía revela, y todo lo demás
   queda sellado.

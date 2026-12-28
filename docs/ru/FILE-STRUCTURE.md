@@ -34,12 +34,16 @@
 ```
 VD-Backup/
 ├── module/                         # прошиваемый модуль (это И ЕСТЬ корень zip)
-│   ├── module.prop                 # id, имя, версия (v1.0, v1.01...), versionCode, автор
+│   ├── module.prop                 # id, имя, версия (v1.29, v1.29.1...), versionCode, автор
 │   ├── customize.sh                # установка: проверки, начальная config, настройка прав
 │   ├── service.sh                  # хук загрузки: ждёт загрузку, запускает планировщик
+│   ├── post-fs-data.sh             # ранний хук загрузки: применяет подготовленное восстановление хранилища KeyStore
 │   ├── uninstall.sh                # сохраняет данные пользователя, удаляет только временное состояние
 │   ├── sepolicy.rule               # правила SELinux (пока не требуются)
 │   ├── update.json                 # манифест встроенного обновления
+│   ├── update-*.json               # тот же манифест, по одному на редакцию
+│   ├── vdlu/                       # движок VDLiveUpdate, его конфигурация по умолчанию и проверка подписи
+│   ├── .vd/sha256-gate.sh          # проверка целостности поставляемых файлов при прошивке
 │   ├── scripts/                    # shell-бэкенд (диспетчер + отсоединённый движок)
 │   │   ├── common.sh               # общий SSOT бэкенда, подключается через helper + worker
 │   │   ├── helper.sh               # диспетчер команд WebUI (verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # разметка (вкладки: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # разметка (вкладки: Приложения, Копии, Назначения, Настройки, Расписание, Обновления, О программе)
 │       ├── ns.js                   # первичная инициализация пространства имён WebUI (загружается первым)
 │       ├── boot.js                 # первичная установка темы/масштаба против FOUC в <head>
 │       ├── shell.js                # общая оболочка: тема, масштаб интерфейса, акцент, метка языка
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # общие токены темы + 3 состояния (светлая / тёмная / авто) + масштаб
 │       ├── fonts.css               # самостоятельно размещённые Poppins + Roboto Mono @font-face
 │       ├── styles.css              # стили, специфичные для VDBackup (палитра + базовый body из theme.css)
-│       ├── config.json             # манифест WebUI (заголовок, значок, строгий CSP, без сети)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # манифест WebUI (заголовок, значок, строгий CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (резервный) + en.json + ещё 21 <code>.json
+├── companion/                      # необязательное приложение-компаньон для Google Drive (Gradle/Kotlin)
+├── dex/                            # исходный код помощника фреймворка (Java) + скрипт сборки
 ├── README.md + README.<code>.md    # английский + 21 стандартный язык
 ├── CHANGELOG.md                    # только английский
 ├── CONTRIBUTING.md                 # как внести вклад
 ├── CODE_OF_CONDUCT.md              # кодекс поведения участника
 ├── SECURITY.md                     # политика безопасности + как сообщить
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # уведомления о сторонних компонентах
+├── module.yaml                     # метаданные каталога модулей
 ├── docs/                           # вся публичная документация (раскрыта ниже)
 ├── tools/screenshots/              # инструмент разработчика: рендерит WebUI -> docs/screenshots (не входит в поставку)
 └── .github/
     ├── workflows/ci.yml            # сборка/проверка на каждый push и PR
     ├── workflows/VD-Backup.yml     # ручной релиз (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # еженедельная проверка: патч-релиз, если встроенный инструмент изменился
+    ├── workflows/wiki-sync.yml     # зеркалирует docs/ в wiki
     ├── workflows/refresh-release-notes.yml  # повторная публикация заметок релиза (бот, без пересборки)
-    ├── scripts/version.sh          # повышение версии (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # версии встроенных инструментов последней сборки
+    ├── scripts/version.sh          # повышение версии (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # сборка статических бинарников по ABI
+    ├── scripts/package-variants.sh # упаковывает шесть zip релиза
+    ├── scripts/gen_wiki.sh         # собирает страницы wiki из docs/
+    ├── scripts/provenance-check.sh # проверяет манифест бинарников перед релизом
+    ├── scripts/*-lint.sh           # проверки, которые запускает CI (доступность, workflows, staging)
     ├── scripts/release-notes-body.sh  # тело релиза: changelog + баннер @Priv8_VD
     ├── ISSUE_TEMPLATE/             # шаблоны bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # вся публичная документ
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # переведённые комментарии этого дерева, по языкам
 └── screenshots/<code>/             # сгенерированные скриншоты WebUI, по языкам
 ```
 

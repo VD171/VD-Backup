@@ -31,15 +31,16 @@
 
 Seus backups do VDBackup usam **formatos padrão**, então você pode abri-los em qualquer lugar,
 sem este módulo. Uma pasta de backup contém um `manifest.json`, os APKs
-(`*.apk.zst`) e os archives de dados (`<item>.tar.zst`, `.tar.gz` ou `.tar.lz4`),
-opcionalmente cifrados com um `.age` final.
+(`*.apk.zst`) e os archives de dados (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` ou
+`.tar` puro), opcionalmente criptografados com um `.age` final. Os backups especiais, de pasta e de
+`/data/adb` são o mesmo tipo de pasta, com archives nomeados pelo que guardam.
 
-**Se os dados estiverem cifrados**, os metadados também são cifrados, então nada deles vaza
+**Se os dados estiverem criptografados**, os metadados também são criptografados, então nada deles vaza
 para quem tiver apenas os arquivos. A pasta então também contém `manifest.full.age` (o
 manifesto completo) e dois pequenos arquivos `stub.*.age`. Nesse caso o `manifest.json` é
 apenas um marcador fino e não sensível, e os detalhes reais estão em `manifest.full.age`. Tudo
-que é portátil (os archives de dados e o `manifest.full.age`) se decifra apenas com a sua
-**senha**, veja o passo 1. Os arquivos `stub.dev.age` / `stub.pass.age` são apenas o cache de
+que é portátil (os archives de dados e o `manifest.full.age`) é descriptografado apenas com a sua
+**frase secreta**, veja o passo 1. Os arquivos `stub.dev.age` / `stub.pass.age` são apenas o cache de
 listagem do módulo no dispositivo. Você pode ignorá-los num PC.
 
 ## Ferramentas que você pode precisar
@@ -48,17 +49,20 @@ listagem do módulo no dispositivo. Você pode ignorá-los num PC.
 - **age** (só para arquivos `.age`): https://github.com/FiloSottile/age/releases
 - `tar` já vem embutido no macOS, Linux e no Windows 10/11 moderno.
 - `gzip` já vem embutido em todo lugar, para `.tar.gz` você não precisa de nada extra.
+- **lz4** (só para `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (só para um backup Diferencial, macOS: `brew install gnu-tar`, depois use `gtar`).
+- **restic** (só para um backup Snapshot): https://github.com/restic/restic/releases
 
-## 1. Decifrar (só se o arquivo terminar com `.age`)
+## 1. Descriptografar (só se o arquivo terminar com `.age`)
 
-Senha (a forma portátil, funciona em qualquer PC apenas com a sua senha):
+Frase secreta (a forma portátil, funciona em qualquer PC apenas com a sua frase secreta):
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
 ```
 
 Faça o mesmo para cada arquivo `*.age` (APKs e archives de dados). Se o backup estiver
-cifrado, decifre o `manifest.full.age` da mesma forma para ler o manifesto completo:
+criptografado, descriptografe o `manifest.full.age` da mesma forma para ler o manifesto completo:
 
 ```
 age -d -o manifest.json  manifest.full.age    # the full, readable manifest
@@ -79,11 +83,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd lê lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (compressão desligada):
+
+```
+tar -xf data.tar
 ```
 
 APKs são apenas arquivos APK (ZIP) comprimidos com zstd:
@@ -92,15 +102,41 @@ APKs são apenas arquivos APK (ZIP) comprimidos com zstd:
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
 
+## 3. Backups Diferenciais
+
+Um Diferencial guarda só o que mudou desde o backup Completo do qual foi feito. Extraia primeiro o
+Completo, depois o Diferencial por cima dele, na mesma pasta e com o GNU tar. A opção abaixo faz o
+tar aplicar também as exclusões:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Backups que não são uma pasta
+
+- **Telegram:** cada backup é um único arquivo `.vdb.tar`. Extraia-o com `tar -xf` e você obtém a
+  pasta descrita acima.
+- **Snapshot (restic):** liste o que o repositório guarda, depois restaure um pelo seu id:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Espelho:** arquivos comuns, copiados como estão. Só os APKs são comprimidos (`*.apk.zst`).
+- **Exportação das configurações:** `vdbackup-config-<date>.tar.zst.age`, aberto com os passos 1 e 2.
+  Ele guarda as suas credenciais salvas, então trate-o como uma senha.
+
 ## Notas
 
 - Arquivos extraídos mantêm seus caminhos relativos, o contexto SELinux, uid/gid e modes
   estão dentro do tar (e são reaplicados adequadamente só quando você restaura no Android).
 - `manifest.json` descreve exatamente o que cada arquivo é, a versão do app e o
-  owner/contexto original. Ele é a fonte da verdade. Para um backup cifrado o manifesto
-  completo é o `manifest.full.age` (decifre-o como no passo 1), e o `manifest.json` em texto
+  owner/contexto original. Ele é a fonte da verdade. Para um backup criptografado o manifesto
+  completo é o `manifest.full.age` (descriptografe-o como no passo 1), e o `manifest.json` em texto
   claro é apenas um pequeno marcador e não carrega nenhum dado sensível.
-- Nada aqui é atrelado a um dispositivo específico: a mesma senha funciona em qualquer
+- Nada aqui é atrelado a um dispositivo específico: a mesma frase secreta funciona em qualquer
   máquina.
 
 <!-- doc-footer -->

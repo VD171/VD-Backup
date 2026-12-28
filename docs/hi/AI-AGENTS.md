@@ -44,12 +44,16 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
 
 - आर्गुमेंट एक ही JSON ऑब्जेक्ट होते हैं, **base64-encoded**, जो एक argv टोकन के रूप में भेजे जाते हैं।
 - कमांड stdout पर **एक JSON ऑब्जेक्ट** प्रिंट करता है: `{"ok":true,...}` या
-  `{"ok":false,"code":"ERR_...","message":"..."}`. उसे parse करें, कभी भी टेक्स्ट scrape न करें।
-- लंबी कार्रवाइयाँ (`backup`, `restore`, `import`, `backup-batch`, `restore-batch`, `config-export`, `config-import`) तुरंत `{"ok":true,"opid":"..."}` लौटाती हैं
-  और **detached** चलती हैं (कॉल करने वाले/WebUI के चले जाने पर भी वे जीवित रहती हैं)। उनकी
-  प्रगति को poll करें, जब कॉल लौटता है तब वे पूरी नहीं हुई होतीं।
+  `{"ok":false,"code":"ERR_...","message":"..."}`। उसे parse करें, कभी भी टेक्स्ट scrape न करें।
+- लंबी कार्रवाइयाँ (`backup`, `restore`, `import` और हर वह दूसरा verb जिसे नीचे की तालिका
+  `{ok,opid}` लौटाते दिखाती है) तुरंत `{"ok":true,"opid":"..."}` का उत्तर देती हैं और
+  **detached** चलती हैं (कॉल करने वाले/WebUI के चले जाने पर भी वे जीवित रहती हैं)। उनकी प्रगति
+  को poll करें, जब कॉल लौटता है तब वे पूरी नहीं हुई होतीं।
 - `progress` और `cancel` एक JSON ऑब्जेक्ट नहीं, बल्कि **कच्चे opid स्ट्रिंग का base64** लेते हैं।
-- एक पूर्ण हुई restore `ok:true` के साथ एक गैर-घातक `warn` ला सकती है: `WARN_KEYSTORE_SECRETS` (ऐप KeyStore-आधारित सीक्रेट्स रखता है जिन्हें restore वापस नहीं ला सकता, उपयोगकर्ता को शायद दोबारा साइन इन करना पड़े) या `WARN_KEYSTORE_BACKEND_CHANGED` (बैकअप के बाद से KeyStore/KeyMint बैकएंड बदल गया, इसलिए वे सीक्रेट्स निश्चित रूप से खो गए हैं)। इसे दिखाएँ, इसे विफलता न मानें।
+- एक पूर्ण हुई restore `ok:true` के साथ एक गैर-घातक `warn` ला सकती है: `WARN_KEYSTORE_SECRETS` (ऐप KeyStore-आधारित सीक्रेट्स रखता है जिन्हें restore वापस नहीं ला सकता, उपयोगकर्ता को शायद दोबारा साइन इन करना पड़े) या `WARN_KEYSTORE_BACKEND_CHANGED` (बैकअप के बाद से KeyStore/KeyMint बैकएंड बदल गया, इसलिए वे सीक्रेट्स निश्चित रूप से खो गए हैं)। इसे दिखाएँ, इसे विफलता न मानें। `WARN_ACCESS_NOT_RESTORED` का अर्थ है कि ऐप वापस आ गया, लेकिन Android ने उसकी सूचना या सुलभता की पहुँच लौटाने से मना कर दिया, इसलिए उपयोगकर्ता को उसे फिर से चालू करना होगा।
+- हर कार्रवाई एक परिणाम के साथ समाप्त होती है। रद्द की गई कार्रवाई `done:true`, `ok:false` और
+  `ERR_CANCELLED` के साथ समाप्त होती है, और जिसका worker मर गया (जैसे सिस्टम ने उसे बंद कर दिया) वह
+  `ERR_WORKER_DIED` के साथ।
 
 आपके shell के लिए एक छोटा helper:
 
@@ -68,119 +72,120 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 
 | Verb | Args (JSON) | Returns |
 |------|-------------|---------|
-| `ping` | `{}` | `{ok,version,abi}` |
+| `ping` | `{}` | `{ok,version,abi,crypto_ok}` (`crypto_ok` = पासफ़्रेज़ एन्क्रिप्शन को जिन उपकरणों की ज़रूरत है वे मौजूद हैं) |
 | `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` गिनती (आकार bytes में): backups वाले ऐप्स, कुल backup इंस्टेंस, स्वतंत्र path backups, निर्धारित कार्य, कुल backups आकार, और backups फ़ाइल सिस्टम का खाली/कुल। non-detached, तुरंत लौटती है, WebUI होम ओवरव्यू द्वारा उपयोग की जाती है। |
-| `config-get` | `{}` | `{ok,config}` |
-| `config-set` | config ऑब्जेक्ट (या `{key,value}`) | `{ok}` |
-| `keygen` | `{}` | एन्क्रिप्शन के लिए `age` keypair बनाता है |
-| `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
+| `config-get` | `{}` | कच्चा config ऑब्जेक्ट, बिना `ok` आवरण के (अभी तक कुछ संग्रहीत न हो तो `{}`) |
+| `config-set` | config ऑब्जेक्ट, या केवल बदली जाने वाली keys | `{ok,saved}` संग्रहीत config में मर्ज करता है, इसलिए जो keys आप छोड़ देते हैं वे बनी रहती हैं। सूचियाँ और प्रति-ऐप मैप `app_items`, `app_tags` और `app_note` पूरे के पूरे बदल दिए जाते हैं, इसलिए उन्हें पूरा भेजें: छोड़ी गई प्रविष्टि हटा दी जाती है |
+| `keygen` | `{}` | `{ok,created,public}` या `{ok,exists,public}` डिवाइस का `age` keypair बनाता है, जो केवल एन्क्रिप्टेड बैकअप की डिवाइस पर रखी सूची को सील करता है। बैकअप स्वयं पासफ़्रेज़ से एन्क्रिप्ट होते हैं, और पहली बार ज़रूरत पड़ने पर keypair अपने आप बन जाता है |
+| `list-apps` | `{user?}` | `{ok,source,apps:[{package,label,system,versionCode}]}`। जब फ़्रेमवर्क हेल्पर उपलब्ध न हो (`source:"shell"`) तो हर प्रविष्टि केवल `{package,base}` होती है |
+| `installed-packages` | `{}` | `{ok,packages}` किसी भी Android उपयोगकर्ता के लिए इंस्टॉल किए गए पैकेजों के नाम, एक ही तेज़ कॉल में। अगर कोई भी सूची पढ़ी न जा सके तो पूरी कॉल विफल हो जाती है |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, प्रति package+`vc` कैश किया गया) |
 | `backup` | नीचे देखें | `{ok,opid}` (detached) |
 | `restore` | नीचे देखें | `{ok,opid}` (detached) |
-| `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (detached) |
-| `import-scan` | `{from,path}` | `{ok,backups:[...]}` |
+| `import` | `{from,ref,password,salt,user}` | `{ok,opid}` (detached) |
+| `import-scan` | `{from,path}` | `{ok,from,backups:[...]}` |
 | `progress` | base64(opid) | live `progress-<opid>.json` |
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (पुनः कनेक्ट होने के बाद reattach) |
-| `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | ऐप सूची / बैच base64 आइकन |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = मेटाडेटा सील किया गया है, `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है, `keystore_secrets` = ऐप एक Android KeyStore key के पीछे सीक्रेट्स रखता है जिसे कोई भी बैकअप नहीं ले जा सकता, `keystore_backend` = बैकअप के समय का KeyStore/KeyMint बैकएंड हस्ताक्षर) |
+| `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` `icon` का बैच रूप, बिना आइकन वाले पैकेज छोड़ दिए जाते हैं |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = मेटाडेटा सील किया गया है, `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है)। Mirror प्रविष्टि में `dest` भी होता है। ऐप KeyStore सीक्रेट्स रखता है या नहीं, यह `backup-info` बताता है |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` Apps टैब के बैज और फ़िल्टर के लिए एक तेज़ प्रति-पैकेज-नवीनतम-versionCode मैप, पूरे `list-backups` की लागत के बिना, एक mirror (जिसके dir नाम में कोई versionCode नहीं) `0` से मैप होता है, जिसे UI बैकअप-किया-हुआ मानता है, कभी एक पुराना संस्करण नहीं |
-| `note-set` | `{ref,note?,tags?}` | `{ok}` किसी बैकअप का कस्टम नाम (`note`) और मुक्त `tags` सेट करता या हटाता है, एक सहायक फ़ाइल में संग्रहीत जो बैकअप के साथ चलती है, `list-backups` से खोजी जा सकती है। |
-| `pin-set` | `{ref,pinned}` | `{ok,pinned}` किसी बैकअप को पिन या अनपिन करें ताकि retention (`prune`) उसे कभी न हटाए, बैकअप dir में एक `.pinned` मार्कर जो export/import पर उसके साथ चलता है, `note-set` जैसे ही ref गार्ड (एक VDBackup स्टोर के अंतर्गत होना चाहिए, कोई traversal नहीं) |
-| `list-users` | `{}` | `{ok,users:[{id,name}]}` डिवाइस के Android उपयोगकर्ता (मल्टी-यूज़र). |
-| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` किसी पथ की उप-निर्देशिकाएँ (फ़ाइल/फ़ोल्डर पिकर), फ़ाइलों को भी सूचीबद्ध करने के लिए `files:true` पास करें, उन इनपुट के लिए जो कोई फ़ाइल चुनते हैं. |
-| `make-dir` | `{path, name}` | `{ok,path}` किसी स्टोरेज पथ में एक उप-फ़ोल्डर बनाता है (picker की नया फ़ोल्डर क्रिया), स्टोरेज तक सीमित, स्लैश वाले नाम को अस्वीकार करता है. |
-| `path-list` | `{user?}` | `{ok,backups:[...]}` स्वतंत्र फ़ोल्डर/फ़ाइल बैकअप. |
-| `provenance` | `{}` | बंडल बाइनरी का ऑडिट मैनिफ़ेस्ट (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` एक backup का पूरा विवरण (संस्करण, इंस्टॉल स्रोत, स्थिति, तिथि, mode, आकार, items, अनुमति गणना, डिवाइस), एक एन्क्रिप्टेड बैकअप के लिए यह केवल stub-स्तर के फ़ील्ड के साथ `encrypted:true` लौटाता है (पूरा विवरण सील किया गया है और रिस्टोर पर, पासफ़्रेज़ के साथ दिखता है) |
+| `note-set` | `{ref,note?,tags?}` | `{ok}` किसी बैकअप का कस्टम नाम (`note`) और मुक्त `tags` सेट करता या हटाता है, एक सहायक फ़ाइल में संग्रहीत जो बैकअप के साथ चलती है, `list-backups` से खोजी जा सकती है। `ref` आंतरिक स्टोर या किसी कॉन्फ़िगर किए गए स्थानीय गंतव्य में होना चाहिए |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` किसी बैकअप को पिन या अनपिन करें ताकि retention (`prune`) उसे कभी न हटाए, बैकअप dir में एक `.pinned` मार्कर जो export/import पर उसके साथ चलता है, `note-set` जैसे ही `ref` नियम |
+| `list-users` | `{}` | `{ok,users:[{id,name}]}` डिवाइस के Android उपयोगकर्ता (मल्टी-यूज़र)। |
+| `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` किसी पथ की उप-निर्देशिकाएँ (फ़ाइल/फ़ोल्डर पिकर), फ़ाइलों को भी सूचीबद्ध करने के लिए `files:true` पास करें, उन इनपुट के लिए जो कोई फ़ाइल चुनते हैं। |
+| `make-dir` | `{path, name}` | `{ok,path}` किसी स्टोरेज पथ में एक उप-फ़ोल्डर बनाता है (picker की नया फ़ोल्डर क्रिया), स्टोरेज तक सीमित, स्लैश वाले नाम को अस्वीकार करता है। |
+| `path-list` | `{user?}` | `{ok,backups:[{ref,source,created_at,encryption,compression,encrypted,locked}]}` स्वतंत्र फ़ोल्डर/फ़ाइल बैकअप। |
+| `provenance` | `{}` | बंडल बाइनरी का ऑडिट मैनिफ़ेस्ट (`PROVENANCE.json`)। |
+| `backup-info` | `{ref,password?}` | `{ok,...}` एक backup का पूरा विवरण (संस्करण, इंस्टॉल स्रोत, स्थिति, तिथि, mode, आकार, items, अनुमति गणना, डिवाइस, `keystore_secrets`, `keystore_backend`)। एक एन्क्रिप्टेड बैकअप के लिए यह `encrypted:true`, `unlocked:false` और केवल stub-स्तर के फ़ील्ड लौटाता है। सील किया गया विवरण बिना रिस्टोर किए पढ़ने के लिए पासफ़्रेज़ को `password` के रूप में पास करें (`unlocked:true`, या गलत होने पर `ERR_CRYPTO_PASS`)। `keystore_secrets` = ऐप एक Android KeyStore key के पीछे सीक्रेट्स रखता है जिसे कोई भी बैकअप नहीं ले जा सकता, `keystore_backend` = बैकअप के समय का KeyStore/KeyMint बैकएंड हस्ताक्षर |
 | `keystore-info` | `{}` | `{ok,backend}` सक्रिय KeyStore/KeyMint बैकएंड का हस्ताक्षर (उदा. `teesim:77+trickystore`, या `stock`)। बैकएंड बदलने से पुराने के तहत बने हर key अमान्य हो जाती है, इसलिए KeyStore-आधारित सीक्रेट्स (लॉगिन) वाले ऐप लॉग आउट हो जाते हैं, इसका उपयोग उपयोगकर्ता को यह दिखाने के लिए करें कि वे सीक्रेट्स किस पर निर्भर हैं। |
 | `backup-icon` | `{ref}` | `{ok,icon}` manifest से base64 PNG (ऐप अनइंस्टॉल होने पर भी काम करता है) |
 | `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` बैच किया गया `backup-icon`, `""` = कोई आइकन नहीं, अज्ञात ref छोड़ दिए जाते हैं |
-| `delete-backup` | `{ref}` | `{ok,deleted}` (ref का backups निर्देशिका के अंतर्गत होना आवश्यक) |
-| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` किसी पैकेज के नवीनतम N रखें |
-| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) हर स्थानीय Full बैकअप को उन checksums के विरुद्ध फिर से जाँचें जो उसने लिखने के समय दर्ज किए थे: एक plaintext बैकअप प्रति संग्रह पूरी तरह फिर से हैश किया जाता है, एक एन्क्रिप्टेड (बिना passphrase) के लिए मौजूदगी और ग़ैर-ख़ाली संग्रहों के साथ उसका `manifest.full.age` जाँचा जाता है। केवल-पढ़ने के लिए, हमेशा ok समाप्त होता है, योग `sweep_result.json` में आता है, उसे `sweep-result` से पढ़ें |
+| `delete-backup` | `{ref,force?}` | `{ok,deleted}` (ref का backups निर्देशिका के अंतर्गत होना आवश्यक)। यदि डिफ़रेंशियल बैकअप इस पर आधारित हैं तो `ERR_BASE_IN_USE` के साथ मना करता है, `force:true` फिर भी इसे हटा देता है। |
+| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` किसी पैकेज के नवीनतम N रखें। केवल आंतरिक स्टोर पर काम करता है: किसी दूसरे स्थानीय गंतव्य या remote पर रखे बैकअप कभी नहीं छाँटे जाते। पिन किए गए बैकअप, और वह Full जिसकी किसी Differential को अब भी ज़रूरत है, हमेशा रखे जाते हैं |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (detached) आंतरिक स्टोर और स्थानीय गंतव्यों में संग्रहीत हर Full और Differential ऐप बैकअप को, और विशेष, फ़ोल्डर, /data/adb तथा KeyStore वॉल्ट वाले बैकअप को फिर से जाँचता है। एक plaintext बैकअप के संग्रह लिखने के समय दर्ज checksums के विरुद्ध फिर से हैश किए जाते हैं, और उसके APKs, जिनका कोई दर्ज checksum नहीं होता, क्षति के लिए परखे जाते हैं। एक एन्क्रिप्टेड (बिना passphrase) में खाली फ़ाइलें, और यदि उसे इसी डिवाइस ने बनाया हो तो गायब डेटा संग्रह, जाँचे जाते हैं। Mirrors इसमें शामिल नहीं हैं। केवल-पढ़ने के लिए, हमेशा ok समाप्त होता है, योग `sweep_result.json` में आता है, उसे `sweep-result` से पढ़ें |
 | `sweep-result` | `{}` | `{ok,result}` अंतिम integrity sweep का योग (`{checked,ok,failed:[{package,backup,problem}]}`), या `result:null` यदि कोई नहीं चला है |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` ऑडिट लॉग, नवीनतम पहले |
-| `log-export` | `{user?}` | `{ok:true,path}` (backups डायरेक्टरी के अंदर लिखी गई `.txt` का पूर्ण path) या `{ok:false,code:"ERR_LOG_EXPORT"}`. गतिविधि लॉग (`audit.jsonl`) और एक छोटा build/डिवाइस हेडर एक ही उपयोगकर्ता-दृश्य टेक्स्ट फ़ाइल में लिखती है ताकि इसे bug रिपोर्ट से संलग्न किया जा सके। non-detached, तुरंत लौटती है। |
+| `log-export` | `{user?}` | `{ok:true,path}` (backups डायरेक्टरी के अंदर लिखी गई `.txt` का पूर्ण path) या `{ok:false,code:"ERR_LOG_EXPORT"}`। bug रिपोर्ट के लिए एक build/डिवाइस हेडर, पिछली 200 गतिविधि प्रविष्टियाँ और सबसे हाल के ऑपरेशन लॉग तथा प्रगति स्नैपशॉट एक ही उपयोगकर्ता-दृश्य टेक्स्ट फ़ाइल में लिखता है। ऐप के नाम, गंतव्य और पथ छिपा दिए जाते हैं। detached नहीं, तुरंत लौटता है। |
 | `log-clear` | `{}` | `{ok,cleared}` गतिविधि लॉग (`audit.jsonl`) मिटाएँ, एक अकेली मुहर रखते हुए जो साफ़ करने और कब का रिकॉर्ड रखती है, ताकि साफ़ करना स्वयं ऑडिट-योग्य हो |
-| `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
-| `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` सिस्टम-व्यापी backup (detached) |
-| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (रिबूट आवश्यक, `confirm` इसे गेट करता है) |
-| `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
-| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (detached) किसी विशेष बैकअप के `sms`/`calls`/`calendar` sidecars का `content insert` के ज़रिए live providers में क्रॉस-डिवाइस MERGE, योगात्मक इसलिए यह पंक्तियों को दोहरा सकता है, जिस पंक्ति के टेक्स्ट में एक line break हो उसे छोड़ दिया जाता है और गिना जाता है (कभी मौन रूप से नहीं खोया जाता), `contacts` और `rcs` असमर्थित हैं और वैसे ही बताए जाते हैं, प्रति-श्रेणी योग `import_result.json` में आता है, उसे `import-result` से पढ़ें |
-| `import-result` | `{}` | `{ok,result}` अंतिम क्रॉस-डिवाइस special-import योग (`{imported:[{category,status,count,skipped}]}`), या `result:null` यदि कोई नहीं चला है |
-| `path-backup` | `{path,compression?,password?}` | `{ok,opid}` किसी भी निरपेक्ष पथ का `tar.zst`+`manifest.json` के रूप में `.paths/` के अंतर्गत backup लेता है (detached) |
+| `special-categories` | `{user?}` | `{ok,categories:[{id,available}]}` (messages/rcs/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings, अंतिम पर `opt_in` का चिह्न भी होता है) |
+| `special-backup` | `{categories,compression?,encrypt_data?,password?,portable?,system_settings?,dest?,user?}` | `{ok,opid}` सिस्टम-व्यापी backup (detached)। `dest` SD कार्ड जैसा कोई स्थानीय गंतव्य हो सकता है, क्लाउड वाला `ERR_DEST_INCOMPAT` के साथ और जो हटाने योग्य वॉल्यूम माउंट नहीं है वह `ERR_DEST_AUTH` के साथ अस्वीकार होता है। `system_settings` श्रेणी को `system_settings:true` भी चाहिए, नीचे देखें |
+| `special-restore` | `{ref,confirm:true,categories?,password?,system_settings?,user?}` | `{ok,opid}` (रीबूट आवश्यक, `confirm` इसे गेट करता है)। उसी उपयोगकर्ता पर restore करता है जिसके लिए बैकअप बनाया गया था, `user` का उपयोग केवल तब होता है जब बैकअप में कोई उपयोगकर्ता दर्ज न हो |
+| `special-list` | `{user?,dest?}` | `{ok,backups:[{ref,created_at,categories,encrypted,locked}]}` आंतरिक स्टोर, या `dest` में दिया गया स्थानीय गंतव्य |
+| `special-import` | `{ref,categories?,password?,user?}` | `{ok,opid}` (detached) किसी विशेष बैकअप (आंतरिक या स्थानीय गंतव्य पर) के `sms`/`calls`/`calendar` sidecars का `content insert` के ज़रिए live providers में क्रॉस-डिवाइस MERGE, योगात्मक इसलिए यह पंक्तियों को दोहरा सकता है। जिस पंक्ति के टेक्स्ट में एक line break हो, या जिसे provider अस्वीकार कर दे, उसे छोड़ दिया जाता है और गिना जाता है। `contacts` केवल कॉल लॉग लाता है, संपर्क प्रविष्टियाँ और `rcs` असमर्थित हैं और वैसे ही बताए जाते हैं, प्रति-श्रेणी योग `import_result.json` में आता है, उसे `import-result` से पढ़ें |
+| `import-result` | `{}` | `{ok,result}` अंतिम क्रॉस-डिवाइस special-import योग (`{imported:[{category,status,count,skipped}]}`, `status` है `imported`, `locked`, `unsupported` या `no_calendar`), या `result:null` यदि कोई नहीं चला है |
+| `path-backup` | `{path,compression?,encrypt_data?,password?,dest?,user?}` | `{ok,opid}` किसी भी निरपेक्ष पथ का `tar.zst`+`manifest.json` के रूप में `.paths/` के अंतर्गत backup लेता है (detached)। जब `encrypt_data` true हो या कोई `password` भेजा जाए तो यह एन्क्रिप्ट होता है |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` किसी पथ backup को उसके मूल स्थान पर restore करता है (`confirm` इसे गेट करता है, detached) |
-| `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` /data/adb ट्री का एक lazy स्तर (डिफ़ॉल्ट `/data/adb`), picker के लिए। |
-| `adb-du` | `{path}` | `{ok,size}` /data/adb के एक सबट्री का पुनरावर्ती बाइट आकार, माँग पर। |
-| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?}` | `{ok,opid}` /data/adb का backup, पूर्ण (`paths` छोड़ें) या चुने गए उप-पथ, प्रति-फ़ाइल SELinux/स्वामी निष्ठा के साथ, `.adb/` के अंतर्गत (detached) |
+| `adb-list` | `{path?}` | `{ok,path,entries:[{name,type,size,has_children}]}` /data/adb ट्री का एक lazy स्तर (डिफ़ॉल्ट `/data/adb`), picker के लिए। |
+| `adb-du` | `{path}` | `{ok,path,size}` /data/adb के एक सबट्री का पुनरावर्ती बाइट आकार, माँग पर। |
+| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?,dest?}` | `{ok,opid}` /data/adb का backup, पूर्ण (`paths` छोड़ें) या चुने गए उप-पथ, प्रति-फ़ाइल SELinux/स्वामी निष्ठा के साथ, `.adb/` के अंतर्गत (detached) |
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` /data/adb backup को जीवित ट्री के ऊपर restore करता है, पूर्ण या चुने गए उप-पथ, प्रत्येक फ़ाइल का संदर्भ बनाए रखते हुए (कभी भी सर्वव्यापी chcon नहीं), `confirm` इसे गेट करता है (detached) |
-| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` /data/adb फ़ाइल-सिस्टम के backups। |
-| `adb-index` | `{ref}` | `{ok,lines:[...]}` किसी backup की संग्रहीत विस्तृत फ़ाइल सूची, restore ट्री picker के लिए। |
+| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` /data/adb फ़ाइल-सिस्टम के backups। |
+| `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` किसी backup की संग्रहीत विस्तृत फ़ाइल सूची, restore ट्री picker के लिए। एन्क्रिप्टेड बैकअप इस सूची को भी सील करता है, इसलिए उसे `password` चाहिए। |
 | `keystore-backup` | `{password}` | `{ok,opid}` डिवाइस KeyStore (`/data/misc/keystore`) + सक्रिय KeyMint बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है, हमेशा पासफ़्रेज़ से एन्क्रिप्टेड (कच्चा key material), `.keystore/` के अंतर्गत (detached)। डिवाइस रिकवरी सामग्री ताकि KeyStore से बंधे ऐप लॉगिन किसी wipe को बचा सकें। |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` एक वॉल्ट restore करता है। यदि बैकएंड बदल गया (keys डिक्रिप्ट नहीं होतीं) तो `ERR_KS_BACKEND_MISMATCH` से मना करता है, rollback के लिए वर्तमान keystore का snapshot लेता है, और स्वैप को अगले रीबूट पर लागू करता है (post-fs-data, keystore2 द्वारा db खोलने से पहले)। `WARN_KS_REBOOT` के साथ समाप्त होता है। `confirm` इसे गेट करता है (detached)। |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` स्थानीय वॉल्ट backups + अभी चल रहा बैकएंड। |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ बैकएंड crypto) का एक सक्रिय, स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot बनाता है, sha द्वारा deduped। `service.sh` द्वारा बूट पर चलाया जाता है, config `keystore_safeguard=false` से ऑप्ट-आउट, गहराई `keystore_safeguard_keep` से (डिफ़ॉल्ट 3)। |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` सक्रिय safeguards (नवीनतम पहले)। |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` एक safeguard restore करता है (`keystore-restore` जैसा ही बैकएंड गेट + rollback + रीबूट-पर-लागू)। `WARN_KS_REBOOT` के साथ समाप्त होता है (detached)। |
-| `keystore-info` | `{}` | `{ok,backend}` (ऊपर भी सूचीबद्ध) सक्रिय KeyStore/KeyMint बैकएंड का हस्ताक्षर। |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` केवल-पढ़ने की पूर्व-जाँच: क्या कोई इंस्टॉल किया गया ऐप KeyStore-आधारित सीक्रेट्स रखता है (उसके uid के लिए एक `shared_prefs` मार्कर या एक `keystore2` key), ताकि backup डायलॉग backup से पहले चेतावनी दे सके, न कि केवल बाद में backup के विवरण में। |
-| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | किसी इंस्टॉल्ड ऐप को सिस्टम ऐप के रूप में माउंट करें (systemless उप-मॉड्यूल, NoMount के ज़रिए live अन्यथा अगले बूट पर), `priv:true` इसे `/system/priv-app` से परोसता है और इसकी privapp-permissions allowlist स्वचालित रूप से लिखता है. जब पैकेज पहले से माउंट हो तो `ERR_ALREADY_MOUNTED` (`by` और `sub` के साथ) लौटाता है, इसे बदलने के लिए `force:true` पास करें |
-| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` हर माउंट की सेहत (सभी, या एक): `ctx_ok` वह SELinux `system_file` लेबल है जो PMS को चाहिए, `mounted_system` यह है कि क्या PMS इसे पहले से `/system` से परोस रहा है, `reboot_pending` रीबूट की प्रतीक्षा है. इंस्टॉल स्रोत (भेद खोलने वाला संकेत) की जाँच `install-source-status` से होती है |
-| `sysmount-gc` | `{}` | `{ok,container_removed}` स्व-सुधार: यदि कोई माउंट न बचे तो माउंट कंटेनर हटा देता है (जैसे उपयोगकर्ता ने माउंट की गई ऐप्स को हाथ से मिटा दिया). बूट पर चलता है और UI से बुलाया जा सकता है |
-| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` केवल-पढ़ने के लिए: क्या दिए गए पैकेज HMA-OSS में छिपाए जाने के लिए कॉन्फ़िगर हैं? कोई पैकेज `hidden` है यदि वह किसी ब्लैकलिस्ट टेम्पलेट के `appList` में या live कॉन्फ़िग के किसी प्रति-लक्ष्य `extraAppList` में हो. HMA-OSS को कभी नहीं बदलता (छिपाना उपयोगकर्ता का काम रहता है), पुष्टि करने और याद दिलाने के लिए है, कार्य करने के लिए नहीं |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` एक-बार, idempotent: माउंट को पुराने प्रति-टूल मॉड्यूल से साझा फ़्लीट मॉड्यूल `vdsysmount` में ले जाता है (दोनों VD मॉड्यूल यहीं माउंट करते हैं). NoMount संक्रमण live होते हैं, एक overlay मेटामॉड्यूल अगला रीबूट लेता है (पुराना मॉड्यूल हटाने के लिए चिह्नित होता है). बूट पर चलता है |
-
-> सिस्टम-ऐप माउंट साझा फ़्लीट मॉड्यूल `/data/adb/modules/vdsysmount` में रहते हैं (एक तटस्थ पेलोड मॉड्यूल जिसे पहले माउंट करने वाला VD मॉड्यूल बाइट-दर-बाइट समान बोता है). हर माउंट का उद्गम `vdsysmount/.vdmeta/<sub>/<pkg>` के नीचे रखा जाता है (ओवरले किए गए `system/` वृक्ष के बाहर), और जैसे ही कोई माउंट नहीं बचता मॉड्यूल किसी भी टूल से स्वयं नष्ट हो जाता है.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | किसी साइडलोड की गई APK फ़ाइल को पहले इंस्टॉल किए बिना सीधे सिस्टम ऐप के रूप में माउंट करें (`splits` आधार के साथ माउंट किए गए split-APK पथों की एक सरणी है, `force:true` किसी मौजूदा माउंट को बदल देता है, अन्यथा `by` और `sub` के साथ `ERR_ALREADY_MOUNTED` लौटाता है) (कोई pm-install नहीं, /data में कोई प्रविष्टि नहीं), एक ताज़ा माउंट कोई इंस्टॉल स्रोत दर्ज नहीं करता, इसलिए यह बिल्ट-इन दिखता है, `priv:true` इसे `/system/priv-app` से परोसता है पर privapp-permissions allowlist स्वचालित रूप से नहीं बनाता (पैकेज पहले इंस्टॉल नहीं होता), माउंट फ़ोल्डर का नाम `package` दिए जाने पर उससे, अन्यथा APK के बेसनेम से रखा जाता है. `{ok,folder,location,live,reboot_needed,hide_hint}` लौटाता है, `hide_hint` UI से कहता है कि नई सिस्टम ऐप को HMA-OSS से और उसके माउंट पथ को SUSFS से छिपाने का सुझाव दे |
+| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = सक्रिय माउंट मेटामॉड्यूल, कोई न मिलने पर खाली) |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | किसी इंस्टॉल्ड ऐप को सिस्टम ऐप के रूप में माउंट करें (systemless उप-मॉड्यूल, NoMount के ज़रिए live अन्यथा अगले बूट पर), `priv:true` इसे `/system/priv-app` से परोसता है और इसकी privapp-permissions allowlist स्वचालित रूप से लिखता है। `sysmount-add` `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` लौटाता है और ऐप का दर्ज इंस्टॉल स्रोत भी साफ़ करता है। जब कोई दूसरा माउंट बदलाव चल रहा हो तो `ERR_SYSMOUNT_BUSY`, और जब पैकेज साझा कंटेनर में पहले से माउंट हो तो `ERR_ALREADY_MOUNTED` (`by` और `sub` के साथ) लौटाता है, इसे बदलने के लिए `force:true` पास करें। `sysmount-del` एक माउंट हटाता है और, यदि वह अंतिम था, तो खाली माउंट कंटेनर स्वयं नष्ट हो जाता है (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` हर माउंट की सेहत (सभी, या एक): `ctx_ok` वह SELinux `system_file` लेबल है जो PMS को चाहिए, `mounted_system` यह है कि क्या PMS इसे पहले से `/system` से परोस रहा है, `reboot_pending` रीबूट की प्रतीक्षा है। इंस्टॉल स्रोत (भेद खोलने वाला संकेत) की जाँच `install-source-status` से होती है |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` स्व-सुधार: यदि कोई माउंट न बचे तो माउंट कंटेनर हटा देता है (जैसे उपयोगकर्ता ने माउंट की गई ऐप्स को हाथ से मिटा दिया)। बूट पर चलता है और UI से बुलाया जा सकता है |
+| `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` केवल-पढ़ने के लिए: क्या दिए गए पैकेज HMA-OSS में छिपाए जाने के लिए कॉन्फ़िगर हैं? कोई पैकेज `hidden` है यदि वह किसी ब्लैकलिस्ट टेम्पलेट के `appList` में या live कॉन्फ़िग के किसी प्रति-लक्ष्य `extraAppList` में हो। HMA-OSS को कभी नहीं बदलता (छिपाना उपयोगकर्ता का काम रहता है), पुष्टि करने और याद दिलाने के लिए है, कार्य करने के लिए नहीं |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` एक-बार, idempotent: माउंट को पुराने प्रति-टूल मॉड्यूल से साझा फ़्लीट मॉड्यूल `vdsysmount` में ले जाता है (दोनों VD मॉड्यूल यहीं माउंट करते हैं)। NoMount संक्रमण live होते हैं, एक overlay मेटामॉड्यूल अगला रीबूट लेता है (पुराना मॉड्यूल हटाने के लिए चिह्नित होता है)। बूट पर चलता है |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | किसी साइडलोड की गई APK फ़ाइल को पहले इंस्टॉल किए बिना सीधे सिस्टम ऐप के रूप में माउंट करें (`splits` आधार के साथ माउंट किए गए split-APK पथों की एक सरणी है, `force:true` किसी मौजूदा माउंट को बदल देता है, अन्यथा `by` और `sub` के साथ `ERR_ALREADY_MOUNTED` लौटाता है) (कोई pm-install नहीं, /data में कोई प्रविष्टि नहीं), एक ताज़ा माउंट कोई इंस्टॉल स्रोत दर्ज नहीं करता, इसलिए यह बिल्ट-इन दिखता है, `priv:true` इसे `/system/priv-app` से परोसता है पर privapp-permissions allowlist स्वचालित रूप से नहीं बनाता (पैकेज पहले इंस्टॉल नहीं होता), माउंट फ़ोल्डर का नाम `package` दिए जाने पर उससे, अन्यथा APK के बेसनेम से रखा जाता है। `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}` लौटाता है, `hide_hint` UI से कहता है कि नई सिस्टम ऐप को HMA-OSS से और उसके माउंट पथ को SUSFS से छिपाने का सुझाव दे |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` किसी ऐप का live इंस्टॉल स्रोत और क्या यह एक भेद खोलने वाला संकेत है (एक सिस्टम ऐप जो अब भी स्टोर इंस्टॉलर रखती है), केवल-पढ़ने के लिए, हर उपयोगकर्ता के लिए समान |
-| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` किसी इंस्टॉल्ड ऐप के दर्ज इंस्टॉल स्रोत को सेट या साफ़ करें (detached)। `clear` इसे एक सिस्टम ऐप जैसा दिखाता है, `store` इंस्टॉलर और आरंभकर्ता पैकेज को Play Store पर सेट करता है। पैकेज डेटाबेस पहले बैकअप लिया जाता है, एक रिबूट के बाद लागू होता है |
+| `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` किसी इंस्टॉल्ड ऐप के दर्ज इंस्टॉल स्रोत को सेट या साफ़ करें (detached)। `clear` इसे एक सिस्टम ऐप जैसा दिखाता है, `store` इंस्टॉलर और आरंभकर्ता पैकेज को Play Store पर सेट करता है। पैकेज डेटाबेस पहले बैकअप लिया जाता है, एक रीबूट के बाद लागू होता है |
 | `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` इंस्टॉल-समय के verifier सेटिंग्स की केवल-पढ़ने वाली रिपोर्ट, `is_tell` तब true होता है जब पुराना `package_verifier_enable` knob मौजूद हो और `1` न हो (एक fidelity भेद जो कोई पुराना build छोड़ सकता था), stock-अनुपस्थित स्थिति तक साफ़ किया जा सकता है |
 | `verifier-clean` | `{}` | `{ok,cleaned}` केवल उपयोगकर्ता-ट्रिगर (कभी स्वचालित नहीं): अवशिष्ट पुराने `package_verifier_enable` सेटिंग को हटाएँ ताकि यह stock-अनुपस्थित पर लौटे, आधुनिक knobs अछूते छोड़े जाते हैं |
-| `companion-status` / `companion-install` | `{}` | Google Drive साथी स्थिति / ऑन-डिमांड इंस्टॉल |
-| `telegram-check` | `{}` | टेलीग्राम सत्र स्थिति (`user` null = लॉग इन नहीं) |
+| `companion-status` / `companion-install` | `{}` | Google Drive साथी स्थिति `{ok,installed,bundled,versionCode}` / ऑन-डिमांड इंस्टॉल `{ok,installed,hma}` |
+| `telegram-check` | `{}` | `{ok,is_auth}` टेलीग्राम सत्र स्थिति, और लॉग इन होने पर खाता और चैनल भी। `is_auth:true` का अर्थ है लॉग इन है, अकेले `ok:true` का नहीं |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | टेलीग्राम लॉगिन, यदि खाते में 2FA है और `password` नहीं है तो `sign-in` `2FA_REQUIRED` लौटाता है |
-| `telegram-logout` | `{}` | टेलीग्राम सत्र समाप्त करता है |
-| `telegram-list` | `{}` | टेलीग्राम चैनल में बैकअप (नाम `<pkg>__<ts>_<vc>.vdb.tar`) |
-| `telegram-pull` | `{message_id,name}` | `{ok,opid}` टेलीग्राम से एक बैकअप स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
+| `telegram-logout` | `{}` | `{ok,loggedout}`, टेलीग्राम सत्र समाप्त करता है |
+| `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, टेलीग्राम चैनल में संग्रहीत बैकअप (नाम `<pkg>__<ts>_<vc>.vdb.tar`) |
+| `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` टेलीग्राम से एक बैकअप स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` `message_id` से टेलीग्राम चैनल से एक बैकअप हटाता है (बैच: अल्पविराम से अलग) |
-| `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` किसी rclone गंतव्य पर केवल-remote संग्रहीत Full बैकअप (`dest` गंतव्य id है, `rref` है `<pkg>/<ts_vc>`) |
-| `rclone-pull` | `{dest,rref}` | `{ok,opid}` केवल-remote संग्रहीत एक rclone बैकअप को स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, किसी rclone गंतव्य पर केवल-remote संग्रहीत Full बैकअप (`dest` गंतव्य id है, `rref` है `<pkg>/<ts_vc>`)। जिस गंतव्य में अभी कोई बैकअप नहीं है वह खाली सूची लौटाता है, और जो उत्तर नहीं देता वह `ERR_DEST_AUTH`। `timeout` सेकंड में है (default 30) |
+| `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` केवल-remote संग्रहीत एक rclone बैकअप को स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` किसी rclone remote से एक बैकअप हटाता है, `rref` बिल्कुल `<pkg>/<ts_vc>` होना चाहिए |
-| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` इस टूल ने किसी restic गंतव्य पर बनाए restic snapshots (`dest` गंतव्य id है, `snapshot` restic short id है, `package` snapshot के प्रति-पैकेज टैग से आता है)। WebUI इन्हें rclone और Drive सूचियों के साथ मिला देता है |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` इस टूल ने किसी restic गंतव्य पर बनाए restic snapshots (`dest` गंतव्य id है, `snapshot` restic short id है, `package` snapshot के प्रति-पैकेज टैग से आता है)। WebUI इन्हें rclone और Drive सूचियों के साथ मिला देता है |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` किसी Google Drive गंतव्य पर संग्रहीत Full बैकअप (साथी ऐप के ज़रिए), `rref` है `<pkg>/<ts_vc>` और `folder` वह Drive folder id है जिसे `gdrive-pull`/`gdrive-delete` लेते हैं, या `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) किसी Drive केवल-remote बैकअप को स्थानीय स्टोरेज में डाउनलोड करें (`rref` है `<pkg>/<ts_vc>`, `folder` `gdrive-list` से Drive folder id है), फिर यह सामान्य `restore` प्रवाह के ज़रिए रिस्टोर होता है |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` किसी Google Drive गंतव्य से एक बैकअप उसके Drive `folder` id से हटाएँ |
-| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | गंतव्य प्रबंधन |
-| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote प्रबंधन (वह `rclone.conf` प्रविष्टि बनाता है जिसकी ओर `type:"rclone"` dest इशारा करता है), `backend` कोई भी rclone backend हो सकता है, कोई श्वेतसूची नहीं |
+| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | गंतव्य प्रबंधन। `type` है `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) या `telegram` (`path?` = चैनल का नाम या id)। `dests-list` `{ok,dests:[...]}` लौटाता है, `dest-add` `{ok,saved,removable}` लौटाता है (`removable:true` = बिना एन्क्रिप्शन वाला SD कार्ड या USB ड्राइव), `dest-test` `{ok,reachable}` लौटाता है, और `dest-del` ऐसे स्थानीय गंतव्य को, जिसमें अब भी ऐप बैकअप हैं, `ERR_DEST_HAS_BACKUPS` के साथ अस्वीकार करता है, जब तक `force:true` न हो |
+| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote प्रबंधन (वह `rclone.conf` प्रविष्टि बनाता है जिसकी ओर `type:"rclone"` dest इशारा करता है), `backend` कोई भी rclone backend हो सकता है, कोई श्वेतसूची नहीं (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (इंजन पहले ही Android VIEW intent के ज़रिए फ़ोन का ब्राउज़र उस सहमति URL पर खोल चुका है) या `{ok:false,code:"ERR_AUTHORIZE"}`। ऑन-डिवाइस OAuth के लिए एक स्थानीय callback सर्वर (`127.0.0.1:53682`) पर `rclone authorize <backend>` चलाता है। |
 | `remote-authorize-poll` | `{}` | प्रतीक्षा के दौरान `{ok:true,done:false,url}`, उपयोगकर्ता की सहमति मिलने पर `{ok:true,done:true,token}` (वह `token` जो `remote-add` को भेजना है), या `{ok:false,code:"ERR_AUTHORIZE"}`। |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, किसी लंबित प्राधिकरण को रोकता है। |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (क्या `rclone`/`restic` बाइनरी मौजूद हैं, क्या यह `lite` संस्करण उन्हें ला सकता है, डाउनलोड आकार बाइट में) |
 | `cloud-fetch` | `{}` | `{ok,opid}` (detached) `lite` संस्करण पर `rclone`/`restic` ऐडऑन डाउनलोड+सत्यापन+इंस्टॉल करता है |
-| `schedule-set` / `schedule-list` / `schedule-delete` | नीचे देखें | निर्धारित कार्य (एक बैकअप या एक restore, एक अकेले ऐप, एक समूह, या सभी ऐप्स को लक्षित करते हुए) |
-| `scheduler-tick` | `{}` | देय कार्य चलाता है + धारण लागू करता है + ऑटो-बैकअप ऑब्ज़र्वर (boot heartbeat इसे कॉल करता है) |
-| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (detached नहीं, तुरंत लौटता है, विफलता पर `ERR_UPDATE_CHECK`, नीचे देखें) |
+| `schedule-set` / `schedule-list` / `schedule-delete` | नीचे देखें | निर्धारित कार्य (एक बैकअप या एक restore, एक अकेले ऐप, एक समूह, या सभी ऐप्स को लक्षित करते हुए) (`{ok,job}` / `{ok,jobs:[...]}` / `{ok,deleted}`) |
+| `scheduler-tick` | `{}` | `{ok,now,checked,ran,auto}` देय कार्य चलाता है + धारण लागू करता है + ऑटो-बैकअप ऑब्ज़र्वर (boot heartbeat इसे कॉल करता है)। पहले अनलॉक से पहले `{ok,skipped:"ce_locked"}` लौटाता है |
+| `update-check` | `{timeout?}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (detached नहीं, तुरंत लौटता है, विफलता पर `ERR_UPDATE_CHECK`, नीचे देखें) |
 | `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) कई ऐप्स का एक ही अलग ऑपरेशन में बैकअप लेता है, प्रगति में `n`/`of` रहता है। प्रति-ऐप विफलता बैच को नहीं रोकती। |
-| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) कई बैकअप को एक ही अलग ऑपरेशन में पुनर्स्थापित करता है, प्रगति में `n`/`of` रहता है। प्रति-ऐप विफलता बैच को नहीं रोकती। |
+| `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) कई बैकअप को एक ही अलग ऑपरेशन में पुनर्स्थापित करता है, प्रगति में `n`/`of` रहता है। प्रति-ऐप विफलता बैच को नहीं रोकती। `batch_password` उन ऐप्स पर आज़माया जाता है जिनका संग्रहीत पासफ़्रेज़ काम नहीं करता, `ssaid_pkgs` केवल उन ऐप्स की सूची है जिनका SSAID पुनर्स्थापित होता है। |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` फ़ोल्डर चयनकर्ता के लिए स्टोरेज वॉल्यूम: आंतरिक और हटाने योग्य SD कार्ड / USB। |
-| `config-export` | `{password}` | `{ok,opid}` (detached) कॉन्फ़िग, जॉब, गंतव्य, क्रेडेंशियल्स और कुंजियों को बैकअप फ़ोल्डर में एक पासफ़्रेज़-एन्क्रिप्टेड फ़ाइल में निर्यात करता है। |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) निर्यात की गई कॉन्फ़िग फ़ाइल को इस डिवाइस में वापस मर्ज करता है (कभी भी आँख मूँदकर अधिलेखित नहीं करता)। |
-| `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` आयात के लिए उपलब्ध एन्क्रिप्टेड कॉन्फ़िग फ़ाइलें सूचीबद्ध करता है। |
-| `wipe-credentials` | `{}` | `{ok,wiped}` सहेजे गए रिमोट पासवर्ड और डिवाइस एन्क्रिप्शन कुंजी हटाता है, गंतव्य, जॉब और बैकअप बने रहते हैं। |
-| `reset-data` | `{config?,backups?}` | `{ok,reset}` दायरे-बद्ध विनाशकारी स्व-रीसेट (WebUI इसे एक स्पष्ट confirm के पीछे गेट करती है): `backups:true` हर VDBackup-संरक्षित बैकअप रूट हटाता है, `config:true` इस मॉड्यूल की अपनी config, गंतव्य, कार्य, keys और क्रेडेंशियल मिटाता है, `reset` बताता है कि क्या साफ़ हुआ, यह मॉड्यूल या किसी क्लाउड remote के बाहर कुछ भी कभी नहीं छूता |
+| `config-export` | `{password,dest?}` | `{ok,opid}` (detached) कॉन्फ़िग, जॉब, गंतव्य, क्रेडेंशियल्स और कुंजियों को एक पासफ़्रेज़-एन्क्रिप्टेड फ़ाइल में निर्यात करता है, बैकअप फ़ोल्डर में `.export/` के अंतर्गत, या `dest` में दिए गए स्थानीय गंतव्य में (क्लाउड वाला अस्वीकार होता है)। टेलीग्राम लॉगिन शामिल नहीं होता। |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) निर्यात की गई कॉन्फ़िग फ़ाइल को इस डिवाइस में वापस मर्ज करता है। समान नाम वाली प्रविष्टियाँ आयातित प्रविष्टियों से बदल दी जाती हैं, बाकी सब बना रहता है। |
+| `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` आयात के लिए उपलब्ध एन्क्रिप्टेड कॉन्फ़िग फ़ाइलें सूचीबद्ध करता है। |
+| `wipe-credentials` | `{}` | `{ok,wiped}` हर संग्रहीत लॉगिन हटाता है: गंतव्यों के पासवर्ड, डिफ़ॉल्ट पासफ़्रेज़, rclone remotes, टेलीग्राम सत्र और डिवाइस एन्क्रिप्शन कुंजी। गंतव्य, जॉब और बैकअप बने रहते हैं। |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` नए सिरे से शुरू करता है, और इसे पूर्ववत नहीं किया जा सकता (WebUI एक स्पष्ट पुष्टि माँगती है)। यह केवल मॉड्यूल की अपनी state, क्रेडेंशियल और स्थानीय बैकअप फ़ोल्डर हटाता है। यह किसी क्लाउड remote में संग्रहीत चीज़ों को कभी नहीं छूता। `backups:true` स्थानीय बैकअप फ़ोल्डर हटाता है। `config:true` इस मॉड्यूल की config, गंतव्य, कार्य, keys और क्रेडेंशियल हटाता है, इस डिवाइस पर संग्रहीत rclone लॉगिन और टेलीग्राम सत्र सहित। `reset` बताता है कि क्या साफ़ हुआ |
 | `pass-set-global` | `{password}` | `{ok,set}` वैश्विक डिफ़ॉल्ट बैकअप passphrase संग्रहीत करें (या, एक ख़ाली `password` के साथ, साफ़ करें), केवल-root और केवल-लिखने के लिए, मान कभी नहीं लौटाया जाता, `set` बताता है कि अब कोई संग्रहीत है या नहीं |
 | `pass-set-app` | `{package,password}` | `{ok,set}` प्रति-ऐप डिफ़ॉल्ट passphrase संग्रहीत या साफ़ करें (ख़ाली `password` साफ़ करता है), उस पैकेज के लिए उपयोग होता है जब कोई स्पष्ट passphrase न दिया गया हो |
 | `pass-status` | `{package?}` | `{ok,global,app}` क्या कोई वैश्विक डिफ़ॉल्ट passphrase संग्रहीत है और, जब `package` दिया गया हो, क्या उस ऐप की अपनी है, केवल booleans, कभी passphrase स्वयं नहीं |
-| `log-prune` | `{}` | `{ok}` बहुत पहले पूर्ण हो चुके ऑप लॉग छाँटता है, ऑडिट ट्रेल सीमित करता है और पुराने आइकन हटाता है (बूट सेवा इसे कॉल करती है)। |
-| `sanitize` | `{}` | `{ok}` हर Android उपयोगकर्ता में बैकअप फ़ोल्डरों की दृश्यता (0755) फिर से लागू करता है, ताकि एक फ़ाइल मैनेजर उन फ़ोल्डरों को खोल सके जिन्हें एक कच्ची root कॉपी या v1.03.2 से पहले के बैकअप ने केवल-स्वामी छोड़ दिया था। |
+| `log-prune` | `{}` | `{ok,pruned}` बहुत पहले पूर्ण हो चुके ऑप लॉग छाँटता है, ऑडिट ट्रेल सीमित करता है और पुराने आइकन हटाता है (बूट सेवा इसे कॉल करती है)। |
+| `sanitize` | `{}` | `{ok,sanitized}` हर Android उपयोगकर्ता में बैकअप फ़ोल्डरों की दृश्यता (0755) फिर से लागू करता है, ताकि एक फ़ाइल मैनेजर उन फ़ोल्डरों को खोल सके जिन्हें एक कच्ची root कॉपी या v1.03.2 से पहले के बैकअप ने केवल-स्वामी छोड़ दिया था, और फ़ोल्डरों को गैलरी से बाहर रखता है। |
 | `boot-sweep` | `{}` | `{ok,reaped}` किसी ऐसे बैकअप के अवशेष हटाता है जो बाधित हुआ या जबरन मारा गया (बूट सेवा इसे कॉल करती है), जो बैकअप विफल होता है या रद्द किया जाता है वह पहले ही अपने स्वयं के worker द्वारा साफ़ कर दिया जाता है। |
+| `sysrestore-sweep` / `keystore-vault-apply` | कोई नहीं | बूट हुक, किसी एजेंट द्वारा कॉल किए जाने के लिए नहीं: पहला एक लंबित restore-as-system का डेटा लागू करता है, दूसरा `keystore-restore` द्वारा तैयार किया गया KeyStore वॉल्ट अदल-बदल कर लगाता है |
+
+> सिस्टम-ऐप माउंट साझा फ़्लीट मॉड्यूल `/data/adb/modules/vdsysmount` में रहते हैं (एक तटस्थ पेलोड मॉड्यूल जिसे पहले माउंट करने वाला VD मॉड्यूल बाइट-दर-बाइट समान बोता है)। हर माउंट का उद्गम `vdsysmount/.vdmeta/<sub>/<pkg>` के नीचे रखा जाता है (ओवरले किए गए `system/` वृक्ष के बाहर), और जैसे ही कोई माउंट नहीं बचता मॉड्यूल किसी भी टूल से स्वयं नष्ट हो जाता है।
 
 ### `progress` फ़ील्ड
 
-`progress` को poll करने पर कार्रवाई का live `progress-<opid>.json` लौटता है। ये फ़ील्ड
-**हमेशा मौजूद** रहते हैं:
+`progress` को poll करने पर कार्रवाई का live `progress-<opid>.json` लौटता है। ये **आधार फ़ील्ड**
+हैं (कार्रवाई पूरी होते ही `item` हटा दिया जाता है):
 
 | फ़ील्ड | प्रकार | अर्थ |
 |-------|------|---------|
@@ -190,9 +195,11 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `item` | string | संसाधित किया जा रहा वर्तमान आइटम प्रकार |
 | `done` | bool | किसी टर्मिनल लेखन (finish / dry-run / restore-test) पर true |
 
+एक टर्मिनल लेखन `ok` (bool), `code` (सफलता पर `ERR_NONE`) और कभी-कभी `warn` जोड़ता है।
+
 एक चल रही कार्रवाई इन **वैकल्पिक** live फ़ील्ड को भी ले जा सकती है। अज्ञात होने पर ये
-अनुपस्थित या खाली रहते हैं, और **टर्मिनल लेखनों पर हटा दिए जाते हैं** (finish / dry-run /
-restore-test):
+अनुपस्थित या खाली रहते हैं, और **टर्मिनल लेखनों पर हटा दिए जाते हैं** (पूरा हुआ बैच
+`n` और `of` रखता है):
 
 | फ़ील्ड | प्रकार | अर्थ |
 |-------|------|---------|
@@ -202,9 +209,9 @@ restore-test):
 | `of` | int | कुल आइटम गणना (0 = अज्ञात) |
 | `cur` | string | वर्तमान आइटम नाम (खाली = कोई नहीं) |
 
-क्लाउड ट्रांसफर `rate`/`eta` भरते हैं (percent rclone से आता है), स्थानीय Full backup
-`n`/`of`/`cur` भरते हैं। चरण लेबल में चेकसम-सील चरण **`verified`** और, क्लाउड ट्रांसफर के लिए,
-**`transfer`** तथा **`mirror <item>`** शामिल हैं।
+rclone ट्रांसफर `rate`/`eta` भरते हैं (percent rclone से आता है), स्थानीय Full backup
+`n`/`of`/`cur` भरते हैं, और एक बैच `eta` को अपने अनुमान से भरता है। चरण लेबल में चेकसम-सील चरण
+**`verified`** और, क्लाउड ट्रांसफर के लिए, **`transfer`** तथा **`mirror <item>`** शामिल हैं।
 
 ### `backup` के args
 
@@ -217,24 +224,36 @@ restore-test):
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,
   "encrypt_apk": false,
+  "password": "...",              // encrypt_data या encrypt_apk true हो तो ज़रूरी,
+                                  // जब तक कोई डिफ़ॉल्ट पासफ़्रेज़ संग्रहीत न हो
   "dest": "local",                // local | <destination id>
-  "verify": true,                 // re-hash each archive vs the manifest (default on for Full)
-  "dry_run": false,               // true = report a size plan, write nothing
-  "ssaid": false,                 // OPT-IN, see below
-  "manual": false                 // true = single interactive backup, keeps these exact items;
-                                  // omit/false lets config.app_items (a per-app item map) override
-                                  // the set on bulk, auto and scheduled runs
+  "verify": true,                 // हर संग्रह को manifest के विरुद्ध फिर से हैश करें (Full के लिए डिफ़ॉल्ट चालू)
+  "dry_run": false,               // true = आकार की योजना बताएँ, कुछ न लिखें
+  "ssaid": false,                 // OPT-IN, नीचे देखें
+  "netpolicy": false,             // OPT-IN, ऐप की प्रति-ऐप नेटवर्क नीति
+  "manual": false                 // true = एक इंटरैक्टिव बैकअप, ठीक यही items रखता है
+                                  // छोड़ने या false पर config.app_items (प्रति-ऐप item मैप)
+                                  // थोक, स्वचालित और निर्धारित रन में इस सेट को बदल देता है
 }
 ```
 
+बिना पासफ़्रेज़ के, और कोई डिफ़ॉल्ट संग्रहीत न होने पर, एन्क्रिप्शन माँगना `ERR_CRYPTO_PASS` के साथ विफल
+होता है। कुछ भी बिना एन्क्रिप्शन के नहीं लिखा जाता।
+
 `restore`/`import` `{ref}` लेते हैं (एक backup निर्देशिका / scan ref)। `restore` यह भी स्वीकार करता है:
-`"items"` (बैकअप के आइटम प्रकारों का एक उपसमुच्चय जिसे पुनर्स्थापित करना है, सभी के लिए छोड़ दें), `"test": true`
-(एक temp निर्देशिका में निकालकर सत्यापित करें, बिना live ऐप को छुए), snapshot/mirror के लिए `"mode"`,
-किसी एन्क्रिप्टेड बैकअप के लिए `"password"`, `"ssaid"` (opt-in), और इंस्टॉल-स्रोत विकल्प
+`"items"` (बैकअप के आइटम प्रकारों का एक उपसमुच्चय जिसे पुनर्स्थापित करना है, सभी के लिए छोड़ दें, खाली सूची `ERR_RESTORE` के साथ अस्वीकार होती है), `"test": true`
+(एक temp निर्देशिका में निकालकर सत्यापित करें, बिना live ऐप को छुए),
+किसी एन्क्रिप्टेड बैकअप के लिए `"password"`, `"ssaid"` और `"netpolicy"` (दोनों opt-in), और इंस्टॉल-स्रोत विकल्प
 `"spoof_installer"` (config से डिफ़ॉल्ट, इंस्टॉल के समय installer को Play Store पर सेट करता है) तथा
 `"deep_spoof": true` (उन्नत opt-in, पैकेज डेटाबेस संपादित करके आरंभकर्ता पैकेज और पैकेज स्रोत को भी गढ़ता
-है, एक रिबूट के बाद लागू होता है), `"as_system": true` (बैकअप किए गए APK को इंस्टॉल करने के बजाय एक सिस्टम ऐप के रूप में माउंट करता है, जिससे ऐप अगले रिबूट पर सिस्टम ऐप बन जाता है, जब एक boot hook बैकअप किए गए डेटा को केवल-डेटा restore के रूप में लागू करता है, और एन्क्रिप्टेड डेटा स्थगित नहीं होता बल्कि रिबूट के बाद हाथ से restore किया जाता है) तथा `"data_only": true` (केवल डेटा को पहले से मौजूद किसी ऐप में restore करता है, उसी boot hook द्वारा उपयोग किया जाता है)। `sysrestore-sweep` वही boot hook है (बूट पर service.sh से चलाया जाता है, और हर लंबित restore-as-system को ऐप का uid मिलते ही लागू करता है)। `import` `"from": "neo" | "databackup"` लेता है और, किसी
+है, एक रीबूट के बाद लागू होता है), `"as_system": true` (बैकअप किए गए APK को इंस्टॉल करने के बजाय एक सिस्टम ऐप के रूप में माउंट करता है, जिससे ऐप अगले रीबूट पर सिस्टम ऐप बन जाता है, जब एक boot hook बैकअप किए गए डेटा को केवल-डेटा restore के रूप में लागू करता है, और एन्क्रिप्टेड डेटा स्थगित नहीं होता बल्कि रीबूट के बाद हाथ से restore किया जाता है) तथा `"data_only": true` (केवल डेटा को पहले से मौजूद किसी ऐप में restore करता है, उसी boot hook द्वारा उपयोग किया जाता है)। `sysrestore-sweep` वही boot hook है (बूट पर service.sh से चलाया जाता है, और हर लंबित restore-as-system को ऐप का uid मिलते ही लागू करता है)। `import` `"from": "neo" | "databackup"` लेता है और, किसी
 एन्क्रिप्टेड Neo backup के लिए, `"password"`।
+
+एक snapshot या mirror गंतव्य और पैकेज से restore होता है, बिना `ref` के: भेजें
+`{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (उस पैकेज के
+सबसे नए के लिए `snapshot` छोड़ दें) या
+`{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, साथ में `"user"` जब वह स्वामी न हो।
+Mirror `"items"` का भी पालन करता है। साझा गंतव्य पर हर Android उपयोगकर्ता के लिए ऐप का अलग Mirror होता है।
 
 ### `schedule-set` के args
 
@@ -263,8 +282,11 @@ restore-test):
 ```
 
 लक्ष्य के लिए `package`, `packages` या `all` में से ठीक **एक** दें। एक `backup` कार्य सामान्य
-`mode`/`dest`/`keep`/`items` बनाए रखता है। एक `restore` कार्य (`action: "restore"`) हर लक्षित ऐप का **सबसे हाल
-का** backup (या एक स्पष्ट `ref`) restore करता है और **हर रन पर ऐप के वर्तमान डेटा को अधिलेखित करता है**: यह
+`mode`/`dest`/`keep`/`items` बनाए रखता है (सब कुछ के लिए `items` छोड़ दें)। जिस ऐप का config मैप
+`app_items` में अपना सेट है वह उसी सेट का उपयोग करता है। `keep` केवल आंतरिक स्टोर को छाँटता है,
+इसलिए जो प्रतियाँ केवल किसी दूसरे स्थानीय गंतव्य या remote पर हैं वे नहीं छाँटी जातीं। एक
+`restore` कार्य (`action: "restore"`) हर लक्षित ऐप का आंतरिक स्टोर में **सबसे हाल का** backup
+(या एक स्पष्ट `ref`) restore करता है और **हर रन पर ऐप के वर्तमान डेटा को अधिलेखित करता है**: यह
 जानबूझकर और opt-in है, इसलिए इसे केवल उपयोगकर्ता के सीधे अनुरोध पर ही सेट करें।
 
 लक्षित उपयोगकर्ताओं को या तो `user` (एक एकल Android उपयोगकर्ता id, डिफ़ॉल्ट 0, स्वामी) से या `users` से
@@ -292,12 +314,13 @@ restore-test):
 
 ### बैच विश्वसनीयता
 
-एक बैच (`packages` के साथ `backup`, `refs` के साथ `restore`) हर ऐप को उसके अपने सबशेल में चलाता है, ताकि एक ऐप बाकियों को न बिगाड़ सके:
+एक बैच (`packages` के साथ `backup-batch`, `refs` के साथ `restore-batch`) हर ऐप को उसके अपने सबशेल में चलाता है, ताकि एक ऐप बाकियों को न बिगाड़ सके:
 
 - **`batch_app_timeout`** (कॉन्फ़िग, सेकंड, डिफ़ॉल्ट `1800`, `0` बंद करता है): अगर कोई ऐप इससे ज़्यादा समय लेता है, तो उसका प्रोसेस ट्री समाप्त कर दिया जाता है, उसे `ERR_TIMEOUT` के रूप में दर्ज किया जाता है, और बैच जारी रहता है, ताकि एक अटका हुआ ऐप पूरे रन को कभी फ़्रीज़ न करे।
-- **आंशिक परिणाम**: अंतिम लेखन में `ok`, `of` में से `n`, विफलता के कारण बताने वाला `fails` योग `{code:count}` (जैसे `{"ERR_NO_SPACE":24}`), और `free` (बैकअप फ़ाइल सिस्टम में बचे बाइट) शामिल होते हैं। आंशिक बैच `ERR_BATCH_PARTIAL` होता है, कभी अंधी त्रुटि नहीं।
+- **आंशिक परिणाम**: अंतिम लेखन में `ok`, `of` में से `n`, विफलता के कारण बताने वाला `fails` योग `{code:count}` (जैसे `{"ERR_NO_SPACE":24}`), `failed` (`[{pkg,code}]`, कौन-से ऐप्स विफल हुए और क्यों), `skipped` (कितने जानबूझकर छोड़े गए, जैसे root मैनेजर), और `free` (बैकअप फ़ाइल सिस्टम में बचे बाइट) शामिल होते हैं। आंशिक बैच `ERR_BATCH_PARTIAL` होता है, कभी अंधी त्रुटि नहीं।
+- **एक पुनः प्रयास**: जो ऐप किसी अस्थायी कारण से विफल होता है (अधूरा लेखन, टूटा हुआ ट्रांसफर) उसे विफल गिने जाने से पहले एक बार और आज़माया जाता है।
 - **थर्मल पेसिंग** (कॉन्फ़िग `thermal_throttle`, डिफ़ॉल्ट चालू): ऐप्स के बीच जब डिवाइस गर्म होता है तो वर्कर ठंडा होने के लिए रुकता है, `cooling` प्रगति चरण भेजते हुए, ताकि लंबा रन डिवाइस को ज़्यादा गर्म न करे।
-- **रन से पहले जगह का अनुमान** (कॉन्फ़िग `space_preflight`, डिफ़ॉल्ट चालू): स्थानीय गंतव्य की ओर बैच से पहले, चुनी गई ऐप्स का बिना संपीड़ित आकार जोड़ा जाता है, यदि यह पहले से ही गंतव्य की खाली जगह से अधिक है, तो बैच डिस्क को आधा भरने के बजाय पहले ही `ERR_NO_SPACE` (साथ में एक `need` फ़ील्ड) के साथ रुक जाता है। स्ट्रीमिंग रिमोट के लिए छोड़ दिया जाता है।
+- **रन से पहले जगह का अनुमान** (कॉन्फ़िग `space_preflight`, डिफ़ॉल्ट चालू): स्थानीय गंतव्य की ओर बैच से पहले, चुनी गई ऐप्स के बिना संपीड़ित ऐप डेटा का आकार जोड़ा जाता है, यदि यह पहले से ही गंतव्य की खाली जगह से अधिक है, तो बैच डिस्क को आधा भरने के बजाय पहले ही `ERR_NO_SPACE` (साथ में एक `need` फ़ील्ड) के साथ रुक जाता है। स्ट्रीमिंग रिमोट के लिए छोड़ दिया जाता है।
 
 ### `remote-add` के args
 
@@ -333,18 +356,19 @@ Google Drive के दो रास्ते हैं: यह `drive` remote (
 
 ### नेटवर्क नीति
 
-config फ़ील्ड `network_policy` नियंत्रित करता है कि क्लाउड ट्रांसफर कौन-सा कनेक्शन उपयोग कर सकते हैं:
-`any` (default), `wifi`, या `mobile`। इसे `config-set` से सेट करें। जब यह `wifi` या
-`mobile` हो, तो हर क्लाउड ट्रांसफर (Full `rclone`/Drive अपलोड, Mirror sync, remote
-`restic` snapshot backup/restore, Mirror restore) पहले सक्रिय ट्रांसपोर्ट जाँचता है और
-मेल न खाने पर `ERR_NET_POLICY` के साथ रुक जाता है, मैनुअल और निर्धारित दोनों कार्यों के लिए।
-स्थानीय गंतव्यों पर कभी रोक नहीं लगती।
+config फ़ील्ड `network_policy` नियंत्रित करता है कि क्लाउड ट्रांसफर कौन-सा कनेक्शन उपयोग कर सकते
+हैं: `any` (default), `wifi`, `mobile`, या `off` (कोई क्लाउड ट्रांसफर नहीं)। इसे `config-set` से
+सेट करें। जब यह `wifi` या `mobile` हो, तो हर क्लाउड ट्रांसफर (Full `rclone`/Drive अपलोड, Mirror
+sync, remote `restic` snapshot backup/restore, Mirror restore) पहले सक्रिय ट्रांसपोर्ट जाँचता है
+और मेल न खाने पर `ERR_NET_POLICY` के साथ रुक जाता है, मैनुअल और निर्धारित दोनों कार्यों के लिए।
+`off` होने पर वे सभी इसी code के साथ रुक जाते हैं। स्थानीय गंतव्यों पर कभी रोक नहीं लगती।
 
 ### क्लाउड अखंडता और कोटा
 
-- **चेकसम सील (क्लाउड)।** किसी सफल क्लाउड कॉपी के बाद engine एक remote चेकसम जाँच
-  (`rclone check`) चलाता है, मेल न खाने पर कार्रवाई `ERR_VERIFY` के साथ विफल होती है। जिन backend
-  का स्थानीय पक्ष के साथ कोई साझा hash नहीं होता, उन्हें छोड़ दिया जाता है (यह विफलता नहीं है)।
+- **चेकसम सील (rclone, Full mode)।** किसी `rclone` remote पर सफल कॉपी के बाद, `verify` चालू होने
+  पर, engine एक remote चेकसम जाँच (`rclone check`) चलाता है, मेल न खाने पर कार्रवाई `ERR_VERIFY`
+  के साथ विफल होती है। जिन backend का स्थानीय पक्ष के साथ कोई साझा hash नहीं होता, उन्हें छोड़
+  दिया जाता है (यह विफलता नहीं है)।
 - **कोटा जाँच (क्लाउड, Full mode)।** किसी `rclone` remote पर Full-mode अपलोड से पहले engine
   remote का खाली स्थान (`rclone about --json`) पूछता है और यदि backup फ़िट न हो तो `ERR_QUOTA` के
   साथ मना कर देता है। जो remote कोटा जानकारी नहीं बताते, उन्हें छोड़ दिया जाता है। Mirror mode एक
@@ -383,9 +407,10 @@ config फ़ील्ड `network_policy` नियंत्रित करत
 | `system_settings` | system/global/secure settings का पूरा dump | **opt-in**, idempotent `settings put`, डिवाइस settings को अधिलेखित करता है |
 
 **`system_settings` कड़ाई से opt-in है और restore पर विनाशकारी है।** `ssaid` की तरह, यह restore
-किए जाने पर डिवाइस-व्यापी settings को अधिलेखित करता है, इसलिए यह उपयोगकर्ता की स्पष्ट सहमति के पीछे
-गेट किया गया है और audit trail में लिखा जाता है। इसे कभी default रूप से न चुनें, केवल किसी सीधे,
-जानबूझकर किए गए उपयोगकर्ता अनुरोध पर।
+किए जाने पर डिवाइस-व्यापी settings को अधिलेखित करता है, इसलिए यह उपयोगकर्ता की स्पष्ट सहमति के
+पीछे गेट किया गया है और audit trail में लिखा जाता है। श्रेणी को सूची में डालना काफ़ी नहीं है:
+कॉल में backup और restore दोनों पर `"system_settings": true` भी होना चाहिए, वरना इसे छोड़ दिया
+जाता है। इसे कभी default रूप से न चुनें, केवल किसी सीधे, जानबूझकर किए गए उपयोगकर्ता अनुरोध पर।
 
 ### स्वतंत्र पथ backup
 
@@ -396,17 +421,22 @@ VDBackup के अपने प्रारूप में `tar.zst` तथा
 
 ```json
 // path-backup
-{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10", "password": "..." }
+{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10",
+  "encrypt_data": true, "password": "..." }
 // path-restore
 { "ref": "<.paths ref>", "confirm": true, "password": "..." }
 ```
 
 - स्रोत पथ **निरपेक्ष** होना चाहिए और अनुमत रूट्स में से एक के अंतर्गत होना चाहिए:
-  `/storage/emulated`, `/data/media`, `/sdcard`, `/data`. जो पथ मौजूद नहीं है वह `ERR_NO_PATH`
-  के साथ विफल होता है, अनुमत रूट्स से बाहर का पथ, या `..` वाला पथ, `ERR_BAD_PATH` के साथ विफल होता है।
+  `/storage/emulated`, `/data/media`, `/sdcard`, `/data`, या कोई माउंट किया गया SD कार्ड या USB
+  ड्राइव (`/storage/<id>`, `/mnt/media_rw/<id>`)। जो पथ मौजूद नहीं है वह `ERR_NO_PATH` के साथ
+  विफल होता है, अनुमत रूट्स से बाहर का पथ, या `..` वाला पथ, `ERR_BAD_PATH` के साथ विफल होता है।
 - `path-restore` मूल स्थान पर वापस लिखता है, इसलिए यह विनाशकारी है और `"confirm": true` की माँग
   करता है, `special-restore` की तरह एक भारी-घर्षण वाला गेट। एक `ref` जो वैध पथ backup नहीं है,
   `ERR_BAD_REF` के साथ विफल होता है।
+- **एन्क्रिप्शन** तब चालू होता है जब `encrypt_data` true हो, कॉल में या config में, या जब कॉल केवल
+  `password` भेजे। पासफ़्रेज़ `password` है, या संग्रहीत डिफ़ॉल्ट। दोनों में से कोई उपलब्ध न हो तो
+  बैकअप `ERR_CRYPTO_PASS` के साथ विफल होता है, वह कभी बिना एन्क्रिप्शन के नहीं लिखा जाता।
 - दोनों **detached** चलते हैं, लौटाए गए `opid` के साथ `progress` को poll करें।
 
 ### /data/adb फ़ाइल-सिस्टम backup
@@ -425,6 +455,7 @@ backup और restore करते हैं, एक lazy ट्री picker �
   जिन्हें वह अधिलेखित करेगा (वही प्रति-फ़ाइल निष्ठा) `.adb_rollback/` में /data/adb के बाहर, जो कभी स्वतः
   हटाया नहीं जाता, ताकि restore को पूर्ववत किया जा सके, और यदि वह snapshot नहीं लिया जा सकता तो यह
   अपरिवर्तनीय रूप से अधिलेखित करने के बजाय रुक जाता है।
+  यदि बैकअप एन्क्रिप्टेड है, तो रोलबैक स्नैपशॉट भी उसी पासफ़्रेज़ से एन्क्रिप्ट होता है।
 - स्व-संदर्भ: backup का अपना आउटपुट और मॉड्यूल का staging बाहर रखे जाते हैं, इसलिए कोई backup
   कभी स्वयं को नहीं रखता।
 - `adb-index` किसी backup की संग्रहीत फ़ाइल सूची लौटाता है ताकि restore अपना ट्री दिखा सके, UI
@@ -439,16 +470,19 @@ backup और restore करते हैं, एक lazy ट्री picker �
 - **हमेशा एन्क्रिप्टेड:** वॉल्ट कच्चा key material है, इसलिए `keystore-backup` बिना पासफ़्रेज़ के मना करता है और age से एन्क्रिप्ट करता है।
 - **बैकएंड गेट:** `keystore-restore` तब `ERR_KS_BACKEND_MISMATCH` से मना करता है जब वर्तमान बैकएंड (`keystore-info` देखें) backup के समय दर्ज किए गए से भिन्न हो, क्योंकि keys एक भिन्न KeyMint रूट के तहत डिक्रिप्ट नहीं होतीं।
 - **प्रतिवर्ती + बूट पर लागू:** कुछ भी बदलने से पहले यह वर्तमान keystore का `.keystore_rollback/` में snapshot लेता है (कभी भी स्वतः नहीं हटाया जाता), जाँचता है कि तैयार की गई db खुलती है (`PRAGMA integrity_check`), और एक स्वैप आर्म करता है जिसे `post-fs-data.sh` अगले बूट पर keystore2 द्वारा db खोलने से पहले लागू करता है (इसे live अधिलेखित करना इसे दूषित कर देगा)। कार्रवाई `WARN_KS_REBOOT` के साथ समाप्त होती है। लागू करने के लिए रीबूट करें।
+  यदि बैकअप एन्क्रिप्टेड है, तो रोलबैक स्नैपशॉट भी उसी पासफ़्रेज़ से एन्क्रिप्ट होता है।
 - **सक्रिय safeguards:** `keystore-safeguard` (`service.sh` द्वारा बूट पर चलाया जाता है, config `keystore_safeguard=false` से ऑप्ट-आउट) एक स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot रखता है, sha द्वारा deduped, ताकि VDBackup के बाहर की गई कोई गलती (बैकएंड स्विच) बिना पहले मैनुअल वॉल्ट backup बनाए `keystore-safeguard-restore` के ज़रिए पूर्ववत की जा सके। वही सिद्धांत जो `ssaid`/`packages.xml` की `.bak` सुरक्षा प्रतियों का है, जिन्हें `xml_edit` हर सिस्टम-XML संपादन से पहले पहले ही लिखता है।
 
 ### `update-check`
 
 `update-check` बताता है कि मॉड्यूल का कोई नया संस्करण प्रकाशित हुआ है या नहीं, ताकि कोई एजेंट
 (या WebUI) उसे दिखा सके। यह एक **तुरंत लौटने वाला read verb** है, यह **detached नहीं** है, इसलिए
-poll करने के लिए कोई `opid` नहीं होता। केवल उपयोगकर्ता की स्पष्ट क्रिया से ट्रिगर होकर, यह बंडल किए
-गए `curl` से root-साइड HTTP अनुरोध के ज़रिए मॉड्यूल का प्रकाशित अपडेट मैनिफ़ेस्ट (`module.prop` में से
+poll करने के लिए कोई `opid` नहीं होता। WebUI इसे **अपडेट जांचें** से और खुलने पर अपने आप, घंटे
+में अधिकतम एक बार, कॉल करती है। यह बंडल किए गए `curl` से, या उसके विफल होने पर `rclone` से,
+root-साइड HTTP अनुरोध के ज़रिए मॉड्यूल का प्रकाशित अपडेट मैनिफ़ेस्ट (`module.prop` में से
 `updateJson` URL) लाता है, यह WebView के बाहर चलता है, इसलिए WebUI की CSP के अधीन नहीं है, और
-प्रकाशित `versionCode` की तुलना इंस्टॉल किए गए से करता है। यह **कोई आर्गुमेंट नहीं** लेता।
+प्रकाशित `versionCode` की तुलना इंस्टॉल किए गए से करता है। एकमात्र आर्गुमेंट सेकंड में एक
+वैकल्पिक `timeout` है (default 20)।
 
 सफल होने पर यह लौटाता है:
 
@@ -467,8 +501,9 @@ poll करने के लिए कोई `opid` नहीं होता।
 यदि कोई `updateJson` URL नहीं है, नेटवर्क अनुरोध विफल हो जाता है, या मैनिफ़ेस्ट पार्स नहीं हो पाता,
 तो यह `{"ok":false,"code":"ERR_UPDATE_CHECK"}` लौटाता है।
 
-`update-check` केवल उपलब्धता और रिलीज़ नोट्स की **रिपोर्ट** करता है, अपडेट स्वयं आपका root मैनेजर
-(KernelSU / APatch / Magisk) मॉड्यूल के `updateJson` के ज़रिए करता है, कभी भी यह verb नहीं।
+`update-check` केवल उपलब्धता और रिलीज़ नोट्स की **रिपोर्ट** करता है। अपडेट स्वयं मॉड्यूल का अपना
+अपडेटर (**अपडेट** टैब) या आपका root मैनेजर (KernelSU / APatch / Magisk) मॉड्यूल के `updateJson`
+के ज़रिए करता है, कभी भी यह verb नहीं।
 
 ## सुरक्षा रेलिंग जिनका आपके एजेंट को पालन करना चाहिए
 
@@ -486,11 +521,11 @@ poll करने के लिए कोई `opid` नहीं होता।
   विलय करने के बजाय **प्रतिस्थापित** करते हैं, provider डेटा मिटा दिया जाता है और संग्रह उसके ऊपर
   निकाला जाता है, इसलिए उसी backup को फिर से restore करने से पंक्तियाँ दोहराई नहीं जा सकतीं। `dns`
   और `system_settings` idempotent `settings put` से फिर से लागू किए जाते हैं।
-- **संग्रह निष्कर्षण पथ-ट्रैवर्सल के विरुद्ध सुरक्षित है।** Restore root के रूप में चलता है, इसलिए हर
-  संग्रह (restore, import, special-restore, path-restore) किसी भी लेखन से पहले जाँचा जाता है: वह संग्रह
-  जिसके सदस्य निरपेक्ष पथ उपयोग करते हैं या `..` रखते हैं, एक भी विनाशकारी लेखन होने से पहले
-  `ERR_UNSAFE_ARCHIVE` के साथ पहले ही अस्वीकार कर दिया जाता है (GNU tar भी `--no-absolute-names` के
-  साथ चलता है)। एक छेड़छाड़ किया गया संग्रह कभी अपनी लक्ष्य निर्देशिका से बाहर नहीं निकल सकता।
+- **संग्रह निष्कर्षण पथ-ट्रैवर्सल के विरुद्ध सुरक्षित है।** Restore root के रूप में चलता है,
+  इसलिए हर संग्रह (restore, import, special-restore, path-restore) निकाले जाने से पहले और जिस
+  डेटा की वह जगह लेता है उसके मिटने से पहले जाँचा जाता है: वह संग्रह जिसके सदस्य निरपेक्ष पथ
+  उपयोग करते हैं या `..` रखते हैं, `ERR_UNSAFE_ARCHIVE` के साथ अस्वीकार कर दिया जाता है। एक
+  छेड़छाड़ किया गया संग्रह कभी अपनी लक्ष्य निर्देशिका से बाहर नहीं निकल सकता।
 - संरक्षण (SELinux/uid/gid/modes/xattr) या APK नियम (APK हमेशा संपीड़ित होते हैं,
   कभी एन्क्रिप्ट नहीं जब तक `encrypt_apk` सेट न हो) को **कभी कमज़ोर न करें**।
 - JSON आउटपुट को सत्य के स्रोत के रूप में लें, `ok`/`code` जाँचें, `progress` poll करें,

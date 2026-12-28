@@ -38,7 +38,7 @@ monitu o uprawnienia ani aplikacji towarzyszącej dla funkcji podstawowych.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,25 +60,28 @@ monitu o uprawnienia ani aplikacji towarzyszącej dla funkcji podstawowych.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Kluczowe punkty
 
 - **Już root.** Proces modułu działa jako root, więc silnik to zwykła powłoka. ~85%
   pracy to czysta powłoka (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
-- **Odłączone wykonanie.** Kopia zapasowa/przywracanie działają przez `setsid nohup`, jako niezależny rootowy
-  proces. Zamknięcie WebUI ich nie przerywa, interfejs ponownie się podłącza, odczytując
-  `logs/progress-<opid>.json`.
+- **Odłączone wykonanie.** Kopia zapasowa/przywracanie działają przez `setsid nohup`, jako
+  niezależny rootowy proces. Zamknięcie WebUI ich nie przerywa, interfejs ponownie się podłącza,
+  odczytując `logs/progress-<opid>.json`. Każda operacja kończy się tam wynikiem, także anulowana
+  lub zabita.
 - **Pomocnik frameworka (~15%).** Drobnoziarniste uprawnienia, AppOps, SSAID, StorageStats,
   ikony i uprzywilejowane Wi-Fi wymagają frameworka Androida. Małe uruchomienie `dex` przez
   `app_process` (bez zainstalowanej aplikacji) obsługuje je, z awaryjnym rozwiązaniem w powłoce.
 - **Przenośność.** Tylko standardowe formaty, kopie zapasowe otwierają się na komputerze bez tego modułu.
-- **Stan** znajduje się w `/data/adb/vdbackup/` (konfiguracja, zadania, cele, zaszyfrowane
-  dane uwierzytelniające, logi, staging). **Kopie zapasowe** są zapisywane do widocznego dla użytkownika, szyfrowanego
-  danymi uwierzytelniającymi magazynu w `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, dla każdego użytkownika),
-  a nie w `/data/adb` (które jest szyfrowane urządzeniem i czytelne przed pierwszym odblokowaniem).
+- **Stan** znajduje się w `/data/adb/vdbackup/` (konfiguracja, zadania, cele, logi, staging).
+  **Poświadczenia** i klucze znajdują się w `/data/misc_ce/0/vdbackup/`, szyfrowane
+  poświadczeniami i zablokowane do pierwszego odblokowania. **Kopie zapasowe** są zapisywane do
+  widocznego dla użytkownika, szyfrowanego poświadczeniami magazynu w `/sdcard/VDBackup/`
+  (`/data/media/<user>/VDBackup`, dla każdego użytkownika), a nie w `/data/adb` (które jest
+  szyfrowane kluczem urządzenia i czytelne przed pierwszym odblokowaniem).
 
 ## Gwarancja kompatybilności
 

@@ -38,7 +38,7 @@ lời nhắc cấp quyền và không có ứng dụng đồng hành cho các t�
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ lời nhắc cấp quyền và không có ứng dụng đồng hành cho các t�
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Những điểm chính
@@ -70,14 +70,16 @@ lời nhắc cấp quyền và không có ứng dụng đồng hành cho các t�
   công việc là shell thuần (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Thực thi tách rời.** Sao lưu/khôi phục chạy qua `setsid nohup`, như một tiến trình root
   độc lập. Đóng WebUI không làm gián đoạn chúng, giao diện kết nối lại bằng cách đọc
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Mọi thao tác đều kết thúc bằng một kết quả ở đó, kể cả thao tác bị hủy
+  hoặc bị buộc dừng.
 - **Framework helper (~15 %).** Quyền chi tiết, AppOps, SSAID, StorageStats,
   biểu tượng và Wi-Fi đặc quyền cần đến framework Android. Một `dex` nhỏ chạy qua
   `app_process` (không có ứng dụng được cài đặt) xử lý những việc này, với phương án dự phòng bằng shell.
 - **Tính di động.** Chỉ dùng định dạng chuẩn, các bản sao lưu mở được trên PC mà không cần mô-đun này.
-- **Trạng thái** nằm trong `/data/adb/vdbackup/` (cấu hình, công việc, đích đến, thông tin đăng nhập
-  được mã hóa, nhật ký, staging). **Các bản sao lưu** được ghi vào bộ nhớ mà người dùng nhìn thấy, được mã hóa
-  bằng thông tin đăng nhập, tại `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, theo từng người dùng),
+- **Trạng thái** nằm trong `/data/adb/vdbackup/` (cấu hình, công việc, đích đến, nhật ký, staging).
+  **Thông tin đăng nhập** và khóa nằm trong `/data/misc_ce/0/vdbackup/`, được mã hóa bằng thông tin xác thực
+  và bị khóa cho đến lần mở khóa đầu tiên. **Các bản sao lưu** được ghi vào bộ nhớ mà người dùng nhìn thấy,
+  được mã hóa bằng thông tin xác thực, tại `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, theo từng người dùng),
   không nằm trong `/data/adb` (vốn được mã hóa theo thiết bị và có thể đọc được trước lần mở khóa đầu tiên).
 
 ## Bảo đảm tương thích

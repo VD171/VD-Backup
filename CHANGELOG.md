@@ -27,6 +27,146 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.30
+
+New:
+
+- Special backups can be saved to a local folder of your choice, such as one on an SD card. Pick it in the Special backups section, where the list shows the backups stored there. They can be restored and imported from there too.
+- Folder and file backups accept a source on an SD card or USB drive, and let you pick the destination.
+- Settings can be exported to, and imported from, a local folder such as one on an SD card.
+- A dry run now shows the size of each item it would back up.
+
+Improved:
+
+- Check backups for corruption now covers much more: it tests the APKs as well, notices when a data archive is missing from an encrypted backup made on the same device, and includes special, folder and /data/adb backups.
+- Backup names, tags and pins now work on backups kept on an SD card or another local destination, not only in internal storage.
+- When a batch restore only partly succeeds, the result names the apps that failed and why, as batch backups already did.
+- The whole WebUI can be used with a keyboard: rows open with Enter, Esc closes the dialog on top, and focus stays inside an open dialog and returns to where it was. Dropdown menus and the /data/adb file tree are announced properly by screen readers.
+- A failed operation keeps its card open until you close it, and deleting a backup names the app and date first.
+- The passphrase of a new encrypted backup is typed twice, so a typo cannot make it impossible to open.
+- When encryption is not available on a device, the message explains the likely causes instead of suggesting a reinstall, and the activity log records the exact one.
+- Changing the language now updates the Updates panel right away, and several labels that were still in English are translated.
+
+Fixed:
+
+- Importing special data put fields in the wrong place when one was empty: a calendar event with no location or description lost its all-day setting, and a call or message with no number was skipped.
+- One backup with an unreadable description no longer makes the whole list of backups, destinations or schedules come up empty.
+- A folder, system files or KeyStore vault backup that fails or is cancelled no longer leaves a partial folder behind.
+- Deleting several backups at once removes them one after the other, differentials first, so a Full that they need is no longer refused in the middle.
+- Two settings changes made in quick succession are stored in the order they were made.
+- When the upload of an app backup fails and "Keep a local copy" is on, the local copy is kept instead of being deleted with the failed upload.
+- An upload to a server that stopped answering now gives up with an error in a few minutes instead of sitting at "transfer" for half an hour.
+- If saving a setting fails while another change is waiting, the screen shows what is really stored instead of the older state.
+- Leaving a batch delete that got no answer reloads the list, so what was already deleted no longer stays on screen.
+- Two folder, system files, KeyStore or special backups started in the same second can no longer end up in the same folder, where a failure of the second deleted the first.
+- Uninstalling also removes the work folders of an operation that was cut short, which used to stay under `/data/local/tmp` for good.
+- The weekly refresh of the bundled tools compares with what the last release really shipped, so it no longer publishes a patch when no tool changed.
+- The WebUI page carries its own content security policy, so it is also enforced in WebUI apps that do not read the one in `config.json`.
+- On an old WebView (Android 11 as shipped), dialogs open centred over the page instead of out of place, and badges, chips and notices keep their borders and fills.
+- On a narrow screen nothing scrolls sideways any more: long button labels and addresses wrap, and in the backup list a long "Restore" label moves below the app instead of squeezing its name out.
+- In Arabic and Persian, handles such as @VD_Priv8 are shown with the @ in its place.
+- Drop-down lists scroll inside when the screen is too short for them, so the last option is reachable with the phone in landscape.
+- Updates panel: changing the source during a check no longer shows the answer of the old one, a check that gets no answer gives up, and the reason an update waits is shown in your language.
+- On Android 11, a restored app gets its install source back, and the backup records it. The system tools there dropped the option without an error.
+- On devices whose toybox always forks in `setsid` (Android 11), a running operation is found again: Cancel works and the operation shows up when the WebUI is reopened.
+- A Mirror sent to a folder inside `/sdcard/VDBackup` keeps the owners and permissions of the app files: the cleanup at boot no longer changes them.
+- On Xiaomi, Redmi and POCO, a restore no longer resets the app permissions that only MIUI has (autostart, opening windows from the background): the backup saves them, and restoring an older backup keeps the current ones.
+- On a phone, dragging past the end of a drop-down list no longer scrolls the page and closes the list.
+- "Restore from cloud" said a restic destination could not be reached once it held a couple of hundred snapshots, although its test passed. Android refuses a command argument over 128 KB, and long lists went through one. The same limit is gone for the Telegram, rclone and app lists.
+- A restic repository locked by another client, or read-only, can still be tested and listed.
+- When a destination fails, the page and the activity log say why: refused access, wrong address, no connection, too slow, or an unreadable answer.
+- A settings file cut short by a full disk is put aside as `config.json.bad` and the settings can be saved again, instead of every save being refused.
+- Importing special data no longer risks losing rows when Android's own tool reads from the same stream.
+- A Mirror keeps the owners and permissions of the app files across a reboot.
+- Check backups for corruption now includes KeyStore vault backups.
+- Deleting a backup from an rclone remote that does not answer gives up after two minutes instead of holding the page.
+- If the description of an encrypted backup cannot be sealed, the backup fails instead of leaving it readable next to the sealed copy.
+- The Reset text now says what it does: resetting the settings removes the cloud logins saved on this device, and what is stored in the cloud is never touched.
+- The language list, the accent reset and the internal storage destination are translated instead of fixed in English.
+- In Arabic and Persian, app names, paths, sizes and numbers placed inside a sentence are no longer drawn out of order.
+- Translations: wording that changed the meaning was corrected in 18 languages, such as "installed" where the app is mounted.
+- With the language set to System, the Android notifications of a backup or restore follow the system language instead of always being in English.
+- An error that has no text of its own now names its code next to the general message.
+- An operation that was killed is no longer shown as still running when Android gives its process number to another app, and cancelling it can no longer signal that other app.
+- Uninstalling the module removes the updater's leftovers (download cache, rollback copies and journal) and keeps your update settings.
+- The updater empties its download cache once an update is done, instead of keeping every file it ever fetched.
+- An update whose list of files is incomplete is refused instead of being applied in part.
+- The Updates panel no longer stays on "checking" after an update check that was cut short.
+- Saving the update settings on a full disk can no longer leave them half written.
+- Encrypted Full backups, and Full backups sent anywhere other than the default internal storage, stopped partway without saying anything and produced no backup. This affected v1.27, v1.28, v1.28.1 and v1.29. If you made backups like that with one of those versions, check that they exist and make them again. Unencrypted Full backups to internal storage were not affected.
+- Encryption was reported as unavailable on devices where it works, because a setting the encryption step depends on was missing from the environment.
+- Restored permissions and app operations could be silently lost, and the app verification that a restore pauses was not really paused. Both now work, and your verification settings are put back exactly as they were.
+- Restoring an app gives back its notification and accessibility access, which were silently lost. If Android refuses one, the result says so.
+- A backup cancelled or interrupted while it was being copied to an SD card, another folder or a cloud remote could stay there incomplete and be listed as a good one. A copy now only shows up when it is whole.
+- An encrypted backup whose compression failed halfway no longer counts as good, and a backup that could not read the APK or the app data says so instead of finishing as done.
+- An app installed only for a second Android user can now be backed up with its APK. The lookup only answered for the main user.
+- Changing the language while a list had failed to load no longer turns the error into an empty list, and the error itself is translated too.
+- When the passphrase state or the cloud destinations could not be read, the WebUI said "Not set" or that there were none. It now shows the error.
+- In the 21 translations, a passphrase that is set now reads as set, not as a command to set one.
+- Cancelling a backup while it is being sent to an rclone cloud remote no longer leaves partial files there. If the connection is down, or the process was killed, they are removed at the end of the next operation. Only folders this device began are touched.
+- With updates at boot turned off, an update that was already waiting for the reboot is now finished instead of asking for a reboot forever.
+- Everything a restore or an import needs is now checked before the app is touched. A damaged base of a differential backup, a cut-off file from another app or a missing archive used to erase the app's data first, or to end as a success without restoring it.
+- When Android refuses the APK of a backup and an older copy of the app is installed, the restore now stops instead of putting the data over the old app and calling it done. To restore only the data, leave the APK out.
+- Downloading a backup from the cloud no longer erases the local copy first, and a cancelled download is no longer listed as a backup.
+- A Mirror of the same app from two Android users to one destination no longer erases the first one. The main user's Mirror stays where it was.
+- A folder backup that could not read a file now fails, as app backups already did, instead of leaving the file out in silence.
+- A weekly schedule with a time ran again after four days. It now waits the full week.
+- Portable copies of messages, calls, contacts and calendar come from the user being backed up, not always from the main one, and include the most recent entries.
+- Restoring a folder keeps the owner and label of each file inside it.
+- Importing settings over an empty configuration works, and a failure is reported.
+- Deleting a full backup that differential backups need now asks first.
+- Cancel now works while Android hangs in the middle of installing an app.
+- Listing or testing a Google Drive remote no longer fails now and then with "unreachable". Google limits how many requests it takes, so they are tried again within the time allowed.
+- A Mirror no longer deletes the APK it already holds when Android does not say where the installed one is.
+- A cancelled operation, or one that the system killed, no longer leaves its progress card frozen. It ends as cancelled or as stopped early.
+- Folder, special and /data/adb backups asked to encrypt without a passphrase now stop with a clear error instead of writing an unencrypted backup. If you stored a default passphrase, it is used.
+- A restore with nothing selected is refused instead of restoring everything.
+- Restoring a Mirror now respects the items you pick.
+- Restoring several selected backups restores each app once, from its newest backup. With more than one backup of the same app selected, an older one could overwrite the newer.
+- Select all in the Backups tab only selects what the search is showing, so deleting never reaches backups you could not see. Uninstalled only marks apps that no user of the device has.
+- Opening one app's backups right after another's could show, and delete, the backups of the first one.
+- If the stored settings could not be read, or were not on screen yet, changing one option no longer writes the defaults over all of them, which could turn encryption off. The page reloads them and says the change was not saved.
+- If the list of destinations could not be read, saving a setting no longer changes your default destination to internal storage.
+- Restoring a restic snapshot now asks for confirmation before it overwrites the app.
+- A failed or cancelled backup check, import or /data/adb restore is no longer reported as finished.
+- On a slow device, an operation that ended could start itself again several times.
+- The page stays responsive while several commands run in a row, such as when it opens.
+- An update source that went missing from the updater settings is put back at boot.
+- The automatic update at boot no longer gives up before the network is up. It keeps trying in the background.
+- While a list is still loading, or when it could not be loaded, the page says so instead of staying blank or claiming there are no backups.
+- When a dialog refuses because nothing is selected or a passphrase is missing, it scrolls to the reason. The page behind an open dialog no longer moves.
+- Switching off the space check, the thermal pause, the verification or the KeyStore safeguards now really switches them off.
+- Schedules for different users or destinations no longer overwrite each other, also when the list of schedules cannot be read.
+- Backups do not start while the settings cannot be read, so none goes out unencrypted or to the wrong destination.
+- A setting that could not be saved goes back to its stored value, with a message.
+- An operation that is slow to start is no longer reported as stopped.
+- Excluded apps can be found again in Settings to include them back.
+- Switching the Android user clears what was selected and listed for the previous one, and a user list that cannot be read no longer switches to the main user.
+- Importing from other apps no longer offers options it does not apply.
+- Choosing the automatic language follows the system again after another language was picked.
+- Scheduled jobs back up the items set for the job instead of always everything.
+- Items, tags and notes you remove from an app in Settings stay removed.
+- A cloud destination with no backups yet is shown as empty instead of unreachable.
+- On the lite edition, cloud remotes can be added and tested once rclone has been downloaded.
+- Importing special data counts a row that Android refuses as skipped, no longer as imported, and adds the rows to the selected user.
+- Restoring the device ID (SSAID) keeps everything the system stores after the settings block in that file, which Android 17 uses.
+- Some options in Settings showed two controls for the same choice. Each now has one.
+- The module's own images no longer show up in the gallery.
+
+Hardened:
+
+- The rollback copy taken before restoring the KeyStore vault or an encrypted /data/adb backup is now encrypted with the same passphrase. It was in the clear in shared storage. KeyStore copies from earlier versions are moved to a root-only folder.
+- That rollback copy is now checked, and the restore stops if it could not be made. The boot step also refuses a damaged KeyStore database, which it had stopped checking.
+- Importing data of a root manager from another backup app is refused, as backup and restore already did.
+- Wipe stored credentials and the settings reset now also remove the cloud remotes and the Telegram session.
+- A backup to an SD card that is not inserted stops with an error, instead of writing into an empty folder that disappears at the next reboot.
+- The temporary copy of a backup that goes only to a remote is removed as soon as the operation ends, not at the next boot.
+- Two operations that edit the system package list at the same time no longer undo each other's change, including together with VDInstaller.
+- If the bundled archiver is ever missing, backups made with Android's own no longer fail at random.
+- The files the module creates for itself are no longer writable by other users, and those left by earlier versions are closed at the next boot. Restored apps keep their original permissions.
+- App verification is paused once for everything that installs: two installs at the same time no longer switch it back on too early, and VDBackup and VDInstaller share the pause, so using both at once can no longer leave it switched off.
+- A KeyStore vault restore that fails no longer cancels an earlier one that is still waiting for its reboot.
+
 ## v1.29
 
 Fixed:
@@ -58,11 +198,11 @@ Fixed:
 New:
 
 - New backup mode, **Differential**: a quick top-up that captures only what changed since the last Full local backup, written as a plain `tar` that opens on a PC without restic. A restore lays down the base Full first, then applies the differential on top. Available for local, unencrypted backups.
-- **Integrity sweep**: a Settings button that re-checks every local backup against the checksums it recorded when it was written, so silent corruption of a stored backup is caught before you ever need to restore it. A plaintext backup is fully re-hashed, an encrypted one is checked for presence and a complete set of non-empty archives.
+- **Integrity sweep**: a Settings button that re-checks every local backup against the checksums it recorded when it was written, so silent corruption of a stored backup is caught before you ever need to restore it. The data archives of a plaintext backup are fully re-hashed, those of an encrypted one are checked for being non-empty.
 - **Cross-device import** of special data: the portable `sms`, `calls` and `calendar` sidecars from a special backup can now be merged into this device's live messages, call log and calendar. The merge is additive, so it can create duplicates, and contacts and RCS are not supported and are reported as such.
 - VDBackup now recognises apps that keep their logins behind an Android KeyStore key (AndroidX EncryptedSharedPreferences, flutter_secure_storage, or any app that owns a KeyStore key). Such a backup is marked with a "KeyStore secrets" badge, the backup dialog flags it up front, and restoring one tells you plainly that those logins may not come back because the key that unlocks them lives in the device and cannot be backed up. This is a limitation of Android's KeyStore, not a backup failure.
 - KeyStore vault (advanced): back up and restore the device KeyStore itself, the keys behind your app logins, together with the active KeyMint backend's crypto, so those logins can survive a wipe on a software backend (TEESimulator, OhMyKeymint or TrickyStore). The vault is always passphrase-encrypted. A restore refuses if the backend changed (the keys would not decrypt), snapshots the current keystore first so it can be undone, and applies on the next reboot without ever overwriting the live keystore underneath the system.
-- Automatic KeyStore safeguards: a known-good snapshot of the keystore is kept automatically at boot (deduplicated, keep the last few), so a mistake made outside VDBackup, such as switching the KeyMint backend, can be undone by restoring the one from before it. Turn it off in Settings if you prefer.
+- Automatic KeyStore safeguards: a known-good snapshot of the keystore is kept automatically at boot (deduplicated, keep the last few), so a mistake made outside VDBackup, such as switching the KeyMint backend, can be undone by restoring the one from before it. It can be turned off with the `keystore_safeguard` setting in the module's config file.
 
 ## v1.26
 

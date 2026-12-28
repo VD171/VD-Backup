@@ -34,8 +34,7 @@ gdzie znajdują się poszczególne rzeczy oraz jakich kilku konwencji się trzym
 
 ## Projekt w skrócie
 
-VDBackup to **moduł WebUI dla KernelSU/APatch/Magisk**: skrypty powłoki + WebUI w czystym JS
-+ statyczne pliki binarne per ABI. Funkcje podstawowe nie wymagają żadnej aplikacji. Zobacz
+VDBackup to **moduł WebUI dla KernelSU/APatch/Magisk**: skrypty powłoki + WebUI w czystym JS + statyczne pliki binarne per ABI. Funkcje podstawowe nie wymagają żadnej aplikacji. Zobacz
 [ARCHITECTURE.md](ARCHITECTURE.md) i [docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 
 To otwarty, natywnie rootowy **następca Swift Backup, Neo-Backup i
@@ -63,9 +62,12 @@ Asystenci i agenci AI są tu pełnoprawnymi współtwórcami, a nie dodatkiem na
 ## Konfiguracja dla deweloperów
 
 - Potrzebujesz zrootowanego urządzenia/emulatora (KernelSU, APatch lub Magisk) do testów.
-- Zbuduj flashowalny zip: `cd module && zip -r9 ../VD-Backup-dev.zip .`, a potem go sflashuj.
-- WebUI to `module/webroot/` (otwórz je z menedżera roota). Backend to
-  `module/helper.sh` (dispatcher) i `module/worker.sh` (odłączony silnik).
+- Zbuduj flashowalny zip: uruchom raz `.github/scripts/build_bin.sh` (narzędzia natywne) i
+  `dex/build.sh` (pomocnik frameworka), potem `cd module && zip -r9 ../VD-Backup-dev.zip .` i go
+  sflashuj.
+- WebUI to `module/webroot/` (otwórz je z menedżera roota). Backend to `module/scripts/helper.sh`
+  (dispatcher) i `module/scripts/worker.sh` (odłączony silnik), ze wspólnym kodem w
+  `module/scripts/common.sh`.
 - Natywne pliki binarne znajdują się w `module/bin/<abi>/` i są tworzone przez CI
   (`.github/scripts/build_bin.sh`), zwykle nie przebudowujesz ich ręcznie.
 
@@ -75,8 +77,8 @@ Asystenci i agenci AI są tu pełnoprawnymi współtwórcami, a nie dodatkiem na
   nagłówka banera projektu (skopiuj go z dowolnego istniejącego pliku). Bez wyjątków.
 - **Kod i komentarze po angielsku.** Komentarze trzymaj minimalne i tylko tam, gdzie potrzeba.
 - **Bez em-dash ani en-dash**, zawsze używaj zwykłego łącznika `-`.
-- WebUI to **vanilla JS** (jeden `scripts.js`), bez frameworków. Rozmawiaj z rootem tylko przez
-  opakowanie `helper(verb, args)` i escapuj każdą interpolowaną wartość.
+- WebUI to **vanilla JS** (logika aplikacji to `scripts.js`), bez frameworków. Rozmawiaj z rootem
+  tylko przez opakowanie `helper(verb, args)` i escapuj każdą interpolowaną wartość.
 - **Nigdy nie osłabiaj** prawdziwej funkcji (np. zachowania SELinux/uid/gid/trybów).
 - Akcje mutujące (restore, delete) muszą prosić o potwierdzenie i zapisywać log audytu.
 

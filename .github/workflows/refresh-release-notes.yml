@@ -23,8 +23,8 @@
 #
 #  Regenerate the lean body for an ALREADY published release and apply it as
 #  github-actions[bot], WITHOUT rebuilding. A local `gh release edit` uses a
-#  human PAT and re-attributes the release, breaking auditability
-#  (github_release_sempre_bot_author); from CI the bot stays the author.
+#  human PAT and re-attributes the release, breaking auditability.
+#  From CI the bot stays the author.
 #  Rebuilding instead would churn the non-reproducible dex/APK bytes and
 #  desync the live VDLU feed, so this only rewrites the notes.
 #

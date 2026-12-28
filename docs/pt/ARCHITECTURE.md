@@ -38,7 +38,7 @@ prompt de permissão nem app companheiro para os recursos centrais.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,25 +60,27 @@ prompt de permissão nem app companheiro para os recursos centrais.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Pontos principais
 
 - **Já root.** O processo do módulo é root, então o motor é shell puro. ~85% do
   trabalho é shell puro (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
-- **Execução destacada.** Backup/restauração rodam via `setsid nohup`, como processo root
+- **Execução desacoplada.** Backup/restauração rodam via `setsid nohup`, como processo root
   independente. Fechar a WebUI não os interrompe, a UI se reata lendo
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Toda operação termina com um resultado ali, inclusive uma cancelada ou
+  encerrada à força.
 - **Helper de framework (~15%).** Permissões granulares, AppOps, SSAID, StorageStats,
   ícones e Wi-Fi privilegiado precisam do framework Android. Uma pequena execução `dex` via
   `app_process` (sem app instalado) cuida disso, com fallback em shell.
 - **Portabilidade.** Só formatos padrão, os backups abrem num PC sem este módulo.
-- **O estado** vive em `/data/adb/vdbackup/` (config, jobs, destinos, credenciais
-  cifradas, logs, staging). **Os backups** são gravados em armazenamento visível ao usuário e com
-  credenciais cifradas em `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, por usuário),
-  não em `/data/adb` (que é cifrado pelo device e legível antes do primeiro desbloqueio).
+- **O estado** vive em `/data/adb/vdbackup/` (config, jobs, destinos, logs, staging).
+  **As credenciais** e chaves vivem em `/data/misc_ce/0/vdbackup/`, com criptografia por credencial e
+  bloqueadas até o primeiro desbloqueio. **Os backups** são gravados em armazenamento visível ao
+  usuário e com criptografia por credencial em `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, por
+  usuário), não em `/data/adb` (que é criptografado pelo device e legível antes do primeiro desbloqueio).
 
 ## Garantia de compatibilidade
 
@@ -99,12 +101,12 @@ absoluta:
   cada campo defensivamente (campos opcionais ausentes caem num padrão) e instala
   APKs e extrai archives pelo nome e extensão do arquivo, não assumindo um formato fixo de
   manifest.
-- **Metadados selados quando cifrado.** Quando os dados são cifrados, o manifesto completo é
-  cifrado com a senha em `manifest.full.age`, então um backup não vaza nenhum metadado
+- **Metadados selados quando criptografado.** Quando os dados são criptografados, o manifesto completo é
+  criptografado com a frase secreta em `manifest.full.age`, então um backup não vaza nenhum metadado
   (permissões, rótulo do app, tamanhos, a lista de arquivos) para quem tiver apenas os arquivos,
   o `manifest.json` permanece como um pequeno marcador não sensível, para que todo caminho de
-  "aqui vive um backup" continue funcionando. Um pequeno stub de listagem é guardado duas vezes
-  - cifrado com uma chave do dispositivo (a WebUI lista rápido sem a senha) e com a senha (um
+  "aqui vive um backup" continue funcionando. Um pequeno stub de listagem é guardado duas vezes,
+  criptografado com uma chave do dispositivo (a WebUI lista rápido sem a frase secreta) e com a frase secreta (um
   backup movido para outro dispositivo continua listável lá). O diretório mantém o seu nome
   `<package>/<timestamp>`, então o pacote é a única coisa que o caminho ainda revela, e todo o
   resto fica selado.

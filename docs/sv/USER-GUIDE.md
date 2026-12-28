@@ -43,10 +43,10 @@ ställe, med inget att "tillåta".
 - [4. Rundturen i WebUI](#4-rundturen-i-webui)
 - [5. Göra en säkerhetskopia](#5-göra-en-säkerhetskopia)
   - [5.1 Välja vad som ska säkerhetskopieras](#51-välja-vad-som-ska-säkerhetskopieras)
-  - [5.2 Backup-lägen: Full, Snapshot, Mirror, Differentiell](#52-backup-lägen-full-snapshot-mirror-differentiell)
+  - [5.2 Backup-lägen: Fullständig, Ögonblicksbild, Spegel, Differentiell](#52-backup-lägen-fullständig-ögonblicksbild-spegel-differentiell)
   - [5.3 Komprimering](#53-komprimering)
   - [5.4 Kryptering](#54-kryptering)
-  - [5.5 Verifiera och dry-run](#55-verifiera-och-dry-run)
+  - [5.5 Verifiera efter säkerhetskopiering och testkörning](#55-verifiera-efter-säkerhetskopiering-och-testkörning)
   - [5.6 Särskilda säkerhetskopior (meddelanden, samtalslogg, Wi-Fi, Bluetooth, kalender, bakgrundsbild, DNS, systeminställningar)](#56-särskilda-säkerhetskopior-meddelanden-samtalslogg-wi-fi-bluetooth-kalender-bakgrundsbild-dns-systeminställningar)
   - [5.7 Fristående säkerhetskopior av mappar och filer](#57-fristående-säkerhetskopior-av-mappar-och-filer)
   - [5.8 Systemfiler (/data/adb)](#58-systemfiler-dataadb)
@@ -80,7 +80,7 @@ root-hanterares WebUI**, och modulen är redan root. Det finns ingen följeslaga
 installera för kärnfunktionerna, ingen "bevilja su"-fråga att godkänna, och inget att slå
 på. Du öppnar WebUI, väljer vad som ska säkerhetskopieras, och kör det.
 
-Allt VDBackup producerar använder **standardformat** (tar, gzip, zstd, age, zip,
+Allt VDBackup producerar använder **standardformat** (tar, gzip, zstd, lz4, age,
 restic), så dina säkerhetskopior är aldrig inlåsta i modulen och är aldrig bundna till din
 specifika enhet. Se [avsnitt 11](#11-portabilitet-öppna-säkerhetskopior-på-en-pc).
 
@@ -96,23 +96,24 @@ specifika enhet. Se [avsnitt 11](#11-portabilitet-öppna-säkerhetskopior-på-en
 
 - **En rootad Android-enhet** hanterad av **KernelSU**, **APatch** eller **Magisk**.
   VDBackup installeras som en modul från den hanteraren.
-- Tillräckligt med fritt lagringsutrymme för dina säkerhetskopior (lokala säkerhetskopior ligger under modulens tillstånds-
-  katalog, se [avsnitt 3](#3-installation-och-första-körning)).
-- Inget annat. Modulen levereras med alla binärer den behöver (tar, zstd, lz4, rclone,
-  rsync, ssh, restic), så **lokal backup och återställning fungerar helt offline**. Endast moln-
-  destinationer kommunicerar med nätverket.
+- **Android 8.0 eller senare.**
+- Tillräckligt med fritt lagringsutrymme för dina säkerhetskopior (lokala säkerhetskopior ligger i
+  `/sdcard/VDBackup`, se [avsnitt 3](#3-installation-och-första-körning)).
+- Inget annat. Modulen levereras med de binärer den behöver (tar, zstd, age, rclone, rsync, ssh,
+  restic och några till, **lite**-utgåvan hämtar rclone och restic vid första användningen), så
+  **lokal säkerhetskopiering och återställning fungerar helt offline**.
 
 Vissa finkorniga tillägg (AppOps, SSAID, några privilegierade systembitar) förlitar sig på
-Android-ramverket, modulen hanterar dessa internt, med en vanlig-skal-reserv, och de degraderar graciöst
-när de inte är tillgängliga på din enhet.
+Android-ramverket, modulen hanterar dessa internt, med vanlig shell som reserv, och de faller
+tillbaka mjukt när de inte är tillgängliga på din enhet.
 
 ## 3. Installation och första körning
 
-1. Ladda ner den senaste `VD-Backup-vX.Y.zip`-releasen.
+1. Ladda ner den senaste releasens zip-fil (`VD-Backup-<ver>-<edition>.zip`, se nedan vilken).
 2. I din KernelSU / APatch / Magisk-hanterare, flasha modul-zip:en som vilken annan
    modul som helst.
-3. Den är användbar omedelbart, **ingen omstart behövs**. (En omstart är endast någonsin relevant
-   vid återställning av SSAID, se [avsnitt 10](#10-ssaid-enhetens-android_id).)
+3. Den är användbar omedelbart, **ingen omstart behövs**. (Bara vissa återställningar kräver en,
+   till exempel SSAID, särskilda data och KeyStore-valvet, och varje avsnitt säger till.)
 4. Öppna modulens **WebUI** från hanteraren. Det är hela gränssnittet.
 
 **Vilken utgåva du laddar ner.** Varje release levereras som flera flashbara zip-utgåvor, så att du
@@ -123,11 +124,11 @@ bara laddar ner det du behöver. Välj en:
   `restic` (deduplicerade ögonblicksbilder). Helt offline, ingenting laddas någonsin ner.
   Fungerar på vilken enhet som helst. Största nedladdningen.
 - **`VD-Backup-<ver>-universal-lite.zip`**: varje arkitektur, men **utan** de två största
-  binärfilerna (`rclone` och `restic`). Minsta nedladdningen, gör fortfarande lokala,
-  SSH/SFTP- och rsync-säkerhetskopior utan nedladdning, med portabel `age`-kryptering. Första
+  binärfilerna (`rclone` och `restic`). Minsta nedladdningen, gör fortfarande lokala
+  säkerhetskopior och en lokal **Spegel** utan nedladdning, med portabel `age`-kryptering. Första
   gången du använder en molndestination (`rclone`) eller ögonblicksbildsläge (`restic`) erbjuder
   WebUI:t sig att ladda ner det lilla arkitekturspecifika tillägget en gång (verifierat med
-  SHA-256) och cachar det, därefter fungerar även de funktionerna.
+  SHA-256) och cachar det. Därefter fungerar även de funktionerna.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (en av `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), en
   enda arkitektur med varje binärfil inbäddad (samma funktioner som `universal-full` men endast
   för din enhets arkitektur, alltså mindre än `universal-full`).
@@ -143,13 +144,16 @@ modulen endast din enhets arkitektur oavsett vilken utgåva du flashar.
 Vid första körningen sår modulen en standardkonfiguration (endast om ingen finns ännu), så att
 dina inställningar bevaras över moduluppdateringar.
 
-**Var tillståndet bor.** VDBackups arbetsdata, din konfiguration, schemalagda jobb,
-sparade destinationer, krypterade inloggningsuppgifter, loggar och granskningsspår, och staging-område -
-bor under:
+**Var tillståndet bor.** VDBackups arbetsdata (din konfiguration, schemalagda jobb, sparade
+destinationer, loggar och granskningsspår, och staging-område) bor under:
 
 ```
 /data/adb/vdbackup/
 ```
+
+Lösenord, lösenfraser, molninloggningar och enhetsnyckeln hålls åtskilda, i
+`/data/misc_ce/0/vdbackup`, som förblir låst tills du låser upp enheten för första gången efter en
+omstart.
 
 **Var säkerhetskopiorna bor.** Själva säkerhetskopiorna skrivs till användarsynlig, inloggnings-
 krypterad lagring (så de är endast läsbara efter att du låst upp enheten, och de
@@ -166,31 +170,49 @@ Håll detta i åtanke av två skäl: säkerhetskopior tar upp utrymme under `/sd
 
 WebUI är organiserat i några flikar:
 
-- **Home**: en startöversikt som visar antal för dina säkerhetskopior (appar, säkerhetskopior, mappar och schemalagda jobb) och en lagringsstapel för hur mycket plats dina säkerhetskopior använder jämfört med ledigt, med statusmärken, kopiera hashar och sökvägar till urklipp, och en **Sök efter uppdateringar**-åtgärd.
-- **Appar**: listan över installerade appar (användare och system), var och en visad med sitt verkliga
-  namn, sitt paketnamn och sin ikon (ikoner laddas lat och cachas, så listan
+- **Appar**: öppnas med en översikt över dina säkerhetskopior (appar, säkerhetskopior, mappar och
+  schemalagda jobb) och en lagringsstapel för hur mycket plats de använder jämfört med ledigt.
+  Nedanför finns listan över installerade appar (användare och system), var och en visad med sitt
+  verkliga namn, sitt paketnamn och sin ikon (ikoner laddas vid behov och cachas, så listan
   förblir responsiv). Knappen på en rad säkerhetskopierar appen, ett tryck på raden öppnar den
-  appens backup-historik, där du kan återställa valfri tidigare säkerhetskopia. Du kan filtrera listan efter **säkerhetskopieringsstatus**, inte säkerhetskopierad, säkerhetskopierad, eller uppdaterad sedan sin senaste säkerhetskopia, och varje rad bär ett litet märke för sin status, så att apparna som fortfarande behöver en säkerhetskopia, eller en ny efter en uppdatering, är lätta att hitta.
+  appens säkerhetskopiehistorik, där du kan återställa valfri tidigare säkerhetskopia. Du kan
+  filtrera listan efter **säkerhetskopieringsstatus**, inte säkerhetskopierad, säkerhetskopierad,
+  eller uppdaterad sedan sin senaste säkerhetskopia, och varje rad bär ett litet märke för sin
+  status, så att apparna som fortfarande behöver en säkerhetskopia, eller en ny efter en
+  uppdatering, är lätta att hitta. **Välj** säkerhetskopierar flera appar på en gång.
 - **Säkerhetskopior**: de säkerhetskopior du redan har, var och en visar appnamnet på en rad och
-  paketet på nästa. Tryck på en säkerhetskopia för att se dess fullständiga detaljer (version, datum, storlek,
-  inkluderade objekt, behörighetsantal, och enheten den kom från). Det är också här du
-  återställer, kör en återställningstest, tar bort en säkerhetskopia, eller importerar säkerhetskopior från Neo-Backup eller
-  Android-DataBackup.
+  paketet på nästa. Tryck på en säkerhetskopia för att se dess fullständiga detaljer (version,
+  datum, storlek, inkluderade objekt, behörighetsantal, och enheten den kom från). Det är också
+  här du återställer, kör ett återställningstest, tar bort en säkerhetskopia, eller importerar
+  säkerhetskopior från Neo-Backup eller Android-DataBackup. Du kan också ge en säkerhetskopia ett
+  namn och taggar och söka på dem, och välja **Fäst** på en så att keep-N-kvarhållningen aldrig
+  tar bort den.
 - **Mål**: hantera vart säkerhetskopior går: lokal lagring plus eventuella fjärr-
   destinationer du lägger till (se [avsnitt 7](#7-destinationer-lokal-och-fjärr)). Du kan
   testa en destination här innan du förlitar dig på den.
-- **Inställningar**: en växling för ljust/mörkt tema, en accentfärgsväljare (förinställningar, en egen
-  färg eller återställning), en språkväljare (gränssnittet renderas från höger till vänster för
-  arabiska och persiska), ett skjutreglage för gränssnittsskala som du drar för att
-  skala om hela gränssnittet (sidhuvud, innehåll och nedre navigering tillsammans) från 85 % till 120 % (100 % är standard), för skärmar med olika
-  pixeltäthet, standardvärden för nya
-  jobb (standardkomprimering, verify på/av, standardkryptering), nätverkspolicyn för
-  molnöverföringar (se [avsnitt 7](#7-destinationer-lokal-och-fjärr)), automatisk säkerhetskopiering och listan över
-  uteslutna appar, alternativet för installationskälla, krypterings-
-  nyckeln, och schemaläggning. Av/på-inställningar använder växlingsbrytare i Android-stil.
-- **Om**: version, länkar, de relaterade VD-modulerna (See also), granskningsmanifestet för de medföljande binärfilerna, och en **Sök efter uppdateringar**-åtgärd som rapporterar om en nyare version har publicerats (med dess versionsanteckningar). Du installerar alla uppdateringar via din root-hanterare, på samma sätt som du flashade modulen.
+- **Inställningar**: en temaväljare (System, Mörkt eller Ljust), en accentfärgsväljare
+  (förinställningar, en egen färg eller återställning), en språkväljare (gränssnittet renderas
+  från höger till vänster för arabiska och persiska), ett skjutreglage för gränssnittsskala som du
+  drar för att skala om hela gränssnittet (sidhuvud, innehåll och nedre navigering tillsammans)
+  från 85 % till 120 % (100 % är standard), för skärmar med olika pixeltäthet, standardvärden för
+  nya jobb (standardkomprimering, verifiering på/av, standardkryptering), nätverkspolicyn för
+  molnöverföringar (se [avsnitt 7](#7-destinationer-lokal-och-fjärr)), automatisk
+  säkerhetskopiering och listan över uteslutna appar, alternativet för installationskälla, en
+  standardlösenfras, förval, skadekontrollen av säkerhetskopior, exporten av inställningar och en
+  återställning till början. Av/på-inställningar använder växlingsbrytare i Android-stil.
+- **Schema**: dina schemalagda jobb, formuläret för att lägga till ett, och aktivitetsloggen (se
+  [avsnitt 8](#8-schemaläggning-och-kvarhållning)).
+- **Uppdateringar**: modulens egen uppdaterare och dess alternativ, plus **Sök efter
+  uppdateringar**, som rapporterar om en nyare version har publicerats. Uppdateraren laddar bara
+  ner de filer som ändrats och tillämpar dem utan flashning. Den körs av sig själv vid start och
+  när WebUI öppnas, och du kan stänga av båda här. Att flasha en nyare zip i din root-hanterare
+  fungerar också.
+- **Om**: version, länkar, de relaterade VD-modulerna (See also) och granskningsmanifestet för de
+  medföljande binärfilerna.
 
-Appen söker också själv efter en nyare version varje gång du öppnar den (högst en gång i timmen) och visar uppdateringsbannern bara när en finns, tyst när uppdaterad eller offline.
+Appen söker också själv efter en nyare version varje gång du öppnar den (högst en gång i timmen)
+och visar uppdateringsbannern på fliken **Uppdateringar** bara när det finns en, den är tyst när
+du är uppdaterad eller offline.
 
 Bekräftelser och meddelanden använder dialoger i appen (inte de gamla systempopuperna), och en
 återställning eller import ber dig bekräfta att den skriver över den aktuella appdatan innan
@@ -211,11 +233,22 @@ Det grundläggande flödet: öppna **Appar**, välj en app, välj vad som ska in
 ställ in komprimering och (valfritt) kryptering, kör sedan. Förloppet visas live och en
 notis talar om när det är klart.
 
-Medan en säkerhetskopiering eller återställning pågår har dess förloppskort en **Avbryt**-knapp. Att avbryta en säkerhetskopiering stoppar den och tar bort eventuell delvis kopia som den hade påbörjat, så att inget halvskrivet lämnas kvar. Att avbryta en återställning stoppar den också, men appen kan lämnas delvis återställd, så VDBackup varnar dig först, kör återställningen igen för att slutföra.
+Medan en säkerhetskopiering eller återställning pågår har dess förloppskort en **Avbryt**-knapp.
+Att avbryta en säkerhetskopiering stoppar den och tar bort eventuell delvis kopia som den hade
+påbörjat, så att inget halvskrivet lämnas kvar. Att avbryta en återställning stoppar den också,
+men appen kan lämnas delvis återställd, så VDBackup varnar dig först, kör återställningen igen för
+att slutföra. I båda fallen rapporteras operationen sedan som avbruten och lämnas aldrig hängande.
 
 I säkerhetskopieringsdialogen kan du även välja **mål** för denna kopia, lokal lagring eller valfritt tillagt moln-/fjärrmål, utan att först ändra standardmålet i Inställningar.
 
 VDBackup kör två automatiska skyddsåtgärder under en säkerhetskopiering, båda på som standard i Inställningar. **"Pausa för att svalna när enheten blir varm"** låter ett långt jobb andas och väntar på att enheten ska svalna om den verkligen är het, så att en stor säkerhetskopiering aldrig överhettar telefonen, bara takten ändras, aldrig troheten. **"Kontrollera ledigt utrymme före en batch-säkerhetskopiering"** uppskattar vad en säkerhetskopiering av flera appar behöver och stoppar vid starten, i stället för halvvägs, om lagringen inte skulle rymma den.
+
+Några fler reglage i Inställningar finjusterar hur säkerhetskopieringar körs. **"Inkludera
+appcacher i säkerhetskopior"** är av som standard, eftersom cacher byggs upp igen av appen och
+bara gör säkerhetskopian större. **"Tidsgräns per app i en batch (sekunder)"** hoppar över en app
+som tar för lång tid så att resten av batchen fortsätter (1800 som standard, 0 stänger av den).
+**"Öppna appar igen efter en säkerhetskopiering"** startar appen igen efter en enskild
+säkerhetskopiering om den kördes innan.
 
 ### 5.1 Välja vad som ska säkerhetskopieras
 
@@ -237,7 +270,11 @@ stora OBB/media-objekten.
 VDBackup bevarar också de saker som gör en återställning trogen: SELinux-kontexter,
 uid/gid-ägande, fillägen, utökade attribut (xattr) och förmågor.
 
-### 5.2 Backup-lägen: Full, Snapshot, Mirror, Differentiell
+Vissa ROM:ar låter dig blockera nätverket för en enskild app. **Inkludera nätverkspolicy per app**
+i Inställningar säkerhetskopierar det valet och tillämpar det igen vid återställning. Det är
+valfritt och av som standard, precis som SSAID.
+
+### 5.2 Backup-lägen: Fullständig, Ögonblicksbild, Spegel, Differentiell
 
 VDBackup erbjuder fyra lägen. WebUI förväljer **Fullständig**, vilket är det rätta valet
 för de flesta.
@@ -256,14 +293,14 @@ för de flesta.
   för: en snabb, alltid-aktuell kopia, till exempel till en moln-fjärrplats. Observera att APK:n
   fortfarande lagras komprimerad även i en mirror, aldrig rå.
 - **Differentiell**: endast det som ändrats sedan den senaste **Fullständiga** lokala säkerhetskopian,
-  skriven som en vanlig `tar` som öppnas på en PC utan restic. En återställning lägger först ner
+  skriven som en inkrementell `tar` i standardformat, komprimerad som en Fullständig, som öppnas på en PC utan restic. En återställning lägger först ner
   bas-Fullständiga och tillämpar sedan den differentiella ovanpå. Bäst för: en snabb, liten påfyllning
   mellan Fullständiga säkerhetskopior. Tillgänglig för lokala, okrypterade säkerhetskopior (den behöver
   bas-Fullständiga och dess ändringsindex närvarande).
 
 ### 5.3 Komprimering
 
-Du kan välja komprimering för en Full-säkerhetskopia:
+Du kan välja komprimering för en Fullständig säkerhetskopia:
 
 - **ingen**: ingen komprimering (snabbast, störst).
 - **lz4**: mycket snabb, lätt komprimering.
@@ -291,9 +328,14 @@ nyckel, och en säkerhetskopia som flyttats till en annan enhet förblir listbar
 dess lösenfras. Bara appens paketnamn förblir synligt i mappnamnet, så säkerhetskopiorna förblir
 portabla och lätta att hantera.
 
-För att använda kryptering, generera krypteringsnyckeln en gång (Settings), aktivera sedan
-kryptering för ditt jobb och ställ in en lösenfras. Lösenfrasen är det som skyddar
-säkerhetskopian, så välj en stark, det finns ingen hårdvarunyckel och ingen återställnings-bakdörr.
+För att använda kryptering, slå på **Kryptera data** i Inställningar och ange en lösenfras när du
+säkerhetskopierar. Om du hellre slipper skriva den varje gång kan du spara en
+**Standardlösenfras** i Inställningar, och en app kan ha en egen lösenfras i stället (**Objekt och
+taggar per app**). Om kryptering är på och ingen lösenfras finns tillgänglig stoppas
+säkerhetskopieringen med ett fel. Den skrivs aldrig okrypterad. Lösenfrasen är det som skyddar
+säkerhetskopian, så välj en stark, det finns ingen hårdvarunyckel och ingen
+återställnings-bakdörr.
+Du skriver den två gånger när du skapar en säkerhetskopia, så att ett skrivfel inte låser dig ute.
 
 **APK-regeln (viktigt):**
 
@@ -303,32 +345,36 @@ säkerhetskopian, så välj en stark, det finns ingen hårdvarunyckel och ingen 
   kryptering krypterar **inte** APK:n. Om du specifikt vill ha APK:n krypterad
   också, aktivera APK-krypteringsväxlingen uttryckligen.
 
-### 5.5 Verifiera och dry-run
+### 5.5 Verifiera efter säkerhetskopiering och testkörning
 
 Två säkerhetsalternativ hjälper dig att lita på en säkerhetskopia innan du förlitar dig på den:
 
-- **Verify**: efter skrivning hashar VDBackup om varje arkiv och kontrollerar det mot
-  manifestet. Detta är **på som standard för Full**-säkerhetskopior. Om en fil inte matchar
+- **Verifiera efter säkerhetskopiering**: efter skrivning hashar VDBackup om varje dataarkiv och kontrollerar det mot
+  manifestet. Detta är **på som standard för Fullständiga** säkerhetskopior. Om en fil inte matchar
   misslyckas jobbet med ett tydligt fel i stället för att lämna dig med en tyst korrupt
   säkerhetskopia.
-- **Dry-run**: planerar jobbet och rapporterar de storlekar det skulle producera **utan att skriva
+- **Testkörning (endast uppskattning)**: planerar jobbet och rapporterar de storlekar det skulle producera **utan att skriva
   något**. Använd det för att uppskatta utrymme eller för att kontrollera ditt objekturval innan du kör
   det riktiga.
 
-När en säkerhetskopia går till en **moln**-destination lägger VDBackup till två ytterligare
+När en Fullständig säkerhetskopia går till en **rclone**-fjärr lägger VDBackup till två ytterligare
 skyddsåtgärder. Det kör ett avslutande **checksum-verified**-steg som kontrollerar den uppladdade
 kopian mot originalet på fjärren igen, och låter jobbet misslyckas (i stället för att lämna en
-korrupt kopia i molnet) om de inte matchar. Och före en Full-uppladdning kontrollerar det fjärrens
-**lediga utrymme** och stoppar tidigt med ett tydligt **"not enough space"**-fel om säkerhetskopian
-inte skulle få plats, i stället för att fylla fjärren och misslyckas halvvägs. (Utrymmeskontrollen
-gäller Full-uppladdningar, Mirror är en delta-synk och är undantaget.)
+korrupt kopia i molnet) om de inte matchar. Och före en Fullständig uppladdning kontrollerar det fjärrens
+**lediga utrymme** och stoppar tidigt med ett tydligt **"not enough space"**-fel om
+säkerhetskopian inte skulle få plats, i stället för att fylla fjärren och misslyckas halvvägs.
+(En kontroll hoppas över när fjärren inte rapporterar sitt lediga utrymme eller inte delar någon
+typ av kontrollsumma. Själva säkerhetskopieringen körs ändå.)
 
 ### 5.6 Särskilda säkerhetskopior (meddelanden, samtalslogg, Wi-Fi, Bluetooth, kalender, bakgrundsbild, DNS, systeminställningar)
 
-Under applistorna på fliken **Säkerhetskopior** täcker **Särskilda säkerhetskopior** systemomfattande
-data som inte är knutna till en enskild app. Välj kategorierna och säkerhetskopiera dem, de
-arkiveras med samma bevarande av SELinux/xattr och valfria kryptering som app-säkerhetskopior.
-Kategorierna är:
+Under applistorna på fliken **Säkerhetskopior** täcker **Särskilda säkerhetskopior**
+systemomfattande data som inte är knutna till en enskild app. Välj kategorierna och
+säkerhetskopiera dem, de arkiveras med samma bevarande av SELinux/xattr och valfria kryptering som
+app-säkerhetskopior. Väljaren **Mål** där avgör var de skrivs och vilka som listan visar: intern
+lagring, eller en lokal mapp som du lagt till i Mål, till exempel en på ett SD-kort. Kortet måste
+sitta i, och molndestinationer är inte tillgängliga för särskilda säkerhetskopior. Kategorierna
+är:
 
 | Kategori | Vad det är |
 |----------|-----------|
@@ -342,7 +388,7 @@ Kategorierna är:
 | **DNS** | Ditt privata DNS-läge och din server. |
 | **Systeminställningar** | En fullständig dump av enhetens system-, global- och secure-inställningar. |
 
-För meddelanden, samtalslogg och kontakter skrivs även en **portabel kopia** (öppningsbar JSON),
+För meddelanden, samtalslogg, kontakter och kalender skrivs även en **portabel kopia** (öppningsbar JSON),
 så att du har en kopia mellan enheter som du kan läsa på en PC utan modulen.
 
 **Systeminställningar är opt-in och skriver över dina enhetsinställningar vid återställning.**
@@ -361,13 +407,14 @@ samma säkerhetskopia två gånger skapar aldrig dubbletter, och DNS och systemi
 
 Ibland vill du säkerhetskopiera en vanlig mapp eller fil som inte är en app, en kameramapp, en
 dokumentkatalog, en enskild databas. VDBackup kan säkerhetskopiera **valfri absolut sökväg** på
-delad lagring eller under `/data`, med samma portabla format som en app-säkerhetskopia: ett
-`tar.zst`-arkiv plus en `manifest.json`, SHA-256-förseglad, med en RECOVERY-notis när du krypterar
-den. Dessa sökvägs-säkerhetskopior hålls separat, under en `.paths`-mapp i din backup-katalog.
+delad lagring, på ett SD-kort eller USB-minne, eller under `/data`, med samma portabla format som
+en app-säkerhetskopia: ett `tar.zst`-arkiv plus en `manifest.json`, SHA-256-förseglad, med en
+RECOVERY-notis när du krypterar den. Dessa sökvägs-säkerhetskopior hålls separat, under en
+`.paths`-mapp i din säkerhetskopiekatalog.
 
 - **Välj en sökväg och säkerhetskopiera den.** Källan måste vara en absolut sökväg under en av de
-  tillåtna platserna (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`). Sökvägar som försöker
-  ta sig ut med `..` avvisas.
+  tillåtna platserna (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, eller ett monterat
+  SD-kort eller USB-minne). Sökvägar som försöker ta sig ut med `..` avvisas.
 - **Återställning skriver tillbaka till den ursprungliga platsen**, så, som vilken återställning som
   helst, är den destruktiv och ber dig **bekräfta** innan den skriver över något.
 - Liksom app-säkerhetskopior körs sökvägs-säkerhetskopior och -återställningar **frikopplat** med
@@ -393,6 +440,7 @@ du kan ta med din root-uppsättning genom en rensning eller ett ROM-byte.
   tar VDBackup en rollback-ögonblicksbild av exakt de sökvägar den kommer att röra, bevarad utanför
   `/data/adb`, så att återställningen kan ångras, och om den ögonblicksbilden inte kan tas stoppar
   återställningen istället för att skriva över oåterkalleligt.
+  Om säkerhetskopian är krypterad krypteras återställningsbilden med samma lösenfras.
 
 ### 5.9 Appens hemligheter bundna till enheten (KeyStore)
 
@@ -406,36 +454,46 @@ Nyckeln är förlorad för gott i två fall: om appen **installeras om**, eller 
 
 Avsnitt 5.9 förklarar varför KeyStore-bundna inloggningar inte överlever en vanlig återställning: nyckeln som låser upp dem finns i enhetens KeyMint-backend, inte i appen. På en **mjukvaru**-KeyMint-backend (en root-modul som TEESimulator, OhMyKeymint eller TrickyStore) ligger det nyckelmaterialet på disk, så VDBackup kan ta en ögonblicksbild av det och lägga tillbaka det. Det är **KeyStore-valvet**, under det avancerade avsnittet med /data/adb.
 
-- **Säkerhetskopiera valvet.** Det tar en ögonblicksbild av enhetens keystore (`/data/misc/keystore`) tillsammans med det aktiva backendens egna krypto. Eftersom detta är rått nyckelmaterial är valvet **alltid krypterat** med en lösenfras du väljer. Panelen visar den **aktiva backenden** så att du vet vad valvet beror på.
-- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under. Om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så den live databasen skrivs aldrig över under den), och nuvarande keystore **tas en ögonblicksbild av först** så att återställningen kan ångras.
-- **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter datum. Stäng av detta i Inställningar om du föredrar det. Det är lätt (deduplicerat, behåll-senaste-N).
+- **Säkerhetskopiera valvet.** Det tar en ögonblicksbild av enhetens keystore (`/data/misc/keystore`) tillsammans med den aktiva backendens egen krypto. Eftersom detta är rått nyckelmaterial är valvet **alltid krypterat** med en lösenfras du väljer. Panelen visar den **aktiva backenden** så att du vet vad valvet beror på.
+- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under. Om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så att databasen aldrig skrivs över medan den används), och **en ögonblicksbild av nuvarande keystore tas först** så att återställningen kan ångras.
+- **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia
+  behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt
+  vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta
+  KeyMint-backend, loggar ut dina appar, återställ skyddskopian från **före** misstaget, efter
+  datum. Det är lätt (deduplicerat, behåll-senaste-N). För att stänga av det, sätt
+  `keystore_safeguard` till `false` i `/data/adb/vdbackup/config.json`.
 
 Detta är samma säkerhetsdoktrin som VDBackup redan tillämpar på de andra känsliga systemfiler den redigerar: en byte-exakt säkerhetskopia av `settings_ssaid.xml` och av `packages.xml` skrivs **före** varje ändring, och behålls, så att dessa redigeringar också är reversibla.
 
 ### 5.11 Kontrollera lagrade säkerhetskopior för korruption (integritetssvepning)
 
-En säkerhetskopia hjälper bara om den fortfarande är intakt när du behöver den. Inställningar har en
-**integritetssvepning**-knapp som kontrollerar varje lokal säkerhetskopia på nytt mot de kontrollsummor
-VDBackup registrerade när var och en skrevs, så att tyst korruption av en lagrad säkerhetskopia, bit-röta
-eller en disk som fylldes mitt i en kopiering, fångas nu i stället för i det ögonblick då du försöker
-återställa. En säkerhetskopia i klartext **omhashas** helt arkiv för arkiv, en krypterad säkerhetskopia
-kan inte hashas utan sin lösenfras, så den kontrolleras för en komplett uppsättning närvarande,
-icke-tomma arkiv och sin förseglade `manifest.full.age`. Svepningen körs i bakgrunden och avslutas
-alltid, den rapporterar hur många säkerhetskopior som kontrollerades, hur många som godkändes, och
-listar alla som misslyckades med filen som inte matchade, så att du kan radera och göra om en dålig.
+En säkerhetskopia hjälper bara om den fortfarande är intakt när du behöver den. **Kontrollera
+säkerhetskopior för skada** i Inställningar kontrollerar dina lagrade säkerhetskopior på nytt mot
+de kontrollsummor VDBackup registrerade när var och en skrevs, så att tyst korruption, bitröta
+eller en disk som fylldes mitt i en kopiering, fångas nu i stället för i det ögonblick då du
+försöker återställa. Den täcker app-, särskilda, mapp-, /data/adb- och KeyStore-valv-säkerhetskopior,
+i intern lagring och på dina lokala destinationer. Speglar ingår inte.
+
+En säkerhetskopia i klartext får varje dataarkiv **omhashat** och varje APK testad för skador. En
+krypterad säkerhetskopia kan inte hashas utan sin lösenfras, så den kontrolleras för tomma filer,
+och för saknade dataarkiv om den gjordes på den här enheten. Svepningen körs i bakgrunden och
+avslutas alltid, den rapporterar hur många säkerhetskopior som kontrollerades, hur många som
+godkändes, och listar alla som misslyckades med filen som inte matchade, så att du kan radera och
+göra om en dålig.
 
 ### 5.12 Importera särskilda data till en annan enhet
 
-En särskild säkerhetskopia (avsnitt 5.6) skriver portabla följefiler `sms`, `calls` och `calendar` som
-du kan ta med till en annan telefon. **Import** slår samman de följefilerna med den nya enhetens
-levande meddelanden, samtalslogg och kalender via Android-providrarna, så att du flyttar dina sms,
-samtalshistorik och händelser mellan enheter. Importen är **additiv**: den lägger till rader snarare
-än att ersätta dem, så att köra den mot data du redan har kan skapa dubbletter, WebUI säger det innan
-du börjar. En rad vars text innehåller en radbrytning kan inte importeras på detta sätt, den hoppas
-över och räknas, tappas aldrig i tysthet, och resultatet talar om för dig hur många av varje kategori
-som kom in och hur många som hoppades över. **Kontakter och RCS stöds inte** av importen mellan enheter
-(kontakter behöver länkade raw-contact- och data-rader, RCS har inget import-API), och rapporteras som
-inte stödda.
+En särskild säkerhetskopia (avsnitt 5.6) skriver portabla följefiler `sms`, `calls` och `calendar`
+som du kan ta med till en annan telefon, till exempel på ett SD-kort. **Importera (slå samman)**
+lägger till de följefilerna i den nya enhetens aktuella meddelanden, samtalslogg och kalender via
+Android-providrarna, så att du flyttar dina sms, din samtalshistorik och dina händelser mellan
+enheter. Importen är **additiv**: den lägger till rader snarare än att ersätta dem, så att köra
+den mot data du redan har kan skapa dubbletter, WebUI säger det innan du börjar. En rad vars text
+innehåller en radbrytning kan inte importeras på detta sätt, och inte heller en som Android vägrar
+ta emot. Båda hoppas över och räknas, tappas aldrig i tysthet, och resultatet talar om för dig hur
+många av varje kategori som kom in och hur många som hoppades över. **Kontakter och RCS stöds
+inte** av importen mellan enheter (kontakter behöver länkade raw-contact- och data-rader, RCS har
+inget import-API), och rapporteras som inte stödda.
 
 ## 6. Återställa en säkerhetskopia
 
@@ -458,14 +516,14 @@ Användbara återställningsalternativ:
   intakt och återställningsbar innan du skriver över något. Om testet misslyckas får du ett
   tydligt fel och din installerade app lämnas orörd.
 - **Partiell återställning**: återställ endast några av objekten som säkerhetskopierades. Till
-  exempel, återställ bara appdatan utan att återinstallera APK:n, eller återställ
-  sparfilerna utan den stora OBB/media. Välj de objekt du vill ha på återställnings-
-  skärmen.
-- För **Snapshot**- och **Mirror**-säkerhetskopior hämtar återställningen från det versionerade
+  exempel, återställ bara appdatan utan att återinstallera APK:n, eller återställ sparfilerna utan
+  den stora OBB/media. Välj de objekt du vill ha på återställningsskärmen, minst ett måste vara
+  ikryssat. Detta fungerar även för en **Spegel**.
+- För **Ögonblicksbild**- och **Spegel**-säkerhetskopior hämtar återställningen från det versionerade
   arkivet respektive den speglade kopian.
 - **Installationskälla**: som standard anger en återställd app **Play Store** som sin
   installationskälla (i stället för att se sidladdad ut), vilket är vad de flesta appar och
-  app-kontroller förväntar sig. Du kan stänga av detta globalt i Settings eller per återställning,
+  app-kontroller förväntar sig. Du kan stänga av detta globalt i Inställningar eller per återställning,
   och när det är av behålls den ursprungliga installationskällan. En avancerad växling som är tillval,
   **"förfalska den initierande källan"**, går längre och får även appens initierande paket och
   paketkälla att se Play-installerade ut, den redigerar systemets paketdatabas (säkerhetskopieras
@@ -475,24 +533,27 @@ Användbara återställningsalternativ:
   den säkerhetskopierade APK:n (och dess splits) under `/system`, så att systemet känner igen den som en
   riktig systemapp vid **nästa omstart**, och dess data tillämpas då. En omstart behövs, och en krypterad
   säkerhetskopias data återställs för hand efter den omstarten. Som med vilken app som helst som monteras
-  som system, överväg att dölja den med HMA-OSS och dess monteringssökväg med SUSFS.
+  som system, överväg att dölja den med **HMA-OSS** och dess monteringssökväg med **SUSFS**.
 
-**Batchåterställning.** Fliken **Säkerhetskopior** har ett **Välj**-läge, på samma sätt som Apps-fliken har
-det för batchsäkerhetskopiering. Slå på **Välj**, kryssa för de säkerhetskopior du vill ha med deras
-kryssrutor och återställ dem alla på en gång. En enda alternativdialog täcker hela urvalet -
-bekräftelsen av överskrivning, återställningstestet och valet av installationskälla gäller för varje
-säkerhetskopia du valt, och de återställs efter varandra.
+**Batchåterställning.** Fliken **Säkerhetskopior** har ett **Välj**-läge, på samma sätt som fliken
+Appar har det för batchsäkerhetskopiering. Slå på **Välj**, kryssa för de säkerhetskopior du vill
+ha med deras kryssrutor och återställ dem alla på en gång. **Avinstallerade** kryssar för
+säkerhetskopiorna av appar som inte längre finns på enheten. En enda alternativdialog täcker hela
+urvalet: bekräftelsen av överskrivning, återställningstestet och valet av installationskälla
+gäller för varje säkerhetskopia du valt, och de återställs efter varandra. Om några misslyckas
+namnger resultatet dem.
+Varje app återställs en gång, från dess nyaste valda säkerhetskopia.
 
-**Radera en säkerhetskopia.** Öppna en säkerhetskopias detaljer (eller en apps historik) och använd
-**Ta bort**, du ombeds bekräfta, och raderingen skrivs till aktivitetsloggen. Du kan också sätta ett
-tak för hur många säkerhetskopior som ska behållas per app (kvarhållning) så att gamla gallras
-automatiskt.
+**Radera en säkerhetskopia.** Öppna en säkerhetskopias detaljer (eller en apps historik) och
+använd **Ta bort**. Du ombeds bekräfta, och raderingen skrivs till aktivitetsloggen. Du kan också
+sätta ett tak för hur många säkerhetskopior som ska behållas per app (kvarhållning) så att gamla i
+intern lagring gallras automatiskt.
 
 **Montera en installerad app som en systemapp.** Från en apps säkerhetskopiehistorik förbereder
-**Mount as system** appens APK i en VDBackup-overlay-undermodul så att root-hanteraren serverar den
+**Montera som system** appens APK i en VDBackup-overlay-undermodul så att root-hanteraren serverar den
 från `/system/app` (eller `/system/priv-app`), den riktiga `/system`-partitionen rörs aldrig. En privilegierad app får också sin privapp-permissions-tillåtlista skriven automatiskt, så att dess privilegierade behörigheter beviljas på ROM:ar som kräver dem. Med
 **NoMount** på KernelSU tillämpas det live, annars tillämpas det efter en omstart. Detta beror aldrig
-på att NoMount är installerat. Listan **Mounted system apps** på fliken Säkerhetskopior visar varje app
+på att NoMount är installerat. Listan **Monterade systemappar** på fliken Säkerhetskopior visar varje app
 som monterats på detta sätt, låter dig avmontera en, och kontrollerar om var och en faktiskt är dold i
 **HMA-OSS**. Efter en montering föreslår VDBackup att du döljer appen med **HMA-OSS** och dess
 monteringssökväg med **SUSFS**, så att en systemapp du lagt till inte avslöjar root.
@@ -507,29 +568,32 @@ källan är den naturliga uppföljningen till att montera en app som en systemap
 
 ## 7. Destinationer: lokal och fjärr
 
-Som standard skrivs säkerhetskopior till **lokal** lagring under modulens tillstånds-
-katalog. Du kan också lägga till fjärrdestinationer i **Mål**-fliken. För en lokal
-destination öppnar **Bläddra** en mappväljare så att du kan välja en undermapp i stället för
-att skriva in sökvägen. Väljaren visar en genväg till varje lagringsvolym, så att du kan
-säkerhetskopiera till intern lagring eller till ett flyttbart **SD-kort eller USB-minne**,
-destinationer som inte skulle förbli krypterade i vila (systemsökvägar som `/data/adb`)
-avvisas. För en **fjärr**-destination (ett moln eller en rclone-fjärr) är det valfria **path**-fältet en undermapp på fjärren där säkerhetskopiorna ska förvaras, till exempel `Backups/Phone`, i stället för dess rot. Lämna det tomt för att använda roten. Varje app får ändå sin egen mapp inuti.
+Som standard skrivs säkerhetskopior till **lokal** lagring, i `/sdcard/VDBackup`. Du kan också
+lägga till fjärrdestinationer på fliken **Mål**. För en lokal destination öppnar **Bläddra** en
+mappväljare så att du kan välja en undermapp i stället för att skriva in sökvägen. Väljaren visar
+en genväg till varje lagringsvolym, så att du kan säkerhetskopiera till intern lagring eller till
+ett flyttbart **SD-kort eller USB-minne**. Kortet är inte krypterat, så VDBackup påminner dig om
+att slå på kryptering av säkerhetskopior för det. Systemsökvägar som `/data/adb`, som är läsbara
+före den första upplåsningen, avvisas. För en **fjärr**-destination (ett moln eller en
+rclone-fjärr) är det valfria fältet **sökväg / undermapp** en undermapp på fjärren där säkerhetskopiorna ska
+förvaras, till exempel `Backups/Phone`, i stället för dess rot. Lämna det tomt för att använda
+roten. Varje app får ändå sin egen mapp inuti.
 
 Fjärrtransport hanteras av de medföljande verktygen:
 
 - **rclone**: navet för ett enormt urval av fjärrplatser: **SFTP, SMB, WebDAV, FTP, S3,
   Google Drive** och 70+ fler tjänster.
-- **rsync** och **ssh/scp/sftp**-sviten, för deltasynk och vanliga SSH-mål.
-- **restic**: krypterade, av-duplicerade **Snapshot**-arkiv (lokala eller fjärr).
-- **Telegram**: ditt eget Telegram-konto som obegränsad extern lagring. Välj målet **Telegram**, logga in en gång (telefon -> kod -> tvåfaktorslösenord om du har ett), och kopior laddas upp till en privat kanal. **Återställ från Telegram** på fliken Backups hämtar en kopia tillbaka till den här enheten, där den återställs som vilken lokal som helst. Att återställa på **samma enhet** är det tillförlitliga fallet (sessionen stannar på den enheten).
+- **rsync**: håller en **Spegel** synkroniserad på lokal lagring.
+- **restic**: krypterade, av-duplicerade **Ögonblicksbild**-arkiv (lokala eller fjärr).
+- **Telegram**: ditt eget Telegram-konto som obegränsad extern lagring. Välj målet **Telegram**, logga in en gång (telefon -> kod -> tvåfaktorslösenord om du har ett), och kopior laddas upp till en privat kanal. **Återställ från Telegram** på fliken Säkerhetskopior hämtar en kopia tillbaka till den här enheten, där den återställs som vilken lokal som helst. Att återställa på **samma enhet** är det tillförlitliga fallet (sessionen stannar på den enheten).
 
-**Skapa en moln-fjärrplats (ingen SSH behövs).** I Destinations-fliken, välj
-**rclone**-destinationstypen och använd **Add cloud remote**. Du kan ansluta **vilken
+**Skapa en moln-fjärrplats (ingen SSH behövs).** På fliken Mål, välj
+**rclone**-destinationstypen och använd **Lägg till molnfjärr**. Du kan ansluta **vilken
 rclone-backend som helst**: rullgardinsmenyn erbjuder de populära (**Google Drive, Dropbox,
 OneDrive, Box, pCloud, Mega, Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) plus ett **Anpassad (avancerat)**-alternativ där du skriver in vilken annan backend-typ som helst och dess
 `key=value`-parametrar. Fyll i fälten (host/user/password, eller S3-nycklarna, till exempel) och
 spara. För leverantörer som loggar in dig med en webbläsare (Google Drive, Dropbox, OneDrive, Box,
-pCloud), använd knappen **Authorize in browser**: den loggar in dig via telefonens egen
+pCloud), använd knappen **Auktorisera i webbläsaren**: den loggar in dig via telefonens egen
 webbläsare och fångar token automatiskt, så **ingen PC behövs** (att klistra in ett token för
 hand fungerar fortfarande som reservlösning). Fjärrplatsen visas sedan i destinationens
 fjärrplatslista. Lösenord lagras dolda, aldrig i klartext. Du kan lista och ta bort dina
@@ -537,19 +601,29 @@ fjärrplatser från samma ställe.
 
 Två regler håller fjärranvändning säker:
 
-- **Inloggningsuppgifter lagras krypterade** i vila i modulens tillståndskatalog, aldrig
-  i klartext.
-- **Validera innan du använder.** Använd destinationstestet i Destinations-fliken för att
+- **Inloggningsuppgifter stannar på krypterad lagring.** De ligger i filer som bara root kommer åt
+  under `/data/misc_ce/0/vdbackup`, som Android håller låst fram till den första upplåsningen
+  efter en omstart. En inloggning som skrivs in i adressen till ett restic-förråd är undantaget:
+  den sparas med destinationen under `/data/adb/vdbackup`.
+- **Validera innan du använder.** Använd destinationstestet på fliken Mål för att
   bekräfta att en destination fungerar innan du riktar en riktig säkerhetskopia mot den.
 
-**Nätverkspolicy (Wi-Fi vs mobildata).** I Settings låter "Cloud transfers over" dig
-begränsa vilken anslutning molnöverföringar får använda: **Wi-Fi och mobildata** (
-standarden), **Endast Wi-Fi** eller **Endast mobildata**. När du begränsar det kontrollerar varje moln-
-överföring, manuell eller schemalagd, uppladdning eller återställning, den aktiva anslutningen först
-och vägrar köra på fel, så att en Wi-Fi-only-policy aldrig spenderar mobildata.
-Lokala säkerhetskopior påverkas aldrig.
+**Nätverkspolicy (Wi-Fi vs mobildata).** I Inställningar låter "Molnöverföringar via" dig begränsa
+vilken anslutning molnöverföringar får använda: **Wi-Fi och mobildata** (standard), **Endast
+Wi-Fi**, **Endast mobildata**, eller **Av (inget nätverk)**, som stoppar alla molnöverföringar.
+När du begränsar det kontrollerar varje molnöverföring, manuell eller schemalagd, uppladdning
+eller återställning, den aktiva anslutningen först och vägrar köra på fel, så att en policy för
+enbart Wi-Fi aldrig förbrukar mobildata. Lokala säkerhetskopior påverkas aldrig.
 
-**Behåll en lokal kopia, eller kör enbart fjärr.** När en säkerhetskopia går till en fjärr som VDBackup själv kan lista och hämta tillbaka (Telegram eller en rclone-fjärr) är den **enbart fjärr som standard**: säkerhetskopian laddas upp och inget behålls på denna enhet, vilket sparar utrymme och lämnar inget lokalt spår. Slå på **"Behåll en lokal kopia när en säkerhetskopia går till ett mål"** i Settings för att även behålla kopian på enheten för en omedelbar lokal återställning. Hur som helst kan du få tillbaka en fjärrsäkerhetskopia med **Återställ från molnfjärr** på fliken Backups, som listar dina fjärrsäkerhetskopior och hämtar den du väljer.
+**Behåll en lokal kopia, eller kör enbart fjärr.** När en säkerhetskopia går till en fjärr som
+VDBackup själv kan lista och hämta tillbaka (Telegram eller en rclone-fjärr) är den **enbart fjärr
+som standard**: säkerhetskopian laddas upp och inget behålls på denna enhet, vilket sparar utrymme
+och lämnar inget lokalt spår. En säkerhetskopia som skickas till en annan lokal mapp, till exempel
+ett SD-kort, behålls på samma sätt bara där. Google Drive via följeslagaren behåller dessutom
+alltid en lokal kopia. Slå på **"Behåll en lokal kopia när en säkerhetskopia går till ett mål"** i
+Inställningar för att även behålla kopian på enheten för en omedelbar lokal återställning. Hur som
+helst kan du få tillbaka en fjärrsäkerhetskopia med **Återställ från molnfjärr** på fliken
+Säkerhetskopior, som listar dina fjärrsäkerhetskopior och hämtar den du väljer.
 
 **Google Drive.** Du har två sätt att nå Google Drive:
 
@@ -558,20 +632,35 @@ Lokala säkerhetskopior påverkas aldrig.
    `rclone authorize "drive"` en gång, logga in på ditt Google-konto i webbläsaren, och
    klistra in token den skriver ut i Drive-fjärrplatsens token-fält.
 2. **Via den valfria följeslagaren**: en liten, opt-in följeslagarapp som hanterar
-   Google-inloggningen och Drive-uppladdningen. Den installeras **endast när du uttryckligen väljer
-   Google Drive-följeslagardestinationen**, aldrig som standard, och den tas bort när
-   du inaktiverar den. Den engångs Google-samtyckesskärmen är det enda steget som händer
-   utanför WebUI. När följeslagaren är installerad påminner VDBackup dig om att
-   **alltid dölja den med [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** så att dess närvaro inte avslöjar root eller
-   en upplåst bootloader, och den erbjuder att lägga till den i [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)-listan åt dig. VDBackup påminner dig också, när du har lokala säkerhetskopior, om att dölja säkerhetskopiemappen (/sdcard/VDBackup) med SUSFS av samma skäl.
+   Google-inloggningen och Drive-uppladdningen. Den installeras **endast när du uttryckligen
+   väljer Google Drive-följeslagardestinationen**, aldrig som standard, och du kan avinstallera
+   den som vilken annan app som helst när du inte längre använder den. Googles samtyckesskärm, som
+   visas en enda gång, är det enda steget som händer utanför WebUI. När följeslagaren är
+   installerad påminner VDBackup dig om att **alltid dölja den med
+   [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** så att dess närvaro inte avslöjar root eller
+   en upplåst bootloader, och den erbjuder att lägga till den i
+   [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)-listan åt dig. VDBackup påminner dig också, när
+   du har lokala säkerhetskopior, om att dölja säkerhetskopiemappen (/sdcard/VDBackup) med SUSFS
+   av samma skäl.
 
 ### 7.1 Säkerhetskopiera dina inställningar
 
 Din egen VDBackup-konfiguration, destinationerna, schemana, förinställningarna och sparade inloggningsuppgifter, kan skrivas till en enda fil och tas med till en annan enhet eller återställas efter en ren installation. Under **Inställningar**, i **Säkerhetskopia av inställningar**:
 
-- **Exportera inställningar** skriver en krypterad fil till `VDBackup/.export`. Den ber alltid om en lösenordsfras, eftersom filen innehåller dina fjärrlösenord.
-- **Importera inställningar** läser tillbaka en sådan fil och slår samman den med den här enheten, utan att ta bort något som redan finns.
-- **Radera sparade inloggningsuppgifter** tar bort de sparade fjärrlösenorden och enhetens krypteringsnyckel i ett steg, dina destinationer, scheman och säkerhetskopior blir kvar.
+- **Exportera inställningar** skriver en krypterad fil till `VDBackup/.export`, eller till den
+  lokala destination du väljer där, till exempel ett SD-kort. Den ber alltid om en lösenfras,
+  eftersom filen innehåller dina fjärrlösenord.
+- **Importera inställningar** läser tillbaka en sådan fil och slår samman den med den här enheten.
+  Poster med samma namn ersätts av de importerade, allt annat blir kvar.
+- **Radera sparade inloggningsuppgifter** tar bort varje sparad inloggning i ett steg:
+  fjärrlösenord, standardlösenfraser, molnfjärrarna, Telegram-sessionen och enhetens
+  krypteringsnyckel. Dina destinationer, scheman och säkerhetskopior blir kvar.
+
+Telegram-inloggningen ingår inte i filen, så logga in igen på den nya enheten.
+
+**Återställ / börja om**, också i Inställningar, raderar modulens egna inställningar, dess lokala
+säkerhetskopior, eller båda, beroende på vad du kryssar i. Det kan inte ångras. Att återställa
+inställningarna tar också bort de molninloggningar som sparats på den här enheten. Det som lagras i molnet rörs aldrig.
 
 ## 8. Schemaläggning och kvarhållning
 
@@ -581,12 +670,12 @@ schemaläggaren definierar du ett jobb med:
 - ett **mål**: en enda app, en uppsättning appar, eller **alla appar** (minus listan över uteslutna
   appar), och objekten/läget att använda,
 - **användarna att säkerhetskopiera**: på en enhet med fler än en användare, välj specifika användare eller **Alla användare** (som även täcker en användare som läggs till senare, till exempel en arbetsprofil), och jobbet kör då en säkerhetskopia per användare,
-- en **åtgärd**: **Säkerhetskopiera** (standard) eller **Återställ senaste**, som återställer varje målapps
-  senaste säkerhetskopia,
+- en **åtgärd**: **Säkerhetskopiera** (standard) eller **Återställ senaste**, som återställer
+  varje målapps senaste säkerhetskopia i intern lagring,
 - en destination,
 - ett **cron-liknande schema**: varje timme, dagligen eller veckovis, vid en tid du väljer (HH:MM),
-- en **kvarhållnings**-inställning: **behåll N** senaste säkerhetskopior för det jobbet, äldre
-  rensas automatiskt,
+- en **kvarhållnings**-inställning: **behåll N** senaste säkerhetskopior av varje app, äldre
+  gallras automatiskt (endast intern lagring, se nedan),
 - valfria **körvillkor**: endast på **Wi-Fi**, endast under **laddning**, endast vid eller över en
   **lägsta batterinivå**, och endast på valda **veckodagar**.
 
@@ -595,25 +684,31 @@ förfallet körs det, registrerar sin senaste körtid så att det inte avfyras t
 kvarhållning för att rensa gamla säkerhetskopior. Eftersom allt körs som root i bakgrunden
 behöver schemalagda säkerhetskopior inte att WebUI är öppet.
 
-**Körvillkor (grindar).** Ett schemalagt jobb kan bära villkor som måste vara uppfyllda för att det
-ska köras: endast Wi-Fi, endast laddning, en lägsta batterinivå och specifika veckodagar. När ett
-jobb är förfallet men ett villkor inte är uppfyllt **hoppas det över och försöks igen vid nästa
-kontroll**: dess schema flyttas inte fram, så det körs så snart villkoret är uppfyllt. En inbyggd
-termisk säkerhetskontroll hoppar också över ett schemalagt jobb medan enheten är för varm. Varje
-sådan överhoppning registreras i aktivitetsloggen.
+**Vad kvarhållningen omfattar.** Keep-N arbetar med säkerhetskopiorna i `/sdcard/VDBackup`.
+Säkerhetskopior som bara finns på ett SD-kort, en molnfjärr eller Telegram gallras inte, så ta
+själv bort gamla där från WebUI. Fästa säkerhetskopior behålls alltid, och det gör även en
+Fullständig säkerhetskopia som en Differentiell fortfarande behöver. Säkerhetskopior du startar för hand
+gallras bara om du slår på **Tillämpa "Behåll senaste N" även på manuella säkerhetskopior**.
+
+**Körvillkor (grindar).** Ett schemalagt jobb kan bära villkor som måste vara uppfyllda för att
+det ska köras: endast Wi-Fi, endast laddning, en lägsta batterinivå och specifika veckodagar. När
+ett jobb är förfallet men ett villkor inte är uppfyllt **hoppas det över och försöks igen vid
+nästa kontroll**. Dess schema flyttas inte fram, så det körs så snart villkoret är uppfyllt. En
+inbyggd termisk säkerhetskontroll hoppar också över ett schemalagt jobb medan enheten är för varm.
+Varje sådan överhoppning registreras i aktivitetsloggen.
 
 **Schemalagd återställning skriver över vid varje körning.** Ett **Återställ senaste**-jobb återställer
 varje målapps senaste säkerhetskopia på nytt varje gång det avfyras, och återställning är destruktiv:
 vid varje körning **skriver den över appens nuvarande data** med den senaste säkerhetskopian. Detta är
 avsiktligt och ett tillval, välj det bara när du vill hålla målen vid deras senaste säkerhetskopia.
 
-**Auto-säkerhetskopiering vid installation/uppdatering.** I Settings kan du slå på **automatisk
+**Auto-säkerhetskopiering vid installation/uppdatering.** I Inställningar kan du slå på **automatisk
 säkerhetskopiering**: samma bakgrundshjärtslag märker appar som nyligen installerats eller
 uppdaterats och säkerhetskopierar dem åt dig (med keep-N-kvarhållning). Den första körningen
 registrerar bara vad som är installerat, så att slå på det säkerhetskopierar aldrig hela din enhet på
 en gång.
 
-**Uteslutna appar (blocklist).** Även i Settings kan du utesluta appar som du aldrig vill
+**Uteslutna appar (blocklist).** Även i Inställningar kan du utesluta appar som du aldrig vill
 säkerhetskopiera automatiskt eller enligt schema, du kan lägga till flera samtidigt (flerval), och
 uteslutna appar hoppas över av båda.
 
@@ -621,9 +716,14 @@ uteslutna appar hoppas över av båda.
 
 **Säkerhetskopieposter per app.** Även i Inställningar kan du välja exakt vilka poster varje app säkerhetskopierar i bulk-, automatiska och schemalagda säkerhetskopior, till exempel bara APK, eller APK + OBB. En enskild manuell säkerhetskopia låter dig fortfarande välja då, med appens uppsättning som utgångspunkt. Appar du inte ställer in här säkerhetskopierar allt.
 
-**App-taggar.** Tryck på en app i Inställningar (Objekt och taggar per app) för att ge den fria etiketter, till exempel games eller work. Dina etiketter visas då som chips du växlar med ett tryck ovanför applistan: tryck på en eller flera för att visa apparna som bär någon av dem, och säkerhetskopiera hela gruppen på en gång. Du kan också nå det från fliken Appar: tryck på en app och sedan på Objekt och taggar.
+**App-taggar.** Tryck på en app i Inställningar (Objekt och taggar per app) för att ge den fria
+etiketter, till exempel spel eller jobb. Dina etiketter visas då som chips du växlar med ett tryck
+ovanför applistan: tryck på en eller flera för att visa apparna som bär någon av dem, och
+säkerhetskopiera hela gruppen på en gång. Du kan också nå etiketterna från fliken Appar: tryck på
+en app och sedan på Objekt och taggar. På samma ställe finns en **Anteckning** i fritext för
+appen.
 
-**Aktivitetslogg.** Fliken Schedule har en knapp **Visa aktivitetslogg** som öppnar en helskärm (direkt)
+**Aktivitetslogg.** Fliken Schema har en knapp **Visa aktivitetslogg** som öppnar en helskärm (direkt)
 och visar den lokala revisionsloggen, säkerhetskopior, återställningar, raderingar, schemalagda och
 automatiska körningar, och gallringar, nyast först. En åtgärd **Exportera logg** sparar en loggfil (under
 säkerhetskopieringsmappen) som du kan bifoga en feedback- eller felrapport.
@@ -650,8 +750,8 @@ rör, så det hanteras med extra omsorg:
 
 - **Det är VALFRITT och AV som standard.** VDBackup kommer **aldrig** att fånga eller återställa
   SSAID om du inte slår på det uttryckligen för det jobbet. WebUI visar en tydligt
-  markerad, framhävd "Optional"-notis överallt där SSAID visas (backup, restore och
-  import), och det förblir av tills du väljer in.
+  markerad, framhävd "Optional"-notis överallt där SSAID visas (backup och
+  restore), och det förblir av tills du väljer in.
 - **Det tillämpas endast efter en omstart vid återställning.** Android-inställningsleverantören cachar
   dessa värden, så en återställd SSAID träder i kraft först efter att du startar om enheten.
 - **Det tidigare värdet säkerhetskopieras alltid först.** Innan någon SSAID skrivs över
@@ -669,18 +769,24 @@ Dina säkerhetskopior är **inte inlåsta i den här modulen** och är **aldrig 
 Allt använder standardformat, så du kan öppna en säkerhetskopia på Windows, macOS eller Linux
 utan VDBackup installerat.
 
-En Full-backup-mapp innehåller en `manifest.json` (sanningskällan som beskriver varje
+En Fullständig säkerhetskopias mapp innehåller en `manifest.json` (sanningskällan som beskriver varje
 fil, appversionen och den ursprungliga ägaren/kontexten), APK:erna som `*.apk.zst`, och
-dataarkiven som `<item>.tar.zst` (eller `.tar.gz` / `.tar.lz4`), valfritt med ett
-avslutande `.age` när krypterat.
+dataarkiven som `<item>.tar.zst` (eller `.tar.gz`, `.tar.lz4`, eller vanlig `.tar` utan
+komprimering), valfritt med ett avslutande `.age` när krypterat.
 
 För att öppna en på en PC, i korthet:
 
-- **Dekryptera** (endast om filen slutar på `.age`) med standard-`age`-verktyget och din
-  lösenfras eller nyckelfil.
-- **Dekomprimera och extrahera**: `.tar.zst` med `zstd` sedan `tar`, `.tar.gz` med `tar`
-  direkt, `.tar.lz4` via `zstd --format=lz4`. En APK är bara en zstd-komprimerad APK,
+- **Dekryptera** (endast om filen slutar på `.age`) med standardverktyget `age` och din lösenfras.
+- **Dekomprimera och extrahera**: `.tar.zst` med `zstd` sedan `tar`, `.tar.gz` med `tar` direkt,
+  `.tar.lz4` med `lz4`-verktyget (`lz4 -d`) sedan `tar`. En APK är bara en zstd-komprimerad APK,
   så att dekomprimera `base.apk.zst` ger dig en normal installerbar `base.apk`.
+- **Differentiella** säkerhetskopior behöver den Fullständiga de gjordes från, som anges i `base`
+  i `manifest.json`. Packa upp den Fullständiga först och den differentiella ovanpå, båda med GNU
+  tar och `--listed-incremental=/dev/null`. Utan det alternativet kommer filer som raderats sedan
+  den Fullständiga tillbaka.
+- **Telegram**-säkerhetskopior laddas ner som en enda `<package>__<date>_<version>.vdb.tar`. Packa
+  upp den med `tar` så har du den vanliga säkerhetskopiemappen.
+- **Ögonblicksbild**-förråd öppnas med standardverktyget `restic` och förrådets lösenord.
 
 Varje krypterad säkerhetskopia levereras med en **RECOVERY**-notis som innehåller de exakta
 klistra-in-kommandona för Windows, macOS och Linux. Se
@@ -722,16 +828,25 @@ körande operation och visar aktuellt förlopp.
 - `ERR_UNSAFE_ARCHIVE`, ett arkiv avvisades för att det försökte skriva utanför sin målkatalog
   (absoluta sökvägar eller `..`). Detta skyddar dig från en manipulerad säkerhetskopia, ingenting
   skrevs.
-- `ERR_QUOTA`, en moln-fjärr hade inte tillräckligt med ledigt utrymme för en Full-uppladdning,
+- `ERR_QUOTA`, en moln-fjärr hade inte tillräckligt med ledigt utrymme för en Fullständig uppladdning,
   säkerhetskopian stoppades innan något laddades upp.
+- `ERR_CRYPTO_PASS`, kryptering är på men ingen lösenfras angavs eller finns sparad, eller så är
+  den angivna fel.
+- `ERR_DEST_AUTH`, destinationen svarade inte. För ett SD-kort eller USB-minne, kontrollera att
+  det sitter i.
+- `ERR_CANCELLED`, du avbröt operationen.
+- `ERR_WORKER_DIED`, operationen stoppades innan den hann bli klar, ofta för att enheten fick ont
+  om minne. Kör den igen.
 
-**Min fjärrdestination misslyckas.** Använd destinations-**testet** i Destinations-fliken
+**Min fjärrdestination misslyckas.** Använd destinations-**testet** på fliken Mål
 för att validera inloggningsuppgifter och anslutning. Kom ihåg att endast molndestinationer behöver
 nätverket, lokal backup/restore är helt offline.
 
-**Ringer något av detta hem eller laddar ner vid körtid?** Nej. Alla binärer är medföljande
-i modulen vid build-tid, inget hämtas till enheten vid körtid. Endast moln-
-destinationer (rclone/restic/ssh) kommunicerar med nätverket, och endast när du använder dem.
+**Ringer något av detta hem eller laddar ner vid körtid?** Det rapporterar inget om dig eller dina
+säkerhetskopior till någon. Bortsett från molndestinationerna du själv lägger upp använder det
+nätverket till två saker. Det söker efter moduluppdateringar och installerar dem, och den
+automatiska installationen kan stängas av på fliken **Uppdateringar**. Endast på **lite**-utgåvan
+laddar det ner `rclone` och `restic` en gång, efter att du godkänt det.
 
 **Kommer min säkerhetskopia att återställas på en annan telefon?** Ja, säkerhetskopior är portabla och inte
 bundna till enhetshårdvara. (SSAID är det enda enhetsspecifika undantaget, och det är opt-in

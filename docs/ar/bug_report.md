@@ -44,7 +44,7 @@ labels: bug
 - إصدار أندرويد:
 - الجذر (KernelSU / APatch / Magisk) + الإصدار:
 - إصدار VDBackup:
-- وضع النسخ الاحتياطي (Full / Snapshot / Mirror) والوجهة:
+- وضع النسخ الاحتياطي (Full / Snapshot / Mirror / Differential) والوجهة:
 
 **السجلات**
 إن أمكن، أرفق الأسطر ذات الصلة من `/data/adb/vdbackup/logs/`.

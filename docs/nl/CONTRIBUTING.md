@@ -40,7 +40,7 @@ WebUI + statische binaries per ABI. Geen app vereist voor de kernfuncties. Zie
 
 Het is de open, root-native **opvolger van Swift Backup, Neo-Backup en
 Android-DataBackup**: de vereniging van hun functies onder AGPLv3, met import van
-bestaande Neo-Backup- en Android-DataBackup-backups zodat mensen kunnen migreren.
+bestaande Neo-Backup- en Android-DataBackup-back-ups zodat mensen kunnen migreren.
 
 ## AI-bijdragers welkom
 
@@ -63,9 +63,12 @@ AI-assistenten en -agenten zijn hier eersteklas bijdragers, geen bijzaak.
 ## Dev-opzet
 
 - Je hebt een geroot apparaat/emulator nodig (KernelSU, APatch of Magisk) om te testen.
-- Bouw de flashbare zip: `cd module && zip -r9 ../VD-Backup-dev.zip .` en flash hem dan.
+- Bouw de flashbare zip: voer één keer `.github/scripts/build_bin.sh` (native tools) en
+  `dex/build.sh` (framework-helper) uit, daarna `cd module && zip -r9 ../VD-Backup-dev.zip .`, en
+  flash hem.
 - De WebUI is `module/webroot/` (open hem vanuit de rootmanager). De backend is
-  `module/helper.sh` (dispatcher) en `module/worker.sh` (losgekoppelde engine).
+  `module/scripts/helper.sh` (dispatcher) en `module/scripts/worker.sh` (losgekoppelde engine), met
+  gedeelde code in `module/scripts/common.sh`.
 - Native binaries staan in `module/bin/<abi>/` en worden geproduceerd door CI
   (`.github/scripts/build_bin.sh`), je bouwt ze normaal gesproken niet met de hand opnieuw.
 
@@ -75,8 +78,8 @@ AI-assistenten en -agenten zijn hier eersteklas bijdragers, geen bijzaak.
   project-bannerheader (kopieer hem van een bestaand bestand). Geen uitzonderingen.
 - **Code en commentaar in het Engels.** Houd commentaar minimaal en alleen waar nodig.
 - **Geen em-dash of en-dash**, gebruik altijd een gewone koppelstreep `-`.
-- WebUI is **vanilla JS** (één `scripts.js`), geen frameworks. Praat alleen met root via
-  de `helper(verb, args)`-wrapper, en escape elke geïnterpoleerde waarde.
+- WebUI is **vanilla JS** (de app-logica staat in `scripts.js`), geen frameworks. Praat alleen met
+  root via de `helper(verb, args)`-wrapper, en escape elke geïnterpoleerde waarde.
 - **Verzwak nooit** een echte functie (bijv. behoud van SELinux/uid/gid/modes).
 - Muterende acties (restore, delete) moeten om bevestiging vragen en een auditlog schrijven.
 

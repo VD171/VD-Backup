@@ -91,10 +91,15 @@ en_src() {   # print the English source path for a doc base (empty if none)
   done
   return 0
 }
+# a docs/ subdir that is NOT a language: media galleries and tooling-source dirs. The "_" prefix is
+# reserved for non-language doc subdirs (e.g. _tree-comments) so they never become a bogus wiki language.
+_nonlang() { case "$1" in _*|screenshots|assets|images) return 0 ;; *) return 1 ;; esac; }
+
 # full doc-name set = what a reference language dir carries (plus any docs/*.md EN-only)
 DOCS=""
 for _d in "$SRC"/*/; do
   [ -d "$_d" ] || continue
+  _nonlang "$(basename "$_d")" && continue   # else the reference would be a dir with no docs and the EN pages vanish
   for _f in "$_d"*.md; do
     [ -f "$_f" ] || continue
     _b="$(basename "$_f" .md)"; case " $DOCS " in *" $_b "*) ;; *) DOCS="$DOCS $_b" ;; esac
@@ -119,6 +124,7 @@ done
 for d in "$SRC"/*/; do
   [ -d "$d" ] || continue
   lang="$(basename "$d")"
+  _nonlang "$lang" && continue
   for f in "$d"*.md; do
     [ -f "$f" ] || continue
     cp "$f" "$WIKI/${lang}-$(basename "$f")"
@@ -334,6 +340,7 @@ fi
       for d in "$SRC"/*/; do
         [ -d "$d" ] || continue
         lang="$(basename "$d")"
+        _nonlang "$lang" && continue
         echo "### ${lang}"
         echo
         for f in "$d"*.md; do
@@ -350,6 +357,7 @@ fi
       for d in "$SRC"/*/; do
         [ -d "$d" ] || continue
         lang="$(basename "$d")"
+        _nonlang "$lang" && continue
         if [ "$WIKI_LANGUAGES_INDEX_STYLE" = endonym ]; then
           echo "## $(endonym "$lang") (${lang})"
         else
@@ -416,7 +424,7 @@ for _b in $DOCS; do
 done
 
 # Guard (recurrence): every generated page must carry EXACTLY ONE language switcher. A source
-# switcher the strip missed would double up with the fresh one (the owner's 22/12 duplicate report).
+# switcher the strip missed would double up with the fresh one.
 for _pg in "$WIKI"/*.md; do
   [ -f "$_pg" ] || continue
   case "$(basename "$_pg" .md)" in Home|_Sidebar|Languages) continue ;; esac
@@ -471,6 +479,12 @@ for fn in os.listdir(wiki):
     if DOTPATHS:
         nt = re.sub(r"\]\((\.[^):#]+)\)", _repo, nt)
     nt = re.sub(r"\]\(LICENSE\)", "](" + REPO + "/blob/" + BRANCH + "/LICENSE)", nt)
+    # A bare ](CHANGELOG.md) when CHANGELOG is NOT published as a wiki page (WIKI_EXTRA_DOCS unset): send it
+    # to the GitHub blob, mirroring LICENSE. Else it dies in the flat wiki namespace on the EN page, while
+    # the translations (which climb out via ](../../CHANGELOG.md)) were already redirected to GitHub -> the
+    # EN page diverged with a dead link. If CHANGELOG IS published, it is in `docs` and rx made it a wiki link.
+    if "CHANGELOG" not in docs:
+        nt = re.sub(r"\]\(CHANGELOG\.md\)", "](" + REPO + "/blob/" + BRANCH + "/CHANGELOG.md)", nt)
     if nt != t:
         open(p, "w", encoding="utf-8").write(nt)
 PY

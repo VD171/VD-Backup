@@ -36,15 +36,16 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
 
 ## Zásady
 
-- **Nic neprůhledného.** Každý dodávaný binární soubor a knihovna je dohledatelný k pojmenovanému, veřejnému
-   upstreamu na připnuté verzi, se zaznamenaným SHA-256. Žádný blob není přibalen bez
-  záznamu, který si můžete zkontrolovat.
+- **Nic neprůhledného.** Každý dodávaný binární soubor a každá knihovna jsou dohledatelné k
+  pojmenovanému, veřejnému upstreamu, se zaznamenanou přesnou verzí a SHA-256. Žádný blob není
+  přibalen bez záznamu, který si můžete zkontrolovat.
 - **Stahováno z upstreamu, nikdy ze zařízení.** Nativní nástroje pocházejí z oficiálního
-  repozitáře balíčků Termux (podepsané soubory `.deb` na `packages.termux.dev/apt`), nikdy
-  nejsou zkopírovány z Termuxu nainstalovaného na nějakém telefonu. Build selže hlasitě, nikdy
-  neimprovizuje.
-- **Reprodukovatelné.** Spusťte build znovu a dostanete stejné soubory, znovu stáhněte připnuté
-   zdroje a hodnoty SHA-256 budou souhlasit.
+  repozitáře balíčků Termux (podepsané soubory `.deb` na `packages.termux.dev/apt`), nikdy nejsou
+  zkopírovány z Termuxu nainstalovaného na nějakém telefonu. Pokud některý z těchto nástrojů
+  chybí, build se zastaví.
+- **Ověřitelné.** Každý build vezme aktuální balíčky z upstreamu a zaznamená přesnou verzi, adresu
+  a SHA-256, které použil. Stáhněte tyto zaznamenané zdroje znovu a hodnoty budou souhlasit, dokud
+  upstream danou verzi nabízí.
 - **Auditní stopa se dodává s modulem.** Není jen na webu, cestuje
   uvnitř nainstalovaného modulu, na vašem zařízení, takže můžete auditovat offline.
 
@@ -52,7 +53,7 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
 
 | Artefakt | Zdroj | Jak je sestaven |
 |---|---|---|
-| nativní nástroje v `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + jejich uzávěr `lib/` | Oficiální apt repozitář **Termux** (`packages.termux.dev/apt`), oficiální balíčky `.deb` | `.github/scripts/build_bin.sh` stáhne soubory `.deb` + jejich tranzitivní závislosti, rozbalí je a zkopíruje binární soubory plus pouze ty sdílené knihovny, které každý z nich potřebuje |
+| nativní nástroje v `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + jejich uzávěr `lib/` | Oficiální apt repozitář **Termux** (`packages.termux.dev/apt`), oficiální balíčky `.deb` | `.github/scripts/build_bin.sh` stáhne soubory `.deb` + jejich tranzitivní závislosti, rozbalí je a zkopíruje binární soubory plus pouze ty sdílené knihovny, které každý z nich potřebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (záložní převodník ABX) | Vydání na GitHubu **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statický ELF) | staženo z připnutého vydání skriptem `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI pro objektové úložiště Telegram) | Vydání na GitHubu **VictorGabriel7Dev/mtproto-store** (statická Go binárka, asset pro každou ABI) | staženo z nejnovějšího vydání (připnutá záloha `MTPROTO_FALLBACK`, když je API nedostupné) skriptem `build_bin.sh`, s vlastní položkou v `PROVENANCE.json` |
 | `companion.apk` (volitelný companion pro Google Drive) | **Tento repozitář**, `companion/` (Gradle/Kotlin) | sestaven ze zdroje v CI a podepsán klíčem projektu, není to předkompilovaný blob |
@@ -61,7 +62,11 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
 První tři řádky jsou předkompilované binární soubory třetích stran, poslední dva jsou sestaveny ze
 zdroje, který se nachází v tomto repozitáři a lze jej číst a znovu sestavit.
 
-> **Edice Full vs lite.** Edice lite vynechávají pouze `rclone` a `restic` (dva největší binární soubory), aby zůstaly malé, a stahují je na vyžádání (ověřené přes SHA-256) při prvním použití cloudového cíle nebo režimu snímků, `rsync` a `ssh`/`scp`/`sftp` jsou stále přítomné a každý další binární soubor uvedený výše je přítomen také. Edice Full dodávají `rclone` (poskytovatelé cloudu) a `restic` (snímky) zabudované, takže se nikdy nic nestahuje.
+> **Edice full vs lite.** Edice lite vynechávají pouze `rclone` a `restic` (dva největší binární
+> soubory), aby zůstaly malé, a stahují je na vyžádání (ověřené přes SHA-256) při prvním použití
+> cloudového cíle nebo režimu snímků, `rsync` a `ssh`/`sftp` jsou stále přítomné a každý další
+> binární soubor uvedený výše je přítomen také. Edice full dodávají `rclone` (poskytovatelé
+> cloudu) a `restic` (snímky) zabudované, takže se nikdy nic nestahuje.
 
 ## Manifest na zařízení: `PROVENANCE.json`
 
@@ -76,7 +81,7 @@ ponechá pouze ABI vašeho zařízení, takže tento soubor zůstává na zaří
 Můžete jej přečíst ve WebUI (karta **O aplikaci** na něj odkazuje) nebo přes API agenta:
 
 ```sh
-sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
+sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
 ```
 
 ## Jak ověřit (krok za krokem)
@@ -87,12 +92,13 @@ sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
    cd /data/adb/modules/vdbackup/bin/<abi>
    sha256sum tar zstd jq rclone ... lib/*
    ```
-2. **Zkontrolujte soubory proti upstreamu.** Pro každý záznam `sources[]` stáhněte připnutý
-   `.deb` z jeho URL, potvrďte, že jeho SHA-256 odpovídá `deb_sha256`, rozbalte jej a potvrďte,
-   že binární soubory/knihovny, které obsahuje, mají stejné hodnoty hash jako dodané. Soubory `.deb` v
-   repozitáři Termux jsou samy servírovány z podepsaného apt repozitáře Termuxu.
+2. **Zkontrolujte soubory proti upstreamu.** Pro každý záznam `sources[]` stáhněte zaznamenaný
+   `.deb` z jeho URL, potvrďte, že jeho SHA-256 odpovídá `deb_sha256`, rozbalte jej a potvrďte, že
+   binární soubory/knihovny, které obsahuje, mají stejné hodnoty hash jako dodané. Soubory `.deb`
+   v repozitáři Termux jsou samy servírovány z podepsaného apt repozitáře Termuxu.
 3. **Sestavte od začátku.** Spusťte si sami `.github/scripts/build_bin.sh` (potřebuje pouze
    `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) a porovnejte výstup s tím, co bylo dodáno.
+   Soubory, jejichž upstream od daného vydání přešel na novější verzi, se budou lišit.
 4. **Companion a dex.** Znovu sestavte `companion/` a `dex/` ze zdroje, podpisem
    companion je klíč projektu (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`).

@@ -34,12 +34,16 @@ Een becommentarieerde kaart van de repository, zodat je weet waar te beginnen.
 ```
 VD-Backup/
 ├── module/                         # de flashbare module (DIT is de zip-root)
-│   ├── module.prop                 # id, naam, versie (v1.0, v1.01...), versionCode, auteur
+│   ├── module.prop                 # id, naam, versie (v1.29, v1.29.1...), versionCode, auteur
 │   ├── customize.sh                # installatie: beveiligingen, configuratie aanmaken, rechten instellen
 │   ├── service.sh                  # boot-hook: wacht op het opstarten, start de scheduler
+│   ├── post-fs-data.sh             # vroege boot-hook: past een klaargezet herstel van de KeyStore-kluis toe
 │   ├── uninstall.sh                # behoudt gebruikersgegevens, verwijdert alleen de tijdelijke staat
 │   ├── sepolicy.rule               # SELinux-regels (nog geen nodig)
 │   ├── update.json                 # manifest van de in-app-updater
+│   ├── update-*.json               # hetzelfde manifest, één per editie
+│   ├── vdlu/                       # VDLiveUpdate-engine, de standaardconfiguratie en de handtekeningcontrole
+│   ├── .vd/sha256-gate.sh          # integriteitscontrole van de meegeleverde bestanden tijdens het flashen
 │   ├── scripts/                    # shell-backend (dispatcher + losgekoppelde engine)
 │   │   ├── common.sh               # gedeelde backend-SSOT, ingeladen door helper + worker
 │   │   ├── helper.sh               # WebUI-commando-dispatcher (werkwoord -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # de WebUI
-│       ├── index.html              # lay-out (tabbladen: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # lay-out (tabbladen: Apps, Back-ups, Bestemmingen, Instellingen, Planning, Updates, Over)
 │       ├── ns.js                   # WebUI-namespace-prime (laadt als eerste)
 │       ├── boot.js                 # anti-FOUC-thema-/schaal-prime in <head>
 │       ├── shell.js                # gedeelde shell: thema, interfaceschaal, accent, taallabel
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # gedeelde thematokens + 3 toestanden (licht / donker / auto) + schaal
 │       ├── fonts.css               # self-hosted @font-face voor Poppins + Roboto Mono
 │       ├── styles.css              # VDBackup-specifieke stijlen (palet + body-basis uit theme.css)
-│       ├── config.json             # WebUI-manifest (titel, icoon, strikte CSP, geen netwerk)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI-manifest (titel, icoon, strikte CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + 21 andere <code>.json
+├── companion/                      # optionele Google Drive-begeleidingsapp (Gradle/Kotlin)
+├── dex/                            # broncode van de framework-helper (Java) + buildscript
 ├── README.md + README.<code>.md    # Engels + de 21 standaardtalen
 ├── CHANGELOG.md                    # alleen Engels
 ├── CONTRIBUTING.md                 # hoe bij te dragen
 ├── CODE_OF_CONDUCT.md              # gedragscode voor bijdragers
 ├── SECURITY.md                     # beveiligingsbeleid + hoe te melden
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # vermeldingen van derden
+├── module.yaml                     # metadata voor de modulecatalogus
 ├── docs/                           # alle openbare documentatie (hieronder uitgewerkt)
 ├── tools/screenshots/              # dev-harness: rendert de WebUI -> docs/screenshots (niet meegeleverd)
 └── .github/
     ├── workflows/ci.yml            # build/controle bij elke push en PR
     ├── workflows/VD-Backup.yml     # handmatige release (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # wekelijkse controle: patchrelease wanneer een meegeleverde tool is gewijzigd
+    ├── workflows/wiki-sync.yml     # spiegelt docs/ naar de wiki
     ├── workflows/refresh-release-notes.yml  # release-notities opnieuw publiceren (bot, geen rebuild)
-    ├── scripts/version.sh          # versieverhoging (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # versies van de meegeleverde tools van de laatste build
+    ├── scripts/version.sh          # versieverhoging (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # de statische binaries per ABI bouwen
+    ├── scripts/package-variants.sh # verpakt de zes release-zips
+    ├── scripts/gen_wiki.sh         # bouwt de wikipagina's uit docs/
+    ├── scripts/provenance-check.sh # controleert het manifest van de binaries vóór een release
+    ├── scripts/*-lint.sh           # controles die de CI uitvoert (toegankelijkheid, workflows, staging)
     ├── scripts/release-notes-body.sh  # release-tekst: changelog + @Priv8_VD-banner
     ├── ISSUE_TEMPLATE/             # sjablonen voor bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -89,7 +104,7 @@ VD-Backup/
 ## Waar te beginnen
 
 - **WebUI/UX of vertalingen:** `module/webroot/` (en `lang/`).
-- **Backup/restore-logica:** `module/scripts/helper.sh` en `module/scripts/worker.sh`.
+- **Back-up/restore-logica:** `module/scripts/helper.sh` en `module/scripts/worker.sh`.
 - **Verpakking/CI:** `.github/`.
 
 ## Documentatie (docs/)
@@ -105,6 +120,7 @@ docs/                               # alle openbare documentatie
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # vertaalde commentaren van deze boom, per taal
 └── screenshots/<code>/             # gegenereerde WebUI-screenshots, per taal
 ```
 

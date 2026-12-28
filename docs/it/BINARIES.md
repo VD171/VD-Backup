@@ -38,14 +38,15 @@ nulla di opaco.
 ## Principi
 
 - **Niente di opaco.** Ogni binario e libreria inclusi sono tracciabili fino a un upstream
-   pubblico e nominato a una versione fissata, con una SHA-256 registrata. Nessun blob viene
+   pubblico e nominato, con la versione esatta e lo SHA-256 registrati. Nessun blob viene
   incluso senza una voce che puoi controllare.
 - **Prelevato dall'upstream, mai da un dispositivo.** Gli strumenti nativi provengono dal
   repository di pacchetti ufficiale di Termux (i file `.deb` firmati su `packages.termux.dev/apt`),
-  mai copiati da un Termux installato su un telefono. La build fallisce rumorosamente, non
-  improvvisa mai.
-- **Riproducibile.** Riesegui la build e ottieni gli stessi file, riscarica le sorgenti fissate e
-   i valori SHA-256 corrispondono.
+  mai copiati da un Termux installato su un telefono. Se uno di questi strumenti manca, la build
+  si ferma.
+- **Verificabile.** Ogni build prende i pacchetti upstream correnti e registra la versione esatta,
+   l'indirizzo e lo SHA-256 che ha usato. Riscarica quelle sorgenti registrate e i valori corrispondono,
+   finché l'upstream mantiene disponibile quella versione.
 - **La traccia di audit viene inclusa con il modulo.** Non è solo sul sito web, viaggia
   all'interno del modulo installato, sul tuo dispositivo, così puoi fare audit offline.
 
@@ -53,7 +54,7 @@ nulla di opaco.
 
 | Artefatto | Sorgente | Come viene costruito |
 |---|---|---|
-| `bin/<abi>/` strumenti nativi (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + la loro closure `lib/` | Repo apt **Termux** ufficiale (`packages.termux.dev/apt`), pacchetti `.deb` ufficiali | `.github/scripts/build_bin.sh` scarica i file `.deb` + le loro dipendenze transitive, li estrae e copia i binari più solo le librerie condivise di cui ciascuno ha bisogno |
+| `bin/<abi>/` strumenti nativi (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + la loro closure `lib/` | Repo apt **Termux** ufficiale (`packages.termux.dev/apt`), pacchetti `.deb` ufficiali | `.github/scripts/build_bin.sh` scarica i file `.deb` + le loro dipendenze transitive, li estrae e copia i binari più solo le librerie condivise di cui ciascuno ha bisogno |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ripiego del convertitore ABX) | Release GitHub di **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF statico) | scaricato dalla release fissata da `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI object-store di Telegram) | Release GitHub di **VictorGabriel7Dev/mtproto-store** (binario Go statico, asset per-ABI) | scaricato dall'ultima release (ripiego fissato `MTPROTO_FALLBACK` quando l'API non è raggiungibile) da `build_bin.sh`, con la propria voce `PROVENANCE.json` |
 | `companion.apk` (companion Google Drive opzionale) | **Questo repository**, `companion/` (Gradle/Kotlin) | costruito dai sorgenti dalla CI e firmato con la chiave del progetto, non è un blob precompilato |
@@ -62,7 +63,7 @@ nulla di opaco.
 Le prime tre righe sono binari di terze parti precompilati, le ultime due sono costruite da
 sorgenti che vivono in questo repository e possono essere lette e ricostruite.
 
-> **Edizioni Full vs lite.** Le edizioni lite omettono solo `rclone` e `restic` (i due binari più grandi) per restare piccole e li scaricano su richiesta (verificati con SHA-256) la prima volta che usi una destinazione cloud o la modalità snapshot, `rsync` e `ssh`/`scp`/`sftp` sono ancora presenti, e ogni altro binario elencato sopra è presente anch'esso. Le edizioni Full includono `rclone` (provider cloud) e `restic` (snapshot) incorporati, così non viene mai scaricato nulla.
+> **Edizioni Full vs lite.** Le edizioni lite omettono solo `rclone` e `restic` (i due binari più grandi) per restare piccole e li scaricano su richiesta (verificati con SHA-256) la prima volta che usi una destinazione cloud o la modalità snapshot, `rsync` e `ssh`/`sftp` sono ancora presenti, e ogni altro binario elencato sopra è presente anch'esso. Le edizioni Full includono `rclone` (provider cloud) e `restic` (snapshot) incorporati, così non viene mai scaricato nulla.
 
 ## Il manifest sul dispositivo: `PROVENANCE.json`
 
@@ -77,7 +78,7 @@ solo l'ABI del tuo dispositivo, quindi quel file resta sul dispositivo in
 Puoi leggerlo nella WebUI (la scheda **Info** vi rimanda) o tramite l'API agente:
 
 ```sh
-sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
+sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
 ```
 
 ## Come verificare (passo per passo)
@@ -88,12 +89,13 @@ sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
    cd /data/adb/modules/vdbackup/bin/<abi>
    sha256sum tar zstd jq rclone ... lib/*
    ```
-2. **Controlla i file rispetto all'upstream.** Per ogni voce `sources[]`, scarica il `.deb` fissato
+2. **Controlla i file rispetto all'upstream.** Per ogni voce `sources[]`, scarica il `.deb` registrato
    dal suo URL, conferma che la sua SHA-256 corrisponda a `deb_sha256`, estrailo e conferma che i
    binari/librerie che contiene producano gli stessi valori inclusi. I file `.deb` nel repo di Termux
    sono a loro volta serviti dal repository apt firmato di Termux.
 3. **Ricostruisci da zero.** Esegui tu stesso `.github/scripts/build_bin.sh` (richiede solo `curl`,
    `ar`, `tar`, `xz`, `zstd`, `readelf`) e confronta l'output con ciò che è stato incluso.
+   I file il cui upstream è passato a una versione più recente dopo quella release saranno diversi.
 4. **Companion e dex.** Ricostruisci `companion/` e `dex/` dai sorgenti, la firma del companion è la
    chiave del progetto (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`).

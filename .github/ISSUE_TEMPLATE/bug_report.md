@@ -19,7 +19,7 @@ What you expected to happen.
 - Android version:
 - Root (KernelSU / APatch / Magisk) + version:
 - VDBackup version:
-- Backup mode (Full / Snapshot / Mirror) and destination:
+- Backup mode (Full / Snapshot / Mirror / Differential) and destination:
 
 **Logs**
 If possible, attach the relevant lines from `/data/adb/vdbackup/logs/`.

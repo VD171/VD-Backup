@@ -44,7 +44,7 @@ labels: bug
 - Android バージョン:
 - ルート (KernelSU / APatch / Magisk) + バージョン:
 - VDBackup バージョン:
-- バックアップモード (Full / Snapshot / Mirror) と宛先:
+- バックアップモード (Full / Snapshot / Mirror / Differential) と保存先:
 
 **ログ**
 可能であれば、`/data/adb/vdbackup/logs/` から関連する行を添付してください。

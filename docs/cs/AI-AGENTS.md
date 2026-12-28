@@ -45,11 +45,14 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
 - Argumenty jsou jeden JSON objekt, **zakódovaný v base64**, předaný jako jeden argv token.
 - Příkaz vytiskne **jeden JSON objekt** na stdout: `{"ok":true,...}` nebo
   `{"ok":false,"code":"ERR_...","message":"..."}`. Ten parsujte, nikdy nescrapujte text.
-- Dlouhé operace (`backup`, `restore`, `import`, `backup-batch`, `restore-batch`, `config-export`, `config-import`) vracejí `{"ok":true,"opid":"..."}`
-  okamžitě a běží **oddělené** (přežijí odchod volajícího/WebUI). Dotazujte se
-  na jejich průběh, nejsou dokončené, když se volání vrátí.
+- Dlouhé operace (`backup`, `restore`, `import` a každé další sloveso, u kterého tabulka níže
+  uvádí, že vrací `{ok,opid}`) odpoví `{"ok":true,"opid":"..."}` okamžitě a běží **oddělené**
+  (přežijí odchod volajícího/WebUI). Dotazujte se na jejich průběh, nejsou dokončené, když se
+  volání vrátí.
 - `progress` a `cancel` berou **base64 surového řetězce opid**, ne JSON objekt.
-- Dokončená obnova může nést nefatální `warn` vedle `ok:true`: `WARN_KEYSTORE_SECRETS` (aplikace má tajemství uložená v KeyStore, která obnova nedokáže vrátit, uživatel se možná bude muset znovu přihlásit) nebo `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint se od zálohy změnil, takže tato tajemství jsou s jistotou ztracena). Zobrazte to, neberte to jako selhání.
+- Dokončená obnova může nést nefatální `warn` vedle `ok:true`: `WARN_KEYSTORE_SECRETS` (aplikace má tajemství uložená v KeyStore, která obnova nedokáže vrátit, uživatel se možná bude muset znovu přihlásit) nebo `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint se od zálohy změnil, takže tato tajemství jsou s jistotou ztracena). Zobrazte to, neberte to jako selhání. `WARN_ACCESS_NOT_RESTORED` znamená, že se aplikace vrátila, ale Android jí odmítl vrátit přístup k oznámením nebo k usnadnění, takže ho uživatel musí znovu zapnout.
+- Každá operace končí výsledkem. Zrušená skončí s `done:true`, `ok:false` a `ERR_CANCELLED` a ta,
+  jejíž worker zemřel (například ukončen systémem), skončí s `ERR_WORKER_DIED`.
 
 Malý pomocník pro váš shell:
 
@@ -68,119 +71,123 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 
 | Verb | Args (JSON) | Vrací |
 |------|-------------|---------|
-| `ping` | `{}` | `{ok,version,abi}` |
+| `ping` | `{}` | `{ok,version,abi,crypto_ok}` (`crypto_ok` = nástroje potřebné pro šifrování heslem jsou přítomny) |
 | `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` počty (velikosti v bajtech): aplikace se zálohami, celkový počet instancí záloh, samostatné zálohy cest, naplánované úlohy, celková velikost záloh a volné/celkové místo souborového systému záloh. Neoddělená, vrací okamžitě, používaná úvodním přehledem WebUI. |
-| `config-get` | `{}` | `{ok,config}` |
-| `config-set` | konfigurační objekt (nebo `{key,value}`) | `{ok}` |
-| `keygen` | `{}` | generuje `age` klíčový pár pro šifrování |
-| `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell fallback) |
+| `config-get` | `{}` | surový konfigurační objekt, bez obalu `ok` (`{}`, když ještě nic není uloženo) |
+| `config-set` | konfigurační objekt, nebo jen klíče ke změně | `{ok,saved}` sloučí s uloženou konfigurací, takže vynechané klíče zůstanou zachovány. Seznamy a mapy pro aplikace `app_items`, `app_tags` a `app_note` se nahrazují jako celek, takže je posílejte úplné: položka, kterou vynecháte, se odstraní |
+| `keygen` | `{}` | `{ok,created,public}` nebo `{ok,exists,public}` vytvoří klíčový pár `age` zařízení, který pouze pečetí výpis šifrovaných záloh v zařízení. Samotné zálohy se šifrují heslem a klíčový pár vznikne sám, když je poprvé potřeba |
+| `list-apps` | `{user?}` | `{ok,source,apps:[{package,label,system,versionCode}]}`. Když pomocník frameworku není dostupný (`source:"shell"`), je každá položka jen `{package,base}` |
+| `installed-packages` | `{}` | `{ok,packages}` názvy balíčků nainstalovaných u kteréhokoli uživatele Androidu, v jednom rychlém volání. Pokud některý seznam nelze přečíst, selže celé volání |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, cachováno per package+`vc`) |
 | `backup` | viz níže | `{ok,opid}` (oddělené) |
 | `restore` | viz níže | `{ok,opid}` (oddělené) |
-| `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (oddělené) |
-| `import-scan` | `{from,path}` | `{ok,backups:[...]}` |
+| `import` | `{from,ref,password,salt,user}` | `{ok,opid}` (oddělené) |
+| `import-scan` | `{from,path}` | `{ok,from,backups:[...]}` |
 | `progress` | base64(opid) | živý `progress-<opid>.json` |
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (znovupřipojení po opětovném připojení) |
-| `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | seznam aplikací / dávkové base64 ikony |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadata jsou zapečetěná, `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslovou frází, `keystore_secrets` = aplikace drží tajemství za klíčem Android KeyStore, který žádná záloha nedokáže přenést, `keystore_backend` = podpis backendu KeyStore/KeyMint v době zálohy) |
+| `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` dávkové `icon`, balíčky bez ikony se vynechají |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadata jsou zapečetěná, `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslem). Položka Mirror nese také `dest`. Zda aplikace drží tajemství KeyStore, hlásí `backup-info` |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` rychlá mapa nejnovějšího versionCode na balíček pro odznak a filtr karty Aplikace, bez nákladů úplného `list-backups`, zrcadlo (bez versionCode v názvu adresáře) se mapuje na `0`, což UI považuje za zálohované, nikdy za zastaralou verzi |
-| `note-set` | `{ref,note?,tags?}` | `{ok}` nastaví nebo zruší vlastní název zálohy (`note`) a volné `tags`, uloženo v průvodním souboru, který cestuje se zálohou, prohledatelné z `list-backups`. |
-| `pin-set` | `{ref,pinned}` | `{ok,pinned}` připne nebo odepne zálohu, aby ji retence (`prune`) nikdy nesmazala, značka `.pinned` v adresáři zálohy, která s ní cestuje při exportu/importu, stejné zábrany ref jako u `note-set` (musí být pod úložištěm VDBackup, žádný traversal) |
+| `note-set` | `{ref,note?,tags?}` | `{ok}` nastaví nebo zruší vlastní název zálohy (`note`) a volné `tags`, uloženo v průvodním souboru, který cestuje se zálohou, prohledatelné z `list-backups`. `ref` musí ležet v interním úložišti nebo v nakonfigurovaném místním cíli |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` připne nebo odepne zálohu, aby ji retence (`prune`) nikdy nesmazala, značka `.pinned` v adresáři zálohy, která s ní cestuje při exportu/importu, stejná pravidla `ref` jako u `note-set` |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` uživatelé Androidu v zařízení (více uživatelů). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` podadresáře cesty (výběr souboru/složky), předejte `files:true` pro výpis i souborů, pro vstupy, které vybírají soubor. |
 | `make-dir` | `{path, name}` | `{ok,path}` vytvoří podsložku v úložišti (akce Nová složka ve výběru), omezeno na úložiště, odmítne název obsahující lomítko. |
-| `path-list` | `{user?}` | `{ok,backups:[...]}` samostatné zálohy složky/souboru. |
+| `path-list` | `{user?}` | `{ok,backups:[{ref,source,created_at,encryption,compression,encrypted,locked}]}` samostatné zálohy složky/souboru. |
 | `provenance` | `{}` | auditní manifest přibalených binárek (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` úplné detaily jedné zálohy (verze, zdroj instalace, stav, datum, režim, velikost, položky, počty oprávnění, zařízení), u šifrované zálohy vrací `encrypted:true` pouze s poli na úrovni stubu (úplné detaily jsou zapečetěné a zobrazí se při obnově, s heslovou frází) |
+| `backup-info` | `{ref,password?}` | `{ok,...}` úplné detaily jedné zálohy (verze, zdroj instalace, stav, datum, režim, velikost, položky, počty oprávnění, zařízení, `keystore_secrets`, `keystore_backend`). U šifrované zálohy vrací `encrypted:true`, `unlocked:false` a jen pole na úrovni stubu. Předejte heslo jako `password`, abyste zapečetěné detaily přečetli bez obnovy (`unlocked:true`, nebo `ERR_CRYPTO_PASS`, když je chybné). `keystore_secrets` = aplikace drží tajemství za klíčem Android KeyStore, který žádná záloha nedokáže přenést, `keystore_backend` = podpis backendu KeyStore/KeyMint v době zálohy |
 | `keystore-info` | `{}` | `{ok,backend}` podpis aktivního backendu KeyStore/KeyMint (např. `teesim:77+trickystore`, nebo `stock`). Přepnutí backendu zneplatní každý klíč vytvořený pod tím starým, takže aplikace s tajemstvími uloženými v KeyStore (přihlášení) se odhlásí, použijte to k tomu, abyste uživateli ukázali, na čem tato tajemství závisejí. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG z manifestu (funguje, když je aplikace odinstalována) |
 | `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` dávkové `backup-icon`, `""` = bez ikony, neznámé refs vynechány |
-| `delete-backup` | `{ref}` | `{ok,deleted}` (ref musí být pod adresářem záloh) |
-| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` ponechá N nejnovějších záloh balíčku |
-| `integrity-sweep` | `{user?}` | `{ok,opid}` (oddělené) znovu zkontroluje každou místní zálohu Full proti kontrolním součtům zaznamenaným v době zápisu: nešifrovaná záloha se plně znovu zahashuje po archivech, šifrovaná (bez heslové fráze) se kontroluje na přítomnost a neprázdnost archivů plus její `manifest.full.age`. Jen pro čtení, vždy skončí ok, součet přistane v `sweep_result.json`, přečtěte jej pomocí `sweep-result` |
+| `delete-backup` | `{ref,force?}` | `{ok,deleted}` (ref musí být pod adresářem záloh). Odmítne s `ERR_BASE_IN_USE`, pokud na ní stojí rozdílové zálohy, `force:true` ji přesto smaže. |
+| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` ponechá N nejnovějších záloh balíčku. Pracuje jen s interním úložištěm: zálohy v jiném místním cíli nebo na remotu se nikdy neprořezávají. Připnuté zálohy a záloha Full, kterou ještě potřebuje Differential, se vždy ponechávají |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (oddělené) znovu zkontroluje každou uloženou zálohu aplikace Full a Differential a také speciální zálohy, zálohy složek, /data/adb a trezoru KeyStore, v interním úložišti i v místních cílech. U nešifrované zálohy se archivy znovu zahashují proti kontrolním součtům zaznamenaným v době zápisu a její APK, která zaznamenaný kontrolní součet nemají, se otestují na poškození. U šifrované (bez hesla) se kontrolují prázdné soubory, a pokud vznikla na tomto zařízení, i chybějící datové archivy. Zrcadla zahrnuta nejsou. Jen pro čtení, vždy skončí ok, součet přistane v `sweep_result.json`, přečtěte jej pomocí `sweep-result` |
 | `sweep-result` | `{}` | `{ok,result}` součet posledního kontrolního průchodu integrity (`{checked,ok,failed:[{package,backup,problem}]}`), nebo `result:null`, pokud žádný neproběhl |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` auditní log, od nejnovějších |
-| `log-export` | `{user?}` | `{ok:true,path}` (absolutní cesta k zapsanému souboru `.txt` v adresáři záloh) nebo `{ok:false,code:"ERR_LOG_EXPORT"}`. Zapíše protokol aktivity (`audit.jsonl`) plus krátkou hlavičku sestavení/zařízení do jediného uživatelsky viditelného textového souboru, aby jej bylo možné přiložit k hlášení chyby. Neoddělená, vrací okamžitě. |
+| `log-export` | `{user?}` | `{ok:true,path}` (absolutní cesta k zapsanému souboru `.txt` v adresáři záloh) nebo `{ok:false,code:"ERR_LOG_EXPORT"}`. Zapíše hlavičku sestavení/zařízení, posledních 200 záznamů aktivity a nejnovější protokoly operací a snímky průběhu do jednoho uživatelsky viditelného textového souboru pro hlášení chyby. Názvy aplikací, cíle a cesty jsou skryty. Neoddělená, vrací okamžitě. |
 | `log-clear` | `{}` | `{ok,cleared}` vymaže protokol aktivity (`audit.jsonl`), ponechá jediné razítko, které zaznamená vymazání a kdy, takže je samo vymazání auditovatelné |
-| `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
-| `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` celosystémová záloha (oddělené) |
-| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (vyžaduje restart, `confirm` to chrání) |
-| `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
-| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (oddělené) sloučení průvodních souborů `sms`/`calls`/`calendar` speciální zálohy napříč zařízeními do živých providerů přes `content insert`, aditivní, takže může duplikovat řádky, řádek, jehož text nese zalomení řádku, se přeskočí a započítá (nikdy tiše neztracen), `contacts` a `rcs` nejsou podporovány a jsou tak hlášeny, součet po kategoriích přistane v `import_result.json`, přečtěte jej pomocí `import-result` |
-| `import-result` | `{}` | `{ok,result}` součet posledního importu speciální zálohy napříč zařízeními (`{imported:[{category,status,count,skipped}]}`), nebo `result:null`, pokud žádný neproběhl |
-| `path-backup` | `{path,compression?,password?}` | `{ok,opid}` zálohuje libovolnou absolutní cestu jako `tar.zst`+`manifest.json` pod `.paths/` (oddělené) |
+| `special-categories` | `{user?}` | `{ok,categories:[{id,available}]}` (messages/rcs/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings, poslední je navíc označena `opt_in`) |
+| `special-backup` | `{categories,compression?,encrypt_data?,password?,portable?,system_settings?,dest?,user?}` | `{ok,opid}` celosystémová záloha (oddělené). `dest` může být místní cíl, například SD karta, cloudový se odmítne s `ERR_DEST_INCOMPAT` a nepřipojený vyjímatelný svazek s `ERR_DEST_AUTH`. Kategorie `system_settings` vyžaduje také `system_settings:true`, viz níže |
+| `special-restore` | `{ref,confirm:true,categories?,password?,system_settings?,user?}` | `{ok,opid}` (vyžaduje restart, `confirm` to chrání). Obnovuje uživateli, pro kterého byla záloha vytvořena, `user` se použije, jen když to záloha nezaznamenává |
+| `special-list` | `{user?,dest?}` | `{ok,backups:[{ref,created_at,categories,encrypted,locked}]}` interní úložiště, nebo místní cíl uvedený v `dest` |
+| `special-import` | `{ref,categories?,password?,user?}` | `{ok,opid}` (oddělené) SLOUČENÍ průvodních souborů `sms`/`calls`/`calendar` speciální zálohy (interní nebo v místním cíli) napříč zařízeními do aktuálních providerů přes `content insert`, aditivní, takže může duplikovat řádky. Řádek, jehož text nese zalomení řádku nebo který provider odmítne, se přeskočí a započítá. `contacts` přenese jen seznam hovorů, záznamy kontaktů a `rcs` nejsou podporovány a jsou tak hlášeny, součet po kategoriích přistane v `import_result.json`, přečtěte jej pomocí `import-result` |
+| `import-result` | `{}` | `{ok,result}` součet posledního importu speciální zálohy napříč zařízeními (`{imported:[{category,status,count,skipped}]}`, `status` je `imported`, `locked`, `unsupported` nebo `no_calendar`), nebo `result:null`, pokud žádný neproběhl |
+| `path-backup` | `{path,compression?,encrypt_data?,password?,dest?,user?}` | `{ok,opid}` zálohuje libovolnou absolutní cestu jako `tar.zst`+`manifest.json` pod `.paths/` (oddělené). Šifruje se, když je `encrypt_data` true nebo je odesláno `password` |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` obnoví zálohu cesty na její původní umístění (`confirm` to chrání, oddělené) |
-| `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` jedna líná úroveň stromu /data/adb (výchozí `/data/adb`), pro výběr. |
-| `adb-du` | `{path}` | `{ok,size}` rekurzivní velikost v bajtech jednoho podstromu /data/adb, na vyžádání. |
-| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?}` | `{ok,opid}` zálohuje /data/adb, celé (vynechte `paths`) nebo zvolené pod-cesty, s věrností SELinux/vlastníka po souborech, pod `.adb/` (oddělené) |
+| `adb-list` | `{path?}` | `{ok,path,entries:[{name,type,size,has_children}]}` jedna líná úroveň stromu /data/adb (výchozí `/data/adb`), pro výběr. |
+| `adb-du` | `{path}` | `{ok,path,size}` rekurzivní velikost v bajtech jednoho podstromu /data/adb, na vyžádání. |
+| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?,dest?}` | `{ok,opid}` zálohuje /data/adb, celé (vynechte `paths`) nebo zvolené pod-cesty, s věrností SELinux/vlastníka po souborech, pod `.adb/` (oddělené) |
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` obnoví zálohu /data/adb PŘES živý strom, celý nebo zvolené pod-cesty, se zachováním kontextu každého souboru (nikdy plošný chcon), `confirm` to chrání (oddělené) |
-| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` zálohy souborového systému /data/adb. |
-| `adb-index` | `{ref}` | `{ok,lines:[...]}` uložený podrobný výpis souborů zálohy, pro výběr stromu obnovy. |
-| `keystore-backup` | `{password}` | `{ok,opid}` pořídí snapshot KeyStore zařízení (`/data/misc/keystore`) + krypto aktivního backendu KeyMint jako jeden celek, VŽDY šifrovaný heslovou frází (surový klíčový materiál), pod `.keystore/` (oddělené). Materiál pro obnovu zařízení, aby přihlášení aplikací vázaná na KeyStore přežila wipe. |
+| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` zálohy souborového systému /data/adb. |
+| `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` uložený podrobný výpis souborů zálohy, pro výběr stromu obnovy. Šifrovaná záloha pečetí i tento seznam, takže potřebuje `password`. |
+| `keystore-backup` | `{password}` | `{ok,opid}` pořídí snapshot KeyStore zařízení (`/data/misc/keystore`) + krypto aktivního backendu KeyMint jako jeden celek, VŽDY šifrovaný heslem (surový klíčový materiál), pod `.keystore/` (oddělené). Materiál pro obnovu zařízení, aby přihlášení aplikací vázaná na KeyStore přežila wipe. |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` obnoví trezor. Odmítne s `ERR_KS_BACKEND_MISMATCH`, pokud se backend změnil (klíče by se nedešifrovaly), pořídí snapshot aktuálního keystore pro rollback a provede výměnu až při PŘÍŠTÍM restartu (post-fs-data, než keystore2 otevře db). Končí s `WARN_KS_REBOOT`. `confirm` to chrání (oddělené). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` místní zálohy trezoru + backend běžící nyní. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` pořídí proaktivní, místní, pouze-root, keep-last-N snapshot keystore v známém dobrém stavu (+ krypto backendu), deduplikovaný podle sha. Spouští se při startu přes `service.sh`, vypnutelné přes konfiguraci `keystore_safeguard=false`, hloubka přes `keystore_safeguard_keep` (výchozí 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` proaktivní pojistky (nejnovější první). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` obnoví pojistku (stejná zábrana backendu + rollback + aplikace při startu jako `keystore-restore`). Končí s `WARN_KS_REBOOT` (oddělené). |
-| `keystore-info` | `{}` | `{ok,backend}` (také uvedeno výše) podpis aktivního backendu KeyStore/KeyMint. |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` kontrola jen pro čtení předem: zda si nainstalovaná aplikace drží tajemství založená na KeyStore (značka `shared_prefs` nebo klíč `keystore2` pro její uid), aby mohl dialog zálohy varovat před zálohou, ne až v detailech zálohy poté. |
-| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | připojí nainstalovanou aplikaci jako systémovou (bezsystémový podmodul, živě přes NoMount, jinak při příštím bootu), `priv:true` jej podává z `/system/priv-app` a automaticky zapíše jeho seznam povolení privapp-permissions. Vrací `ERR_ALREADY_MOUNTED` (s `by` a `sub`), když je balíček již připojen, předejte `force:true` pro jeho nahrazení |
+| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = aktivní připojovací metamodul, prázdné, když žádný nebyl nalezen) |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | připojí nainstalovanou aplikaci jako systémovou (podmodul systemless, živě přes NoMount, jinak při příštím bootu), `priv:true` ji podává z `/system/priv-app` a automaticky zapíše její seznam povolení privapp-permissions. `sysmount-add` vrací `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` a také vymaže zaznamenaný zdroj instalace aplikace. Vrací `ERR_SYSMOUNT_BUSY`, dokud běží jiná změna připojení, a `ERR_ALREADY_MOUNTED` (s `by` a `sub`), když je balíček již připojen ve sdíleném kontejneru, předejte `force:true` pro jeho nahrazení. `sysmount-del` odebere jedno připojení, a když bylo poslední, prázdný kontejner připojení se sám zničí (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` zdraví každého připojení (všech, nebo jednoho): `ctx_ok` je SELinux popisek `system_file`, který PMS potřebuje, `mounted_system` je, zda jej PMS již podává z `/system`, `reboot_pending` je čekání na restart. Zdroj instalace (prozrazující znak) se kontroluje přes `install-source-status` |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` samoléčba: odstraní kontejner připojení, pokud nezůstalo žádné připojení (např. uživatel smazal připojené aplikace ručně). Běží při bootu a lze jej volat z UI |
 | `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` jen pro čtení: jsou dané balíčky nastaveny tak, aby byly skryty v HMA-OSS? Balíček je `hidden`, pokud je v `appList` šablony černé listiny nebo v jakémkoli `extraAppList` pro cíl v živé konfiguraci. Nikdy nemění HMA-OSS (skrývání zůstává úkolem uživatele), slouží k ověření a upozorňování, ne k jednání |
 | `sysmount-migrate` | `{}` | `{ok,migrated}` jednorázové, idempotentní: přesune připojení ze staršího modulu pro jeden nástroj do sdíleného flotilového modulu `vdsysmount` (oba VD moduly připojují sem). Přechody NoMount jsou živé, overlay metamodul se ujme při příštím restartu (starý modul je označen k odstranění). Běží při bootu |
-
-> Připojení systémových aplikací žijí ve sdíleném flotilovém modulu `/data/adb/modules/vdsysmount` (neutrální modul s obsahem, který první připojující VD modul naseje bajtově shodně). Původ každého připojení se uchovává pod `vdsysmount/.vdmeta/<sub>/<pkg>` (mimo překrytý strom `system/`) a modul se sám zničí, jakmile nezůstane žádné připojení, z kteréhokoli nástroje.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | připojí sideloadovaný soubor APK přímo jako systémovou aplikaci bez jeho předchozí instalace (`splits` je pole cest ke split-APK připojeným vedle základu, `force:true` nahradí existující připojení, jinak vrátí `ERR_ALREADY_MOUNTED` s `by` a `sub`) (žádné pm-install, žádný záznam v /data), čerstvé připojení nezaznamená žádný zdroj instalace, takže vypadá vestavěně, `priv:true` jej podává z `/system/priv-app`, ale NEgeneruje automaticky seznam povolení privapp-permissions (balíček není nejdřív nainstalován), složka připojení se jmenuje podle `package`, pokud je zadán, jinak podle názvu základního APK. Vrací `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` žádá UI, aby navrhlo skrytí nové systémové aplikace pomocí HMA-OSS a cesty jejího připojení pomocí SUSFS |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | připojí sideloadovaný soubor APK přímo jako systémovou aplikaci bez jeho předchozí instalace (`splits` je pole cest ke split-APK připojeným vedle základu, `force:true` nahradí existující připojení, jinak vrátí `ERR_ALREADY_MOUNTED` s `by` a `sub`) (žádné pm-install, žádný záznam v /data), čerstvé připojení nezaznamená žádný zdroj instalace, takže vypadá vestavěně, `priv:true` jej podává z `/system/priv-app`, ale NEgeneruje automaticky seznam povolení privapp-permissions (balíček není nejdřív nainstalován), složka připojení se jmenuje podle `package`, pokud je zadán, jinak podle názvu základního APK. Vrací `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`, `hide_hint` žádá UI, aby navrhlo skrytí nové systémové aplikace pomocí HMA-OSS a cesty jejího připojení pomocí SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` živý zdroj instalace aplikace a zda je prozrazujícím znakem (systémová aplikace stále nesoucí instalátor obchodu), jen pro čtení, stejné pro každého uživatele |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` nastaví nebo vymaže zaznamenaný zdroj instalace nainstalované aplikace (detached). `clear` způsobí, že vypadá jako systémová aplikace, `store` nastaví instalátor a iniciující balíček na Play Store. Databáze balíčků se nejprve zálohuje, projeví se po restartu |
 | `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` zpráva jen pro čtení o nastavení ověřovače v době instalace, `is_tell` je true, když je starší přepínač `package_verifier_enable` přítomen a není `1` (prozrazující znak věrnosti, který starší sestavení mohlo zanechat), vyčistitelné do stavu jako ve stocku, kde chybí |
 | `verifier-clean` | `{}` | `{ok,cleaned}` pouze na popud uživatele (nikdy automaticky): smaže zbytkové starší nastavení `package_verifier_enable`, aby se vrátilo do stavu jako ve stocku, kde chybí, moderní přepínače zůstanou nedotčeny |
-| `companion-status` / `companion-install` | `{}` | stav společníka Google Drive / instalace na vyžádání |
-| `telegram-check` | `{}` | stav relace Telegramu (`user` null = nepřihlášen) |
+| `companion-status` / `companion-install` | `{}` | stav doprovodné aplikace Google Drive `{ok,installed,bundled,versionCode}` / instalace na vyžádání `{ok,installed,hma}` |
+| `telegram-check` | `{}` | `{ok,is_auth}` stav relace Telegramu, po přihlášení také účet a kanál. `is_auth:true` znamená přihlášeno, samotné `ok:true` ne |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | přihlášení k Telegramu, `sign-in` vrací `2FA_REQUIRED`, pokud účet má 2FA a chybí `password` |
-| `telegram-logout` | `{}` | ukončí relaci Telegramu |
-| `telegram-list` | `{}` | zálohy v kanálu Telegram (názvy `<pkg>__<ts>_<vc>.vdb.tar`) |
-| `telegram-pull` | `{message_id,name}` | `{ok,opid}` stáhne zálohu z Telegramu do místního úložiště (detached), pak se obnoví normálním tokem `restore` |
+| `telegram-logout` | `{}` | `{ok,loggedout}`, ukončí relaci Telegramu |
+| `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, zálohy uložené v kanálu Telegramu (názvy jsou `<pkg>__<ts>_<vc>.vdb.tar`) |
+| `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` stáhne zálohu z Telegramu do místního úložiště (oddělené), pak se obnoví normálním tokem `restore` |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` smaže zálohu z kanálu Telegram podle `message_id` (dávka: oddělené čárkou) |
-| `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` zálohy Full uložené pouze vzdáleně v cíli rclone (`dest` je id cíle, `rref` je `<pkg>/<ts_vc>`) |
-| `rclone-pull` | `{dest,rref}` | `{ok,opid}` stáhne pouze vzdáleně uloženou zálohu rclone do místního úložiště (detached), pak se obnoví normálním tokem `restore` |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, zálohy Full uložené pouze vzdáleně v cíli rclone (`dest` je id cíle, `rref` je `<pkg>/<ts_vc>`). Cíl zatím bez záloh vrací prázdný seznam, cíl, který neodpovídá, vrací `ERR_DEST_AUTH`. `timeout` je v sekundách (výchozí 30) |
+| `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` stáhne pouze vzdáleně uloženou zálohu rclone do místního úložiště (oddělené), pak se obnoví normálním tokem `restore` |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` smaže jednu zálohu z rclone remotu, `rref` musí být přesně `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snímky restic, které tento nástroj vytvořil v cíli restic (`dest` je id cíle, `snapshot` je krátké id restic, `package` pochází ze značky snímku pro balíček). WebUI je sloučí se seznamy rclone a Drive |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snímky restic, které tento nástroj vytvořil v cíli restic (`dest` je id cíle, `snapshot` je krátké id restic, `package` pochází ze značky snímku pro balíček). WebUI je sloučí se seznamy rclone a Drive |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` zálohy Full uložené v cíli Google Drive (přes doprovodnou aplikaci), `rref` je `<pkg>/<ts_vc>` a `folder` je id složky Drive, které berou `gdrive-pull`/`gdrive-delete`, nebo `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (oddělené) stáhne pouze vzdáleně uloženou zálohu Drive do místního úložiště (`rref` je `<pkg>/<ts_vc>`, `folder` je id složky Drive z `gdrive-list`), pak se obnoví normálním tokem `restore` |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` smaže jednu zálohu z cíle Google Drive podle jejího id složky `folder` na Drive |
-| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | správa cílů |
-| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | správa rclone remotů (vytvoří záznam v `rclone.conf`, na který cíl `type:"rclone"` ukazuje), `backend` může být libovolný rclone backend, bez whitelistu |
+| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | správa cílů. `type` je `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) nebo `telegram` (`path?` = název nebo id kanálu). `dests-list` vrací `{ok,dests:[...]}`, `dest-add` vrací `{ok,saved,removable}` (`removable:true` = nešifrovaná SD karta nebo USB disk), `dest-test` vrací `{ok,reachable}` a `dest-del` odmítne místní cíl, který ještě obsahuje zálohy aplikací, s `ERR_DEST_HAS_BACKUPS`, pokud není zadáno `force:true` |
+| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | správa rclone remotů (vytvoří záznam v `rclone.conf`, na který cíl `type:"rclone"` ukazuje), `backend` může být libovolný rclone backend, bez whitelistu (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (engine už otevřel prohlížeč telefonu na této URL souhlasu přes Android VIEW intent) nebo `{ok:false,code:"ERR_AUTHORIZE"}`. Spustí `rclone authorize <backend>` na místním callback serveru (`127.0.0.1:53682`) pro OAuth na zařízení. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` během čekání, `{ok:true,done:true,token}` jakmile uživatel udělí souhlas (`token` k předání do `remote-add`), nebo `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, zastaví probíhající autorizaci. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (zda jsou binárky `rclone`/`restic` přítomny, zda je tato edice `lite` umí stáhnout, velikost stažení v bytech) |
 | `cloud-fetch` | `{}` | `{ok,opid}` (oddělené) stáhne+ověří+nainstaluje `rclone`/`restic` doplněk v edici `lite` |
-| `schedule-set` / `schedule-list` / `schedule-delete` | viz níže | naplánované úlohy (záloha nebo obnova, cílí na jednu aplikaci, sadu nebo všechny aplikace) |
-| `scheduler-tick` | `{}` | spustí splatné úlohy + aplikuje retenci + pozorovatel automatické zálohy (volá to bootovací heartbeat) |
-| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (neoddělené, vrací se okamžitě, `ERR_UPDATE_CHECK` při selhání, viz níže) |
+| `schedule-set` / `schedule-list` / `schedule-delete` | viz níže | naplánované úlohy (záloha nebo obnova, cílí na jednu aplikaci, sadu nebo všechny aplikace) (`{ok,job}` / `{ok,jobs:[...]}` / `{ok,deleted}`) |
+| `scheduler-tick` | `{}` | `{ok,now,checked,ran,auto}` spustí splatné úlohy + aplikuje retenci + pozorovatel automatické zálohy (volá to bootovací heartbeat). Před prvním odemknutím vrací `{ok,skipped:"ce_locked"}` |
+| `update-check` | `{timeout?}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (neoddělené, vrací se okamžitě, `ERR_UPDATE_CHECK` při selhání, viz níže) |
 | `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) zálohuje mnoho aplikací v jedné oddělené operaci, průběh nese `n`/`of`. Selhání jedné aplikace dávku nezastaví. |
-| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) obnoví mnoho záloh v jedné oddělené operaci, průběh nese `n`/`of`. Selhání jedné aplikace dávku nezastaví. |
+| `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (oddělené) obnoví mnoho záloh v jedné oddělené operaci, průběh nese `n`/`of`. Selhání jedné aplikace dávku nezastaví. `batch_password` se zkusí u aplikací, jejichž uložené heslo nefunguje, `ssaid_pkgs` uvádí jediné aplikace, jejichž SSAID se obnoví. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` svazky úložiště pro výběr složky: vnitřní plus vyměnitelná SD karta / USB. |
-| `config-export` | `{password}` | `{ok,opid}` (detached) exportuje konfiguraci, úlohy, cíle, přihlašovací údaje a klíče do jednoho souboru šifrovaného heslovou frází ve složce záloh. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) sloučí exportovaný konfigurační soubor zpět do tohoto zařízení (nikdy slepě nepřepisuje). |
-| `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` vypíše šifrované konfigurační soubory dostupné k importu. |
-| `wipe-credentials` | `{}` | `{ok,wiped}` odstraní uložená vzdálená hesla a šifrovací klíč zařízení, cíle, úlohy a zálohy zůstávají. |
-| `reset-data` | `{config?,backups?}` | `{ok,reset}` rozsahem omezený destruktivní reset sebe sama (WebUI jej chrání výslovným potvrzením): `backups:true` smaže každý kořen záloh střežený VDBackup, `config:true` vymaže vlastní konfiguraci tohoto modulu, cíle, úlohy, klíče a přihlašovací údaje, `reset` pojmenuje, co bylo vymazáno, nikdy se nedotkne ničeho mimo modul ani cloudového remotu |
-| `pass-set-global` | `{password}` | `{ok,set}` uloží (nebo, s prázdným `password`, vymaže) globální výchozí heslovou frázi zálohy, pouze-root a pouze pro zápis, hodnota se nikdy nevrací, `set` říká, zda je nějaká nyní uložena |
-| `pass-set-app` | `{package,password}` | `{ok,set}` uloží nebo vymaže výchozí heslovou frázi pro aplikaci (prázdné `password` vymaže), použije se pro ten balíček, když není zadána výslovná heslová fráze |
-| `pass-status` | `{package?}` | `{ok,global,app}` zda je uložena globální výchozí heslová fráze a, když je zadán `package`, zda má ta aplikace vlastní, pouze booleany, nikdy samotná heslová fráze |
-| `log-prune` | `{}` | `{ok}` prořeže dávno dokončené protokoly operací, omezí auditní stopu a odstraní zastaralé ikony (volá to spouštěcí služba). |
-| `sanitize` | `{}` | `{ok}` znovu prosadí viditelnost (0755) složek záloh pro každého uživatele Androidu, aby správce souborů mohl otevřít složky, které syrová kopie root nebo záloha před v1.03.2 ponechaly přístupné jen vlastníkovi. |
+| `config-export` | `{password,dest?}` | `{ok,opid}` (oddělené) exportuje konfiguraci, úlohy, cíle, přihlašovací údaje a klíče do jednoho souboru šifrovaného heslem pod `.export/` v adresáři záloh, nebo v místním cíli uvedeném v `dest` (cloudový se odmítne). Přihlášení k Telegramu zahrnuto není. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (oddělené) sloučí exportovaný konfigurační soubor zpět do tohoto zařízení. Položky se stejným názvem se nahradí importovanými, vše ostatní se zachová. |
+| `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` vypíše šifrované konfigurační soubory dostupné k importu. |
+| `wipe-credentials` | `{}` | `{ok,wiped}` odstraní každé uložené přihlášení: hesla cílů, výchozí hesla, remoty rclone, relaci Telegramu a šifrovací klíč zařízení. Cíle, úlohy a zálohy zůstávají. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` začne od nuly a nelze to vrátit zpět (WebUI žádá o výslovné potvrzení). Maže pouze vlastní stav modulu, jeho přihlašovací údaje a místní složky záloh. Toho, co je uloženo v cloudovém remotu, se nikdy nedotkne. `backups:true` smaže místní složky záloh. `config:true` smaže konfiguraci tohoto modulu, cíle, úlohy, klíče a přihlašovací údaje, včetně přihlášení k rclone a relace Telegramu uložených v tomto zařízení. `reset` uvádí, co bylo vymazáno |
+| `pass-set-global` | `{password}` | `{ok,set}` uloží (nebo, s prázdným `password`, vymaže) globální výchozí heslo zálohy, pouze-root a pouze pro zápis, hodnota se nikdy nevrací, `set` říká, zda je nějaké nyní uloženo |
+| `pass-set-app` | `{package,password}` | `{ok,set}` uloží nebo vymaže výchozí heslo pro aplikaci (prázdné `password` vymaže), použije se pro ten balíček, když není zadáno výslovné heslo |
+| `pass-status` | `{package?}` | `{ok,global,app}` zda je uloženo globální výchozí heslo a, když je zadán `package`, zda má ta aplikace vlastní, pouze booleany, nikdy samotné heslo |
+| `log-prune` | `{}` | `{ok,pruned}` prořeže dávno dokončené protokoly operací, omezí auditní stopu a odstraní zastaralé ikony (volá to spouštěcí služba). |
+| `sanitize` | `{}` | `{ok,sanitized}` znovu prosadí viditelnost (0755) složek záloh pro každého uživatele Androidu, aby správce souborů mohl otevřít složky, které syrová kopie root nebo záloha před v1.03.2 ponechaly přístupné jen vlastníkovi, a drží tyto složky mimo galerie. |
 | `boot-sweep` | `{}` | `{ok,reaped}` uklidí zbytky po záloze, která byla přerušena nebo násilně ukončena (volá to spouštěcí služba), záloha, která selže nebo je zrušena, je už uklizena vlastním workerem. |
+| `sysrestore-sweep` / `keystore-vault-apply` | žádné | spouštěcí háky, nejsou určeny k volání agentem: první aplikuje data čekající obnovy-jako-systém, druhý vymění trezor KeyStore připravený pomocí `keystore-restore` |
+
+> Připojení systémových aplikací žijí ve sdíleném flotilovém modulu `/data/adb/modules/vdsysmount`
+> (neutrální modul s obsahem, který první připojující VD modul naseje bajtově shodně). Původ
+> každého připojení se uchovává pod `vdsysmount/.vdmeta/<sub>/<pkg>` (mimo překrytý strom
+> `system/`) a modul se sám zničí, jakmile nezůstane žádné připojení, z kteréhokoli nástroje.
 
 ### Pole `progress`
 
-Dotazování `progress` vrací aktuální `progress-<opid>.json` operace. Tato pole jsou
-**vždy přítomná**:
+Dotazování `progress` vrací aktuální `progress-<opid>.json` operace. Toto jsou **základní pole**
+(`item` odpadne, jakmile operace skončí):
 
 | Pole | Typ | Význam |
 |------|-----|--------|
@@ -190,8 +197,10 @@ Dotazování `progress` vrací aktuální `progress-<opid>.json` operace. Tato p
 | `item` | string | typ aktuálně zpracovávané položky |
 | `done` | bool | true při koncovém zápisu (finish / dry-run / restore-test) |
 
-Běžící operace může nést také tato **volitelná** aktuální pole. Jsou nepřítomná nebo prázdná,
-když nejsou známa, a jsou **vynechána u koncových zápisů** (finish / dry-run / restore-test):
+Koncový zápis přidá `ok` (bool), `code` (`ERR_NONE` při úspěchu) a někdy `warn`.
+
+Běžící operace může nést také tato **volitelná** aktuální pole. Jsou nepřítomná nebo prázdná, když
+nejsou známa, a jsou **vynechána u koncových zápisů** (dokončená dávka si ponechá `n` a `of`):
 
 | Pole | Typ | Význam |
 |------|-----|--------|
@@ -201,9 +210,9 @@ když nejsou známa, a jsou **vynechána u koncových zápisů** (finish / dry-r
 | `of` | int | celkový počet položek (0 = neznámé) |
 | `cur` | string | název aktuální položky (prázdné = žádná) |
 
-Cloudové přenosy plní `rate`/`eta` (percent pochází z rclone), lokální zálohy Full plní
-`n`/`of`/`cur`. Popisky fází zahrnují fázi zapečetění kontrolního součtu **`verified`** a,
-u cloudových přenosů, **`transfer`** a **`mirror <item>`**.
+Přenosy rclone plní `rate`/`eta` (percent pochází z rclone), lokální zálohy Full plní
+`n`/`of`/`cur` a dávka plní `eta` vlastním odhadem. Popisky fází zahrnují fázi zapečetění
+kontrolního součtu **`verified`** a, u cloudových přenosů, **`transfer`** a **`mirror <item>`**.
 
 ### Argumenty `backup`
 
@@ -216,24 +225,43 @@ u cloudových přenosů, **`transfer`** a **`mirror <item>`**.
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,
   "encrypt_apk": false,
+  "password": "...",              // nutné, když je encrypt_data nebo encrypt_apk true,
+                                  // pokud není uloženo výchozí heslo
   "dest": "local",                // local | <destination id>
-  "verify": true,                 // re-hash each archive vs the manifest (default on for Full)
-  "dry_run": false,               // true = report a size plan, write nothing
-  "ssaid": false,                 // OPT-IN, see below
-  "manual": false                 // true = single interactive backup, keeps these exact items;
-                                  // omit/false lets config.app_items (a per-app item map) override
-                                  // the set on bulk, auto and scheduled runs
+  "verify": true,                 // znovu zahashuje každý archiv proti manifestu (výchozí zapnuto pro Full)
+  "dry_run": false,               // true = vypíše plán velikosti, nic nezapíše
+  "ssaid": false,                 // OPT-IN, viz níže
+  "netpolicy": false,             // OPT-IN, zásady sítě dané aplikace
+  "manual": false                 // true = jednotlivá interaktivní záloha, ponechá přesně tyto položky.
+                                  // vynechání/false dovolí config.app_items (mapa položek pro aplikace) nahradit
+                                  // tuto sadu u hromadných, automatických a naplánovaných běhů
 }
 ```
 
-`restore`/`import` berou `{ref}` (adresář zálohy / scan ref). `restore` také přijímá:
-`"items"` (podmnožinu typů položek zálohy k obnově, vynechte pro všechny), `"test": true`
-(rozbalí do dočasného adresáře a ověří, bez dotknutí se živé aplikace), `"mode"` pro
-snapshot/mirror, `"password"` pro šifrovanou zálohu, `"ssaid"` (opt-in), a volby zdroje
-instalace `"spoof_installer"` (výchozí z config, nastaví instalátor na Play Store v době
-instalace) a `"deep_spoof": true` (pokročilý opt-in, také zfalšuje iniciující balíček a
-zdroj balíčku úpravou databáze balíčků, projeví se po restartu), `"as_system": true` (připojí zálohované APK jako systémovou aplikaci místo jejich instalace, takže se aplikace stane systémovou při příštím restartu, kdy spouštěcí hák aplikuje zálohovaná data jako obnovu pouze dat, přičemž šifrovaná data se neodkládají a obnoví se ručně po restartu) a `"data_only": true` (obnoví pouze data do již přítomné aplikace, používá to onen spouštěcí hák). `sysrestore-sweep` je ten spouštěcí hák sám (spouštěný ze service.sh při bootu a aplikuje každou čekající obnovu-jako-systém, jakmile aplikace má uid). `import` bere
-`"from": "neo" | "databackup"` a, pro šifrovanou Neo zálohu, `"password"`.
+Žádost o šifrování bez hesla, když není uloženo ani výchozí, selže s `ERR_CRYPTO_PASS`. Nic se
+nezapíše v čistém textu.
+
+`restore`/`import` berou `{ref}` (adresář zálohy / scan ref). `restore` také přijímá: `"items"`
+(podmnožinu typů položek zálohy k obnově, vynechte pro všechny, prázdný seznam se odmítne s
+`ERR_RESTORE`), `"test": true` (rozbalí do dočasného adresáře a ověří, bez dotknutí se používané
+aplikace), `"password"` pro šifrovanou zálohu, `"ssaid"` a `"netpolicy"` (obojí opt-in) a volby
+zdroje instalace `"spoof_installer"` (výchozí z config, nastaví instalátor na Play Store v době
+instalace) a `"deep_spoof": true` (pokročilý opt-in, také zfalšuje iniciující balíček a zdroj
+balíčku úpravou databáze balíčků, projeví se po restartu), `"as_system": true` (připojí zálohované
+APK jako systémovou aplikaci místo jejich instalace, takže se aplikace stane systémovou při
+příštím restartu, kdy spouštěcí hák aplikuje zálohovaná data jako obnovu pouze dat, přičemž
+šifrovaná data se neodkládají a obnoví se ručně po restartu) a `"data_only": true` (obnoví pouze
+data do již přítomné aplikace, používá to onen spouštěcí hák). `sysrestore-sweep` je ten spouštěcí
+hák sám (spouštěný ze service.sh při bootu a aplikuje každou čekající obnovu-jako-systém, jakmile
+aplikace má uid). `import` bere `"from": "neo" | "databackup"` a, pro šifrovanou Neo zálohu,
+`"password"`.
+
+Snapshot nebo mirror se obnovuje podle cíle a balíčku, bez `ref`: pošlete
+`{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (vynechte
+`snapshot` pro nejnovější daného balíčku) nebo
+`{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"`, pokud nejde o
+vlastníka. Mirror respektuje také `"items"`.
+Ve sdíleném cíli má každý uživatel Androidu vlastní Mirror aplikace.
 
 ### Argumenty `schedule-set`
 
@@ -261,13 +289,15 @@ Naplánovaná úloha volí **jeden** cíl a jednu **akci**:
 }
 ```
 
-Jako cíl zadejte přesně **jeden** z `package`, `packages` nebo `all`. Úloha `backup` si
-ponechává obvyklé `mode`/`dest`/`keep`/`items`. Úloha `restore` (`action: "restore"`) obnoví
-**nejnovější** zálohu každé cílové aplikace (nebo explicitní `ref`) a **přepíše aktuální data
-aplikace při každém běhu**: je záměrná a volitelná, takže ji nastavte jen na přímou žádost
-uživatele.
+Jako cíl zadejte přesně **jeden** z `package`, `packages` nebo `all`. Úloha `backup` si ponechává
+obvyklé `mode`/`dest`/`keep`/`items` (vynechte `items` pro vše). Aplikace s vlastní sadou v
+konfigurační mapě `app_items` použije místo toho ji. `keep` prořezává jen interní úložiště, takže
+kopie, které existují jen v jiném místním cíli nebo na remotu, se neprořezávají. Úloha `restore`
+(`action: "restore"`) obnoví **nejnovější** zálohu každé cílové aplikace v interním úložišti (nebo
+explicitní `ref`) a **přepíše aktuální data aplikace při každém běhu**: je záměrná a volitelná,
+takže ji nastavte jen na přímou žádost uživatele.
 
-Cílové uživatele zadejte buď přes `user` (jedno ID uživatele Androidu, výchozí 0, vlastník)
+Cílové **uživatele** zadejte buď přes `user` (jedno ID uživatele Androidu, výchozí 0, vlastník)
 nebo `users`: pole ID, případně řetězec `"all"` pro pokrytí každého uživatele přítomného
 v době běhu, takže pracovní profil přidaný později se stále zálohuje. Úloha spustí jednu
 zálohu na uživatele. Nezadáte-li ani jedno pole, použije se vlastník (uživatel 0).
@@ -292,17 +322,26 @@ auditní stopy jako `op:"scheduler-gated"` s `reason` rovným `wifi` / `charging
 
 ### Spolehlivost dávky
 
-Dávka (`backup` s `packages`, `restore` s `refs`) spouští každou aplikaci ve vlastním subshellu, takže jedna aplikace nemůže poškodit ostatní:
+Dávka (`backup-batch` s `packages`, `restore-batch` s `refs`) spouští každou aplikaci ve vlastním
+subshellu, takže jedna aplikace nemůže poškodit ostatní:
 
 - **`batch_app_timeout`** (konfigurace, sekundy, výchozí `1800`, `0` vypíná): pokud aplikace trvá déle, její strom procesů je ukončen, zaznamená se jako `ERR_TIMEOUT` a dávka pokračuje, takže jedna zaseknutá aplikace nikdy nezmrazí celý běh.
-- **Částečný výsledek**: závěrečný zápis obsahuje `ok`, `n` z `of`, přehled `fails` `{code:count}` (např. `{"ERR_NO_SPACE":24}`) a `free` (volné bajty v souborovém systému záloh). Částečná dávka je `ERR_BATCH_PARTIAL`, nikdy slepá chyba.
+- **Částečný výsledek**: závěrečný zápis obsahuje `ok`, `n` z `of`, přehled `fails` `{code:count}`
+  (např. `{"ERR_NO_SPACE":24}`), `failed` (`[{pkg,code}]`, které aplikace selhaly a proč),
+  `skipped` (kolik jich bylo vynecháno záměrně, například root manažer) a `free` (volné bajty v
+  souborovém systému záloh). Částečná dávka je `ERR_BATCH_PARTIAL`, nikdy slepá chyba.
+- **Jeden opakovaný pokus**: aplikace, která selže z přechodného důvodu (neúplný zápis, přerušený
+  přenos), se zkusí ještě jednou, než se započítá jako neúspěšná.
 - **Tepelné tempo** (konfigurace `thermal_throttle`, ve výchozím stavu zapnuto): mezi aplikacemi se worker pozastaví, aby vychladl, když je zařízení horké, a vydá fázi průběhu `cooling`, takže dlouhý běh zařízení nepřehřeje.
-- **Odhad místa před během** (konfigurace `space_preflight`, ve výchozím stavu zapnuto): před dávkou do místního cíle se sečte nekomprimovaná velikost vybraných aplikací, pokud už překračuje volné místo v cíli, dávka se předem zastaví s `ERR_NO_SPACE` (plus pole `need`) místo toho, aby disk zaplnila jen zpola. Přeskočeno u streamovaných vzdálených cílů.
+- **Odhad místa před během** (konfigurace `space_preflight`, ve výchozím stavu zapnuto): před
+  dávkou do místního cíle se sečtou nekomprimovaná data vybraných aplikací, pokud už překračují
+  volné místo v cíli, dávka se předem zastaví s `ERR_NO_SPACE` (plus pole `need`) místo toho, aby
+  disk zaplnila v půli cesty. Přeskočeno u streamovaných vzdálených cílů.
 
 ### Argumenty `remote-add`
 
 Cloudový cíl je `type:"rclone"` cíl, který pojmenovává `rclone` remote, vytvořte
-ten remote nejprve pomocí `remote-add`. `backend` může být **libovolný rclone backend** -
+ten remote nejprve pomocí `remote-add`. `backend` může být **libovolný rclone backend**,
 žádný whitelist neexistuje. `remote-add` přijme libovolný název backendu (`dropbox`,
 `onedrive`, `box`, `pcloud`, `mega`, `b2`, `s3`, `sftp`, `smb`, `webdav`, `ftp`, `drive`
 a ~70 dalších, které rclone podporuje) a `params` se předávají přímo do konfigurace
@@ -334,18 +373,20 @@ doprovodná aplikace (vlastní OAuth client id). Oba skončí jako obyčejné c�
 
 ### Síťová politika
 
-Konfigurační pole `network_policy` řídí, které připojení smějí cloudové přenosy použít:
-`any` (výchozí), `wifi`, nebo `mobile`. Nastavte ji pomocí `config-set`. Když je `wifi` nebo
-`mobile`, každý cloudový přenos (Full `rclone`/Drive upload, Mirror sync, vzdálená
-`restic` snapshot záloha/obnova, Mirror obnova) nejprve zkontroluje aktivní transport a
-přeruší s `ERR_NET_POLICY`, pokud neodpovídá, jak pro manuální, tak pro naplánované úlohy.
-Lokální cíle nejsou nikdy omezeny.
+Konfigurační pole `network_policy` řídí, které připojení smějí cloudové přenosy použít: `any`
+(výchozí), `wifi`, `mobile` nebo `off` (žádný cloudový přenos). Nastavte je pomocí `config-set`.
+Když je `wifi` nebo `mobile`, každý cloudový přenos (nahrávání Full přes `rclone`/Drive,
+synchronizace Mirror, záloha/obnova vzdáleného snapshotu `restic`, obnova Mirror) nejprve
+zkontroluje aktivní transport a přeruší s `ERR_NET_POLICY`, pokud neodpovídá, jak pro ruční, tak
+pro naplánované úlohy. Při `off` se všechny přeruší s tímto kódem. Lokální cíle nejsou nikdy
+omezeny.
 
 ### Cloudová integrita a kvóta
 
-- **Zapečetění kontrolním součtem (cloud).** Po úspěšném cloudovém kopírování engine provede
-  vzdálenou kontrolu kontrolního součtu (`rclone check`), neshoda ukončí operaci s `ERR_VERIFY`.
-  Backendy, které nesdílejí žádný společný hash s lokální stranou, se přeskočí (není to selhání).
+- **Zapečetění kontrolním součtem (rclone, režim Full).** Po úspěšném kopírování na `rclone`
+  remote, se zapnutým `verify`, provede engine vzdálenou kontrolu kontrolních součtů
+  (`rclone check`), neshoda ukončí operaci s `ERR_VERIFY`. Backendy, které nesdílejí žádný
+  společný hash s lokální stranou, se přeskočí (není to selhání).
 - **Kontrola kvóty (cloud, režim Full).** Před nahráváním v režimu Full na remote `rclone`
   engine dotáže volné místo remotu (`rclone about --json`) a odmítne s `ERR_QUOTA`, pokud by se
   záloha nevešla. Remoty, které nehlásí informace o kvótě, se přeskočí. Režim Mirror je delta
@@ -383,10 +424,11 @@ jsou:
 | `dns` | režim a specifikátor privátního DNS, načtený z nastavení | idempotentní `settings put` |
 | `system_settings` | úplný dump system/global/secure nastavení | **opt-in**, idempotentní `settings put`, přepíše nastavení zařízení |
 
-**`system_settings` je striktně opt-in a při obnově destruktivní.** Stejně jako `ssaid`
-přepisuje při obnově celosystémová nastavení, takže je chráněn za výslovným souhlasem uživatele a
-zapsán do auditní stopy. Nikdy jej nevybírejte ve výchozím stavu, pouze na přímou, záměrnou žádost
-uživatele.
+**`system_settings` je striktně opt-in a při obnově destruktivní.** Stejně jako `ssaid` přepisuje
+při obnově celosystémová nastavení, takže je chráněn výslovným souhlasem uživatele a zapsán do
+auditní stopy. Uvést kategorii nestačí: volání musí nést také `"system_settings": true`, při
+záloze i při obnově, jinak se přeskočí. Nikdy ji nevybírejte ve výchozím stavu, pouze na přímou,
+záměrnou žádost uživatele.
 
 ### Samostatná záloha cesty
 
@@ -397,17 +439,22 @@ sadou při šifrování) pod `.paths/` v adresáři záloh.
 
 ```json
 // path-backup
-{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10", "password": "..." }
+{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10",
+  "encrypt_data": true, "password": "..." }
 // path-restore
 { "ref": "<.paths ref>", "confirm": true, "password": "..." }
 ```
 
-- Zdrojová cesta musí být **absolutní** a pod jedním z povolených rootů:
-  `/storage/emulated`, `/data/media`, `/sdcard`, `/data`. Cesta, která neexistuje, selže s
-  `ERR_NO_PATH`, cesta mimo povolené rooty nebo cesta obsahující `..` selže s `ERR_BAD_PATH`.
+- Zdrojová cesta musí být **absolutní** a pod jedním z povolených kořenů: `/storage/emulated`,
+  `/data/media`, `/sdcard`, `/data`, nebo na připojené SD kartě či USB disku (`/storage/<id>`,
+  `/mnt/media_rw/<id>`). Cesta, která neexistuje, selže s `ERR_NO_PATH`, cesta mimo povolené
+  kořeny nebo cesta obsahující `..` selže s `ERR_BAD_PATH`.
 - `path-restore` zapisuje zpět na původní umístění, je tedy destruktivní a vyžaduje
   `"confirm": true`, silně frikční zábrana, jako `special-restore`. `ref`, který není platná
   záloha cesty, selže s `ERR_BAD_REF`.
+- **Šifrování** je zapnuté, když je `encrypt_data` true, ve volání nebo v konfiguraci, nebo když
+  volání pošle jen `password`. Heslem je `password`, nebo uložené výchozí. Není-li k dispozici ani
+  jedno, záloha selže s `ERR_CRYPTO_PASS`, nikdy se nezapíše v čistém textu.
 - Oba běží **oddělené**, dotazujte se na `progress` s vráceným `opid`.
 
 ### Záloha souborového systému /data/adb
@@ -424,7 +471,7 @@ pro velikost složky na vyžádání).
 - **Vratné:** než cokoli přepíše, `adb-restore` pořídí snapshot pro rollback přesně těch cest, které
   přepíše (stejná věrnost po souborech), do `.adb_rollback/` mimo /data/adb, nikdy automaticky
   neodstraněný, takže obnovu lze vrátit zpět, a pokud takový snapshot nelze pořídit, raději skončí
-  chybou, místo aby nevratně přepsal.
+  chybou, místo aby nevratně přepsal. Pokud je záloha šifrovaná, je i záložní snímek šifrovaný stejným heslem.
 - Sebereference: vlastní výstup zálohy a staging modulu jsou vyloučeny, takže záloha nikdy
   neobsahuje sebe sama.
 - `adb-index` vrací uložený výpis souborů zálohy, aby obnova mohla ukázat svůj strom, výběr v UI
@@ -440,7 +487,7 @@ aplikace, takže je běžná záloha aplikace nikdy nepřenese. Na softwarovém 
 takže `keystore-backup` pořídí snapshot `/data/misc/keystore` + krypto aktivního backendu jako jeden celek a
 `keystore-restore` je vrátí zpět na STEJNÝ backend, aby po wipe obnovil tato přihlášení.
 
-- **Vždy šifrováno:** trezor je surový klíčový materiál, takže `keystore-backup` bez heslové fráze odmítne a
+- **Vždy šifrováno:** trezor je surový klíčový materiál, takže `keystore-backup` bez hesla odmítne a
   šifruje pomocí age.
 - **Zábrana backendu:** `keystore-restore` odmítne s `ERR_KS_BACKEND_MISMATCH`, když se aktuální backend
   (viz `keystore-info`) liší od toho zaznamenaného v čase zálohy, protože klíče by se pod jiným kořenem KeyMint
@@ -449,7 +496,7 @@ takže `keystore-backup` pořídí snapshot `/data/misc/keystore` + krypto aktiv
   `.keystore_rollback/` (nikdy automaticky neodstraněný), ověří, že se připravená db otevře
   (`PRAGMA integrity_check`), a nastaví výměnu, kterou `post-fs-data.sh` provede při příštím startu PŘED tím,
   než keystore2 otevře db (přepsání za běhu by ji poškodilo). Operace končí s `WARN_KS_REBOOT`. Pro aplikaci
-  restartujte.
+  restartujte. Pokud je záloha šifrovaná, je i záložní snímek šifrovaný stejným heslem.
 - **Proaktivní pojistky:** `keystore-safeguard` (spouštěné při startu přes `service.sh`, vypnutí konfigurací
   `keystore_safeguard=false`) udržuje místní, pouze-root, keep-last-N snapshot v známém dobrém stavu,
   deduplikovaný podle sha, takže chyba udělaná MIMO VDBackup (přepnutí backendu) je vratná přes
@@ -461,10 +508,12 @@ takže `keystore-backup` pořídí snapshot `/data/misc/keystore` + krypto aktiv
 
 `update-check` hlásí, zda byla zveřejněna novější verze modulu, aby ji agent (nebo WebUI) mohl
 zobrazit. Je to **čtecí sloveso, které se vrací okamžitě**: **není** oddělené, takže není žádné
-`opid` k dotazování. Spouští se pouze výslovnou akcí uživatele a stahuje zveřejněný manifest
-aktualizace modulu (URL `updateJson` z `module.prop`) pomocí přibaleného `curl` přes HTTP požadavek
-na straně root, to běží mimo WebView, a nepodléhá tedy CSP WebUI, a porovnává zveřejněný
-`versionCode` s nainstalovaným. Nepřijímá **žádné argumenty**.
+`opid` k dotazování. WebUI je volá z **Zkontrolovat aktualizace** a samo při otevření, nejvýše
+jednou za hodinu. Stahuje zveřejněný manifest aktualizace modulu (URL `updateJson` z
+`module.prop`) pomocí přibaleného `curl`, nebo `rclone`, když ten selže, přes HTTP požadavek na
+straně root, to běží mimo WebView, a nepodléhá tedy CSP WebUI, a porovnává zveřejněný
+`versionCode` s nainstalovaným. Jediným argumentem je volitelný `timeout` v sekundách (výchozí
+20).
 
 Při úspěchu vrací:
 
@@ -483,8 +532,9 @@ Při úspěchu vrací:
 Pokud neexistuje URL `updateJson`, síťový požadavek selže, nebo manifest nelze naparsovat, vrací
 `{"ok":false,"code":"ERR_UPDATE_CHECK"}`.
 
-`update-check` pouze **hlásí** dostupnost a poznámky k vydání, samotnou aktualizaci provádí váš
-root manažer (KernelSU / APatch / Magisk) přes `updateJson` modulu, nikdy toto sloveso.
+`update-check` pouze **hlásí** dostupnost a poznámky k vydání. Samotnou aktualizaci provádí
+vlastní aktualizátor modulu (karta **Aktualizace**) nebo váš root manažer (KernelSU / APatch /
+Magisk) přes `updateJson` modulu, nikdy toto sloveso.
 
 ## Bezpečnostní zábrany, které váš agent musí respektovat
 
@@ -499,14 +549,14 @@ root manažer (KernelSU / APatch / Magisk) přes `updateJson` modulu, nikdy toto
   přepíše celosystémová nastavení, takže jej posílejte jen na přímou žádost uživatele, je chráněn
   výslovným souhlasem a zaznamenán do auditní stopy.
 - **Obnova je idempotentní.** Surové obnovy provideru (messages/contacts/wifi/bluetooth/calendar)
-  data **nahrazují** místo slučování, data provideru jsou vymazána a archiv je přes ně extrahován -
+  data **nahrazují** místo slučování, data provideru jsou vymazána a archiv je přes ně extrahován,
   takže opakovaná obnova téže zálohy nemůže duplikovat řádky. `dns` a `system_settings` jsou znovu
   aplikovány idempotentním `settings put`.
 - **Extrakce archivu je chráněna proti path traversal.** Obnova běží jako root, takže každý archiv
-  (restore, import, special-restore, path-restore) je před jakýmkoli zápisem zkontrolován: archiv,
-  jehož členové používají absolutní cesty nebo obsahují `..`, je předem odmítnut s `ERR_UNSAFE_ARCHIVE`,
-  dříve než dojde k jedinému destruktivnímu zápisu (GNU tar navíc běží s `--no-absolute-names`).
-  Manipulovaný archiv nikdy nemůže uniknout ze svého cílového adresáře.
+  (restore, import, special-restore, path-restore) je zkontrolován dříve, než se rozbalí a než se
+  vymažou data, která nahrazuje: archiv, jehož členové používají absolutní cesty nebo obsahují
+  `..`, je odmítnut s `ERR_UNSAFE_ARCHIVE`. Manipulovaný archiv nikdy nemůže uniknout ze svého
+  cílového adresáře.
 - **Nikdy neoslabujte** zachování (SELinux/uid/gid/režimy/xattr) ani pravidlo APK (APK
   jsou vždy komprimované, nikdy šifrované, pokud není nastaveno `encrypt_apk`).
 - Považujte JSON výstup za zdroj pravdy, kontrolujte `ok`/`code`, dotazujte se na `progress`,

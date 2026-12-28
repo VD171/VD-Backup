@@ -27,29 +27,33 @@
 
 ---
 
-# VDBackup, 在 PC 上恢复备份（Windows / macOS / Linux）
+# VDBackup：在 PC 上恢复备份（Windows / macOS / Linux）
 
 你的 VDBackup 备份使用**标准格式**，因此你可以在任何地方打开它们，
 无需此模块。一个备份文件夹包含一个 `manifest.json`、APK
-（`*.apk.zst`）和数据归档（`<item>.tar.zst`、`.tar.gz` 或 `.tar.lz4`），
-可选地加密并带一个结尾的 `.age`。
+（`*.apk.zst`）和数据归档（`<item>.tar.zst`、`.tar.gz`、`.tar.lz4` 或纯 `.tar`），
+可选地加密并带一个结尾的 `.age`。特殊、文件夹和 `/data/adb` 备份也是同样的文件夹，
+其中的归档按所含内容命名。
 
 **如果数据已加密**，元数据也会被加密，因此其中任何内容都不会泄露给只拥有这些文件的人。此时文件夹还包含
 `manifest.full.age`（完整的 manifest）和两个小的 `stub.*.age` 文件。在这种情况下 `manifest.json`
 只是一个微小的非敏感标记，真正的细节在 `manifest.full.age` 中。所有可移植的内容（数据归档和
-`manifest.full.age`）仅凭你的**口令**即可解密, 见步骤 1。`stub.dev.age` / `stub.pass.age` 文件只是
+`manifest.full.age`）仅凭你的**口令**即可解密，见步骤 1。`stub.dev.age` / `stub.pass.age` 文件只是
 模块在设备上的列表缓存。在 PC 上你可以忽略它们。
 
 ## 你可能需要的工具
 
-- **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`, Linux: `apt install zstd`)
+- **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`，Linux: `apt install zstd`)
 - **age** （仅用于 `.age` 文件）: https://github.com/FiloSottile/age/releases
 - `tar` 内置于 macOS、Linux 和现代的 Windows 10/11。
 - `gzip` 到处都内置，对于 `.tar.gz` 你不需要任何额外东西。
+- **lz4**（仅用于 `.tar.lz4`）: https://github.com/lz4/lz4/releases
+- **GNU tar**（仅用于差异备份，macOS 上先运行 `brew install gnu-tar`，然后使用 `gtar`）。
+- **restic**（仅用于快照备份）: https://github.com/restic/restic/releases
 
 ## 1. 解密（仅当文件以 `.age` 结尾时）
 
-口令（可移植的方式, 在任何 PC 上仅凭你的口令即可使用）：
+口令（可移植的方式，在任何 PC 上仅凭你的口令即可使用）：
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
@@ -77,11 +81,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` （zstd 可读取 lz4）：
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar`（关闭压缩）：
+
+```
+tar -xf data.tar
 ```
 
 APK 只是 zstd 压缩的 APK（ZIP）文件：
@@ -90,6 +100,30 @@ APK 只是 zstd 压缩的 APK（ZIP）文件：
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
 
+## 3. 差异备份
+
+差异备份（Differential）只包含自它所基于的 Full 备份以来发生变化的内容。先提取 Full，再在同一个文件夹中
+用 GNU tar 把差异备份提取到其上。下面的选项会让 tar 同时应用删除操作：
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. 不是文件夹的备份
+
+- **Telegram：** 每个备份是一个 `.vdb.tar` 文件。用 `tar -xf` 提取它，就会得到上文所述的
+  文件夹。
+- **快照（restic）：** 列出仓库中的内容，然后按 id 恢复其中一个：
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **镜像：** 按原样复制的普通文件。只有 APK 是压缩的（`*.apk.zst`）。
+- **设置导出：** `vdbackup-config-<date>.tar.zst.age`，用步骤 1 和 2 打开。它包含你已保存的
+  凭据，因此请像对待密码一样对待它。
 ## 说明
 
 - 提取的文件保持它们的相对路径，SELinux 上下文、uid/gid 和模式

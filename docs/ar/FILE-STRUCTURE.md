@@ -34,22 +34,26 @@
 ```
 VD-Backup/
 ├── module/                         # الوحدة القابلة للتفليش (هذا هو جذر الـ zip بالذات)
-│   ├── module.prop                 # id، الاسم، الإصدار (v1.0، v1.01...)، versionCode، المؤلف
+│   ├── module.prop                 # id، الاسم، الإصدار (v1.29، v1.29.1...)، versionCode، المؤلف
 │   ├── customize.sh                # التثبيت: الحُرّاس، بذر الإعدادات، ضبط الأذونات
 │   ├── service.sh                  # خطاف الإقلاع: ينتظر الإقلاع، يبدأ المجدول
+│   ├── post-fs-data.sh             # خطاف الإقلاع المبكر: يطبّق استعادة مُحضَّرة لخزنة KeyStore
 │   ├── uninstall.sh                # يحتفظ ببيانات المستخدم، ويزيل الحالة المؤقتة فقط
 │   ├── sepolicy.rule               # قواعد SELinux (لا حاجة لأي منها بعد)
 │   ├── update.json                 # بيان المُحدِّث داخل التطبيق
+│   ├── update-*.json               # البيان نفسه، واحد لكل إصدار من الحزمة
+│   ├── vdlu/                       # محرك VDLiveUpdate وإعداده الافتراضي وأداة التحقق من التوقيع
+│   ├── .vd/sha256-gate.sh          # فحص سلامة الملفات المشحونة عند الفلاش
 │   ├── scripts/                    # خلفية shell (الموزِّع + المحرك المنفصل)
 │   │   ├── common.sh               # SSOT للخلفية المشتركة، يُستدعى من helper + worker
 │   │   ├── helper.sh               # موزِّع أوامر WebUI (الفعل -> JSON)
 │   │   └── worker.sh               # محرك النسخ الاحتياطي/الاستعادة المنفصل (يصمد بعد إغلاق UI)
-│   ├── META-INF/.../update-binary  # كعب المثبِّت القياسي (Magisk/KernelSU/APatch)
+│   ├── META-INF/.../update-binary  # مُثبِّت أوّلي قياسي (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ثنائيات ساكنة لكل ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # الـ WebUI
-│       ├── index.html              # layout (التبويبات: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # التخطيط (التبويبات: التطبيقات، النسخ الاحتياطية، الوجهات، الإعدادات، الجدولة، التحديثات، حول)
 │       ├── ns.js                   # prime لـ namespace الخاص بـ WebUI (يُحمَّل أولاً)
 │       ├── boot.js                 # prime للسِمة/المقياس مضاد لـ FOUC في <head>
 │       ├── shell.js                # shell مشترك: السِمة، مقياس الواجهة، لون التمييز، تسمية اللغة
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # tokens سِمة مشتركة + 3 حالات (فاتح / داكن / auto) + مقياس
 │       ├── fonts.css               # Poppins + Roboto Mono مُستضافة ذاتيًا @font-face
 │       ├── styles.css              # أنماط خاصة بـ VDBackup (لوحة الألوان + أساس body من theme.css)
-│       ├── config.json             # بيان WebUI (العنوان، الأيقونة، CSP صارمة، بلا شبكة)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # بيان WebUI (العنوان، الأيقونة، CSP صارمة)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + 21 ملف <code>.json إضافيًا
+├── companion/                      # تطبيق مرافق اختياري لـ Google Drive (Gradle/Kotlin)
+├── dex/                            # مصدر مساعد إطار العمل (Java) + سكربت البناء
 ├── README.md + README.<code>.md    # الإنجليزية + اللغات القياسية الـ 21
 ├── CHANGELOG.md                    # الإنجليزية فقط
 ├── CONTRIBUTING.md                 # كيفية المساهمة
 ├── CODE_OF_CONDUCT.md              # مدونة سلوك المساهمين
 ├── SECURITY.md                     # سياسة الأمان + كيفية الإبلاغ
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # إشعارات الأطراف الثالثة
+├── module.yaml                     # بيانات وصفية لفهرس الوحدات
 ├── docs/                           # جميع الوثائق العامة (مفصَّلة أدناه)
 ├── tools/screenshots/              # harness التطوير: يصيّر WebUI -> docs/screenshots (غير مُضمَّن في الحزمة)
 └── .github/
     ├── workflows/ci.yml            # البناء/الفحص عند كل push و PR
     ├── workflows/VD-Backup.yml     # إصدار يدوي (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # فحص أسبوعي: إصدار تصحيحي عند تغيّر أداة مضمَّنة
+    ├── workflows/wiki-sync.yml     # ينسخ docs/ إلى الويكي
     ├── workflows/refresh-release-notes.yml  # إعادة نشر ملاحظات إصدار (bot، بلا إعادة بناء)
-    ├── scripts/version.sh          # رفع الإصدار (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # إصدارات الأدوات المضمَّنة في آخر بناء
+    ├── scripts/version.sh          # رفع الإصدار (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # بناء الثنائيات الساكنة لكل ABI
+    ├── scripts/package-variants.sh # يحزم ملفات zip الستة للإصدار
+    ├── scripts/gen_wiki.sh         # يبني صفحات الويكي من docs/
+    ├── scripts/provenance-check.sh # يفحص بيان الثنائيات قبل الإصدار
+    ├── scripts/*-lint.sh           # فحوص يشغّلها CI (إمكانية الوصول، مسارات العمل، التجهيز المؤقت)
     ├── scripts/release-notes-body.sh  # متن الإصدار: changelog + شعار @Priv8_VD
     ├── ISSUE_TEMPLATE/             # قوالب الأخطاء / الميزات
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # جميع الوثائق العامة
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # تعليقات هذه الشجرة مترجمة، لكل لغة
 └── screenshots/<code>/             # لقطات شاشة WebUI مُولَّدة، لكل لغة
 ```
 

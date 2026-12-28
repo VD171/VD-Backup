@@ -29,10 +29,11 @@
 
 # VDBackup, återskapa en säkerhetskopia på en PC (Windows / macOS / Linux)
 
-Dina VDBackup-säkerhetskopior använder **standardformat**, så du kan öppna dem var som helst,
-utan den här modulen. En säkerhetskopiemapp innehåller en `manifest.json`, APK:erna
-(`*.apk.zst`) och data-arkiven (`<item>.tar.zst`, `.tar.gz` eller `.tar.lz4`),
-valfritt krypterade med ett avslutande `.age`.
+Dina VDBackup-säkerhetskopior använder **standardformat**, så du kan öppna dem var som helst, utan
+den här modulen. En säkerhetskopiemapp innehåller en `manifest.json`, APK:erna (`*.apk.zst`) och
+dataarkiven (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` eller vanlig `.tar`), valfritt krypterade med
+ett avslutande `.age`. Särskilda säkerhetskopior, mappkopior och `/data/adb`-kopior är samma sorts
+mapp, med arkiv namngivna efter vad de innehåller.
 
 **Om datan är krypterad** är metadatan också krypterad, så inget av den läcker till någon som
 bara har filerna. Mappen innehåller då även `manifest.full.age` (det fullständiga manifestet) och
@@ -47,6 +48,11 @@ verkliga detaljerna finns i `manifest.full.age`. Allt portabelt (data-arkiven oc
 - **age** (endast för `.age`-filer): https://github.com/FiloSottile/age/releases
 - `tar` är inbyggt i macOS, Linux och moderna Windows 10/11.
 - `gzip` är inbyggt överallt, för `.tar.gz` behöver du inget extra.
+- **lz4** (endast för `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (endast för en Differentiell säkerhetskopia, macOS: `brew install gnu-tar`, använd
+  sedan `gtar`).
+- **restic** (endast för en säkerhetskopia av typen Ögonblicksbild):
+  https://github.com/restic/restic/releases
 
 ## 1. Dekryptera (endast om filen slutar med `.age`)
 
@@ -78,11 +84,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd läser lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (komprimering av):
+
+```
+tar -xf data.tar
 ```
 
 APK:er är bara zstd-komprimerade APK- (ZIP-) filer:
@@ -90,6 +102,32 @@ APK:er är bara zstd-komprimerade APK- (ZIP-) filer:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Differentiella säkerhetskopior
+
+En Differentiell innehåller bara det som ändrats sedan den Fullständiga säkerhetskopia den gjordes
+från. Packa upp den Fullständiga först och sedan den Differentiella ovanpå, i samma mapp och med
+GNU tar. Alternativet nedan får tar att tillämpa även raderingarna:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Säkerhetskopior som inte är en mapp
+
+- **Telegram:** varje säkerhetskopia är en enda `.vdb.tar`-fil. Packa upp den med `tar -xf` så får
+  du mappen som beskrivs ovan.
+- **Ögonblicksbild (restic):** lista vad förrådet innehåller och återställ sedan en via dess id:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Spegel:** vanliga filer, kopierade som de är. Endast APK:erna är komprimerade (`*.apk.zst`).
+- **Export av inställningar:** `vdbackup-config-<date>.tar.zst.age`, öppnas med steg 1 och 2. Den
+  innehåller dina sparade inloggningsuppgifter, så behandla den som ett lösenord.
 
 ## Noteringar
 

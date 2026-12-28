@@ -38,7 +38,7 @@ izin istemi yoktur ve çekirdek özellikler için bir yardımcı uygulama yoktur
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ izin istemi yoktur ve çekirdek özellikler için bir yardımcı uygulama yoktur
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Önemli noktalar
@@ -70,13 +70,15 @@ izin istemi yoktur ve çekirdek özellikler için bir yardımcı uygulama yoktur
   saf shell'dir (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Ayrık yürütme.** Yedekleme/geri yükleme, bağımsız bir root süreci olarak `setsid nohup` ile
   çalışır. WebUI'yi kapatmak onları kesmez, arayüz,
-  `logs/progress-<opid>.json` dosyasını okuyarak yeniden bağlanır.
+  `logs/progress-<opid>.json` dosyasını okuyarak yeniden bağlanır. İptal edilen veya sonlandırılanlar dahil her işlem
+  orada bir sonuçla biter.
 - **Framework yardımcısı (~%15).** İnce ayarlı izinler, AppOps, SSAID, StorageStats,
   simgeler ve ayrıcalıklı Wi-Fi, Android framework'üne ihtiyaç duyar. `app_process` üzerinden çalıştırılan
   küçük bir `dex` (yüklü uygulama yok) bunları bir shell yedeğiyle birlikte halleder.
 - **Taşınabilirlik.** Yalnızca standart biçimler, yedekler bu modül olmadan bir PC'de açılır.
-- **Durum**, `/data/adb/vdbackup/` içinde bulunur (yapılandırma, işler, hedefler, şifrelenmiş
-  kimlik bilgileri, günlükler, staging). **Yedekler**, kullanıcıya görünür, kimlik bilgisiyle
+- **Durum**, `/data/adb/vdbackup/` içinde bulunur (yapılandırma, işler, hedefler, günlükler,
+  staging). **Kimlik bilgileri** ve anahtarlar, kimlik bilgisiyle şifrelenen ve ilk kilit açmaya kadar
+  kilitli kalan `/data/misc_ce/0/vdbackup/` içinde bulunur. **Yedekler**, kullanıcıya görünür, kimlik bilgisiyle
   şifrelenmiş depolamaya `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, kullanıcı başına) yazılır,
   `/data/adb` içine değil (orası cihazla şifrelenmiştir ve ilk kilit açmadan önce okunabilir).
 
@@ -99,11 +101,11 @@ derlemeleri kapsanmaz. İlk genel sürümden itibaren, aşağıdaki söz mutlakt
   APK'ları dosya adlarına ve uzantılarına göre yükler, arşivleri aynı şekilde çıkarır, sabit bir manifest
   şekli varsaymaz.
 - **Şifrelendiğinde mühürlenen üst veri.** Veri şifrelendiğinde, tam manifesto
-  `manifest.full.age` içinde parolayla şifrelenir, dolayısıyla bir yedek yalnızca dosyalara
+  `manifest.full.age` içinde parola ifadesiyle şifrelenir, dolayısıyla bir yedek yalnızca dosyalara
   sahip olana hiçbir üst veri (izinler, uygulama etiketi, boyutlar, dosya listesi) sızdırmaz,
   `manifest.json` küçük, hassas olmayan bir işaretçi olarak kalır, böylece her "burada bir yedek
-  var" yolu hâlâ çalışır. Küçücük bir listeleme saplaması iki kez tutulur, bir cihaz anahtarıyla
-  şifrelenir (WebUI parola olmadan hızlıca listeler) ve parolayla (başka bir cihaza taşınan bir
+  var" yolu hâlâ çalışır. Küçücük bir listeleme taslağı iki kez tutulur, bir cihaz anahtarıyla
+  şifrelenir (WebUI parola ifadesi olmadan hızlıca listeler) ve parola ifadesiyle (başka bir cihaza taşınan bir
   yedek orada listelenebilir kalır). Dizin, `<package>/<timestamp>` adını korur, dolayısıyla
   paket, yolun hâlâ açığa çıkardığı tek şeydir ve geri kalan her şey mühürlüdür.
 - **İleriye dönük uyumlu geri yükleme.** Geri yükleme bir yedeği eski olduğu için asla reddetmez ve

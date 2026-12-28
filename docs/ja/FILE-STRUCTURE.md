@@ -34,12 +34,16 @@
 ```
 VD-Backup/
 ├── module/                         # フラッシュ可能なモジュール (これがzipのルート)
-│   ├── module.prop                 # id、名前、バージョン (v1.0, v1.01...)、versionCode、作者
+│   ├── module.prop                 # id、名前、バージョン (v1.29, v1.29.1...)、versionCode、作者
 │   ├── customize.sh                # インストール: ガード、設定の初期化、権限の設定
 │   ├── service.sh                  # ブートフック: 起動を待ち、スケジューラを開始する
+│   ├── post-fs-data.sh             # 早期ブートフック: 準備済みの KeyStore 保管庫の復元を適用する
 │   ├── uninstall.sh                # ユーザーデータを保持し、一時的な状態のみ削除する
 │   ├── sepolicy.rule               # SELinux ルール (まだ不要)
 │   ├── update.json                 # アプリ内アップデーターのマニフェスト
+│   ├── update-*.json               # 同じマニフェスト、エディションごとに 1 つ
+│   ├── vdlu/                       # VDLiveUpdate エンジン、その既定の設定と署名検証ツール
+│   ├── .vd/sha256-gate.sh          # フラッシュ時に同梱ファイルの整合性を確認する
 │   ├── scripts/                    # shell バックエンド (ディスパッチャ + 分離エンジン)
 │   │   ├── common.sh               # 共有バックエンドの SSOT、helper + worker から読み込まれる
 │   │   ├── helper.sh               # WebUI コマンドディスパッチャ (verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # layout (タブ: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # レイアウト (タブ: アプリ、バックアップ、保存先、設定、スケジュール、アップデート、情報)
 │       ├── ns.js                   # WebUI namespace の prime (最初に読み込まれる)
 │       ├── boot.js                 # <head> 内の anti-FOUC テーマ/スケール prime
 │       ├── shell.js                # 共有 shell: テーマ、インターフェイスの拡大率、アクセント、言語ラベル
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # 共有テーマ tokens + 3状態 (ライト / ダーク / auto) + スケール
 │       ├── fonts.css               # セルフホストの Poppins + Roboto Mono @font-face
 │       ├── styles.css              # VDBackup 固有のスタイル (パレット + theme.css からの body ベース)
-│       ├── config.json             # WebUI マニフェスト (タイトル、アイコン、厳格な CSP、ネットワークなし)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI マニフェスト (タイトル、アイコン、厳格な CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + さらに 21 個の <code>.json
+├── companion/                      # 任意の Google Drive コンパニオンアプリ (Gradle/Kotlin)
+├── dex/                            # フレームワークヘルパーのソース (Java) + ビルドスクリプト
 ├── README.md + README.<code>.md    # 英語 + 標準の 21 言語
 ├── CHANGELOG.md                    # 英語のみ
 ├── CONTRIBUTING.md                 # 貢献方法
 ├── CODE_OF_CONDUCT.md              # 貢献者行動規範
 ├── SECURITY.md                     # セキュリティポリシー + 報告方法
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # サードパーティに関する告知
+├── module.yaml                     # モジュールカタログのメタデータ
 ├── docs/                           # すべての公開ドキュメント (下に展開)
 ├── tools/screenshots/              # 開発用 harness: WebUI をレンダリングする -> docs/screenshots (パッケージには含まれない)
 └── .github/
     ├── workflows/ci.yml            # push と PR のたびにビルド/サニティチェック
     ├── workflows/VD-Backup.yml     # 手動リリース (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # 週次チェック: 同梱ツールが変わったらパッチリリースを出す
+    ├── workflows/wiki-sync.yml     # docs/ を wiki にミラーする
     ├── workflows/refresh-release-notes.yml  # リリースノートの再公開 (bot、再ビルドなし)
-    ├── scripts/version.sh          # バージョンのバンプ (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # 直近のビルドで同梱したツールのバージョン
+    ├── scripts/version.sh          # バージョンの更新 (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # ABI ごとの静的バイナリをビルドする
+    ├── scripts/package-variants.sh # 6 つのリリース zip をパッケージ化する
+    ├── scripts/gen_wiki.sh         # docs/ から wiki ページを生成する
+    ├── scripts/provenance-check.sh # リリース前にバイナリのマニフェストを確認する
+    ├── scripts/*-lint.sh           # CI が実行するガード (アクセシビリティ、ワークフロー、ステージング)
     ├── scripts/release-notes-body.sh  # リリース本文: changelog + @Priv8_VD バナー
     ├── ISSUE_TEMPLATE/             # バグ / 機能のテンプレート
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # すべての公開ドキュメント
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # このツリーのコメントの翻訳、言語ごと
 └── screenshots/<code>/             # 生成された WebUI のスクリーンショット、言語ごと
 ```
 

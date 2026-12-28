@@ -45,11 +45,15 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
 - Argumenten är ett enda JSON-objekt, **base64-kodat**, skickat som en argv-token.
 - Kommandot skriver **ett JSON-objekt** till stdout: `{"ok":true,...}` eller
   `{"ok":false,"code":"ERR_...","message":"..."}`. Tolka det, skrapa aldrig text.
-- Långa operationer (`backup`, `restore`, `import`, `backup-batch`, `restore-batch`, `config-export`, `config-import`) returnerar `{"ok":true,"opid":"..."}`
-  omedelbart och körs **frikopplat** (de överlever att anroparen/WebUI försvinner). Polla
-  deras förlopp, de är inte klara när anropet returnerar.
+- Långa operationer (`backup`, `restore`, `import` och alla andra verb som enligt tabellen nedan
+  returnerar `{ok,opid}`) svarar `{"ok":true,"opid":"..."}` omedelbart och körs **frikopplat** (de
+  överlever att anroparen/WebUI försvinner). Polla deras förlopp, de är inte klara när anropet
+  returnerar.
 - `progress` och `cancel` tar **base64 av den råa opid-strängen**, inte ett JSON-objekt.
-- En slutförd återställning kan bära ett icke-fatalt `warn` jämte `ok:true`: `WARN_KEYSTORE_SECRETS` (appen har KeyStore-baserade hemligheter som en återställning inte kan ta tillbaka, användaren kan behöva logga in igen) eller `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint-backenden ändrades sedan säkerhetskopian, så dessa hemligheter är med säkerhet förlorade). Lyft fram det, behandla det inte som ett fel.
+- En slutförd återställning kan bära ett icke-fatalt `warn` jämte `ok:true`: `WARN_KEYSTORE_SECRETS` (appen har KeyStore-baserade hemligheter som en återställning inte kan ta tillbaka, användaren kan behöva logga in igen) eller `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint-backenden ändrades sedan säkerhetskopian, så dessa hemligheter är med säkerhet förlorade). Lyft fram det, behandla det inte som ett fel. `WARN_ACCESS_NOT_RESTORED` betyder att appen är tillbaka men att Android vägrade ge tillbaka dess åtkomst till aviseringar eller tillgänglighet, så användaren måste slå på den igen.
+- Varje operation avslutas med ett resultat. En avbruten avslutas med `done:true`, `ok:false` och
+  `ERR_CANCELLED`, och en vars worker dog (dödad av systemet, till exempel) avslutas med
+  `ERR_WORKER_DIED`.
 
 En liten hjälpfunktion för ditt skal:
 
@@ -68,119 +72,124 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 
 | Verb | Args (JSON) | Returnerar |
 |------|-------------|---------|
-| `ping` | `{}` | `{ok,version,abi}` |
+| `ping` | `{}` | `{ok,version,abi,crypto_ok}` (`crypto_ok` = verktygen som lösenfraskryptering behöver finns på plats) |
 | `overview` | `{user?}` | `{ok:true,apps,instances,path_backups,jobs,backups_size,free,total}` antal (storlekar i byte): appar med säkerhetskopior, totalt antal säkerhetskopieinstanser, fristående sökvägssäkerhetskopior, schemalagda jobb, total säkerhetskopiestorlek, och ledigt/totalt för säkerhetskopiornas filsystem. Inte frikopplad, returnerar omedelbart, används av WebUI:s startöversikt. |
-| `config-get` | `{}` | `{ok,config}` |
-| `config-set` | konfigurationsobjektet (eller `{key,value}`) | `{ok}` |
-| `keygen` | `{}` | genererar `age`-nyckelparet för kryptering |
-| `list-apps` | `{user?}` | `{ok,apps:[{package,label,system,versionCode}]}` (dex, shell-reserv) |
+| `config-get` | `{}` | det råa konfigurationsobjektet, utan `ok`-omslag (`{}` när inget har sparats än) |
+| `config-set` | konfigurationsobjektet, eller bara de nycklar som ska ändras | `{ok,saved}` slår samman med den sparade konfigurationen, så nycklar du utelämnar behålls. Listor och mapparna per app `app_items`, `app_tags` och `app_note` ersätts i sin helhet, så skicka dem kompletta: en post du utelämnar tas bort |
+| `keygen` | `{}` | `{ok,created,public}` eller `{ok,exists,public}` skapar enhetens `age`-nyckelpar, som bara förseglar listningen av krypterade säkerhetskopior på enheten. Själva säkerhetskopiorna krypteras med en lösenfras, och nyckelparet skapas av sig självt när det först behövs |
+| `list-apps` | `{user?}` | `{ok,source,apps:[{package,label,system,versionCode}]}`. När ramverkshjälparen inte är tillgänglig (`source:"shell"`) är varje post bara `{package,base}` |
+| `installed-packages` | `{}` | `{ok,packages}` namnen på paket som är installerade för någon Android-användare, i ett enda snabbt anrop. Om en lista inte kan läsas misslyckas hela anropet |
 | `icon` | `{package,user?,vc?}` | `{ok,package,icon}` (base64 PNG, cachad per paket+`vc`) |
 | `backup` | se nedan | `{ok,opid}` (frikopplat) |
 | `restore` | se nedan | `{ok,opid}` (frikopplat) |
-| `import` | `{from,ref,password,ssaid,user}` | `{ok,opid}` (frikopplat) |
-| `import-scan` | `{from,path}` | `{ok,backups:[...]}` |
+| `import` | `{from,ref,password,salt,user}` | `{ok,opid}` (frikopplat) |
+| `import-scan` | `{from,path}` | `{ok,from,backups:[...]}` |
 | `progress` | base64(opid) | det aktuella `progress-<opid>.json` |
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (återanslut efter återanslutning) |
-| `list-apps`/`icons` | `{user?}` / `{user?,items:[{package,vc}]}` | applista / base64-ikoner i batch |
-| `list-backups` | `{package?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,encrypted,locked,keystore_secrets,keystore_backend,items}]}` (`encrypted` = metadatan är förseglad, `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen, `keystore_secrets` = appen har hemligheter bakom en Android KeyStore-nyckel som ingen säkerhetskopia kan bära, `keystore_backend` = KeyStore/KeyMint-backendens signatur vid tidpunkten för säkerhetskopieringen) |
-| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` en snabb karta över nyaste-versionCode-per-paket för Apps-flikens emblem och filter, utan kostnaden för ett fullständigt `list-backups`, en mirror (ingen versionCode i katalognamnet) mappas till `0`, vilket UI:t behandlar som säkerhetskopierad, aldrig som en inaktuell version |
-| `note-set` | `{ref,note?,tags?}` | `{ok}` anger eller rensar en säkerhetskopias egna namn (`note`) och fria `tags`, lagras i en följefil som följer med säkerhetskopian, sökbar från `list-backups`. |
-| `pin-set` | `{ref,pinned}` | `{ok,pinned}` fäst eller lossa en säkerhetskopia så att kvarhållning (`prune`) aldrig raderar den, en `.pinned`-markör i säkerhetskopians katalog som följer med den vid export/import, samma ref-skydd som `note-set` (måste ligga under ett VDBackup-lager, ingen traversering) |
+| `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` `icon` i batch, paket utan ikon utelämnas |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadatan är förseglad, `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen). En Mirror-post bär även `dest`. Om appen har KeyStore-hemligheter rapporteras av `backup-info` |
+| `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` en snabb karta över nyaste-versionCode-per-paket för märket på fliken Appar och filter, utan kostnaden för ett fullständigt `list-backups`, en mirror (ingen versionCode i katalognamnet) mappas till `0`, vilket UI:t behandlar som säkerhetskopierad, aldrig som en inaktuell version |
+| `note-set` | `{ref,note?,tags?}` | `{ok}` anger eller rensar en säkerhetskopias egna namn (`note`) och fria `tags`, lagras i en följefil som följer med säkerhetskopian, sökbar från `list-backups`. `ref` måste ligga i det interna lagret eller på en konfigurerad lokal destination |
+| `pin-set` | `{ref,pinned}` | `{ok,pinned}` fäst eller lossa en säkerhetskopia så att kvarhållning (`prune`) aldrig raderar den, en `.pinned`-markör i säkerhetskopians katalog som följer med den vid export/import, samma `ref`-regler som `note-set` |
 | `list-users` | `{}` | `{ok,users:[{id,name}]}` enhetens Android-användare (fleranvändare). |
 | `list-dirs` | `{path, files?}` | `{ok,path,parent,dirs:[...],files?:[...]}` underkataloger för en sökväg (fil-/mappväljaren), skicka `files:true` för att även lista filerna, för inmatningar som väljer en fil. |
 | `make-dir` | `{path, name}` | `{ok,path}` skapar en undermapp i en lagringssökväg (väljarens Ny mapp-åtgärd), begränsad till lagring, avvisar ett namn med snedstreck. |
-| `path-list` | `{user?}` | `{ok,backups:[...]}` fristående mapp-/filsäkerhetskopior. |
+| `path-list` | `{user?}` | `{ok,backups:[{ref,source,created_at,encryption,compression,encrypted,locked}]}` fristående mapp-/filsäkerhetskopior. |
 | `provenance` | `{}` | granskningsmanifest för medföljande binärer (`PROVENANCE.json`). |
-| `backup-info` | `{ref}` | `{ok,...}` en säkerhetskopias fullständiga detaljer (version, installationskälla, tillstånd, datum, läge, storlek, objekt, behörighetsantal, enhet), för en krypterad säkerhetskopia returnerar den `encrypted:true` med endast fälten på stubbnivå (den fullständiga detaljen är förseglad och ses vid återställning, med lösenfrasen) |
+| `backup-info` | `{ref,password?}` | `{ok,...}` en säkerhetskopias fullständiga detaljer (version, installationskälla, tillstånd, datum, läge, storlek, objekt, behörighetsantal, enhet, `keystore_secrets`, `keystore_backend`). För en krypterad säkerhetskopia returnerar den `encrypted:true`, `unlocked:false` och endast fälten på stubbnivå. Skicka lösenfrasen som `password` för att läsa de förseglade detaljerna utan att återställa (`unlocked:true`, eller `ERR_CRYPTO_PASS` när den är fel). `keystore_secrets` = appen har hemligheter bakom en Android KeyStore-nyckel som ingen säkerhetskopia kan bära, `keystore_backend` = KeyStore/KeyMint-backendens signatur vid tidpunkten för säkerhetskopieringen |
 | `keystore-info` | `{}` | `{ok,backend}` den aktiva KeyStore/KeyMint-backendens signatur (t.ex. `teesim:77+trickystore`, eller `stock`). Att byta backend ogiltigförklarar varje nyckel som präglats under den gamla, så appar med KeyStore-baserade hemligheter (inloggningar) loggas ut, använd detta för att visa användaren vad dessa hemligheter beror på. |
 | `backup-icon` | `{ref}` | `{ok,icon}` base64 PNG från manifestet (fungerar när appen är avinstallerad) |
 | `backup-icons` | `{refs:[...]}` | `{ok,icons:{<ref>:<b64 or "">}}` `backup-icon` i batch, `""` = ingen ikon, okända refs utelämnas |
-| `delete-backup` | `{ref}` | `{ok,deleted}` (ref måste ligga under backup-katalogen) |
-| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` behåller de N senaste av ett paket |
-| `integrity-sweep` | `{user?}` | `{ok,opid}` (frikopplat) kontrollerar varje lokal Full-säkerhetskopia på nytt mot de kontrollsummor den registrerade vid skrivtillfället: en säkerhetskopia i klartext omhashas helt per arkiv, en krypterad (utan lösenfras) kontrolleras för närvaro och icke-tomma arkiv plus dess `manifest.full.age`. Skrivskyddad, avslutas alltid ok, summan hamnar i `sweep_result.json`, läs den med `sweep-result` |
+| `delete-backup` | `{ref,force?}` | `{ok,deleted}` (ref måste ligga under backup-katalogen). Vägrar med `ERR_BASE_IN_USE` om differentiella säkerhetskopior bygger på den, `force:true` raderar den ändå. |
+| `prune` | `{package,user?,keep}` | `{ok,pruned:[...]}` behåller de N senaste av ett paket. Arbetar bara med det interna lagret: säkerhetskopior på en annan lokal destination eller en fjärr gallras aldrig. Fästa säkerhetskopior, och en Full som en Differential fortfarande behöver, behålls alltid |
+| `integrity-sweep` | `{user?}` | `{ok,opid}` (frikopplat) kontrollerar på nytt varje lagrad Full- och Differential-säkerhetskopia av appar, samt de särskilda, mapp-, /data/adb- och KeyStore-valv-kopiorna, i det interna lagret och på lokala destinationer. En säkerhetskopia i klartext får sina arkiv omhashade mot de kontrollsummor som registrerades vid skrivtillfället, och sina APK:er, som inte har någon registrerad kontrollsumma, testade för skador. En krypterad (utan lösenfras) kontrolleras för tomma filer, och för saknade dataarkiv när den här enheten gjorde den. Speglar täcks inte. Skrivskyddad, avslutas alltid ok, summan hamnar i `sweep_result.json`, läs den med `sweep-result` |
 | `sweep-result` | `{}` | `{ok,result}` den senaste integritetssvepningens summa (`{checked,ok,failed:[{package,backup,problem}]}`), eller `result:null` om ingen har körts |
 | `log-read` | `{limit?}` | `{ok,entries:[...]}` revisionslogg, nyast först |
-| `log-export` | `{user?}` | `{ok:true,path}` (absolut sökväg till en skriven `.txt` under säkerhetskopiekatalogen) eller `{ok:false,code:"ERR_LOG_EXPORT"}`. Skriver aktivitetsloggen (`audit.jsonl`) plus ett kort bygg-/enhetshuvud till en enda användarsynlig textfil så att den kan bifogas en felrapport. Inte frikopplad, returnerar omedelbart. |
+| `log-export` | `{user?}` | `{ok:true,path}` (absolut sökväg till en skriven `.txt` under säkerhetskopiekatalogen) eller `{ok:false,code:"ERR_LOG_EXPORT"}`. Skriver ett bygg-/enhetshuvud, de senaste 200 aktivitetsposterna och de senaste operationsloggarna och förloppsögonblicksbilderna till en enda användarsynlig textfil för en felrapport. Appnamn, destinationer och sökvägar maskeras. Inte frikopplad, returnerar omedelbart. |
 | `log-clear` | `{}` | `{ok,cleared}` rensa aktivitetsloggen (`audit.jsonl`), men behåll en enda stämpel som registrerar rensningen och när den skedde, så att rensningen själv är granskningsbar |
-| `special-categories` | `{}` | `{ok,categories:[{id,available}]}` (messages/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings) |
-| `special-backup` | `{categories,compression?,password?,portable?}` | `{ok,opid}` systemomfattande säkerhetskopia (frikopplat) |
-| `special-restore` | `{ref,confirm:true,categories?,password?}` | `{ok,opid}` (kräver omstart, `confirm` skyddar den) |
-| `special-list` | `{}` | `{ok,backups:[{ref,created_at,categories}]}` |
-| `special-import` | `{ref,categories?,password?}` | `{ok,opid}` (frikopplat) SAMMANFOGNING mellan enheter av `sms`/`calls`/`calendar`-följefilerna i en särskild säkerhetskopia in i de levande providrarna via `content insert`, additiv så den kan duplicera rader, en rad vars text bär en radbrytning hoppas över och räknas (går aldrig förlorad i tysthet), `contacts` och `rcs` stöds inte och rapporteras som sådana, summan per kategori hamnar i `import_result.json`, läs den med `import-result` |
-| `import-result` | `{}` | `{ok,result}` summan av den senaste särskilda importen mellan enheter (`{imported:[{category,status,count,skipped}]}`), eller `result:null` om ingen har körts |
-| `path-backup` | `{path,compression?,password?}` | `{ok,opid}` säkerhetskopiera valfri absolut sökväg som `tar.zst`+`manifest.json` under `.paths/` (frikopplat) |
+| `special-categories` | `{user?}` | `{ok,categories:[{id,available}]}` (messages/rcs/contacts/wifi/bluetooth/calendar/wallpaper/dns/system_settings, den sista även märkt `opt_in`) |
+| `special-backup` | `{categories,compression?,encrypt_data?,password?,portable?,system_settings?,dest?,user?}` | `{ok,opid}` systemomfattande säkerhetskopia (frikopplat). `dest` får vara en lokal destination, till exempel ett SD-kort, en molndestination avvisas med `ERR_DEST_INCOMPAT` och en flyttbar volym som inte är monterad med `ERR_DEST_AUTH`. Kategorin `system_settings` kräver också `system_settings:true`, se nedan |
+| `special-restore` | `{ref,confirm:true,categories?,password?,system_settings?,user?}` | `{ok,opid}` (kräver omstart, `confirm` skyddar den). Återställer till den användare säkerhetskopian gjordes för, `user` används bara när säkerhetskopian inte anger någon |
+| `special-list` | `{user?,dest?}` | `{ok,backups:[{ref,created_at,categories,encrypted,locked}]}` det interna lagret, eller den lokala destination som anges i `dest` |
+| `special-import` | `{ref,categories?,password?,user?}` | `{ok,opid}` (frikopplat) SAMMANFOGNING mellan enheter av `sms`/`calls`/`calendar`-följefilerna i en särskild säkerhetskopia (intern eller på en lokal destination) in i de aktiva providrarna via `content insert`, additiv så den kan duplicera rader. En rad vars text bär en radbrytning, eller som providern vägrar ta emot, hoppas över och räknas. `contacts` tar bara in samtalsloggen, kontaktposter och `rcs` stöds inte och rapporteras som sådana, summan per kategori hamnar i `import_result.json`, läs den med `import-result` |
+| `import-result` | `{}` | `{ok,result}` summan av den senaste särskilda importen mellan enheter (`{imported:[{category,status,count,skipped}]}`, `status` är `imported`, `locked`, `unsupported` eller `no_calendar`), eller `result:null` om ingen har körts |
+| `path-backup` | `{path,compression?,encrypt_data?,password?,dest?,user?}` | `{ok,opid}` säkerhetskopierar valfri absolut sökväg som `tar.zst`+`manifest.json` under `.paths/` (frikopplat). Den krypteras när `encrypt_data` är true eller ett `password` skickas |
 | `path-restore` | `{ref,confirm:true,password?}` | `{ok,opid}` återställ en sökvägs-säkerhetskopia till dess ursprungliga plats (`confirm` skyddar den, frikopplat) |
-| `adb-list` | `{path?}` | `{ok,entries:[{name,type,size,has_children}]}` en lat nivå av /data/adb-trädet (standard `/data/adb`), för väljaren. |
-| `adb-du` | `{path}` | `{ok,size}` rekursiv byte-storlek för ett /data/adb-delträd, vid behov. |
-| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?}` | `{ok,opid}` säkerhetskopierar /data/adb, helt (utelämna `paths`) eller de valda delsökvägarna, med per-fil SELinux-/ägar-trohet, under `.adb/` (frikopplat) |
+| `adb-list` | `{path?}` | `{ok,path,entries:[{name,type,size,has_children}]}` en lat nivå av /data/adb-trädet (standard `/data/adb`), för väljaren. |
+| `adb-du` | `{path}` | `{ok,path,size}` rekursiv byte-storlek för ett /data/adb-delträd, vid behov. |
+| `adb-backup` | `{paths?,exclude?,compression?,encrypt_data?,password?,dest?}` | `{ok,opid}` säkerhetskopierar /data/adb, helt (utelämna `paths`) eller de valda delsökvägarna, med per-fil SELinux-/ägar-trohet, under `.adb/` (frikopplat) |
 | `adb-restore` | `{ref,paths?,confirm:true,password?}` | `{ok,opid}` återställer en /data/adb-säkerhetskopia ÖVER det levande trädet, helt eller valda delsökvägar, med varje fils kontext bevarad (aldrig ett svepande chcon), `confirm` skyddar den (frikopplat) |
-| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption}]}` säkerhetskopiorna av /data/adb-filsystemet. |
-| `adb-index` | `{ref}` | `{ok,lines:[...]}` en säkerhetskopias lagrade utförliga fillista, för återställningsträdets väljare. |
+| `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` säkerhetskopiorna av /data/adb-filsystemet. |
+| `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` en säkerhetskopias lagrade utförliga fillista, för återställningsträdets väljare. En krypterad säkerhetskopia förseglar även den listan, så den kräver `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` ögonblicksbild av enhetens KeyStore (`/data/misc/keystore`) + det aktiva KeyMint-backendens krypto som en enhet, ALLTID lösenfraskrypterad (rått nyckelmaterial), under `.keystore/` (frikopplat). Återställningsmaterial för enheten så att KeyStore-bundna appinloggningar kan överleva en rensning. |
 | `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` återställ ett valv. Avvisar `ERR_KS_BACKEND_MISMATCH` om backenden ändrades (nycklarna skulle inte dekrypteras), tar en ögonblicksbild av nuvarande keystore för återställning, och tillämpar bytet vid NÄSTA omstart (post-fs-data, innan keystore2 öppnar databasen). Avslutas med `WARN_KS_REBOOT`. `confirm` spärrar det (frikopplat). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` de lokala valvsäkerhetskopiorna + backenden som körs nu. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` skapa en proaktiv, lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild av keystore (+ backendkrypto), deduplicerad per sha. Körs vid start av `service.sh`, välj bort via config `keystore_safeguard=false`, djup via `keystore_safeguard_keep` (standard 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` de proaktiva skyddskopiorna (nyaste först). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` återställ en skyddskopia (samma backendspärr + återställning + omstartstillämpning som `keystore-restore`). Avslutas med `WARN_KS_REBOOT` (frikopplat). |
-| `keystore-info` | `{}` | `{ok,backend}` (även listad ovan) det aktiva KeyStore/KeyMint-backendens signatur. |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` skrivskyddad förkontroll: om en installerad app behåller KeyStore-baserade hemligheter (en `shared_prefs`-markör eller en `keystore2`-nyckel för dess uid), så att säkerhetskopieringsdialogen kan varna före säkerhetskopieringen, inte bara i säkerhetskopians detaljer efteråt. |
-| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable}` |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | montera en installerad app som en systemapp (systemlös undermodul, live via NoMount annars nästa uppstart), `priv:true` serverar den från `/system/priv-app` och skriver dess privapp-permissions-tillåtlista automatiskt. Returnerar `ERR_ALREADY_MOUNTED` (med `by` och `sub`) när paketet redan är monterat, skicka `force:true` för att ersätta det |
+| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = den aktiva monteringsmetamodulen, tomt när ingen hittades) |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | montera en installerad app som en systemapp (systemless undermodul, live via NoMount annars nästa uppstart), `priv:true` serverar den från `/system/priv-app` och skriver dess privapp-permissions-tillåtlista automatiskt. `sysmount-add` returnerar `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` och rensar även appens registrerade installationskälla. Returnerar `ERR_SYSMOUNT_BUSY` medan en annan monteringsändring körs, och `ERR_ALREADY_MOUNTED` (med `by` och `sub`) när paketet redan är monterat i den delade behållaren, skicka `force:true` för att ersätta det. `sysmount-del` tar bort en montering och, när det var den sista, självförstör den tomma monteringsbehållaren (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` hälsa för varje montering (alla, eller en): `ctx_ok` är SELinux-etiketten `system_file` som PMS behöver, `mounted_system` är om PMS redan serverar den från `/system`, `reboot_pending` är väntan på en omstart. Installationskällan (avslöjaren) kontrolleras av `install-source-status` |
 | `sysmount-gc` | `{}` | `{ok,container_removed}` självläkning: ta bort monteringscontainern om inga monteringar återstår (t.ex. om användaren tog bort de monterade apparna för hand). Körs vid uppstart och är anropbar från UI:t |
 | `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` skrivskyddad: är de angivna paketen konfigurerade att döljas i HMA-OSS? Ett paket är `hidden` om det finns i en svartlistmalls `appList` eller någon per-mål `extraAppList` i den live konfigurationen. Ändrar aldrig HMA-OSS (döljandet förblir användarens jobb), används för att verifiera och tjata, inte för att agera |
 | `sysmount-migrate` | `{}` | `{ok,migrated}` en gång, idempotent: flytta monteringar från den äldre per-verktygsmodulen till den delade flottmodulen `vdsysmount` (båda VD-modulerna monterar här). NoMount-övergångar sker live, en overlay-metamodul tar nästa omstart (den gamla modulen märks för borttagning). Körs vid uppstart |
-
-> Monteringar av systemappar bor i den delade flottmodulen `/data/adb/modules/vdsysmount` (en neutral nyttolastmodul som sås byte-identiskt av vilken VD-modul som än monterar först). Varje monterings härkomst hålls under `vdsysmount/.vdmeta/<sub>/<pkg>` (utanför det överlagrade `system/`-trädet), och modulen självförstörs så snart ingen montering återstår, från endera verktyget.
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | montera en sidladdad APK-fil direkt som en systemapp utan att installera den först (`splits` är en array av split-APK-sökvägar som monteras bredvid basen, `force:true` ersätter en befintlig montering, annars returnerar den `ERR_ALREADY_MOUNTED` med `by` och `sub`) (ingen pm-install, ingen /data-post), en ny montering registrerar ingen installationskälla, så den ser inbyggd ut, `priv:true` serverar den från `/system/priv-app` men auto-genererar INTE en privapp-permissions-tillåtlista (paketet installeras inte först), monteringsmappen namnges av `package` när det anges, annars APK-basnamnet. Returnerar `{ok,folder,location,live,reboot_needed,hide_hint}`, `hide_hint` ber UI:t att föreslå att dölja den nya systemappen med HMA-OSS och dess monteringssökväg med SUSFS |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | montera en sidladdad APK-fil direkt som en systemapp utan att installera den först (`splits` är en array av split-APK-sökvägar som monteras bredvid basen, `force:true` ersätter en befintlig montering, annars returnerar den `ERR_ALREADY_MOUNTED` med `by` och `sub`) (ingen pm-install, ingen /data-post), en ny montering registrerar ingen installationskälla, så den ser inbyggd ut, `priv:true` serverar den från `/system/priv-app` men auto-genererar INTE en privapp-permissions-tillåtlista (paketet installeras inte först), monteringsmappen namnges av `package` när det anges, annars APK-basnamnet. Returnerar `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`, `hide_hint` ber UI:t att föreslå att dölja den nya systemappen med HMA-OSS och dess monteringssökväg med SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` en apps live installationskälla och om den är en avslöjare (en systemapp som fortfarande bär en butiksinstallerare), skrivskyddad, samma för varje användare |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` ställ in eller rensa en installerad apps registrerade installationskälla (detached). `clear` får den att se ut som en systemapp, `store` ställer in installeraren och det initierande paketet till Play Store. Paketdatabasen säkerhetskopieras först, tillämpas efter en omstart |
 | `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` skrivskyddad rapport om verifierarens inställningar vid installationstillfället, `is_tell` är true när den äldre `package_verifier_enable`-ratten finns och inte är `1` (en trohetsavslöjare som ett äldre bygge kunde lämna), kan rensas till det stock-frånvarande tillståndet |
 | `verifier-clean` | `{}` | `{ok,cleaned}` endast användarutlöst (aldrig automatiskt): radera den kvarvarande äldre `package_verifier_enable`-inställningen så att den återgår till stock-frånvarande, de moderna rattarna lämnas orörda |
-| `companion-status` / `companion-install` | `{}` | status för Google Drive-companion / installation på begäran |
-| `telegram-check` | `{}` | status för Telegram-sessionen (`user` null = inte inloggad) |
+| `companion-status` / `companion-install` | `{}` | status för Google Drive-följeslagaren `{ok,installed,bundled,versionCode}` / installation på begäran `{ok,installed,hma}` |
+| `telegram-check` | `{}` | `{ok,is_auth}` status för Telegram-sessionen, plus kontot och kanalen när du är inloggad. `is_auth:true` betyder inloggad, enbart `ok:true` gör det inte |
 | `telegram-send-code` / `telegram-sign-in` | `{phone}` / `{phone,code,password?}` | Telegram-inloggning, `sign-in` returnerar `2FA_REQUIRED` om kontot har 2FA och `password` saknas |
-| `telegram-logout` | `{}` | avslutar Telegram-sessionen |
-| `telegram-list` | `{}` | säkerhetskopior i Telegram-kanalen (namn `<pkg>__<ts>_<vc>.vdb.tar`) |
-| `telegram-pull` | `{message_id,name}` | `{ok,opid}` hämtar en Telegram-kopia till lokal lagring (detached), den återställs sedan via det vanliga `restore`-flödet |
+| `telegram-logout` | `{}` | `{ok,loggedout}`, avslutar Telegram-sessionen |
+| `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, säkerhetskopior lagrade i Telegram-kanalen (namnen är `<pkg>__<ts>_<vc>.vdb.tar`) |
+| `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` hämtar en Telegram-kopia till lokal lagring (frikopplat), den återställs sedan via det vanliga `restore`-flödet |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` tar bort en säkerhetskopia från Telegram-kanalen via `message_id` (batch: kommaseparerat) |
-| `rclone-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` Full-säkerhetskopior som lagras enbart på fjärrplats på en rclone-destination (`dest` är destinations-id, `rref` är `<pkg>/<ts_vc>`) |
-| `rclone-pull` | `{dest,rref}` | `{ok,opid}` hämtar en rclone-säkerhetskopia som lagras enbart på fjärrplats till lokal lagring (detached), den återställs sedan via det vanliga `restore`-flödet |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, Full-säkerhetskopior som lagras enbart på fjärrplats på en rclone-destination (`dest` är destinations-id, `rref` är `<pkg>/<ts_vc>`). En destination utan säkerhetskopior än returnerar en tom lista, en som inte svarar returnerar `ERR_DEST_AUTH`. `timeout` anges i sekunder (standard 30) |
+| `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` hämtar en rclone-säkerhetskopia som lagras enbart på fjärrplats till lokal lagring (frikopplat), den återställs sedan via det vanliga `restore`-flödet |
 | `rclone-delete` | `{dest,rref}` | `{ok,deleted}` tar bort en säkerhetskopia från en rclone-fjärrplats, `rref` måste vara exakt `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic-ögonblicksbilder som det här verktyget skapat på en restic-destination (`dest` är destinations-id, `snapshot` är restics korta id, `package` kommer från ögonblicksbildens tagg per paket). WebUI slår samman dessa med rclone- och Drive-listorna |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic-ögonblicksbilder som det här verktyget skapat på en restic-destination (`dest` är destinations-id, `snapshot` är restics korta id, `package` kommer från ögonblicksbildens tagg per paket). WebUI slår samman dessa med rclone- och Drive-listorna |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Full-säkerhetskopior lagrade på en Google Drive-destination (via följeslagarappen), `rref` är `<pkg>/<ts_vc>` och `folder` är Drive-mappens id som `gdrive-pull`/`gdrive-delete` tar, eller `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (frikopplat) laddar ner en säkerhetskopia som bara finns på Drive till lokal lagring (`rref` är `<pkg>/<ts_vc>`, `folder` är Drive-mappens id från `gdrive-list`), den återställs sedan via det vanliga `restore`-flödet |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` tar bort en säkerhetskopia från en Google Drive-destination via dess Drive-`folder`-id |
-| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{id,type,...}` | destinationshantering |
-| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | hantering av rclone-fjärrplatser (skapar `rclone.conf`-posten som en `type:"rclone"`-destination pekar på), `backend` kan vara vilken rclone-backend som helst, ingen vitlista |
+| `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | destinationshantering. `type` är `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) eller `telegram` (`path?` = kanalens namn eller id). `dests-list` returnerar `{ok,dests:[...]}`, `dest-add` returnerar `{ok,saved,removable}` (`removable:true` = ett okrypterat SD-kort eller USB-minne), `dest-test` returnerar `{ok,reachable}`, och `dest-del` vägrar ta bort en lokal destination som fortfarande innehåller app-säkerhetskopior med `ERR_DEST_HAS_BACKUPS` om inte `force:true` anges |
+| `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | hantering av rclone-fjärrplatser (skapar `rclone.conf`-posten som en `type:"rclone"`-destination pekar på), `backend` kan vara vilken rclone-backend som helst, ingen vitlista (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
 | `remote-authorize` | `{backend}` | `{ok:true,url}` (motorn har redan öppnat telefonens webbläsare på den samtyckes-URL:en via en Android VIEW-intent) eller `{ok:false,code:"ERR_AUTHORIZE"}`. Kör `rclone authorize <backend>` på en lokal callback-server (`127.0.0.1:53682`) för OAuth på enheten. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` medan den väntar, `{ok:true,done:true,token}` när användaren har samtyckt (`token` att skicka till `remote-add`), eller `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, stoppar en väntande auktorisering. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (om binärerna `rclone`/`restic` finns, om denna `lite`-utgåva kan hämta dem, nedladdningsstorlek i byte) |
 | `cloud-fetch` | `{}` | `{ok,opid}` (frikopplat) hämtar+verifierar+installerar `rclone`/`restic`-tillägget i en `lite`-utgåva |
-| `schedule-set` / `schedule-list` / `schedule-delete` | se nedan | schemalagda jobb (en säkerhetskopiering eller en återställning, mot en app, en uppsättning, eller alla appar) |
-| `scheduler-tick` | `{}` | kör förfallna jobb + tillämpar kvarhållning + auto-backup-observatören (boot-hjärtslaget anropar detta) |
-| `update-check` | `{}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (inte frikopplat, returnerar direkt, `ERR_UPDATE_CHECK` vid fel, se nedan) |
+| `schedule-set` / `schedule-list` / `schedule-delete` | se nedan | schemalagda jobb (en säkerhetskopiering eller en återställning, mot en app, en uppsättning, eller alla appar) (`{ok,job}` / `{ok,jobs:[...]}` / `{ok,deleted}`) |
+| `scheduler-tick` | `{}` | `{ok,now,checked,ran,auto}` kör förfallna jobb + tillämpar kvarhållning + auto-backup-observatören (boot-hjärtslaget anropar detta). Returnerar `{ok,skipped:"ce_locked"}` före den första upplåsningen |
+| `update-check` | `{timeout?}` | `{ok,current_version,current_code,latest_version,latest_code,update_available,zipUrl,changelog,notes}` (inte frikopplat, returnerar direkt, `ERR_UPDATE_CHECK` vid fel, se nedan) |
 | `backup-batch` | `{packages:[...], ...backup args}` | `{ok,opid}` (detached) säkerhetskopierar många appar i en frånkopplad op, förloppet bär `n`/`of`. Ett fel per app stoppar inte satsen. |
-| `restore-batch` | `{refs:[...], ...restore args}` | `{ok,opid}` (detached) återställer många säkerhetskopior i en frånkopplad op, förloppet bär `n`/`of`. Ett fel per app stoppar inte satsen. |
+| `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (frikopplat) återställer många säkerhetskopior i en frikopplad op, förloppet bär `n`/`of`. Ett fel per app stoppar inte batchen. `batch_password` provas på appar vars sparade lösenfras inte fungerar, `ssaid_pkgs` listar de enda appar vars SSAID återställs. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` lagringsvolymer för mappväljaren: internt plus flyttbart SD-kort / USB. |
-| `config-export` | `{password}` | `{ok,opid}` (detached) exporterar konfig, jobb, destinationer, inloggningsuppgifter och nycklar till en enda lösenordsfrasskrypterad fil i säkerhetskopiemappen. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) slår samman en exporterad konfigfil tillbaka till den här enheten (skriver aldrig över blint). |
-| `config-exports` | `{}` | `{ok,exports:[{ref,name,size}]}` listar de krypterade konfigfiler som är tillgängliga att importera. |
-| `wipe-credentials` | `{}` | `{ok,wiped}` tar bort sparade fjärrlösenord och enhetens krypteringsnyckel, destinationer, jobb och säkerhetskopior blir kvar. |
-| `reset-data` | `{config?,backups?}` | `{ok,reset}` avgränsad destruktiv självåterställning (WebUI spärrar den bakom en uttrycklig bekräftelse): `backups:true` raderar varje VDBackup-skyddad säkerhetskopierot, `config:true` rensar modulens egen konfig, destinationer, jobb, nycklar och inloggningsuppgifter, `reset` namnger vad som rensades, den rör aldrig något utanför modulen eller en molnfjärr |
+| `config-export` | `{password,dest?}` | `{ok,opid}` (frikopplat) exporterar konfig, jobb, destinationer, inloggningsuppgifter och nycklar till en enda lösenfraskrypterad fil under `.export/` i säkerhetskopiekatalogen, eller på den lokala destination som anges i `dest` (en molndestination avvisas). Telegram-inloggningen ingår inte. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (frikopplat) slår samman en exporterad konfigfil med den här enheten. Poster med samma namn ersätts av de importerade, allt annat behålls. |
+| `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` listar de krypterade konfigfiler som är tillgängliga att importera. |
+| `wipe-credentials` | `{}` | `{ok,wiped}` tar bort varje sparad inloggning: destinationslösenord, standardlösenfraser, rclone-fjärrarna, Telegram-sessionen och enhetens krypteringsnyckel. Destinationer, jobb och säkerhetskopior blir kvar. |
+| `reset-data` | `{config?,backups?}` | `{ok,reset}` börjar om från början och kan inte ångras (WebUI ber om en uttrycklig bekräftelse). Det raderar endast modulens eget tillstånd, dess inloggningsuppgifter och lokala säkerhetskopiemappar. Det rör aldrig det som lagras i en molnfjärr. `backups:true` raderar de lokala säkerhetskopiemapparna. `config:true` raderar modulens konfig, destinationer, jobb, nycklar och inloggningsuppgifter, inklusive rclone-inloggningarna och Telegram-sessionen som lagras på den här enheten. `reset` namnger vad som rensades |
 | `pass-set-global` | `{password}` | `{ok,set}` lagra (eller, med ett tomt `password`, rensa) den globala standardlösenfrasen för säkerhetskopiering, endast-root och endast-skrivning, värdet returneras aldrig, `set` talar om huruvida en nu är lagrad |
 | `pass-set-app` | `{package,password}` | `{ok,set}` lagra eller rensa en standardlösenfras per app (tomt `password` rensar), används för det paketet när ingen uttrycklig lösenfras anges |
 | `pass-status` | `{package?}` | `{ok,global,app}` huruvida en global standardlösenfras är lagrad och, när `package` anges, huruvida den appen har en egen, endast booleska värden, aldrig lösenfrasen själv |
-| `log-prune` | `{}` | `{ok}` beskär sedan länge avslutade op-loggar, begränsar granskningsspåret och rensar inaktuella ikoner (startservicen anropar detta). |
-| `sanitize` | `{}` | `{ok}` återställer synligheten (0755) för backup-mappar för varje Android-användare, så att en filhanterare kan öppna mappar som en rå root-kopia eller en backup före v1.03.2 lämnade åtkomliga endast för ägaren. |
+| `log-prune` | `{}` | `{ok,pruned}` beskär sedan länge avslutade op-loggar, begränsar granskningsspåret och rensar inaktuella ikoner (starttjänsten anropar detta). |
+| `sanitize` | `{}` | `{ok,sanitized}` återställer synligheten (0755) för säkerhetskopiemappar för varje Android-användare, så att en filhanterare kan öppna mappar som en rå root-kopia eller en säkerhetskopia före v1.03.2 lämnade åtkomliga endast för ägaren, och håller mapparna borta från gallerier. |
 | `boot-sweep` | `{}` | `{ok,reaped}` rensar rester från en backup som avbröts eller tvångsavslutades (startservicen anropar detta), en backup som misslyckas eller avbryts rensas redan av sin egen worker. |
+| `sysrestore-sweep` / `keystore-vault-apply` | inga | boot-hooks, inte avsedda att anropas av en agent: den första tillämpar data från en väntande återställning-som-system, den andra byter in ett KeyStore-valv som förberetts av `keystore-restore` |
+
+> Monteringar av systemappar bor i den delade flottmodulen `/data/adb/modules/vdsysmount` (en
+> neutral nyttolastmodul som sås byte-identiskt av vilken VD-modul som än monterar först). Varje
+> monterings härkomst hålls under `vdsysmount/.vdmeta/<sub>/<pkg>` (utanför det överlagrade
+> `system/`-trädet), och modulen självförstörs så snart ingen montering återstår, från endera
+> verktyget.
 
 ### `progress`-fält
 
-Att polla `progress` returnerar den live `progress-<opid>.json` för operationen. Dessa fält är
-**alltid närvarande**:
+Att polla `progress` returnerar den aktuella `progress-<opid>.json` för operationen. Detta är
+**basfälten** (`item` utgår när operationen är klar):
 
 | Fält | Typ | Betydelse |
 |------|-----|-----------|
@@ -190,8 +199,10 @@ Att polla `progress` returnerar den live `progress-<opid>.json` för operationen
 | `item` | string | objekttypen som bearbetas just nu |
 | `done` | bool | true vid en avslutande skrivning (finish / dry-run / restore-test) |
 
+En avslutande skrivning lägger till `ok` (bool), `code` (`ERR_NONE` vid framgång) och ibland `warn`.
+
 En pågående operation kan också bära dessa **valfria** live-fält. De saknas eller är tomma när de
-är okända, och **utelämnas vid avslutande skrivningar** (finish / dry-run / restore-test):
+är okända, och **utelämnas vid avslutande skrivningar** (en avslutad batch behåller `n` och `of`):
 
 | Fält | Typ | Betydelse |
 |------|-----|-----------|
@@ -201,9 +212,10 @@ En pågående operation kan också bära dessa **valfria** live-fält. De saknas
 | `of` | int | totalt antal objekt (0 = okänt) |
 | `cur` | string | namn på aktuellt objekt (tom = inget) |
 
-Molnöverföringar fyller `rate`/`eta` (percent-värdet kommer från rclone), lokala Full-säkerhetskopior
-fyller `n`/`of`/`cur`. Fasetiketter inkluderar kontrollsummeförseglingsfasen **`verified`** och, för
-molnöverföringar, **`transfer`** och **`mirror <item>`**.
+rclone-överföringar fyller `rate`/`eta` (percent-värdet kommer från rclone), lokala
+Full-säkerhetskopior fyller `n`/`of`/`cur`, och en batch fyller `eta` med sin egen uppskattning.
+Fasetiketter inkluderar kontrollsummeförseglingsfasen **`verified`** och, för molnöverföringar,
+**`transfer`** och **`mirror <item>`**.
 
 ### `backup`-args
 
@@ -216,30 +228,45 @@ molnöverföringar, **`transfer`** och **`mirror <item>`**.
   "items": ["apk","data","data_de","obb","external","media"],
   "encrypt_data": false,
   "encrypt_apk": false,
+  "password": "...",              // krävs när encrypt_data eller encrypt_apk är true,
+                                  // om ingen standardlösenfras är sparad
   "dest": "local",                // local | <destination id>
-  "verify": true,                 // re-hash each archive vs the manifest (default on for Full)
-  "dry_run": false,               // true = report a size plan, write nothing
-  "ssaid": false,                 // OPT-IN, see below
-  "manual": false                 // true = single interactive backup, keeps these exact items;
-                                  // omit/false lets config.app_items (a per-app item map) override
-                                  // the set on bulk, auto and scheduled runs
+  "verify": true,                 // hasha om varje arkiv mot manifestet (på som standard för Full)
+  "dry_run": false,               // true = rapportera en storleksplan, skriv inget
+  "ssaid": false,                 // TILLVAL, se nedan
+  "netpolicy": false,             // TILLVAL, appens egen nätverkspolicy
+  "manual": false                 // true = enskild interaktiv säkerhetskopia, behåller exakt dessa objekt.
+                                  // utelämnad/false låter config.app_items (en objektkarta per app) ersätta
+                                  // uppsättningen vid bulk-, automatiska och schemalagda körningar
 }
 ```
 
-`restore`/`import` tar `{ref}` (en backup-katalog / skanningsreferens). `restore` accepterar också:
-`"items"` (en delmängd av säkerhetskopians objekttyper att återställa, utelämna för alla), `"test": true`
-(extrahera till en tillfällig katalog och verifiera, utan att röra den aktiva appen), `"mode"` för
-snapshot/mirror, `"password"` för en krypterad säkerhetskopia, `"ssaid"` (tillval), och
-installationskälle-alternativen `"spoof_installer"` (standard från config, sätter installeraren till
-Play Store vid installationstillfället) och `"deep_spoof": true` (avancerat tillval, förfalskar även det
-initierande paketet och paketkällan genom att redigera paketdatabasen, tillämpas efter en omstart),
-`"as_system": true` (montera den säkerhetskopierade APK:en/APK:erna som en systemapp i stället för
-att installera dem, så appen blir en systemapp vid nästa omstart, när en boot-hook tillämpar den
-säkerhetskopierade datan som en data-only-återställning. Krypterad data skjuts inte upp och
-återställs för hand efter omstarten) och `"data_only": true` (återställer bara datan till en app
-som redan finns, används av den boot-hooken). `sysrestore-sweep` är själva den boot-hooken (körs
-från service.sh vid uppstart och tillämpar varje väntande återställning-som-system så snart appen har
-ett uid). `import` tar `"from": "neo" | "databackup"` och, för en krypterad Neo-backup, `"password"`.
+Att begära kryptering utan en lösenfras, och utan att någon standardlösenfras är sparad,
+misslyckas med `ERR_CRYPTO_PASS`. Inget skrivs i klartext.
+
+`restore`/`import` tar `{ref}` (en säkerhetskopiekatalog / skanningsreferens). `restore`
+accepterar också: `"items"` (en delmängd av säkerhetskopians objekttyper att återställa, utelämna
+för alla, en tom lista avvisas med `ERR_RESTORE`), `"test": true` (extrahera till en tillfällig
+katalog och verifiera, utan att röra den aktiva appen), `"password"` för en krypterad
+säkerhetskopia, `"ssaid"` och `"netpolicy"` (båda tillval), och installationskälle-alternativen
+`"spoof_installer"` (standard från config, sätter installeraren till Play Store vid
+installationstillfället) och `"deep_spoof": true` (avancerat tillval, förfalskar även det
+initierande paketet och paketkällan genom att redigera paketdatabasen, tillämpas efter en
+omstart), `"as_system": true` (montera de säkerhetskopierade APK-filerna som en systemapp i
+stället för att installera dem, så att appen blir en systemapp vid nästa omstart, när en boot-hook
+tillämpar den säkerhetskopierade datan som en data-only-återställning, krypterad data skjuts inte
+upp utan återställs för hand efter omstarten), och `"data_only": true` (återställer bara datan
+till en app som redan finns, används av den boot-hooken). `sysrestore-sweep` är själva den
+boot-hooken (körs från service.sh vid uppstart och tillämpar varje väntande
+återställning-som-system så snart appen har ett uid). `import` tar `"from": "neo" | "databackup"`
+och, för en krypterad Neo-backup, `"password"`.
+
+En snapshot eller en mirror återställs via destination och paket, utan `ref`: skicka
+`{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (utelämna
+`snapshot` för den senaste av det paketet) eller
+`{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"` när det inte är
+ägaren. En mirror respekterar också `"items"`.
+På en delad destination har varje Android-användare en egen Mirror av appen.
 
 ### `schedule-set`-args
 
@@ -268,12 +295,14 @@ Ett schemajobb väljer **ett** mål och en **åtgärd**:
 ```
 
 Ange exakt **ett** av `package`, `packages` eller `all` för målet. Ett `backup`-jobb behåller de
-vanliga `mode`/`dest`/`keep`/`items`. Ett `restore`-jobb (`action: "restore"`) återställer varje
-målapps **senaste** säkerhetskopia (eller en uttrycklig `ref`) och **skriver över appens nuvarande data
-vid varje körning**: det är avsiktligt och ett tillval, så ställ in det bara på en direkt begäran från
-användaren.
+vanliga `mode`/`dest`/`keep`/`items` (utelämna `items` för allt). En app med en egen uppsättning i
+konfigkartan `app_items` använder den i stället. `keep` gallrar bara det interna lagret, så kopior
+som bara finns på en annan lokal destination eller en fjärr gallras inte. Ett `restore`-jobb
+(`action: "restore"`) återställer varje målapps **senaste** säkerhetskopia i det interna lagret
+(eller en uttrycklig `ref`) och **skriver över appens nuvarande data vid varje körning**: det är
+avsiktligt och ett tillval, så ställ in det bara på en direkt begäran från användaren.
 
-Rikta in dig på användare med antingen `user` (ett enda Android-användar-id, standard 0, ägaren) eller `users`: en array av id:n, eller strängen `"all"` för att täcka varje användare som finns vid körning, så att en arbetsprofil som läggs till senare fortfarande säkerhetskopieras. Jobbet kör en säkerhetskopia per användare. Anger du inget av fälten används ägaren (användare 0).
+Rikta in dig på **användare** med antingen `user` (ett enda Android-användar-id, standard 0, ägaren) eller `users`: en array av id:n, eller strängen `"all"` för att täcka varje användare som finns vid körning, så att en arbetsprofil som läggs till senare fortfarande säkerhetskopieras. Jobbet kör en säkerhetskopia per användare. Anger du inget av fälten används ägaren (användare 0).
 
 ### Schemaläggningsgrindar
 
@@ -295,17 +324,27 @@ som `op:"scheduler-gated"` med ett `reason` av `wifi` / `charging` / `battery` /
 
 ### Batchens tillförlitlighet
 
-En batch (`backup` med `packages`, `restore` med `refs`) kör varje app i sitt eget subshell, så att en app inte kan förstöra de andra:
+En batch (`backup-batch` med `packages`, `restore-batch` med `refs`) kör varje app i sitt eget
+subshell, så att en app inte kan förstöra för de andra:
 
 - **`batch_app_timeout`** (konfig, sekunder, standard `1800`, `0` inaktiverar): om en app tar längre tid avslutas dess processträd, den registreras som `ERR_TIMEOUT` och batchen fortsätter, så att en fastnad app aldrig fryser hela körningen.
-- **Delresultat**: den avslutande skrivningen innehåller `ok`, `n` av `of`, en `fails`-räkning `{code:count}` (t.ex. `{"ERR_NO_SPACE":24}`) och `free` (lediga byte i säkerhetskopiornas filsystem). En delvis batch är `ERR_BATCH_PARTIAL`, aldrig ett blint fel.
+- **Delresultat**: den avslutande skrivningen innehåller `ok`, `n` av `of`, en `fails`-räkning
+  `{code:count}` (t.ex. `{"ERR_NO_SPACE":24}`), `failed` (`[{pkg,code}]`, vilka appar som
+  misslyckades och varför), `skipped` (hur många som medvetet utelämnades, till exempel
+  root-hanteraren), och `free` (lediga byte i säkerhetskopiornas filsystem). En delvis batch är
+  `ERR_BATCH_PARTIAL`, aldrig ett blint fel.
+- **Ett nytt försök**: en app som misslyckas av en övergående orsak (en ofullständig skrivning, en
+  bruten överföring) provas en gång till innan den räknas som misslyckad.
 - **Termisk takt** (konfig `thermal_throttle`, på som standard): mellan appar pausar worker för att svalna när enheten är varm och sänder en `cooling`-förloppsfas, så att en lång körning inte överhettar enheten.
-- **Utrymmesuppskattning före körning** (konfig `space_preflight`, på som standard): före en batch till ett lokalt mål summeras den okomprimerade storleken för de valda apparna, om den redan överstiger målets lediga utrymme stannar batchen i förväg med `ERR_NO_SPACE` (plus ett `need`-fält) i stället för att fylla disken halvvägs. Hoppas över för strömmande fjärrmål.
+- **Utrymmesuppskattning före körning** (konfig `space_preflight`, på som standard): före en batch
+  till en lokal destination summeras de okomprimerade appdata för de valda apparna, om summan
+  redan överstiger destinationens lediga utrymme stannar batchen i förväg med `ERR_NO_SPACE` (plus
+  ett `need`-fält) i stället för att fylla disken halvvägs. Hoppas över för strömmande fjärrar.
 
 ### `remote-add`-args
 
 En molndestination är en `type:"rclone"`-destination som namnger en `rclone`-fjärrplats, skapa
-den fjärrplatsen först med `remote-add`. `backend` kan vara **vilken rclone-backend som helst** -
+den fjärrplatsen först med `remote-add`. `backend` kan vara **vilken rclone-backend som helst**,
 det finns ingen vitlista. `remote-add` accepterar vilket backend-namn som helst (`dropbox`,
 `onedrive`, `box`, `pcloud`, `mega`, `b2`, `s3`, `sftp`, `smb`, `webdav`, `ftp`, `drive` och de
 ~70 andra som rclone stöder), och `params` skickas rakt igenom till `rclone`-konfigurationen som
@@ -337,19 +376,20 @@ följeslagarappen (ditt eget OAuth-klient-id). Båda hamnar som vanliga destinat
 
 ### Nätverkspolicy
 
-Konfigurationsfältet `network_policy` styr vilken anslutning molnöverföringar får använda:
-`any` (standard), `wifi` eller `mobile`. Ställ in det med `config-set`. När det är `wifi` eller
-`mobile` kontrollerar varje molnöverföring (Full `rclone`/Drive-uppladdning, Mirror-synk, fjärr-
-`restic`-snapshotbackup/återställning, Mirror-återställning) den aktiva transporten först och
-avbryter med `ERR_NET_POLICY` om den inte matchar, för både manuella och schemalagda jobb.
+Konfigurationsfältet `network_policy` styr vilken anslutning molnöverföringar får använda: `any`
+(standard), `wifi`, `mobile`, eller `off` (ingen molnöverföring alls). Ställ in det med
+`config-set`. När det är `wifi` eller `mobile` kontrollerar varje molnöverföring (Full
+`rclone`/Drive-uppladdning, Mirror-synk, säkerhetskopiering/återställning av `restic`-snapshot på
+fjärr, Mirror-återställning) den aktiva transporten först och avbryter med `ERR_NET_POLICY` om den
+inte matchar, för både manuella och schemalagda jobb. Med `off` avbryts de alla med den koden.
 Lokala destinationer är aldrig begränsade.
 
 ### Molnintegritet och kvot
 
-- **Kontrollsummeförsegling (moln).** Efter en lyckad molnkopiering kör motorn en
-  fjärrkontrollsummekontroll (`rclone check`), en avvikelse får operationen att misslyckas med
-  `ERR_VERIFY`. Backends som inte delar någon gemensam hash med den lokala sidan hoppas över
-  (inte ett misslyckande).
+- **Kontrollsummeförsegling (rclone, Full-läge).** Efter en lyckad kopiering till en
+  `rclone`-fjärr, med `verify` på, kör motorn en fjärrkontroll av kontrollsummorna
+  (`rclone check`), en avvikelse får operationen att misslyckas med `ERR_VERIFY`. Backends som
+  inte delar någon gemensam hash med den lokala sidan hoppas över (inte ett misslyckande).
 - **Kvotkontroll (moln, Full-läge).** Före en uppladdning i Full-läge till en `rclone`-fjärr
   frågar motorn efter fjärrens lediga utrymme (`rclone about --json`) och vägrar med `ERR_QUOTA`
   om säkerhetskopian inte skulle få plats. Fjärrar som inte rapporterar någon kvotinformation
@@ -386,10 +426,11 @@ fångar dem du skickar i `categories` och `special-restore` återapplicerar dem.
 | `dns` | privat DNS-läge och specificerare, läst från inställningarna | idempotent `settings put` |
 | `system_settings` | den fullständiga dumpen av system/global/secure-inställningar | **opt-in**, idempotent `settings put`, skriver över enhetens inställningar |
 
-**`system_settings` är strikt opt-in och destruktiv vid återställning.** Liksom `ssaid` skriver den
-över enhetsomfattande inställningar när den återställs, så den skyddas bakom uttryckligt
-användarsamtycke och skrivs till granskningsspåret. Välj den aldrig som standard, endast på en
-direkt, avsiktlig användarbegäran.
+**`system_settings` är strikt opt-in och destruktiv vid återställning.** Liksom `ssaid` skriver
+den över enhetsomfattande inställningar när den återställs, så den skyddas bakom uttryckligt
+användarsamtycke och skrivs till granskningsspåret. Att lista kategorin räcker inte: anropet måste
+också bära `"system_settings": true`, både vid säkerhetskopiering och vid återställning, annars
+hoppas den över. Välj den aldrig som standard, endast på en direkt, avsiktlig användarbegäran.
 
 ### Fristående sökvägs-säkerhetskopia
 
@@ -400,17 +441,23 @@ RECOVERY-kit när det är krypterat) under `.paths/` i backup-katalogen.
 
 ```json
 // path-backup
-{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10", "password": "..." }
+{ "path": "/sdcard/DCIM/Camera", "compression": "zstd:10",
+  "encrypt_data": true, "password": "..." }
 // path-restore
 { "ref": "<.paths ref>", "confirm": true, "password": "..." }
 ```
 
 - Källsökvägen måste vara **absolut** och under en av de tillåtna rötterna: `/storage/emulated`,
-  `/data/media`, `/sdcard`, `/data`. En sökväg som inte finns misslyckas med `ERR_NO_PATH`, en sökväg
-  utanför de tillåtna rötterna, eller en som innehåller `..`, misslyckas med `ERR_BAD_PATH`.
+  `/data/media`, `/sdcard`, `/data`, eller ett monterat SD-kort eller USB-minne (`/storage/<id>`,
+  `/mnt/media_rw/<id>`). En sökväg som inte finns misslyckas med `ERR_NO_PATH`, en sökväg utanför
+  de tillåtna rötterna, eller en som innehåller `..`, misslyckas med `ERR_BAD_PATH`.
 - `path-restore` skriver tillbaka till den ursprungliga platsen, så den är destruktiv och kräver
   `"confirm": true`, en spärr med hög friktion, likt `special-restore`. En `ref` som inte är en
   giltig sökvägs-säkerhetskopia misslyckas med `ERR_BAD_REF`.
+- **Kryptering** är på när `encrypt_data` är true, i anropet eller i konfigurationen, eller när
+  anropet bara skickar ett `password`. Lösenfrasen är `password`, eller den sparade
+  standardlösenfrasen. Om ingen av dem finns misslyckas säkerhetskopieringen med
+  `ERR_CRYPTO_PASS`, den skrivs aldrig i klartext.
 - Båda körs **frikopplat**, polla `progress` med det returnerade `opid`.
 
 ### Säkerhetskopia av /data/adb-filsystemet
@@ -429,6 +476,7 @@ för storleken på en mapp vid behov).
   exakt de sökvägar den kommer att skriva över (samma per-fil-trohet) till `.adb_rollback/` utanför
   /data/adb, som aldrig tas bort automatiskt, så att återställningen kan ångras, och om den
   ögonblicksbilden inte kan tas avbryter den istället för att skriva över oåterkalleligt.
+  Om säkerhetskopian är krypterad krypteras återställningsbilden med samma lösenfras.
 - Självreferens: säkerhetskopians egen utdata och modulens staging exkluderas, så en säkerhetskopia
   innehåller aldrig sig själv.
 - `adb-index` returnerar en säkerhetskopias lagrade fillista så att en återställning kan visa sitt träd,
@@ -443,17 +491,19 @@ Appar håller hemligheter (inloggningar, tokens) bakom Android KeyStore-nycklar 
 - **Alltid krypterad:** valvet är rått nyckelmaterial, så `keystore-backup` vägrar utan en lösenfras och krypterar med age.
 - **Backendspärr:** `keystore-restore` avvisar `ERR_KS_BACKEND_MISMATCH` när den nuvarande backenden (se `keystore-info`) skiljer sig från den som registrerades vid säkerhetskopieringen, eftersom nycklarna inte skulle dekrypteras under en annan KeyMint-rot.
 - **Reversibel + tillämpas vid start:** innan något ändras tar den en ögonblicksbild av nuvarande keystore till `.keystore_rollback/` (tas aldrig bort automatiskt), verifierar att den förberedda databasen öppnas (`PRAGMA integrity_check`), och förbereder ett byte som `post-fs-data.sh` tillämpar vid nästa start INNAN keystore2 öppnar databasen (att skriva över den live skulle korrumpera den). Operationen avslutas med `WARN_KS_REBOOT`. Starta om för att tillämpa.
+  Om säkerhetskopian är krypterad krypteras återställningsbilden med samma lösenfras.
 - **Proaktiva skyddskopior:** `keystore-safeguard` (körs vid start av `service.sh`, välj bort via config `keystore_safeguard=false`) behåller en lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild, deduplicerad per sha, så att ett misstag som görs UTANFÖR VDBackup (ett backendbyte) går att ångra via `keystore-safeguard-restore` utan att först ha gjort en manuell valvsäkerhetskopia. Samma doktrin som `.bak`-säkerhetskopiorna för `ssaid`/`packages.xml`, som `xml_edit` redan skriver före varje system-XML-redigering.
 
 ### `update-check`
 
-`update-check` rapporterar om en nyare version av modulen har publicerats, så att en agent
-(eller WebUI:t) kan visa den. Det är ett **läsverb som returnerar direkt**: det är **inte**
-frikopplat, så det finns ingen `opid` att polla. Det utlöses endast av en uttrycklig
-användaråtgärd och hämtar modulens publicerade uppdateringsmanifest (`updateJson`-URL:en från
-`module.prop`) med den medföljande `curl` via en root-sidig HTTP-begäran, detta körs utanför
-WebView och omfattas därför inte av WebUI:ts CSP, och jämför den publicerade `versionCode` med
-den installerade. Det tar **inga argument**.
+`update-check` rapporterar om en nyare version av modulen har publicerats, så att en agent (eller
+WebUI:t) kan visa den. Det är ett **läsverb som returnerar direkt**: det är **inte** frikopplat,
+så det finns ingen `opid` att polla. WebUI anropar det från **Sök efter uppdateringar** och på
+eget initiativ när det öppnas, högst en gång i timmen. Det hämtar modulens publicerade
+uppdateringsmanifest (`updateJson`-URL:en från `module.prop`) med den medföljande `curl`, eller
+`rclone` när det misslyckas, via en HTTP-begäran på root-sidan, detta körs utanför WebView och
+omfattas därför inte av WebUI:ts CSP, och jämför den publicerade `versionCode` med den
+installerade. Det enda argumentet är en valfri `timeout` i sekunder (standard 20).
 
 Vid framgång returnerar det:
 
@@ -472,9 +522,9 @@ Vid framgång returnerar det:
 Om det inte finns någon `updateJson`-URL, om nätverksbegäran misslyckas, eller om manifestet inte
 kan parsas, returnerar det `{"ok":false,"code":"ERR_UPDATE_CHECK"}`.
 
-`update-check` **rapporterar** bara tillgänglighet och versionsanteckningar, själva uppdateringen
-utförs av din root-hanterare (KernelSU / APatch / Magisk) via modulens `updateJson`, aldrig av
-detta verb.
+`update-check` **rapporterar** bara tillgänglighet och versionsanteckningar. Själva uppdateringen
+utförs av modulens egen uppdaterare (fliken **Uppdateringar**) eller av din root-hanterare
+(KernelSU / APatch / Magisk) via modulens `updateJson`, aldrig av detta verb.
 
 ## Säkerhetsräcken som din agent måste respektera
 
@@ -492,11 +542,11 @@ detta verb.
   calendar) **ersätter** i stället för att slå samman, provider-datan raderas och arkivet extraheras
   över den, så att återställa samma säkerhetskopia igen kan inte duplicera rader. `dns` och
   `system_settings` återappliceras med idempotent `settings put`.
-- **Arkivextraktion är skyddad mot sökvägstraversering.** Återställning körs som root, så varje arkiv
-  (restore, import, special-restore, path-restore) kontrolleras före någon skrivning: ett vars
-  medlemmar använder absoluta sökvägar eller innehåller `..` avvisas i förväg med `ERR_UNSAFE_ARCHIVE`,
-  innan en enda destruktiv skrivning sker (GNU tar körs också med `--no-absolute-names`). Ett
-  manipulerat arkiv kan aldrig ta sig ut ur sin målkatalog.
+- **Arkivextraktion är skyddad mot sökvägstraversering.** Återställning körs som root, så varje
+  arkiv (restore, import, special-restore, path-restore) kontrolleras innan det packas upp och
+  innan de data det ersätter raderas: ett vars medlemmar använder absoluta sökvägar eller
+  innehåller `..` avvisas med `ERR_UNSAFE_ARCHIVE`. Ett manipulerat arkiv kan aldrig ta sig ut ur
+  sin målkatalog.
 - **Försvaga aldrig** bevarandet (SELinux/uid/gid/lägen/xattr) eller APK-regeln (APK:er
   komprimeras alltid, krypteras aldrig om inte `encrypt_apk` är satt).
 - Behandla JSON-utdata som sanningskällan, kontrollera `ok`/`code`, polla `progress`,

@@ -63,9 +63,12 @@ Các trợ lý và tác nhân AI là những người đóng góp hạng nhất 
 ## Thiết lập môi trường phát triển
 
 - Bạn cần một thiết bị/trình giả lập đã root (KernelSU, APatch hoặc Magisk) để kiểm thử.
-- Dựng file zip có thể flash: `cd module && zip -r9 ../VD-Backup-dev.zip .` rồi flash nó.
+- Dựng file zip có thể flash: chạy `.github/scripts/build_bin.sh` (công cụ gốc) và
+  `dex/build.sh` (trình trợ giúp framework) một lần, rồi chạy `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  và flash nó.
 - WebUI là `module/webroot/` (mở nó từ trình quản lý root). Backend là
-  `module/helper.sh` (dispatcher) và `module/worker.sh` (engine tách rời).
+  `module/scripts/helper.sh` (dispatcher) và `module/scripts/worker.sh` (engine tách rời),
+  với mã dùng chung trong `module/scripts/common.sh`.
 - Các binary native nằm trong `module/bin/<abi>/` và được tạo ra bởi CI
   (`.github/scripts/build_bin.sh`), thông thường bạn không dựng lại chúng bằng tay.
 
@@ -75,7 +78,7 @@ Các trợ lý và tác nhân AI là những người đóng góp hạng nhất 
   phần tiêu đề banner của dự án (sao chép nó từ bất kỳ tập tin có sẵn nào). Không có ngoại lệ.
 - **Code và chú thích bằng tiếng Anh.** Giữ chú thích ở mức tối thiểu và chỉ ở nơi cần thiết.
 - **Không dùng em-dash hay en-dash**, luôn dùng dấu gạch nối thường `-`.
-- WebUI là **vanilla JS** (một `scripts.js`), không có framework. Chỉ nói chuyện với root thông qua
+- WebUI là **vanilla JS** (logic ứng dụng nằm trong `scripts.js`), không có framework. Chỉ nói chuyện với root thông qua
   wrapper `helper(verb, args)`, và escape mọi giá trị được nội suy.
 - **Không bao giờ làm yếu** một tính năng thực (ví dụ việc bảo toàn SELinux/uid/gid/modes).
 - Các hành động gây thay đổi (restore, delete) phải hỏi xác nhận và ghi một nhật ký kiểm toán.

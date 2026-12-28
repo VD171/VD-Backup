@@ -44,7 +44,7 @@ labels: bug
 - Версія Android:
 - Root (KernelSU / APatch / Magisk) + версія:
 - Версія VDBackup:
-- Режим резервного копіювання (Full / Snapshot / Mirror) і призначення:
+- Режим резервного копіювання (Full / Snapshot / Mirror / Differential) і призначення:
 
 **Журнали**
 Якщо можливо, додайте відповідні рядки з `/data/adb/vdbackup/logs/`.

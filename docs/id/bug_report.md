@@ -44,7 +44,7 @@ Apa yang Anda harapkan terjadi.
 - Versi Android:
 - Root (KernelSU / APatch / Magisk) + versi:
 - Versi VDBackup:
-- Mode backup (Full / Snapshot / Mirror) dan destinasi:
+- Mode backup (Full / Snapshot / Mirror / Differential) dan destinasi:
 
 **Log**
 Jika memungkinkan, lampirkan baris yang relevan dari `/data/adb/vdbackup/logs/`.

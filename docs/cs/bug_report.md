@@ -44,7 +44,7 @@ Co jste očekávali, že se stane.
 - Verze Androidu:
 - Root (KernelSU / APatch / Magisk) + verze:
 - Verze VDBackup:
-- Režim zálohování (Full / Snapshot / Mirror) a destinace:
+- Režim zálohování (Full / Snapshot / Mirror / Differential) a destinace:
 
 **Logy**
 Pokud je to možné, přiložte relevantní řádky z `/data/adb/vdbackup/logs/`.

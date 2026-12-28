@@ -46,9 +46,8 @@ vendored engine here. The private signing key stays with the release operator, n
 device (`VDLiveUpdate/keys/vd-2026.pem`, gitignored), only the public key is embarked, as the RAW
 32-byte `vd-2026.pub` in `module/vdlu/keyring/`. On-device signature verification uses the embedded
 `ed25519-mini` (per-ABI under `module/vdlu/verify/`, pruned to the device ABI by `customize.sh`), not
-openssl, blobs are gzip (`enc:"gz"`) and the manifest is `engine_min:3`. Contract:
-`VDLiveUpdate/INTERFACES.md` §3/§6; architecture:
-`MODULO_VDLU.md` §12/§13 (the VDLU design doc).
+openssl, blobs are gzip (`enc:"gz"`) and the manifest is `engine_min:3`. The contract is in
+[INTERFACES.md](https://github.com/VD171/VDLiveUpdate/blob/main/docs/INTERFACES.md).
 
 ## Prerequisites
 
@@ -157,7 +156,7 @@ PY
 ## Publish
 
 Push `vdlu-feed/{manifest.json,blobs/}` to the Pages tree of `VD-Modules` under `VD-Backup/`, in one
-spaced batch (never file-by-file live, the GitHub write rules, `MODULO_VDLU.md` §2/§13). Keep the
+spaced batch (never file by file against the live tree). Keep the
 previous release's feed around to pass as `--prev` next time so `delete[]` prunes removed paths.
 
 ## Key rotation

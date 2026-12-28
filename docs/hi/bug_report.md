@@ -44,7 +44,7 @@ labels: bug
 - Android version:
 - Root (KernelSU / APatch / Magisk) + version:
 - VDBackup version:
-- Backup mode (Full / Snapshot / Mirror) और destination:
+- Backup mode (Full / Snapshot / Mirror / Differential) और destination:
 
 **Logs**
 यदि संभव हो, तो `/data/adb/vdbackup/logs/` से प्रासंगिक lines संलग्न करें।

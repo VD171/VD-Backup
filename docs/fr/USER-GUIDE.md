@@ -43,10 +43,10 @@ endroit, sans rien à "autoriser".
 - [4. Visite de la WebUI](#4-visite-de-la-webui)
 - [5. Créer une sauvegarde](#5-créer-une-sauvegarde)
   - [5.1 Choisir ce qu'il faut sauvegarder](#51-choisir-ce-quil-faut-sauvegarder)
-  - [5.2 Modes de sauvegarde : Full, Snapshot, Mirror, Differential](#52-modes-de-sauvegarde--full-snapshot-mirror-differential)
+  - [5.2 Modes de sauvegarde : Complète, Instantané, Miroir, Différentielle](#52-modes-de-sauvegarde--complète-instantané-miroir-différentielle)
   - [5.3 Compression](#53-compression)
   - [5.4 Chiffrement](#54-chiffrement)
-  - [5.5 Verify et dry-run](#55-verify-et-dry-run)
+  - [5.5 Vérifier après la sauvegarde et simulation](#55-vérifier-après-la-sauvegarde-et-simulation)
   - [5.6 Sauvegardes spéciales (messages, journal d'appels, Wi-Fi, Bluetooth, calendrier, fond d'écran, DNS, réglages système)](#56-sauvegardes-spéciales-messages-journal-dappels-wi-fi-bluetooth-calendrier-fond-décran-dns-réglages-système)
   - [5.7 Sauvegardes autonomes de dossiers et de fichiers](#57-sauvegardes-autonomes-de-dossiers-et-de-fichiers)
   - [5.8 Fichiers système (/data/adb)](#58-fichiers-système-dataadb)
@@ -80,15 +80,15 @@ depuis la WebUI de votre gestionnaire root**, et le module est déjà root. Il n
 à installer pour les fonctions de base, pas d'invite "accorder su" à approuver, et rien à activer.
 Vous ouvrez la WebUI, choisissez ce qu'il faut sauvegarder, et vous lancez.
 
-Tout ce que VDBackup produit utilise des **formats standard** (tar, gzip, zstd, age, zip,
+Tout ce que VDBackup produit utilise des **formats standard** (tar, gzip, zstd, lz4, age,
 restic), vos sauvegardes ne sont donc jamais enfermées dans le module et jamais liées à votre
 appareil précis. Voir la [section 11](#11-portabilité--ouvrir-les-sauvegardes-sur-un-pc).
 
 ## Captures d'écran
 
-| Accueil | Applis | Planification |
+| Accueil | Applications | Planification |
 |:---:|:---:|:---:|
-| ![Accueil](../screenshots/fr/home-dark.png) | ![Applis](../screenshots/fr/apps-dark.png) | ![Planification](../screenshots/fr/schedule-dark.png) |
+| ![Accueil](../screenshots/fr/home-dark.png) | ![Applications](../screenshots/fr/apps-dark.png) | ![Planification](../screenshots/fr/schedule-dark.png) |
 | **Destinations** | **Paramètres** | **Journal d'activité** |
 | ![Destinations](../screenshots/fr/destinations-dark.png) | ![Paramètres](../screenshots/fr/settings-dark.png) | ![Journal d'activité](../screenshots/fr/activitylog-dark.png) |
 
@@ -96,11 +96,13 @@ appareil précis. Voir la [section 11](#11-portabilité--ouvrir-les-sauvegardes-
 
 - **Un appareil Android rooté** géré par **KernelSU**, **APatch** ou **Magisk**.
   VDBackup s'installe comme un module depuis ce gestionnaire.
-- Assez d'espace de stockage libre pour vos sauvegardes (les sauvegardes locales résident sous le répertoire
-  d'état du module, voir la [section 3](#3-installation-et-premier-lancement)).
-- Rien d'autre. Le module embarque tous les binaires dont il a besoin (tar, zstd, lz4, rclone,
-  rsync, ssh, restic), donc **la sauvegarde et la restauration locales fonctionnent entièrement hors ligne**. Seules les
-  destinations cloud communiquent avec le réseau.
+- **Android 8.0 ou plus récent.**
+- Assez d'espace de stockage libre pour vos sauvegardes (les sauvegardes locales résident dans
+  `/sdcard/VDBackup`, voir la [section 3](#3-installation-et-premier-lancement)).
+- Rien d'autre. Le module embarque les binaires dont il a besoin (tar, zstd, age, rclone, rsync,
+  ssh, restic et quelques autres, l'édition **lite** récupère rclone et restic à la première
+  utilisation), donc **la sauvegarde et la restauration locales fonctionnent entièrement hors
+  ligne**.
 
 Quelques extras fins (AppOps, SSAID, quelques morceaux système privilégiés) s'appuient sur le
 framework Android, le module les gère en interne, avec un repli en shell pur,
@@ -108,17 +110,26 @@ et ils se dégradent proprement quand ils ne sont pas disponibles sur votre appa
 
 ## 3. Installation et premier lancement
 
-1. Téléchargez la dernière release `VD-Backup-vX.Y.zip`.
+1. Téléchargez le zip de la dernière release (`VD-Backup-<ver>-<edition>.zip`, voir ci-dessous
+   lequel choisir).
 2. Dans votre gestionnaire KernelSU / APatch / Magisk, flashez le zip du module comme n'importe quel autre
    module.
-3. Il est utilisable immédiatement, **aucun redémarrage nécessaire**. (Un redémarrage n'est jamais pertinent
-   que lors de la restauration du SSAID, voir la [section 10](#10-ssaid-android_id-de-lappareil).)
+3. Il est utilisable immédiatement, **aucun redémarrage nécessaire**. (Seules certaines restaurations en demandent un,
+   comme le SSAID, les données spéciales et le coffre KeyStore, et chaque section le précise.)
 4. Ouvrez la **WebUI** du module depuis le gestionnaire. C'est toute l'interface.
 
 **Quelle édition télécharger.** Chaque release est livrée en plusieurs éditions zip flashables, pour que vous ne téléchargiez que ce dont vous avez besoin. Choisissez-en une :
 
-- **`VD-Backup-<ver>-universal-full.zip`**: toutes les architectures CPU et tous les binaires intégrés, dont `rclone` (fournisseurs cloud : Google Drive, S3 et plus de 70 autres backends rclone) et `restic` (snapshots dédupliqués). Entièrement hors ligne, rien n'est jamais téléchargé. Fonctionne sur n'importe quel appareil. Le plus gros téléchargement.
-- **`VD-Backup-<ver>-universal-lite.zip`**: toutes les architectures, mais **sans** les deux plus gros binaires (`rclone` et `restic`). Le plus petit téléchargement, fait toujours les sauvegardes locales, SSH/SFTP et rsync sans aucun téléchargement, avec le chiffrement portable `age`. La première fois que vous utilisez une destination cloud (`rclone`) ou le mode instantané (`restic`), la WebUI propose de télécharger une seule fois ce petit module complémentaire propre à l'architecture (vérifié par SHA-256) et le met en cache, ensuite ces fonctions marchent aussi.
+- **`VD-Backup-<ver>-universal-full.zip`** : toutes les architectures CPU et tous les binaires
+  intégrés, dont `rclone` (fournisseurs cloud : Google Drive, S3 et plus de 70 autres backends
+  rclone) et `restic` (snapshots dédupliqués). Entièrement hors ligne, rien n'est jamais téléchargé.
+  Fonctionne sur n'importe quel appareil. Le plus gros téléchargement.
+- **`VD-Backup-<ver>-universal-lite.zip`** : toutes les architectures, mais **sans** les deux plus
+  gros binaires (`rclone` et `restic`). Le plus petit téléchargement, fait toujours les sauvegardes
+  locales et un **Miroir** local sans aucun téléchargement, avec le chiffrement portable `age`. La
+  première fois que vous utilisez une destination cloud (`rclone`) ou le mode instantané (`restic`),
+  la WebUI propose de télécharger une seule fois ce petit module complémentaire propre à
+  l'architecture (vérifié par SHA-256) et le met en cache. Ensuite, ces fonctions marchent aussi.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (l'une parmi `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), une seule architecture avec tous les binaires intégrés (les mêmes fonctions que `universal-full` mais uniquement pour l'architecture de votre appareil, donc plus petit que `universal-full`).
 
 Si vous connaissez l'architecture de votre appareil et voulez tout intégré, choisissez la **`<abi>-full`** correspondante (la plupart des téléphones sont en **`arm64-v8a`**). Si vous voulez le plus petit téléchargement et qu'un téléchargement unique vérifié par SHA-256, la première fois que vous utilisez les fournisseurs cloud (`rclone`) ou les snapshots (`restic`), ne vous dérange pas, choisissez **`universal-lite`**. Si vous voulez tout intégré sans aucun téléchargement (hors ligne / récupération) et n'êtes pas sûr de l'architecture, choisissez une édition **full**. À l'installation, le module ne conserve que l'architecture de votre appareil, quelle que soit l'édition que vous flashez.
@@ -126,13 +137,17 @@ Si vous connaissez l'architecture de votre appareil et voulez tout intégré, ch
 Au premier lancement, le module amorce une configuration par défaut (seulement si aucune n'existe encore), afin que
 vos réglages soient préservés d'une mise à jour du module à l'autre.
 
-**Où vivent les données d'état.** Les données de travail de VDBackup, votre configuration, les tâches planifiées,
-les destinations enregistrées, les identifiants chiffrés, les journaux et la piste d'audit, et la zone de préparation -
-vivent sous :
+**Où vivent les données d'état.** Les données de travail de VDBackup (votre configuration, les
+tâches planifiées, les destinations enregistrées, les journaux et la piste d'audit, et la zone de
+préparation) vivent sous :
 
 ```
 /data/adb/vdbackup/
 ```
+
+Les mots de passe, phrases secrètes, connexions cloud et la clé de l'appareil sont conservés à part,
+dans `/data/misc_ce/0/vdbackup`, qui reste verrouillé jusqu'à ce que vous déverrouilliez l'appareil
+pour la première fois après un redémarrage.
 
 **Où vivent les sauvegardes.** Les sauvegardes elles-mêmes sont écrites dans un stockage visible par l'utilisateur et
 chiffré par identifiants (elles ne sont donc lisibles qu'après le déverrouillage de l'appareil, et elles
@@ -149,114 +164,157 @@ Gardez cela à l'esprit pour deux raisons : les sauvegardes occupent de l'espace
 
 La WebUI est organisée en quelques onglets :
 
-- **Home**: un aperçu d'accueil montrant les comptes de vos sauvegardes (apps, sauvegardes, dossiers et tâches planifiées) et une barre de stockage indiquant l'espace utilisé par vos sauvegardes par rapport à l'espace libre, avec des badges de statut, copier les hachages et les chemins dans le presse-papiers, et une action **Rechercher des mises à jour**.
-- **Applis**: la liste des applications installées (utilisateur et système), chacune affichée avec son vrai
-  nom, son nom de package, et son icône (les icônes se chargent à la demande et sont mises en cache, la liste
-  reste donc réactive). Le bouton sur une ligne sauvegarde l'app, toucher la ligne ouvre l'historique de
-  sauvegardes de cette app, où vous pouvez restaurer n'importe quelle sauvegarde précédente. Vous
-  pouvez filtrer la liste par **état de sauvegarde**, non sauvegardée, sauvegardée, ou mise à jour
-  depuis sa dernière sauvegarde, et chaque ligne porte un petit badge pour son état, de sorte que
-  les apps qui ont encore besoin d'une sauvegarde, ou d'une fraîche après une mise à jour, sont faciles à trouver.
-- **Sauvegardes**: les sauvegardes que vous avez déjà, chacune affichant le nom de l'app sur une ligne et
-  le package sur la suivante. Touchez une sauvegarde pour voir tous ses détails (version, date, taille,
-  items inclus, nombres de permissions, et l'appareil d'où elle provient). C'est aussi là que
-  vous restaurez, lancez un test de restauration, supprimez une sauvegarde, ou importez des sauvegardes depuis Neo-Backup ou
-  Android-DataBackup.
-- **Destinations**: gérez où vont les sauvegardes : le stockage local plus toutes les destinations
+- **Applications** : s'ouvre sur un aperçu de vos sauvegardes (applications, sauvegardes, dossiers
+  et tâches planifiées) et une barre de stockage qui montre l'espace qu'elles occupent par rapport à
+  l'espace libre. En dessous se trouve la liste des applications installées (utilisateur et
+  système), chacune affichée avec son vrai nom, son nom de package, et son icône (les icônes se
+  chargent à la demande et sont mises en cache, la liste reste donc réactive). Le bouton sur une
+  ligne sauvegarde l'application, toucher la ligne ouvre l'historique de sauvegardes de cette
+  application, où vous pouvez restaurer n'importe quelle sauvegarde précédente. Vous pouvez filtrer
+  la liste par **état de sauvegarde**, non sauvegardée, sauvegardée, ou mise à jour depuis sa
+  dernière sauvegarde, et chaque ligne porte un petit badge pour son état, de sorte que les
+  applications qui ont encore besoin d'une sauvegarde, ou d'une fraîche après une mise à jour, sont
+  faciles à trouver. **Sélectionner** sauvegarde plusieurs applications à la fois.
+- **Sauvegardes** : les sauvegardes que vous avez déjà, chacune affichant le nom de l'application
+  sur une ligne et le package sur la suivante. Touchez une sauvegarde pour voir tous ses détails
+  (version, date, taille, items inclus, nombres de permissions, et l'appareil d'où elle provient).
+  C'est aussi là que vous restaurez, lancez un test de restauration, supprimez une sauvegarde, ou
+  importez des sauvegardes depuis Neo-Backup ou Android-DataBackup. Vous pouvez aussi donner un nom
+  et des étiquettes à une sauvegarde et chercher par ceux-ci, et **Épingler** une sauvegarde pour
+  que la rétention keep-N ne la supprime jamais.
+- **Destinations** : gérez où vont les sauvegardes : le stockage local plus toutes les destinations
   distantes que vous ajoutez (voir la [section 7](#7-destinations--locale-et-distante)). Vous pouvez
   tester une destination ici avant de compter dessus.
-- **Paramètres**: un bascule de thème clair/sombre, un sélecteur de couleur d'accent (préréglages, une
-  couleur personnalisée, ou réinitialisation) et un sélecteur de langue (l'interface s'affiche de droite à gauche pour l'arabe et le persan), un curseur d'échelle de l'interface que vous faites glisser
-  pour redimensionner toute l'interface (en-tête, contenu et navigation du bas ensemble) de 85 % à 120 % (100 % est la valeur par défaut), pour les écrans de différentes densités de pixels,
-  les valeurs par défaut pour les nouvelles
-  tâches (compression par défaut, verify activé/désactivé, chiffrement par défaut), la politique réseau pour les
-  transferts cloud (voir la [section 7](#7-destinations--locale-et-distante)), la sauvegarde automatique et la liste des apps exclues,
-  l'option de source d'installation, la clé de chiffrement,
-  et la planification. Les réglages activé/désactivé utilisent des interrupteurs à bascule de style Android.
-- **À propos**: version, liens, les modules VD associés (Voir aussi), le manifeste d'audit des binaires empaquetés, et une action **Rechercher des mises à jour** qui indique si une version plus récente a été publiée (avec ses notes de version). Vous installez toute mise à jour via votre gestionnaire root, de la même façon que vous avez flashé le module.
+- **Paramètres** : un sélecteur de thème (Système, Sombre ou Clair), un sélecteur de couleur
+  d'accent (préréglages, une couleur personnalisée, ou réinitialisation), un sélecteur de langue
+  (l'interface s'affiche de droite à gauche pour l'arabe et le persan), un curseur d'échelle de
+  l'interface que vous faites glisser pour redimensionner toute l'interface (en-tête, contenu et
+  navigation du bas ensemble) de 85 % à 120 % (100 % est la valeur par défaut), pour les écrans de
+  différentes densités de pixels, les valeurs par défaut pour les nouvelles tâches (compression par
+  défaut, verify activé/désactivé, chiffrement par défaut), la politique réseau pour les transferts
+  cloud (voir la [section 7](#7-destinations--locale-et-distante)), la sauvegarde automatique et la
+  liste des applications exclues, l'option de source d'installation, une phrase secrète par défaut,
+  les préréglages, la vérification de la corruption des sauvegardes, l'export des réglages et une
+  réinitialisation. Les réglages activé/désactivé utilisent des interrupteurs à bascule de style
+  Android.
+- **Planification** : vos tâches planifiées, le formulaire pour en ajouter une, et le journal
+  d'activité (voir la [section 8](#8-planification-et-rétention)).
+- **Mises à jour** : l'outil de mise à jour du module et ses options, plus **Rechercher des mises à
+  jour**, qui indique si une version plus récente a été publiée. L'outil ne télécharge que les
+  fichiers qui ont changé et les applique sans flash. Il s'exécute de lui-même au démarrage et à
+  l'ouverture de la WebUI, et vous pouvez désactiver les deux ici. Flasher un zip plus récent dans
+  votre gestionnaire root fonctionne aussi.
+- **À propos** : version, liens, les modules VD associés (Voir aussi) et le manifeste d'audit des
+  binaires empaquetés.
 
-L'app vérifie aussi d'elle-même s'il existe une version plus récente à chaque ouverture (au plus une fois par heure) et n'affiche la bannière de mise à jour que s'il y en a une, elle reste silencieuse si à jour ou hors ligne.
+L'application vérifie aussi d'elle-même s'il existe une version plus récente à chaque ouverture (au
+plus une fois par heure) et n'affiche la bannière de mise à jour dans l'onglet **Mises à jour** que
+s'il y en a une, elle reste silencieuse si à jour ou hors ligne.
 
-Les confirmations et messages utilisent des boîtes de dialogue intégrées à l'app (pas les anciens pop-ups système), et une
-restauration ou un import vous demande de reconnaître qu'il écrase les données actuelles de l'app avant
-de continuer.
+Les confirmations et messages utilisent des boîtes de dialogue intégrées à l'application (pas les
+anciens pop-ups système), et une restauration ou un import vous demande de reconnaître qu'il écrase
+les données actuelles de l'application avant de continuer.
 
-Les sauvegardes et restaurations s'exécutent **détachées** comme un processus root en arrière-plan. Vous pouvez fermer la
-WebUI, ou même fermer le gestionnaire root, et l'opération continue. Quand vous
-revenez, la WebUI se rattache et affiche la progression en direct avec un libellé de phase localisé. Pour
-une tâche en cours, la carte de progression affiche aussi le débit de transfert en direct et le
-temps restant estimé, plus un compteur d'éléments (par exemple "12 sur 40") avec le nom de
-l'élément en cours. Sur
-les ROM qui exposent les notifications shell, vous recevez aussi une notification Android quand une tâche
-démarre et se termine, dans tous les cas, la carte de progression intégrée à l'app est l'indicateur fiable.
+Les sauvegardes et restaurations s'exécutent **détachées** comme un processus root en arrière-plan.
+Vous pouvez fermer la WebUI, ou même fermer le gestionnaire root, et l'opération continue. Quand
+vous revenez, la WebUI se rattache et affiche la progression en direct avec un libellé de phase
+localisé. Pour une tâche en cours, la carte de progression affiche aussi le débit de transfert en
+direct et le temps restant estimé, plus un compteur d'éléments (par exemple "12 sur 40") avec le nom
+de l'élément en cours. Sur les ROM qui exposent les notifications shell, vous recevez aussi une
+notification Android quand une tâche démarre et se termine, dans tous les cas, la carte de
+progression intégrée à l'application est l'indicateur fiable.
 
 ## 5. Créer une sauvegarde
 
-Le flux de base : ouvrez **Applis**, choisissez une app, sélectionnez ce qu'il faut inclure, choisissez un mode,
-réglez la compression et (optionnellement) le chiffrement, puis lancez. La progression apparaît en direct et une
-notification vous indique quand c'est terminé.
+Le flux de base : ouvrez **Applications**, choisissez une application, sélectionnez ce qu'il faut
+inclure, choisissez un mode, réglez la compression et (optionnellement) le chiffrement, puis lancez.
+La progression apparaît en direct et une notification vous indique quand c'est terminé.
 
-Pendant qu'une sauvegarde ou une restauration est en cours, sa carte de progression comporte un bouton **Annuler**. Annuler une sauvegarde l'arrête et supprime toute copie partielle qu'elle avait commencée, de sorte que rien d'écrit à moitié ne subsiste. Annuler une restauration l'arrête aussi, mais l'app peut rester partiellement restaurée, donc VDBackup vous prévient d'abord, relancez la restauration pour la terminer.
+Pendant qu'une sauvegarde ou une restauration est en cours, sa carte de progression comporte un
+bouton **Annuler**. Annuler une sauvegarde l'arrête et supprime toute copie partielle qu'elle avait
+commencée, de sorte que rien d'écrit à moitié ne subsiste. Annuler une restauration l'arrête aussi,
+mais l'application peut rester partiellement restaurée, donc VDBackup vous prévient d'abord,
+relancez la restauration pour la terminer. Dans les deux cas, l'opération est ensuite signalée comme
+annulée, jamais laissée en suspens.
 
-Dans la boîte de dialogue de sauvegarde, tu peux aussi choisir la **destination** de cette sauvegarde, stockage local ou toute destination cloud/distante ajoutée, sans d'abord changer la destination par défaut dans les Paramètres.
+Dans la boîte de dialogue de sauvegarde, vous pouvez aussi choisir la **destination** de cette sauvegarde, stockage local ou toute destination cloud/distante ajoutée, sans d'abord changer la destination par défaut dans les Paramètres.
 
-VDBackup exécute deux protections automatiques pendant une sauvegarde, toutes deux activées par défaut dans Settings. **"Faire une pause pour refroidir quand l'appareil chauffe"** laisse respirer une longue tâche et attend que l'appareil refroidisse s'il est vraiment chaud, de sorte qu'une grosse sauvegarde ne surchauffe jamais le téléphone, seul le rythme change, jamais la fidélité. **"Vérifier l'espace libre avant une sauvegarde par lots"** estime ce dont une sauvegarde de plusieurs apps aura besoin et s'arrête au début, plutôt qu'à mi-chemin, si le stockage ne pouvait pas la contenir.
+VDBackup exécute deux protections automatiques pendant une sauvegarde, toutes deux activées par
+défaut dans les Paramètres. **"Faire une pause pour refroidir quand l'appareil chauffe"** laisse
+respirer une longue tâche et attend que l'appareil refroidisse s'il est vraiment chaud, de sorte
+qu'une grosse sauvegarde ne surchauffe jamais le téléphone, seul le rythme change, jamais la
+fidélité. **"Vérifier l'espace libre avant une sauvegarde par lots"** estime ce dont une sauvegarde
+de plusieurs applications aura besoin et s'arrête au début, plutôt qu'à mi-chemin, si le stockage ne
+pouvait pas la contenir.
+
+Quelques autres interrupteurs des Paramètres ajustent le déroulement des sauvegardes. **"Inclure les
+caches des applications dans les sauvegardes"** est désactivé par défaut, car les caches sont
+reconstruits par l'application et ne font qu'alourdir la sauvegarde. **"Limite de temps par
+application dans un lot (secondes)"** ignore une application qui prend trop de temps pour que le
+reste du lot continue (1800 par défaut, 0 la désactive). **"Rouvrir les applications après une
+sauvegarde"** relance l'application après une sauvegarde individuelle si elle était en cours
+d'exécution avant.
 
 ### 5.1 Choisir ce qu'il faut sauvegarder
 
-Pour chaque app, vous pouvez inclure n'importe quelle combinaison de ces items :
+Pour chaque application, vous pouvez inclure n'importe quelle combinaison de ces items :
 
 | Item | Ce que c'est |
 |------|-----------|
 | **APK** | L'application installée elle-même (APK de base + éventuels APK splits). |
-| **data** | Les données privées de l'app (`/data/data`). Ce sont les "données de l'app" habituelles. |
-| **device-protected data** | Stockage direct-boot / protégé par l'appareil (`/data/user_de`). Certaines apps y conservent des réglages. |
-| **external** | Les données externes de l'app sous `Android/data`. |
-| **OBB** | Les fichiers d'extension OBB de l'app (`Android/obb`), utilisés par certains jeux. |
-| **media** | Les médias de l'app sous `Android/media`. |
+| **data** | Les données privées de l'application (`/data/data`). Ce sont les "données de l'application" habituelles. |
+| **device-protected data** | Stockage direct-boot / protégé par l'appareil (`/data/user_de`). Certaines applications y conservent des réglages. |
+| **external** | Les données externes de l'application sous `Android/data`. |
+| **OBB** | Les fichiers d'extension OBB de l'application (`Android/obb`), utilisés par certains jeux. |
+| **media** | Les médias de l'application sous `Android/media`. |
 
-Un bon réglage par défaut pour "sauvegarder cette app complètement" est de tout inclure. Si vous
-ne voulez que les données (par exemple pour déplacer une sauvegarde de jeu), vous pouvez désélectionner l'APK et les
-gros items OBB/media.
+Un bon réglage par défaut pour "sauvegarder cette application complètement" est de tout inclure. Si
+vous ne voulez que les données (par exemple pour déplacer une sauvegarde de jeu), vous pouvez
+désélectionner l'APK et les gros items OBB/media.
 
 VDBackup préserve aussi ce qui rend une restauration fidèle : contextes SELinux,
 propriété uid/gid, modes de fichier, attributs étendus (xattr) et capacités.
 
-### 5.2 Modes de sauvegarde : Full, Snapshot, Mirror, Differential
+Certaines ROM vous permettent de bloquer le réseau pour une seule application. **Inclure la
+politique réseau par application** dans les Paramètres sauvegarde ce choix et l'applique à nouveau à
+la restauration. C'est optionnel et désactivé par défaut, comme le SSAID.
+
+### 5.2 Modes de sauvegarde : Complète, Instantané, Miroir, Différentielle
 
 VDBackup propose quatre modes. La WebUI présélectionne **Complète**, qui est le bon choix
 pour la plupart des gens.
 
-- **Complète**: une sauvegarde complète, autonome et portable, écrite en `tar.zst` (ou
-  la compression que vous choisissez). Chaque exécution produit une sauvegarde indépendante que vous pouvez copier
-  n'importe où et ouvrir sur un PC. Idéal pour : un instantané propre et portable d'une app que vous pouvez
-  archiver et déplacer. C'est l'option par défaut et la plus portable.
-- **Instantané**: incrémental et versionné, appuyé par `restic`. Chaque exécution ajoute un nouveau
+- **Complète** : une sauvegarde complète, autonome et portable, écrite en `tar.zst` (ou la
+  compression que vous choisissez). Chaque exécution produit une sauvegarde indépendante que vous
+  pouvez copier n'importe où et ouvrir sur un PC. Idéal pour : un instantané propre et portable
+  d'une application que vous pouvez archiver et déplacer. C'est l'option par défaut et la plus
+  portable.
+- **Instantané** : incrémental et versionné, appuyé par `restic`. Chaque exécution ajoute un nouveau
   snapshot ponctuel à un dépôt, ne stockant que ce qui a changé et
-  dédupliquant entre les snapshots. Idéal pour : conserver un historique continu d'une app
+  dédupliquant entre les snapshots. Idéal pour : conserver un historique continu d'une application
   sans payer la taille complète à chaque exécution.
-- **Miroir**: une synchro 1:1 des données en service vers la destination, appuyée par
+- **Miroir** : une synchro 1:1 des données en service vers la destination, appuyée par
   `rclone`/`rsync`. Elle garde la destination identique à ce qui est sur l'appareil à l'instant
-  présent (les fichiers modifiés sont copiés, les fichiers supprimés sont supprimés sur la destination). Idéal
-  pour : une copie rapide et toujours à jour, par exemple vers un remote cloud. Notez que l'APK
-  est tout de même stocké compressé même dans un mirror, jamais brut.
-- **Différentielle**: seulement ce qui a changé depuis la dernière sauvegarde **Complète** locale,
-  écrite en `tar` simple qui s'ouvre sur un PC sans restic. Une restauration pose d'abord la Complète
+  présent (les fichiers modifiés sont copiés, les fichiers supprimés sont supprimés sur la
+  destination). Idéal pour : une copie rapide et toujours à jour, par exemple vers un remote cloud.
+  Notez que l'APK est tout de même stocké compressé même dans un Miroir, jamais brut.
+- **Différentielle** : seulement ce qui a changé depuis la dernière sauvegarde **Complète** locale,
+  écrite en `tar` incrémental standard, compressé comme une Complète, qui s'ouvre sur un PC sans restic. Une restauration pose d'abord la Complète
   de base, puis applique la différentielle par-dessus. Idéal pour : un petit complément rapide entre
   deux sauvegardes Complètes. Disponible pour les sauvegardes locales non chiffrées (elle a besoin de
   la Complète de base et de son index de changements présents).
 
 ### 5.3 Compression
 
-Vous pouvez choisir la compression pour une sauvegarde Full :
+Vous pouvez choisir la compression pour une sauvegarde Complète :
 
-- **aucune**: aucune compression (le plus rapide, le plus volumineux).
-- **lz4**: compression très rapide et légère.
-- **zstd**: le choix par défaut, un bon équilibre entre vitesse et ratio. Vous pouvez aussi choisir un
-  niveau (par exemple un niveau plus élevé pour un fichier plus petit).
-- **gzip**: le **"mode compatibilité"**. gzip s'ouvre avec des outils intégrés sur
-  pratiquement n'importe quel ordinateur et dans la plupart des gestionnaires de fichiers, sans rien à installer en plus.
-  Choisissez-le quand votre priorité est de pouvoir ouvrir l'archive n'importe où.
+- **aucune** : aucune compression (le plus rapide, le plus volumineux).
+- **lz4** : compression très rapide et légère.
+- **zstd** : le choix par défaut, un bon équilibre entre vitesse et ratio. Vous pouvez aussi choisir
+  un niveau (par exemple un niveau plus élevé pour un fichier plus petit).
+- **gzip** : le **"mode compatibilité"**. gzip s'ouvre avec des outils intégrés sur pratiquement
+  n'importe quel ordinateur et dans la plupart des gestionnaires de fichiers, sans rien à installer
+  en plus. Choisissez-le quand votre priorité est de pouvoir ouvrir l'archive n'importe où.
 
 Si vous ne choisissez pas, VDBackup utilise sa valeur par défaut configurée (zstd à un niveau raisonnable).
 
@@ -268,52 +326,63 @@ standard sur n'importe quel système d'exploitation peut déchiffrer votre sauve
 Le chiffrement n'est **jamais** lié aux clés matérielles de votre appareil, donc une sauvegarde chiffrée
 se restaure sur un autre appareil et s'ouvre sur un PC.
 
-Quand une sauvegarde est chiffrée, ses **métadonnées sont scellées aussi**, les permissions, le nom de
-l'app, les tailles de fichiers et la liste des fichiers sont toutes chiffrées, donc quiconque ne met la main
-que sur les fichiers (une copie cloud, une carte SD retirée) n'en apprend rien. La WebUI liste quand même vos
-sauvegardes chiffrées instantanément, car un petit stub de listage est conservé chiffré avec une clé propre à
-l'appareil, et une sauvegarde déplacée vers un autre appareil y reste listable dès que vous saisissez sa phrase
-secrète. Seul le nom de package de l'app reste visible dans le nom du dossier, donc les sauvegardes restent
-portables et faciles à gérer.
+Quand une sauvegarde est chiffrée, ses **métadonnées sont scellées aussi**, les permissions, le nom
+de l'application, les tailles de fichiers et la liste des fichiers sont toutes chiffrées, donc
+quiconque ne met la main que sur les fichiers (une copie cloud, une carte SD retirée) n'en apprend
+rien. La WebUI liste quand même vos sauvegardes chiffrées instantanément, car un petit stub de
+listage est conservé chiffré avec une clé propre à l'appareil, et une sauvegarde déplacée vers un
+autre appareil y reste listable dès que vous saisissez sa phrase secrète. Seul le nom de package de
+l'application reste visible dans le nom du dossier, donc les sauvegardes restent portables et
+faciles à gérer.
 
-Pour utiliser le chiffrement, générez une fois la clé de chiffrement (Settings), puis activez
-le chiffrement pour votre tâche et définissez une phrase secrète. La phrase secrète est ce qui protège la
-sauvegarde, choisissez-en donc une forte, il n'y a pas de clé matérielle et pas de porte dérobée de récupération.
+Pour utiliser le chiffrement, activez **Chiffrer les données** dans les Paramètres et saisissez une
+phrase secrète au moment de sauvegarder. Si vous préférez ne pas la taper à chaque fois, enregistrez
+une **Phrase secrète par défaut** dans les Paramètres, et une application peut avoir sa propre
+phrase secrète à la place (**Éléments et étiquettes par application**). Si le chiffrement est activé
+et qu'aucune phrase secrète n'est disponible, la sauvegarde s'arrête avec une erreur. Elle n'est
+jamais écrite sans chiffrement. La phrase secrète est ce qui protège la sauvegarde, choisissez-en
+donc une forte, il n'y a pas de clé matérielle et pas de porte dérobée de récupération.
+Elle est saisie deux fois à la création d'une sauvegarde, pour qu'une faute de frappe ne vous empêche pas de l'ouvrir.
 
 **La règle de l'APK (importante) :**
 
 - L'**APK est toujours stocké compressé**, jamais brut, pour économiser de l'espace.
-- L'**APK n'est pas chiffré par défaut**, car l'APK d'une app est un contenu public.
+- L'**APK n'est pas chiffré par défaut**, car l'APK d'une application est un contenu public.
 - Le chiffrement de l'APK et le chiffrement des données sont des **bascules indépendantes**. Activer le chiffrement
   des données ne chiffre **pas** l'APK. Si vous voulez spécifiquement que l'APK soit chiffré
   aussi, activez explicitement la bascule de chiffrement de l'APK.
 
-### 5.5 Verify et dry-run
+### 5.5 Vérifier après la sauvegarde et simulation
 
 Deux options de sûreté vous aident à faire confiance à une sauvegarde avant d'en dépendre :
 
-- **Verify**: après l'écriture, VDBackup re-hache chaque archive et la vérifie par rapport
-  au manifeste. C'est **activé par défaut pour les sauvegardes Full**. Si un fichier ne correspond pas,
-  la tâche échoue avec une erreur claire plutôt que de vous laisser avec une sauvegarde silencieusement corrompue.
-- **Dry-run**: planifie la tâche et rapporte les tailles qu'elle produirait **sans rien
+- **Vérifier après la sauvegarde** : après l'écriture, VDBackup re-hache chaque archive de données et la vérifie par
+  rapport au manifeste. C'est **activé par défaut pour les sauvegardes Complètes**. Si un fichier ne
+  correspond pas, la tâche échoue avec une erreur claire plutôt que de vous laisser avec une
+  sauvegarde silencieusement corrompue.
+- **Simulation (estimation seulement)** : planifie la tâche et rapporte les tailles qu'elle produirait **sans rien
   écrire**. Utilisez-le pour estimer l'espace ou pour vérifier votre sélection d'items avant de lancer
   la vraie opération.
 
-Quand une sauvegarde part vers une destination **cloud**, VDBackup ajoute deux garde-fous
+Quand une sauvegarde Complète part vers un remote **rclone**, VDBackup ajoute deux garde-fous
 supplémentaires. Il effectue une étape finale **vérifiée par somme de contrôle** qui revérifie la
 copie téléversée face à l'original sur le remote, et fait échouer la tâche (plutôt que de laisser
-une copie corrompue dans le cloud) s'ils ne correspondent pas. Et avant un téléversement Full, il
+une copie corrompue dans le cloud) s'ils ne correspondent pas. Et avant le téléversement d'une sauvegarde Complète, il
 vérifie l'**espace libre** du remote et s'arrête tôt avec une erreur claire d'**"espace
-insuffisant"** si la sauvegarde ne tient pas, au lieu de remplir le remote et d'échouer à
-mi-chemin. (La vérification d'espace concerne les téléversements Full, le Mirror est une synchro
-delta et en est exempt.)
+insuffisant"** si la sauvegarde ne tient pas, au lieu de remplir le remote et d'échouer à mi-chemin.
+(Une vérification est ignorée quand le remote n'indique pas son espace libre ou ne partage aucun type
+de somme de contrôle. La sauvegarde elle-même s'exécute quand même.)
 
 ### 5.6 Sauvegardes spéciales (messages, journal d'appels, Wi-Fi, Bluetooth, calendrier, fond d'écran, DNS, réglages système)
 
-Sous les listes d'apps de l'onglet **Sauvegardes**, les **Sauvegardes spéciales** couvrent des données
-à l'échelle du système qui ne sont pas liées à une seule app. Choisissez les catégories et
-sauvegardez-les, elles sont archivées avec la même préservation SELinux/xattr et le même chiffrement
-optionnel que les sauvegardes d'apps. Les catégories sont :
+Sous les listes d'applications de l'onglet **Sauvegardes**, les **Sauvegardes spéciales** couvrent
+des données à l'échelle du système qui ne sont pas liées à une seule application. Choisissez les
+catégories et sauvegardez-les, elles sont archivées avec la même préservation SELinux/xattr et le
+même chiffrement optionnel que les sauvegardes d'applications. Le sélecteur **Destination** qui s'y
+trouve choisit où elles sont écrites et lesquelles la liste affiche : le stockage interne, ou un
+dossier local que vous avez ajouté dans Destinations, par exemple sur une carte SD. La carte doit
+être insérée, et les destinations cloud ne sont pas disponibles pour les sauvegardes spéciales. Les
+catégories sont :
 
 | Catégorie | Ce que c'est |
 |----------|-----------|
@@ -322,12 +391,12 @@ optionnel que les sauvegardes d'apps. Les catégories sont :
 | **Contacts et journal d'appels** | Vos contacts et votre historique d'appels. |
 | **Réseaux Wi-Fi** | Vos réseaux Wi-Fi enregistrés. |
 | **Bluetooth** | Vos appairages Bluetooth. |
-| **Calendrier** | Le fournisseur de calendrier (app et données). Un **`calendar.json` portable** est également écrit, pour que vos événements soient lisibles sur un PC sans le module. |
+| **Calendrier** | Le fournisseur de calendrier (application et données). Un **`calendar.json` portable** est également écrit, pour que vos événements soient lisibles sur un PC sans le module. |
 | **Fond d'écran** | Vos fonds d'écran d'accueil et de verrouillage plus `wallpaper_info.xml`, stockés comme l'image brute. |
 | **DNS** | Votre mode DNS privé et votre serveur. |
 | **Réglages système** | Un dump complet des réglages système, global et secure de l'appareil. |
 
-Pour les messages, le journal d'appels et les contacts, une **copie portable** (JSON ouvrable) est
+Pour les messages, le journal d'appels, les contacts et le calendrier, une **copie portable** (JSON ouvrable) est
 également écrite, vous disposez ainsi d'une copie multi-appareils lisible sur un PC sans le module.
 
 **Les réglages système sont opt-in et écrasent les réglages de votre appareil à la restauration.**
@@ -345,21 +414,22 @@ système sont simplement réappliqués.
 
 ### 5.7 Sauvegardes autonomes de dossiers et de fichiers
 
-Parfois vous voulez sauvegarder un simple dossier ou fichier qui n'est pas une app, un dossier
-d'appareil photo, un répertoire de documents, une seule base de données. VDBackup peut sauvegarder
-**n'importe quel chemin absolu** sur le stockage partagé ou sous `/data`, avec le même format portable
-qu'une sauvegarde d'app : une archive `tar.zst` plus un `manifest.json`, scellé en SHA-256, avec une
-note RECOVERY quand vous la chiffrez. Ces sauvegardes de chemin sont conservées séparément, sous un
-dossier `.paths` dans votre répertoire de sauvegardes.
+Parfois vous voulez sauvegarder un simple dossier ou fichier qui n'est pas une application, un
+dossier d'appareil photo, un répertoire de documents, une seule base de données. VDBackup peut
+sauvegarder **n'importe quel chemin absolu** sur le stockage partagé, sur une carte SD ou une clé
+USB, ou sous `/data`, avec le même format portable qu'une sauvegarde d'application : une archive
+`tar.zst` plus un `manifest.json`, scellé en SHA-256, avec une note RECOVERY quand vous la chiffrez.
+Ces sauvegardes de chemin sont conservées séparément, sous un dossier `.paths` dans votre répertoire
+de sauvegardes.
 
 - **Choisissez un chemin et sauvegardez-le.** La source doit être un chemin absolu sous l'un des
-  emplacements autorisés (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`). Les chemins qui
-  tentent de remonter avec `..` sont refusés.
+  emplacements autorisés (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, ou une carte SD ou
+  clé USB montée). Les chemins qui tentent de remonter avec `..` sont refusés.
 - **La restauration réécrit vers l'emplacement d'origine**, donc, comme toute restauration, elle est
   destructrice et vous demande de **confirmer** avant d'écraser quoi que ce soit.
-- Comme les sauvegardes d'apps, les sauvegardes et restaurations de chemin s'exécutent **détachées**
-  avec une progression en direct, utilisent la compression que vous choisissez, et peuvent être
-  chiffrées avec une phrase secrète.
+- Comme les sauvegardes d'applications, les sauvegardes et restaurations de chemin s'exécutent
+  **détachées** avec une progression en direct, utilisent la compression que vous choisissez, et
+  peuvent être chiffrées avec une phrase secrète.
 
 ### 5.8 Fichiers système (`/data/adb`)
 
@@ -382,37 +452,57 @@ afin que vous emportiez votre configuration root à travers un effacement ou un 
   d'écraser quoi que ce soit, VDBackup prend un snapshot de retour en arrière exactement des chemins
   qu'il va toucher, conservé hors de `/data/adb`, de sorte que la restauration peut être annulée, et si
   ce snapshot ne peut pas être pris, la restauration s'arrête plutôt que d'écraser de façon irrécupérable.
+  Si la sauvegarde est chiffrée, l'instantané de retour arrière est chiffré avec la même phrase secrète.
 
 ### 5.9 Secrets d'application liés à l'appareil (KeyStore)
 
-Certaines apps gardent leurs données les plus sensibles, connexions, jetons, clés de session, derrière une clé **Android KeyStore**. Cette clé vit dans le matériel sécurisé de l'appareil (ou dans le module qui le fournit), **en dehors du dossier de données de l'app**, et elle ne peut pas être exportée, donc **aucun outil de sauvegarde ne peut l'emporter**, VDBackup compris. Les données de connexion chiffrées sont dans la sauvegarde, mais la clé qui les déverrouille ne l'est pas.
+Certaines applications gardent leurs données les plus sensibles, connexions, jetons, clés de
+session, derrière une clé **Android KeyStore**. Cette clé vit dans le matériel sécurisé de
+l'appareil (ou dans le module qui le fournit), **en dehors du dossier de données de l'application**,
+et elle ne peut pas être exportée, donc **aucun outil de sauvegarde ne peut l'emporter**, VDBackup
+compris. Les données de connexion chiffrées sont dans la sauvegarde, mais la clé qui les
+déverrouille ne l'est pas.
 
-VDBackup détecte ces apps (il reconnaît AndroidX EncryptedSharedPreferences, flutter_secure_storage et toute app qui possède une clé KeyStore) et marque la sauvegarde d'un badge **KeyStore secrets** dans les détails de la sauvegarde. Quand vous restaurez une telle sauvegarde, tout est réécrit, mais ces secrets précis peuvent ne pas se déchiffrer sur l'installation restaurée, donc **vous devrez peut-être vous reconnecter à l'app**. C'est une limite du KeyStore d'Android, pas un échec de sauvegarde.
+VDBackup détecte ces applications (il reconnaît AndroidX EncryptedSharedPreferences,
+flutter_secure_storage et toute application qui possède une clé KeyStore) et marque la sauvegarde
+d'un badge **Secrets KeyStore** dans les détails de la sauvegarde. Quand vous restaurez une telle
+sauvegarde, tout est réécrit, mais ces secrets précis peuvent ne pas se déchiffrer sur
+l'installation restaurée, donc **vous devrez peut-être vous reconnecter à l'application**. C'est une
+limite du KeyStore d'Android, pas un échec de sauvegarde.
 
-La clé est perdue pour de bon dans deux cas : si l'app est **réinstallée**, ou si le **backend KeyStore change**. Sur un appareil rooté, le backend peut être un module comme TEESimulator, TrickyStore ou OhMyKeymint. **Passer de l'un à l'autre invalide toute clé créée sous le précédent**, ce qui déconnecte toute app ayant des secrets adossés à KeyStore, pas seulement celle que vous avez restaurée. Si cela s'est produit depuis la sauvegarde, la restauration le dit clairement. Pour garder ces connexions à travers un effacement ou un changement de ROM, **fixez un backend et n'en changez pas**, et sauvegardez la configuration propre du backend et les clés qu'il génère en même temps que le keystore de l'appareil.
+La clé est perdue pour de bon dans deux cas : si l'application est **réinstallée**, ou si le
+**backend KeyStore change**. Sur un appareil rooté, le backend peut être un module comme
+TEESimulator, TrickyStore ou OhMyKeymint. **Passer de l'un à l'autre invalide toute clé créée sous
+le précédent**, ce qui déconnecte toute application ayant des secrets adossés à KeyStore, pas
+seulement celle que vous avez restaurée. Si cela s'est produit depuis la sauvegarde, la restauration
+le dit clairement. Pour garder ces connexions à travers un effacement ou un changement de ROM,
+**fixez un backend et n'en changez pas**, et sauvegardez la configuration propre du backend et les
+clés qu'il génère en même temps que le keystore de l'appareil.
 
 ### 5.10 Coffre KeyStore (avancé)
 
-La section 5.9 explique pourquoi les connexions adossées à KeyStore ne survivent pas à une restauration
-ordinaire : la clé qui les déverrouille vit dans le backend KeyMint de l'appareil, pas dans l'app. Sur un
-backend KeyMint **logiciel** (un module root comme TEESimulator, OhMyKeymint ou TrickyStore), ce matériel de
-clé est sur le disque, donc VDBackup peut en prendre un instantané et le remettre. C'est le **coffre
-KeyStore**, dans la section avancée avec /data/adb.
+La section 5.9 explique pourquoi les connexions adossées à KeyStore ne survivent pas à une
+restauration ordinaire : la clé qui les déverrouille vit dans le backend KeyMint de l'appareil, pas
+dans l'application. Sur un backend KeyMint **logiciel** (un module root comme TEESimulator,
+OhMyKeymint ou TrickyStore), ce matériel de clé est sur le disque, donc VDBackup peut en prendre un
+instantané et le remettre. C'est le **coffre KeyStore**, dans la section avancée avec /data/adb.
 
 - **Sauvegarder le coffre.** Il prend un instantané du keystore de l'appareil (`/data/misc/keystore`) avec la
   propre crypto du backend actif. Comme c'est du matériel de clé brut, le coffre est **toujours chiffré** avec
   une phrase secrète que vous choisissez. Le panneau montre le **backend actif** pour que vous sachiez de quoi
   dépend le coffre.
-- **Restaurer le coffre.** Cela ne fonctionne que sur le **même backend** sous lequel le coffre a été fait. Si
-  le backend a changé, VDBackup refuse et vous le dit, parce que les clés ne se déchiffreraient plus. La
-  restauration **s'applique au prochain redémarrage** (elle est échangée avant que le système ouvre le keystore,
-  de sorte que la base de données en direct n'est jamais écrasée en dessous), et le keystore actuel est
-  **instantané d'abord** pour que la restauration puisse être annulée.
-- **Sauvegardes automatiques.** Pour que vous soyez couvert même sans sauvegarde manuelle de coffre, VDBackup
-  conserve un petit anneau d'**instantanés de bon état connu** du keystore, pris automatiquement au démarrage
-  (un nouveau seulement quand il a changé). Si une erreur en dehors de VDBackup, comme changer le backend
-  KeyMint, déconnecte vos apps, restaurez la sauvegarde d'**avant** l'erreur, par date. Désactivez ceci dans les
-  Réglages si vous préférez. C'est léger (dédupliqué, keep-last-N).
+- **Restaurer le coffre.** Cela ne fonctionne que sur le **même backend** sous lequel le coffre a
+  été fait. Si le backend a changé, VDBackup refuse et vous le dit, parce que les clés ne se
+  déchiffreraient plus. La restauration **s'applique au prochain redémarrage** (elle est échangée
+  avant que le système ouvre le keystore, de sorte que la base de données en direct n'est jamais
+  remplacée en cours d'utilisation), et le keystore actuel fait **d'abord l'objet d'un instantané**
+  pour que la restauration puisse être annulée.
+- **Copies de protection automatiques.** Pour que vous soyez couvert même sans sauvegarde manuelle
+  de coffre, VDBackup conserve un petit anneau d'**instantanés de bon état connu** du keystore, pris
+  automatiquement au démarrage (un nouveau seulement quand il a changé). Si une erreur en dehors de
+  VDBackup, comme changer le backend KeyMint, déconnecte vos applications, restaurez la copie de
+  protection d'**avant** l'erreur, par date. C'est léger (dédupliqué, keep-last-N). Pour les
+  désactiver, mettez `keystore_safeguard` à `false` dans `/data/adb/vdbackup/config.json`.
 
 C'est la même doctrine de sécurité que VDBackup applique déjà aux autres fichiers système sensibles qu'il
 modifie : une copie de sauvegarde exacte à l'octet de `settings_ssaid.xml` et de `packages.xml` est écrite
@@ -420,30 +510,35 @@ modifie : une copie de sauvegarde exacte à l'octet de `settings_ssaid.xml` et d
 
 ### 5.11 Détecter la corruption des sauvegardes stockées (balayage d'intégrité)
 
-Une sauvegarde n'aide que si elle est encore intacte au moment où vous en avez besoin. Les Réglages
-comportent un bouton de **balayage d'intégrité** qui revérifie chaque sauvegarde locale par rapport aux
-sommes de contrôle que VDBackup a enregistrées quand chacune a été écrite, de sorte que la corruption
-silencieuse d'une sauvegarde stockée, pourriture de bits ou disque rempli en plein milieu d'une copie, est
-détectée maintenant plutôt qu'au moment où vous essayez de restaurer. Une sauvegarde en clair est
-entièrement **re-hachée** archive par archive, une sauvegarde chiffrée ne peut pas être hachée sans sa
-phrase secrète, elle est donc contrôlée pour un ensemble complet d'archives présentes et non vides et son
-`manifest.full.age` scellé. Le balayage s'exécute en arrière-plan et se termine toujours, il indique
-combien de sauvegardes ont été vérifiées, combien ont réussi, et liste celles qui ont échoué avec le
-fichier qui ne correspondait pas, afin que vous puissiez supprimer et refaire une mauvaise.
+Une sauvegarde n'aide que si elle est encore intacte au moment où vous en avez besoin. **Vérifier la
+corruption des sauvegardes** dans les Paramètres revérifie vos sauvegardes stockées par rapport aux
+sommes de contrôle que VDBackup a enregistrées quand chacune a été écrite, de sorte que la
+corruption silencieuse, dégradation des bits ou disque rempli en plein milieu d'une copie, est
+détectée maintenant plutôt qu'au moment où vous essayez de restaurer. Elle couvre les sauvegardes
+d'applications, spéciales, de dossiers, de /data/adb et du coffre KeyStore, dans le stockage interne
+et dans vos destinations locales. Les Mirrors n'en font pas partie.
+
+Pour une sauvegarde en clair, chaque archive de données est **re-hachée** et chaque APK est testé
+pour détecter tout dommage. Une sauvegarde chiffrée ne peut pas être hachée sans sa phrase secrète,
+elle est donc contrôlée pour les fichiers vides, et pour les archives de données manquantes si elle
+a été faite sur cet appareil. Le balayage s'exécute en arrière-plan et se termine toujours, il
+indique combien de sauvegardes ont été vérifiées, combien ont réussi, et liste celles qui ont échoué
+avec le fichier qui ne correspondait pas, afin que vous puissiez supprimer et refaire une mauvaise.
 
 ### 5.12 Importer des données spéciales sur un autre appareil
 
-Une sauvegarde spéciale (section 5.6) écrit des annexes `sms`, `calls` et `calendar` portables que vous
-pouvez emporter sur un autre téléphone. **Import** fusionne ces annexes dans les messages, le journal
-d'appels et le calendrier en service du nouvel appareil via les fournisseurs Android, de sorte que vous
-déplacez vos textos, votre historique d'appels et vos événements d'un appareil à l'autre. L'import est
-**additif** : il ajoute des lignes au lieu de les remplacer, donc le lancer contre des données que vous
-avez déjà peut créer des doublons, la WebUI le dit avant que vous ne commenciez. Une ligne dont le texte
-contient un saut de ligne ne peut pas être importée de cette façon, elle est ignorée et comptée, jamais
-perdue en silence, et le résultat vous indique combien d'éléments de chaque catégorie sont entrés et
-combien ont été ignorés. **Les contacts et le RCS ne sont pas pris en charge** par l'import entre
-appareils (les contacts ont besoin de lignes raw-contact et data liées, le RCS n'a pas d'API d'import),
-et sont signalés comme non pris en charge.
+Une sauvegarde spéciale (section 5.6) écrit des annexes `sms`, `calls` et `calendar` portables que
+vous pouvez emporter sur un autre téléphone, sur une carte SD par exemple. **Importer (fusionner)**
+ajoute ces annexes aux messages, au journal d'appels et au calendrier actuels du nouvel appareil via
+les fournisseurs Android, de sorte que vous déplacez vos textos, votre historique d'appels et vos
+événements d'un appareil à l'autre. L'import est **additif** : il ajoute des lignes au lieu de les
+remplacer, donc le lancer contre des données que vous avez déjà peut créer des doublons, la WebUI le
+dit avant que vous ne commenciez. Une ligne dont le texte contient un saut de ligne ne peut pas être
+importée de cette façon, pas plus qu'une ligne qu'Android refuse. Les deux sont ignorées et
+comptées, jamais perdues en silence, et le résultat vous indique combien d'éléments de chaque
+catégorie sont entrés et combien ont été ignorés. **Les contacts et le RCS ne sont pas pris en
+charge** par l'import entre appareils (les contacts ont besoin de lignes raw-contact et data liées,
+le RCS n'a pas d'API d'import), et sont signalés comme non pris en charge.
 
 ## 6. Restaurer une sauvegarde
 
@@ -451,8 +546,8 @@ Ouvrez l'onglet **Sauvegardes**, choisissez la sauvegarde que vous voulez, et d�
 la restauration est une action destructrice, VDBackup vous demande de **confirmer** d'abord, et il
 enregistre l'action dans un journal d'audit local.
 
-Une restauration est **fidèle** : VDBackup efface l'état actuel de l'app et extrait la
-sauvegarde, de sorte que l'app est ramenée à l'**état exact** capturé dans cette sauvegarde
+Une restauration est **fidèle** : VDBackup efface l'état actuel de l'application et extrait la
+sauvegarde, de sorte que l'application est ramenée à l'**état exact** capturé dans cette sauvegarde
 (y compris propriété, modes, contextes SELinux et xattr). Ce n'est pas une fusion, c'est une
 vraie restauration au point temporel de la sauvegarde. Parce qu'une restauration s'exécute en
 root, VDBackup vérifie aussi chaque archive avant d'extraire quoi que ce soit et refuse une archive
@@ -461,140 +556,197 @@ altérée qui tente d'écrire hors de sa cible, de sorte qu'une sauvegarde modif
 
 Options de restauration utiles :
 
-- **Restore-test**: extrait la sauvegarde vers une zone de préparation temporaire et la vérifie
-  **sans toucher à l'app en service**. C'est la façon sûre de confirmer qu'une sauvegarde est
-  intacte et restaurable avant d'écraser quoi que ce soit. Si le test échoue, vous obtenez une
-  erreur claire et votre app installée reste intacte.
-- **Restauration partielle**: restaurez seulement certains des items qui ont été sauvegardés. Par
-  exemple, restaurez juste les données de l'app sans réinstaller l'APK, ou restaurez les
-  fichiers de sauvegarde sans les gros OBB/media. Choisissez les items voulus sur l'écran de restauration.
-- Pour les sauvegardes **Snapshot** et **Mirror**, la restauration tire respectivement du dépôt versionné
+- **Restore-test** : extrait la sauvegarde vers une zone de préparation temporaire et la vérifie
+  **sans toucher à l'application en service**. C'est la façon sûre de confirmer qu'une sauvegarde
+  est intacte et restaurable avant d'écraser quoi que ce soit. Si le test échoue, vous obtenez une
+  erreur claire et votre application installée reste intacte.
+- **Restauration partielle** : restaurez seulement certains des items qui ont été sauvegardés. Par
+  exemple, restaurez juste les données de l'application sans réinstaller l'APK, ou restaurez les
+  fichiers de sauvegarde sans les gros OBB/media. Choisissez les items voulus sur l'écran de
+  restauration, au moins un doit être coché. Cela fonctionne aussi pour un **Miroir**.
+- Pour les sauvegardes **Instantané** et **Miroir**, la restauration tire respectivement du dépôt versionné
   ou de la copie en miroir.
-- **Source d'installation**: par défaut, une app restaurée indique le **Play Store** comme sa
-  source d'installation (au lieu d'avoir l'air sideloadée), ce qu'attendent la plupart des apps et des
-  vérifications d'app. Vous pouvez le désactiver globalement dans Settings ou par restauration, et quand
-  c'est désactivé la source d'installation d'origine est conservée. Une bascule avancée opt-in
-  **"forger la source d'origine"** va plus loin et fait aussi en sorte que le paquet et la source du paquet
-  à l'origine de l'installation de l'app aient l'air installés depuis le Play Store, elle modifie la base de
-  données système des paquets (sauvegardée d'abord) et prend effet après un redémarrage.
-- **Restaurer en tant qu'appli système**: pour une appli qui était une appli système, cochez
-  **Restaurer en tant qu'appli système** sur l'écran de restauration. Au lieu de l'installer dans
-  `/data`, VDBackup monte l'APK sauvegardé (et ses splits) sous `/system`, de sorte que le système la
-  reconnaisse comme une vraie appli système au **prochain redémarrage**, et ses données sont alors
-  appliquées. Un redémarrage est nécessaire, et les données d'une sauvegarde chiffrée se restaurent à la
-  main après ce redémarrage. Comme pour toute appli montée en système, pensez à la masquer avec
-  **HMA-OSS** et son chemin de montage avec **SUSFS**.
+- **Source d'installation** : par défaut, une application restaurée indique le **Play Store** comme
+  sa source d'installation (au lieu d'avoir l'air sideloadée), ce qu'attendent la plupart des
+  applications et des vérifications d'application. Vous pouvez le désactiver globalement dans les
+  Paramètres ou par restauration, et quand c'est désactivé la source d'installation d'origine est
+  conservée. Une bascule avancée opt-in **"Falsifier aussi la source initiatrice"** va plus loin et fait aussi
+  en sorte que le paquet et la source du paquet à l'origine de l'installation de l'application aient
+  l'air installés depuis le Play Store, elle modifie la base de données système des paquets
+  (sauvegardée d'abord) et prend effet après un redémarrage.
+- **Restaurer en tant qu'application système** : pour une application qui était une application
+  système, cochez **Restaurer en tant qu'application système** sur l'écran de restauration. Au lieu
+  de l'installer dans `/data`, VDBackup monte l'APK sauvegardé (et ses splits) sous `/system`, de
+  sorte que le système la reconnaisse comme une vraie application système au **prochain
+  redémarrage**, et ses données sont alors appliquées. Un redémarrage est nécessaire, et les données
+  d'une sauvegarde chiffrée se restaurent à la main après ce redémarrage. Comme pour toute
+  application montée en système, pensez à la masquer avec **HMA-OSS** et son chemin de montage avec
+  **SUSFS**.
 
-**Restauration par lot.** L'onglet **Sauvegardes** dispose d'un mode **Sélectionner**, de la même manière que l'onglet
-**Applis** l'a pour la sauvegarde par lot. Activez **Sélectionner**, cochez les sauvegardes voulues avec leurs cases, et
-restaurez-les toutes en une fois. Une seule boîte de dialogue d'options couvre toute la sélection, la
-confirmation d'écrasement, le restore-test et le choix de la source d'installation s'appliquent à chaque
-sauvegarde choisie, et elles sont restaurées l'une après l'autre.
+**Restauration par lot.** L'onglet **Sauvegardes** dispose d'un mode **Sélectionner**, de la même
+manière que l'onglet **Applications** l'a pour la sauvegarde par lot. Activez **Sélectionner**,
+cochez les sauvegardes voulues avec leurs cases, et restaurez-les toutes en une fois.
+**Désinstallées** coche les sauvegardes des applications qui ne sont plus sur l'appareil. Une seule
+boîte de dialogue d'options couvre toute la sélection : la confirmation d'écrasement, le
+restore-test et le choix de la source d'installation s'appliquent à chaque sauvegarde choisie, et
+elles sont restaurées l'une après l'autre. Si certaines échouent, le résultat les nomme.
+Chaque application est restaurée une seule fois, depuis sa sauvegarde sélectionnée la plus récente.
 
-**Supprimer une sauvegarde.** Ouvrez les détails d'une sauvegarde (ou l'historique d'une app) et utilisez
-**Supprimer**, il vous est demandé de confirmer, et la suppression est écrite dans le journal d'activité. Vous
-pouvez aussi plafonner le nombre de sauvegardes à conserver par app (rétention) afin que les anciennes soient
-élaguées automatiquement.
+**Supprimer une sauvegarde.** Ouvrez les détails d'une sauvegarde (ou l'historique d'une
+application) et utilisez **Supprimer**. Il vous est demandé de confirmer, et la suppression est
+écrite dans le journal d'activité. Vous pouvez aussi plafonner le nombre de sauvegardes à conserver
+par application (rétention) afin que les anciennes du stockage interne soient élaguées
+automatiquement.
 
-**Monter une app installée en tant qu'app système.** Depuis l'historique de sauvegardes d'une app, **Mount as
-system** prépare l'APK de l'app dans un sous-module d'overlay VDBackup afin que le gestionnaire root la serve
-depuis `/system/app` (ou `/system/priv-app`), la vraie partition `/system` n'est jamais touchée. Une app privilégiée obtient aussi sa liste d'autorisation privapp-permissions écrite automatiquement, de sorte que ses permissions privilégiées sont accordées sur les ROMs qui les imposent. Avec
-**NoMount** sur KernelSU, cela s'applique en direct, sinon cela s'applique après un redémarrage. Cela ne
-dépend jamais de l'installation de NoMount. La liste **Applis système montées** dans l'onglet
-Sauvegardes affiche chaque appli montée de cette façon, vous laisse en **démonter** une et vérifie si
-chacune est réellement masquée dans HMA-OSS. Après un montage, VDBackup suggère de masquer l'appli
-avec **HMA-OSS** et son chemin de montage avec **SUSFS**, afin qu'une appli système que vous avez
-ajoutée ne révèle pas le root.
+**Monter une application installée en tant qu'application système.** Depuis l'historique de
+sauvegardes d'une application, **Monter comme système** prépare l'APK de l'application dans un
+sous-module d'overlay VDBackup afin que le gestionnaire root la serve depuis `/system/app` (ou
+`/system/priv-app`), la vraie partition `/system` n'est jamais touchée. Une application privilégiée
+obtient aussi sa liste d'autorisation privapp-permissions écrite automatiquement, de sorte que ses
+permissions privilégiées sont accordées sur les ROMs qui les imposent. Avec **NoMount** sur
+KernelSU, cela s'applique en direct, sinon cela s'applique après un redémarrage. Cela ne dépend
+jamais de l'installation de NoMount. La liste **Applications système montées** dans l'onglet
+Sauvegardes affiche chaque application montée de cette façon, vous laisse en **démonter** une et
+vérifie si chacune est réellement masquée dans HMA-OSS. Après un montage, VDBackup suggère de
+masquer l'application avec **HMA-OSS** et son chemin de montage avec **SUSFS**, afin qu'une
+application système que vous avez ajoutée ne révèle pas le root.
 
-**Définir ou effacer la source d'installation d'une app installée.** Depuis l'historique de sauvegardes d'une app, **Install source** ouvre une boîte de dialogue qui montre ce que le système enregistre actuellement comme ayant installé l'app, et vous avertit si l'app est un signe révélateur : une app système qui porte encore un installateur de store, ce qu'aucune vraie app système n'a. Vous pouvez **effacer** la source (pour qu'elle ait l'air d'une vraie app système) ou la **régler sur le Play Store** (pour qu'elle ait l'air installée depuis le store). La base de données des paquets est sauvegardée d'abord et le changement prend effet après un redémarrage. Effacer la source est la suite naturelle du montage d'une app en tant qu'app système.
+**Définir ou effacer la source d'installation d'une application installée.** Depuis l'historique de
+sauvegardes d'une application, **Source d'installation** ouvre une boîte de dialogue qui montre ce
+que le système enregistre actuellement comme ayant installé l'application, et vous avertit si
+l'application est un signe révélateur : une application système qui porte encore un installateur de
+store, ce qu'aucune vraie application système n'a. Vous pouvez **effacer** la source (pour qu'elle
+ait l'air d'une vraie application système) ou la **régler sur le Play Store** (pour qu'elle ait
+l'air installée depuis le store). La base de données des paquets est sauvegardée d'abord et le
+changement prend effet après un redémarrage. Effacer la source est la suite naturelle du montage
+d'une application en tant qu'application système.
 
 ## 7. Destinations : locale et distante
 
-Par défaut, les sauvegardes sont écrites dans le stockage **local** sous le répertoire d'état du
-module. Vous pouvez aussi ajouter des destinations distantes dans l'onglet **Destinations**. Pour une
-destination locale, **Parcourir** ouvre un sélecteur de dossier afin que vous puissiez choisir un
-sous-dossier au lieu de taper le chemin. Le sélecteur affiche un raccourci vers chaque volume de stockage,
-de sorte que vous pouvez sauvegarder sur le stockage interne ou sur une **carte SD ou clé USB** amovible,
-les destinations qui ne resteraient pas chiffrées au repos (chemins système tels que `/data/adb`) sont refusées. Pour une destination **distante** (un cloud
-ou un remote rclone), le champ optionnel **path** est un sous-dossier sur le remote où conserver les
-sauvegardes, par exemple `Backups/Phone`, au lieu de sa racine. Laissez-le vide pour utiliser la
-racine. Chaque app y reçoit toujours son propre dossier.
+Par défaut, les sauvegardes sont écrites dans le stockage **local**, dans `/sdcard/VDBackup`. Vous
+pouvez aussi ajouter des destinations distantes dans l'onglet **Destinations**. Pour une destination
+locale, **Parcourir** ouvre un sélecteur de dossier afin que vous puissiez choisir un sous-dossier
+au lieu de taper le chemin. Le sélecteur affiche un raccourci vers chaque volume de stockage, de
+sorte que vous pouvez sauvegarder sur le stockage interne ou sur une **carte SD ou clé USB**
+amovible. La carte n'est pas chiffrée, VDBackup vous rappelle donc d'activer le chiffrement des
+sauvegardes pour elle. Les chemins système tels que `/data/adb`, lisibles avant le premier
+déverrouillage, sont refusés. Pour une destination **distante** (un cloud ou un remote rclone), le
+champ optionnel **chemin / sous-dossier** est un sous-dossier sur le remote où conserver les sauvegardes, par exemple
+`Backups/Phone`, au lieu de sa racine. Laissez-le vide pour utiliser la racine. Chaque application y
+reçoit toujours son propre dossier.
 
 Le transport distant est géré par les outils empaquetés :
 
-- **rclone**: le hub pour un énorme éventail de remotes : **SFTP, SMB, WebDAV, FTP, S3,
+- **rclone** : le hub pour un énorme éventail de remotes : **SFTP, SMB, WebDAV, FTP, S3,
   Google Drive** et plus de 70 autres services.
-- **rsync** et la suite **ssh/scp/sftp**: pour la synchro delta et les cibles SSH simples.
-- **restic**: des dépôts **Snapshot** chiffrés et dédupliqués (locaux ou distants).
-- **Telegram**: votre propre compte Telegram comme stockage distant illimité. Choisissez la destination **Telegram**, connectez-vous une fois (téléphone -> code -> mot de passe à deux facteurs si vous en avez un), et les sauvegardes sont envoyées dans un canal privé. **Restaurer depuis Telegram** dans l'onglet Backups récupère une sauvegarde sur cet appareil, où elle se restaure comme toute sauvegarde locale. Restaurer sur le **même appareil** est le cas fiable (la session reste sur cet appareil).
+- **rsync** : garde un **Miroir** synchronisé sur le stockage local.
+- **restic** : des dépôts **Instantané** chiffrés et dédupliqués (locaux ou distants).
+- **Telegram** : votre propre compte Telegram comme stockage distant illimité. Choisissez la
+  destination **Telegram**, connectez-vous une fois (téléphone -> code -> mot de passe à deux
+  facteurs si vous en avez un), et les sauvegardes sont envoyées dans un canal privé. **Restaurer
+  depuis Telegram** dans l'onglet **Sauvegardes** récupère une sauvegarde sur cet appareil, où elle
+  se restaure comme toute sauvegarde locale. Restaurer sur le **même appareil** est le cas fiable
+  (la session reste sur cet appareil).
 
-**Créer un remote cloud (pas de SSH nécessaire).** Dans l'onglet Destinations, choisissez le
-type de destination **rclone** et utilisez **Add cloud remote**. Vous pouvez connecter
-**n'importe quel backend rclone** : la liste déroulante propose les plus courants (**Google Drive,
-Dropbox, OneDrive, Box, pCloud, Mega, Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) plus une option
+**Créer un remote cloud (pas de SSH nécessaire).** Dans l'onglet Destinations, choisissez le type de
+destination **rclone** et utilisez **Ajouter un distant cloud**. Vous pouvez connecter **n'importe
+quel backend rclone** : la liste déroulante propose les plus courants (**Google Drive, Dropbox,
+OneDrive, Box, pCloud, Mega, Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) plus une option
 **Personnalisé (avancé)** où vous tapez n'importe quel autre type de backend et ses paramètres
-`key=value`. Remplissez les champs (host/user/password, ou les clés S3, par exemple) et
-enregistrez. Pour les fournisseurs qui vous connectent via un navigateur (Google Drive, Dropbox,
-OneDrive, Box, pCloud), utilisez le bouton **Authorize in browser** : il vous connecte via le
-navigateur du téléphone lui-même et capture le token automatiquement, donc **aucun PC n'est
-nécessaire** (coller un token à la main reste possible comme solution de repli). Le remote apparaît
-alors dans la liste des remotes de la destination. Les mots de passe sont stockés obscurcis, jamais
-en clair. Vous pouvez lister et supprimer vos remotes depuis le même endroit.
+`key=value`. Remplissez les champs (host/user/password, ou les clés S3, par exemple) et enregistrez.
+Pour les fournisseurs qui vous connectent via un navigateur (Google Drive, Dropbox, OneDrive, Box,
+pCloud), utilisez le bouton **Autoriser dans le navigateur** : il vous connecte via le navigateur du
+téléphone lui-même et capture le token automatiquement, donc **aucun PC n'est nécessaire** (coller
+un token à la main reste possible comme solution de repli). Le remote apparaît alors dans la liste
+des remotes de la destination. Les mots de passe sont stockés obscurcis, jamais en clair. Vous
+pouvez lister et supprimer vos remotes depuis le même endroit.
 
 Deux règles rendent l'usage distant sûr :
 
-- **Les identifiants sont stockés chiffrés** au repos dans le répertoire d'état du module, jamais
-  en clair.
+- **Les identifiants restent sur un stockage chiffré.** Ils sont conservés dans des fichiers
+  accessibles au seul root sous `/data/misc_ce/0/vdbackup`, qu'Android garde verrouillé jusqu'au
+  premier déverrouillage après un redémarrage. Des identifiants saisis dans l'adresse même d'un
+  dépôt restic font exception : ils sont enregistrés avec la destination sous `/data/adb/vdbackup`.
 - **Validez avant d'utiliser.** Utilisez le test de destination dans l'onglet Destinations pour
   confirmer qu'une destination fonctionne avant d'y pointer une vraie sauvegarde.
 
-**Politique réseau (Wi-Fi vs données mobiles).** Dans Settings, "Cloud transfers over" vous permet de
-restreindre quelle connexion les transferts cloud peuvent utiliser : **Wi-Fi et données mobiles** (le
-choix par défaut), **Wi-Fi uniquement**, ou **Données mobiles uniquement**. Quand vous le restreignez, chaque transfert
-cloud, manuel ou planifié, téléversement ou restauration, vérifie d'abord la connexion active
-et refuse de s'exécuter sur la mauvaise, de sorte qu'une politique Wi-Fi uniquement ne dépense jamais de données mobiles.
-Les sauvegardes locales ne sont jamais affectées.
+**Politique réseau (Wi-Fi vs données mobiles).** Dans les Paramètres, "Transferts cloud via" vous
+permet de restreindre quelle connexion les transferts cloud peuvent utiliser : **Wi-Fi et données
+mobiles** (le choix par défaut), **Wi-Fi uniquement**, **Données mobiles uniquement**, ou
+**Désactivé (aucun réseau)**, qui arrête tous les transferts cloud. Quand vous le restreignez,
+chaque transfert cloud, manuel ou planifié, téléversement ou restauration, vérifie d'abord la
+connexion active et refuse de s'exécuter sur la mauvaise, de sorte qu'une politique Wi-Fi uniquement
+ne dépense jamais de données mobiles. Les sauvegardes locales ne sont jamais affectées.
 
-**Gardez une copie locale, ou passez en distant-seul.** Quand une sauvegarde va vers un distant que VDBackup peut lister et récupérer lui-même (Telegram ou un distant rclone), elle est **distant-seul par défaut** : la sauvegarde est téléversée et rien n'est conservé sur cet appareil, ce qui économise de l'espace et ne laisse aucune trace locale. Activez dans Settings **"Conserver une copie locale quand une sauvegarde part vers une destination"** pour garder aussi la copie sur l'appareil, pour une restauration locale instantanée. Dans les deux cas, vous pouvez récupérer une sauvegarde distante avec **Restaurer depuis un distant cloud** dans l'onglet Backups, qui liste vos sauvegardes distantes et récupère celle que vous choisissez.
+**Gardez une copie locale, ou passez en distant-seul.** Quand une sauvegarde va vers un distant que
+VDBackup peut lister et récupérer lui-même (Telegram ou un distant rclone), elle est **distant-seul
+par défaut** : la sauvegarde est téléversée et rien n'est conservé sur cet appareil, ce qui
+économise de l'espace et ne laisse aucune trace locale. Une sauvegarde envoyée vers un autre dossier
+local, comme une carte SD, n'est de même conservée que là. Google Drive via le compagnon garde
+toujours aussi une copie locale. Activez dans les Paramètres **"Conserver une copie locale quand une
+sauvegarde part vers une destination"** pour garder aussi la copie sur l'appareil, pour une
+restauration locale instantanée. Dans les deux cas, vous pouvez récupérer une sauvegarde distante
+avec **Restaurer depuis un distant cloud** dans l'onglet **Sauvegardes**, qui liste vos sauvegardes
+distantes et récupère celle que vous choisissez.
 
 **Google Drive.** Vous avez deux façons d'atteindre Google Drive :
 
-1. **Via rclone**: ajoutez Drive comme un remote rclone comme n'importe quelle autre destination, sans
-   application supplémentaire et **sans compte Google Cloud**. Sur n'importe quel ordinateur, lancez
-   `rclone authorize "drive"` une fois, connectez-vous à votre compte Google dans le navigateur, et
-   collez le token qu'il affiche dans le champ token du remote Drive.
-2. **Via le compagnon optionnel**: une petite application compagne opt-in qui gère la
-   connexion Google et le téléversement vers Drive. Elle est installée **uniquement quand vous choisissez explicitement
-   la destination compagnon Google Drive**, jamais par défaut, et elle est retirée quand
-   vous la désactivez. L'écran de consentement Google unique est la seule étape qui se passe
-   hors de la WebUI. Quand le compagnon est installé, VDBackup vous rappelle de
-   **toujours le masquer avec [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** afin que sa présence ne révèle ni root ni
-   un bootloader déverrouillé, et il propose de l'ajouter à la liste [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) pour vous. VDBackup vous rappelle aussi, lorsque vous avez des sauvegardes locales, de masquer le dossier de sauvegarde (/sdcard/VDBackup) avec SUSFS pour la même raison.
+1. **Via rclone** : ajoutez Drive comme un remote rclone comme n'importe quelle autre destination,
+   sans application supplémentaire et **sans compte Google Cloud**. Sur n'importe quel ordinateur,
+   lancez `rclone authorize "drive"` une fois, connectez-vous à votre compte Google dans le
+   navigateur, et collez le token qu'il affiche dans le champ token du remote Drive.
+2. **Via le compagnon optionnel** : une petite application compagne opt-in qui gère la connexion
+   Google et le téléversement vers Drive. Elle est installée **uniquement quand vous choisissez
+   explicitement la destination compagnon Google Drive**, jamais par défaut, et vous pouvez la
+   désinstaller comme n'importe quelle autre application une fois que vous ne l'utilisez plus.
+   L'écran de consentement Google unique est la seule étape qui se passe hors de la WebUI. Quand le
+   compagnon est installé, VDBackup vous rappelle de **toujours le masquer avec
+   [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** afin que sa présence ne révèle ni root ni un
+   bootloader déverrouillé, et il propose de l'ajouter à la liste
+   [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) pour vous. VDBackup vous rappelle aussi, lorsque
+   vous avez des sauvegardes locales, de masquer le dossier de sauvegarde (/sdcard/VDBackup) avec
+   SUSFS pour la même raison.
 
 ### 7.1 Sauvegarder vos réglages
 
-Votre propre configuration de VDBackup, les destinations, planifications, préréglages et identifiants enregistrés, peut être écrite dans un seul fichier et emportée sur un autre appareil ou restaurée après une réinstallation. Dans **Réglages**, sous **Sauvegarde des réglages** :
+Votre propre configuration de VDBackup, les destinations, planifications, préréglages et
+identifiants enregistrés, peut être écrite dans un seul fichier et emportée sur un autre appareil ou
+restaurée après une réinstallation. Dans les **Paramètres**, sous **Sauvegarde des réglages** :
 
-- **Exporter les réglages** écrit un fichier chiffré dans `VDBackup/.export`. Il demande toujours une phrase secrète, car le fichier contient vos mots de passe distants.
-- **Importer les réglages** relit un tel fichier et le fusionne dans cet appareil, sans supprimer ce qui s'y trouve déjà.
-- **Effacer les identifiants enregistrés** supprime les mots de passe distants enregistrés et la clé de chiffrement de l'appareil en une seule étape, vos destinations, planifications et sauvegardes restent en place.
+- **Exporter les réglages** écrit un fichier chiffré dans `VDBackup/.export`, ou vers la destination
+  locale que vous y choisissez, comme une carte SD. Il demande toujours une phrase secrète, car le
+  fichier contient vos mots de passe distants.
+- **Importer les réglages** relit un tel fichier et le fusionne dans cet appareil. Les entrées de
+  même nom sont remplacées par celles importées, tout le reste est conservé.
+- **Effacer les identifiants enregistrés** supprime toutes les connexions enregistrées en une seule
+  étape : mots de passe distants, phrases secrètes par défaut, remotes cloud, session Telegram et
+  clé de chiffrement de l'appareil. Vos destinations, planifications et sauvegardes restent en
+  place.
+
+La connexion Telegram ne fait pas partie du fichier, reconnectez-vous donc sur le nouvel appareil.
+
+**Réinitialiser / repartir de zéro**, également dans les Paramètres, efface les réglages propres de
+ce module, ses sauvegardes locales, ou les deux, selon ce que vous cochez. C'est irréversible. Réinitialiser
+les réglages supprime aussi les connexions cloud enregistrées sur cet appareil. Ce qui est stocké dans le cloud n'est jamais touché.
 
 ## 8. Planification et rétention
 
 VDBackup peut exécuter des sauvegardes, et des restaurations, automatiquement selon une planification. Dans le
 planificateur, vous définissez une tâche avec :
 
-- une **cible**: une seule app, un ensemble d'apps, ou **toutes les apps** (moins la liste des apps exclues), et
-  les items/le mode à utiliser,
+- une **cible** : une seule application, un ensemble d'applications, ou **toutes les applications**
+  (moins la liste des applications exclues), et les items/le mode à utiliser,
 - les **utilisateurs à sauvegarder** : sur un appareil comptant plus d'un utilisateur, choisissez
   des utilisateurs précis ou **Tous les utilisateurs** (ce qui couvre aussi un utilisateur ajouté
   plus tard, comme un profil professionnel), et la tâche exécute alors une sauvegarde par utilisateur,
-- une **action**: **Sauvegarder** (par défaut) ou **Restaurer la plus récente**, qui restaure la sauvegarde la plus récente de
-  chaque app ciblée,
+- une **action** : **Sauvegarder** (par défaut) ou **Restaurer la plus récente**, qui restaure la
+  sauvegarde la plus récente de chaque application ciblée dans le stockage interne,
 - une destination,
-- une **planification de type cron**: horaire, quotidienne ou hebdomadaire, à une heure que vous choisissez (HH:MM),
-- un réglage de **rétention** : **garder les N** sauvegardes les plus récentes de cette tâche, les plus anciennes sont
-  élaguées automatiquement,
+- une **planification de type cron** : horaire, quotidienne ou hebdomadaire, à une heure que vous
+  choisissez (HH:MM),
+- un réglage de **rétention** : **garder les N** sauvegardes les plus récentes de chaque
+  application, les plus anciennes sont élaguées automatiquement (stockage interne uniquement, voir
+  ci-dessous),
 - des **conditions d'exécution** optionnelles : uniquement en **Wi-Fi**, uniquement en **charge**,
   uniquement à un **niveau de batterie minimum**, et uniquement les **jours de la semaine** choisis.
 
@@ -603,36 +755,60 @@ due, elle s'exécute, enregistre son heure de dernière exécution afin de ne pa
 rétention pour élaguer les anciennes sauvegardes. Parce que tout s'exécute en root en arrière-plan, les
 sauvegardes planifiées n'ont pas besoin que la WebUI soit ouverte.
 
-**Conditions d'exécution (gates).** Une tâche planifiée peut porter des conditions qui doivent
-être remplies pour qu'elle s'exécute : Wi-Fi uniquement, charge uniquement, un niveau de batterie
-minimum, et des jours précis de la semaine. Quand une tâche est due mais qu'une condition n'est
-pas remplie, elle est **ignorée et réessayée à la prochaine vérification**: sa planification
-n'avance pas, elle s'exécute donc dès que la condition est satisfaite. Une vérification thermique
-intégrée ignore aussi une tâche planifiée tant que l'appareil est trop chaud. Chacun de ces sauts
-est consigné dans le journal d'activité.
+**Ce que couvre la rétention.** Keep-N agit sur les sauvegardes de `/sdcard/VDBackup`. Celles qui
+n'existent que sur une carte SD, un remote cloud ou Telegram ne sont pas élaguées, supprimez-y donc
+vous-même les anciennes depuis la WebUI. Les sauvegardes épinglées sont toujours conservées, de même
+qu'une sauvegarde Complète dont une Différentielle a encore besoin. Les sauvegardes que vous lancez à la
+main ne sont élaguées que si vous activez **Appliquer aussi "Conserver les N dernières" aux
+sauvegardes manuelles**.
 
-**La restauration planifiée écrase à chaque exécution.** Une tâche **Restaurer la plus récente** re-restaure la sauvegarde
-la plus récente de chaque app ciblée à chaque déclenchement, et la restauration est destructrice : à chaque
-exécution, elle **écrase les données actuelles de l'app** par la dernière sauvegarde. C'est délibéré et opt-in -
-ne la choisissez que lorsque vous voulez maintenir les cibles à leur sauvegarde la plus récente.
+**Conditions d'exécution (gates).** Une tâche planifiée peut porter des conditions qui doivent être
+remplies pour qu'elle s'exécute : Wi-Fi uniquement, charge uniquement, un niveau de batterie
+minimum, et des jours précis de la semaine. Quand une tâche est due mais qu'une condition n'est pas
+remplie, elle est **ignorée et réessayée à la prochaine vérification**. Sa planification n'avance
+pas, elle s'exécute donc dès que la condition est satisfaite. Une vérification thermique intégrée
+ignore aussi une tâche planifiée tant que l'appareil est trop chaud. Chacun de ces sauts est
+consigné dans le journal d'activité.
 
-**Sauvegarde automatique à l'installation/mise à jour.** Dans Settings, vous pouvez activer la **sauvegarde
-automatique** : le même battement de cœur en arrière-plan remarque les apps nouvellement installées ou mises à
-jour et les sauvegarde pour vous (avec rétention keep-N). La première exécution ne fait qu'enregistrer ce qui
-est installé, de sorte que l'activer ne sauvegarde jamais tout votre appareil d'un coup.
+**La restauration planifiée écrase à chaque exécution.** Une tâche **Restaurer la plus récente**
+re-restaure la sauvegarde la plus récente de chaque application ciblée à chaque déclenchement, et la
+restauration est destructrice : à chaque exécution, elle **écrase les données actuelles de
+l'application** par la dernière sauvegarde. C'est délibéré et opt-in, ne la choisissez que lorsque
+vous voulez maintenir les cibles à leur sauvegarde la plus récente.
 
-**Apps exclues (liste de blocage).** Toujours dans Settings, vous pouvez exclure les apps que vous ne voulez
-jamais voir sauvegardées automatiquement ou selon une planification, vous pouvez en ajouter plusieurs à la fois (sélection multiple), et les apps exclues sont ignorées par les deux.
+**Sauvegarde automatique à l'installation/mise à jour.** Dans les Paramètres, vous pouvez activer la
+**sauvegarde automatique** : le même battement de cœur en arrière-plan remarque les applications
+nouvellement installées ou mises à jour et les sauvegarde pour vous (avec rétention keep-N). La
+première exécution ne fait qu'enregistrer ce qui est installé, de sorte que l'activer ne sauvegarde
+jamais tout votre appareil d'un coup.
 
-**Préréglages de sauvegarde.** Également dans les Réglages, vous pouvez enregistrer des préréglages nommés, des ensembles d'éléments à inclure, comme APK seul ou APK + OBB, et en choisir un dans la boîte de sauvegarde pour remplir les choix d'un coup.
+**Applications exclues (liste de blocage).** Toujours dans les Paramètres, vous pouvez exclure les
+applications que vous ne voulez jamais voir sauvegardées automatiquement ou selon une planification,
+vous pouvez en ajouter plusieurs à la fois (sélection multiple), et les applications exclues sont
+ignorées par les deux.
 
-**Éléments de sauvegarde par app.** Également dans les Réglages, vous pouvez choisir exactement quels éléments chaque app sauvegarde dans les sauvegardes en masse, automatiques et planifiées, par exemple APK seul, ou APK + OBB. Une sauvegarde manuelle individuelle vous laisse toujours choisir sur le moment, à partir de l'ensemble de l'app. Les apps que vous ne réglez pas ici sauvegardent tout.
+**Préréglages de sauvegarde.** Également dans les Paramètres, vous pouvez enregistrer des
+préréglages nommés, des ensembles d'éléments à inclure, comme APK seul ou APK + OBB, et en choisir
+un dans la boîte de sauvegarde pour remplir les choix d'un coup.
 
-**Étiquettes d'applications.** Touchez une application dans les Réglages (Éléments et étiquettes par application) pour lui donner des libellés libres, par exemple games ou work. Vos étiquettes apparaissent alors sous forme de puces à activer d'un toucher au-dessus de la liste : touchez-en une ou plusieurs pour afficher les applications qui portent l'une d'elles, et sauvegardez tout le groupe d'un coup. Vous pouvez aussi y accéder depuis l'onglet Applications : touchez une application, puis Éléments et étiquettes.
+**Éléments de sauvegarde par application.** Également dans les Paramètres, vous pouvez choisir
+exactement quels éléments chaque application sauvegarde dans les sauvegardes en masse, automatiques
+et planifiées, par exemple APK seul, ou APK + OBB. Une sauvegarde manuelle individuelle vous laisse
+toujours choisir sur le moment, à partir de l'ensemble de l'application. Les applications que vous
+ne réglez pas ici sauvegardent tout.
 
-**Journal d'activité.** L'onglet Schedule dispose d'un bouton **Voir le journal d'activité** qui ouvre un écran complet
-(instantanément) affichant la piste d'audit locale, sauvegardes, restaurations, suppressions, exécutions planifiées et automatiques, et élagages -
-les plus récentes d'abord. Une action **Exporter les journaux** enregistre un fichier journal (dans le dossier des sauvegardes) que vous pouvez joindre à un rapport de retour ou de bogue.
+**Étiquettes d'applications.** Touchez une application dans les Paramètres (Éléments et étiquettes
+par application) pour lui donner des libellés libres, par exemple games ou work. Vos étiquettes
+apparaissent alors sous forme de puces à activer d'un toucher au-dessus de la liste : touchez-en une
+ou plusieurs pour afficher les applications qui portent l'une d'elles, et sauvegardez tout le groupe
+d'un coup. Vous pouvez aussi y accéder depuis l'onglet Applications : touchez une application, puis
+Éléments et étiquettes. Le même endroit contient une **Note** en texte libre pour l'application.
+
+**Journal d'activité.** L'onglet **Planification** dispose d'un bouton **Voir le journal
+d'activité** qui ouvre un écran complet (instantanément) affichant la piste d'audit locale,
+sauvegardes, restaurations, suppressions, exécutions planifiées et automatiques, et élagages, les
+plus récentes d'abord. Une action **Exporter les journaux** enregistre un fichier journal (dans le
+dossier des sauvegardes) que vous pouvez joindre à un rapport de retour ou de bogue.
 
 ## 9. Migrer : importer Neo-Backup et Android-DataBackup
 
@@ -650,14 +826,14 @@ nécessaire, et le mot de passe n'est utilisé que pour déchiffrer, jamais stoc
 
 ## 10. SSAID (ANDROID_ID de l'appareil)
 
-Le SSAID est l'`ANDROID_ID` par app, un identifiant au niveau de l'appareil que certaines apps lisent.
-VDBackup peut le sauvegarder et le restaurer, mais c'est la chose la plus sensible qu'il
-touche, elle est donc gérée avec un soin particulier :
+Le SSAID est l'`ANDROID_ID` par application, un identifiant au niveau de l'appareil que certaines
+applications lisent. VDBackup peut le sauvegarder et le restaurer, mais c'est la chose la plus
+sensible qu'il touche, elle est donc gérée avec un soin particulier :
 
 - **Il est OPTIONNEL et DÉSACTIVÉ par défaut.** VDBackup ne capturera ni ne restaurera **jamais** le
   SSAID sauf si vous l'activez explicitement pour cette tâche. La WebUI affiche un avis "Optional"
-  clairement marqué et mis en évidence partout où le SSAID apparaît (sauvegarde, restauration et
-  import), et il reste désactivé jusqu'à ce que vous l'activiez.
+  clairement marqué et mis en évidence partout où le SSAID apparaît (sauvegarde et
+  restauration), et il reste désactivé jusqu'à ce que vous l'activiez.
 - **Il ne s'applique qu'après un redémarrage à la restauration.** Le fournisseur de réglages Android met en cache
   ces valeurs, donc un SSAID restauré ne prend effet qu'après le redémarrage de l'appareil.
 - **La valeur précédente est toujours sauvegardée d'abord.** Avant d'écraser tout SSAID,
@@ -665,9 +841,10 @@ touche, elle est donc gérée avec un soin particulier :
   (qui n'est jamais auto-supprimée). Si cette copie de sûreté ne peut pas être faite, l'écrasement
   n'a pas lieu. Pour revenir en arrière, restaurez ce fichier enregistré et redémarrez.
 
-**Recommandation :** laissez le SSAID désactivé sauf si vous savez spécifiquement en avoir besoin (par
-exemple, une app particulière qui se lie à l'ID de l'appareil et que vous migrez
-délibérément). Pour les sauvegardes d'apps et de données ordinaires, vous n'en avez pas besoin.
+**Recommandation :** laissez le SSAID désactivé sauf si vous savez spécifiquement en avoir besoin
+(par exemple, une application particulière qui se lie à l'ID de l'appareil et que vous migrez
+délibérément). Pour les sauvegardes d'applications et de données ordinaires, vous n'en avez pas
+besoin.
 
 ## 11. Portabilité : ouvrir les sauvegardes sur un PC
 
@@ -675,18 +852,26 @@ Vos sauvegardes **ne sont pas enfermées dans ce module** et ne sont **jamais li
 Tout utilise des formats standard, vous pouvez donc ouvrir une sauvegarde sous Windows, macOS ou Linux
 sans VDBackup installé.
 
-Un dossier de sauvegarde Full contient un `manifest.json` (la source de vérité décrivant chaque
-fichier, la version de l'app et le propriétaire/contexte d'origine), les APK en `*.apk.zst`, et
-les archives de données en `<item>.tar.zst` (ou `.tar.gz` / `.tar.lz4`), optionnellement avec un
-`.age` final quand elles sont chiffrées.
+Un dossier de sauvegarde Complète contient un `manifest.json` (la source de vérité décrivant chaque
+fichier, la version de l'application et le propriétaire/contexte d'origine), les APK en `*.apk.zst`,
+et les archives de données en `<item>.tar.zst` (ou `.tar.gz`, `.tar.lz4`, ou `.tar` simple sans
+compression), optionnellement avec un `.age` final quand elles sont chiffrées.
 
 Pour en ouvrir une sur un PC, en bref :
 
-- **Déchiffrez** (seulement si le fichier se termine par `.age`) avec l'outil standard `age` et votre
-  phrase secrète ou votre fichier de clé.
+- **Déchiffrez** (seulement si le fichier se termine par `.age`) avec l'outil standard `age` et
+  votre phrase secrète.
 - **Décompressez et extrayez** : `.tar.zst` avec `zstd` puis `tar`, `.tar.gz` avec `tar`
-  directement, `.tar.lz4` via `zstd --format=lz4`. Un APK n'est qu'un APK compressé en zstd,
-  donc décompresser `base.apk.zst` vous donne un `base.apk` normal et installable.
+  directement, `.tar.lz4` avec l'outil `lz4` (`lz4 -d`) puis `tar`. Un APK n'est qu'un APK compressé
+  en zstd, donc décompresser `base.apk.zst` vous donne un `base.apk` normal et installable.
+- Les sauvegardes **Différentielles** ont besoin de la Complète à partir de laquelle elles ont été faites,
+  nommée dans `base` à l'intérieur de `manifest.json`. Extrayez d'abord la Complète puis la
+  différentielle par-dessus, toutes deux avec GNU tar et `--listed-incremental=/dev/null`. Sans
+  cette option, les fichiers supprimés depuis la Complète réapparaissent.
+- Les sauvegardes **Telegram** se téléchargent en un seul fichier
+  `<package>__<date>_<version>.vdb.tar`. Extrayez-le avec `tar` et vous avez le dossier de
+  sauvegarde normal.
+- Les dépôts **Instantané** s'ouvrent avec l'outil standard `restic` et le mot de passe du dépôt.
 
 Chaque sauvegarde chiffrée est livrée avec une note **RECOVERY** contenant les commandes exactes
 à copier-coller pour Windows, macOS et Linux. Voir
@@ -725,20 +910,30 @@ courantes :
 - `ERR_VERIFY`, une archive écrite ne correspondait pas à son hash de manifeste (la vérification
   a attrapé une mauvaise sauvegarde). Relancez la sauvegarde.
 - `ERR_RESTORE_TEST`, un test de restauration a échoué, la sauvegarde ne s'est pas extraite/vérifiée
-  proprement et votre app en service est restée intacte.
+  proprement et votre application en service est restée intacte.
 - `ERR_UNSAFE_ARCHIVE`, une archive a été refusée parce qu'elle tentait d'écrire hors de son
   répertoire cible (chemins absolus ou `..`). Cela vous protège d'une sauvegarde altérée, rien n'a
   été écrit.
-- `ERR_QUOTA`, un remote cloud n'avait pas assez d'espace libre pour un téléversement Full, la
+- `ERR_QUOTA`, un remote cloud n'avait pas assez d'espace libre pour le téléversement d'une sauvegarde Complète, la
   sauvegarde a été arrêtée avant tout téléversement.
+- `ERR_CRYPTO_PASS`, le chiffrement est activé mais aucune phrase secrète n'a été fournie ni
+  enregistrée, ou celle fournie est erronée.
+- `ERR_DEST_AUTH`, la destination n'a pas répondu. Pour une carte SD ou une clé USB, vérifiez
+  qu'elle est insérée.
+- `ERR_CANCELLED`, vous avez annulé l'opération.
+- `ERR_WORKER_DIED`, l'opération s'est arrêtée avant de pouvoir se terminer, souvent parce que
+  l'appareil manquait de mémoire. Relancez-la.
 
 **Ma destination distante échoue.** Utilisez le **test** de destination dans l'onglet Destinations
 pour valider les identifiants et la connectivité. Rappelez-vous que seules les destinations cloud ont besoin
 du réseau, la sauvegarde/restauration locale est entièrement hors ligne.
 
-**Est-ce que quelque chose là-dedans téléphone à la maison ou télécharge à l'exécution ?** Non. Tous les binaires sont empaquetés
-dans le module au moment du build, rien n'est récupéré sur l'appareil à l'exécution. Seules les destinations
-cloud (rclone/restic/ssh) communiquent avec le réseau, et seulement quand vous les utilisez.
+**Est-ce que quelque chose là-dedans téléphone à la maison ou télécharge à l'exécution ?** Il ne
+rapporte à personne quoi que ce soit sur vous ou vos sauvegardes. En dehors des destinations cloud
+que vous configurez, il utilise le réseau pour deux choses. Il recherche les mises à jour du module
+et les installe, et l'installation automatique peut être désactivée dans l'onglet **Mises à jour**.
+Sur l'édition **lite** uniquement, il télécharge `rclone` et `restic` une seule fois, après votre
+accord.
 
 **Ma sauvegarde se restaurera-t-elle sur un autre téléphone ?** Oui, les sauvegardes sont portables et non
 liées au matériel de l'appareil. (Le SSAID est la seule exception spécifique à l'appareil, et il est opt-in

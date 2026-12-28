@@ -30,7 +30,7 @@
 # VDBackup-gebruikershandleiding
 
 Een complete, vriendelijke rondleiding door VDBackup, van het installeren van de module tot
-het maken van je eerste backup, het herstellen ervan, het naar de cloud sturen, het inplannen
+het maken van je eerste back-up, het herstellen ervan, het naar de cloud sturen, het inplannen
 en het jaren later openen op een pc. Als je eerder Swift Backup, Neo-Backup of
 Android-DataBackup hebt gebruikt, zal dit vertrouwd aanvoelen, alleen gebeurt alles op één
 plek, met niets om te "toestaan".
@@ -41,12 +41,13 @@ plek, met niets om te "toestaan".
 - [2. Vereisten](#2-vereisten)
 - [3. Installeren en eerste keer draaien](#3-installeren-en-eerste-keer-draaien)
 - [4. De WebUI-rondleiding](#4-de-webui-rondleiding)
-- [5. Een backup maken](#5-een-backup-maken)
+- [5. Een back-up maken](#5-een-back-up-maken)
   - [5.1 Kiezen wat je back-upt](#51-kiezen-wat-je-back-upt)
-  - [5.2 Backup-modi: Full, Snapshot, Mirror, Differentieel](#52-backup-modi-full-snapshot-mirror-differentieel)
+- [5.2 Back-upmodi: Volledig, Momentopname, Spiegel,
+  Differentieel](#52-back-upmodi-volledig-momentopname-spiegel-differentieel)
   - [5.3 Compressie](#53-compressie)
   - [5.4 Versleuteling](#54-versleuteling)
-  - [5.5 Verify en dry-run](#55-verify-en-dry-run)
+  - [5.5 Verifiëren na back-up en proefrun](#55-verifiëren-na-back-up-en-proefrun)
   - [5.6 Speciale back-ups (berichten, belgeschiedenis, Wi-Fi, Bluetooth, agenda, achtergrond, DNS, systeeminstellingen)](#56-speciale-back-ups-berichten-belgeschiedenis-wi-fi-bluetooth-agenda-achtergrond-dns-systeeminstellingen)
   - [5.7 Zelfstandige back-ups van mappen en bestanden](#57-zelfstandige-back-ups-van-mappen-en-bestanden)
   - [5.8 Systeembestanden (/data/adb)](#58-systeembestanden-dataadb)
@@ -54,13 +55,13 @@ plek, met niets om te "toestaan".
   - [5.10 KeyStore-kluis (geavanceerd)](#510-keystore-kluis-geavanceerd)
   - [5.11 Opgeslagen back-ups op corruptie controleren (integriteitssweep)](#511-opgeslagen-back-ups-op-corruptie-controleren-integriteitssweep)
   - [5.12 Speciale gegevens naar een ander apparaat importeren](#512-speciale-gegevens-naar-een-ander-apparaat-importeren)
-- [6. Een backup herstellen](#6-een-backup-herstellen)
+- [6. Een back-up herstellen](#6-een-back-up-herstellen)
 - [7. Bestemmingen: lokaal en op afstand](#7-bestemmingen-lokaal-en-op-afstand)
   - [7.1 Je instellingen back-uppen](#71-je-instellingen-back-uppen)
 - [8. Inplannen en retentie](#8-inplannen-en-retentie)
 - [9. Inmigreren: Neo-Backup en Android-DataBackup importeren](#9-inmigreren-neo-backup-en-android-databackup-importeren)
 - [10. SSAID (apparaat-ANDROID_ID)](#10-ssaid-apparaat-android_id)
-- [11. Overdraagbaarheid: backups openen op een pc](#11-overdraagbaarheid-backups-openen-op-een-pc)
+- [11. Overdraagbaarheid: back-ups openen op een pc](#11-overdraagbaarheid-back-ups-openen-op-een-pc)
 - [12. VDBackup aansturen vanuit een AI-assistent](#12-vdbackup-aansturen-vanuit-een-ai-assistent)
 - [13. Problemen oplossen en FAQ](#13-problemen-oplossen-en-faq)
 - [14. Verwijderen](#14-verwijderen)
@@ -72,17 +73,17 @@ plek, met niets om te "toestaan".
 VDBackup is een root-module met een ingebouwde WebUI die je apps en hun gegevens back-upt en
 herstelt. Het is ontworpen als de open, root-native opvolger van Swift Backup, Neo-Backup en
 Android-DataBackup: het beoogt de vereniging te doen van wat die tools doen, op één enkele
-plek, en het kan zelfs je bestaande Neo-Backup- en Android-DataBackup-backups importeren,
+plek, en het kan zelfs je bestaande Neo-Backup- en Android-DataBackup-back-ups importeren,
 zodat je kunt overstappen zonder iets te verliezen.
 
-Het belangrijkste verschil met een gewone backup-app: VDBackup draait **volledig vanuit de
+Het belangrijkste verschil met een gewone back-up-app: VDBackup draait **volledig vanuit de
 WebUI van je root-beheerder**, en de module is al root. Er is geen begeleidingsapp te
 installeren voor de kernfuncties, geen "su verlenen"-prompt om goed te keuren en niets om in
 te schakelen. Je opent de WebUI, kiest wat je back-upt en voert het uit.
 
-Alles wat VDBackup produceert gebruikt **standaardformaten** (tar, gzip, zstd, age, zip,
-restic), zodat je backups nooit vastzitten aan de module en nooit gebonden zijn aan jouw
-specifieke apparaat. Zie [sectie 11](#11-overdraagbaarheid-backups-openen-op-een-pc).
+Alles wat VDBackup produceert gebruikt **standaardformaten** (tar, gzip, zstd, lz4, age,
+restic), zodat je back-ups nooit vastzitten aan de module en nooit gebonden zijn aan jouw
+specifieke apparaat. Zie [sectie 11](#11-overdraagbaarheid-back-ups-openen-op-een-pc).
 
 ## Schermafbeeldingen
 
@@ -96,11 +97,12 @@ specifieke apparaat. Zie [sectie 11](#11-overdraagbaarheid-backups-openen-op-een
 
 - **Een geroot Android-apparaat** beheerd door **KernelSU**, **APatch** of **Magisk**.
   VDBackup wordt als module geïnstalleerd vanuit die beheerder.
-- Voldoende vrije opslag voor je backups (lokale backups bevinden zich onder de
-  statusmap van de module, zie [sectie 3](#3-installeren-en-eerste-keer-draaien)).
-- Niets anders. De module bundelt alle binaries die het nodig heeft (tar, zstd, lz4, rclone,
-  rsync, ssh, restic), zodat **lokale backup en restore volledig offline werken**. Alleen
-  cloudbestemmingen praten met het netwerk.
+- **Android 8.0 of nieuwer.**
+- Voldoende vrije opslag voor je back-ups (lokale back-ups staan in `/sdcard/VDBackup`, zie [sectie
+  3](#3-installeren-en-eerste-keer-draaien)).
+- Niets anders. De module bundelt de binaries die ze nodig heeft (tar, zstd, age, rclone, rsync,
+  ssh, restic en nog een paar, de **lite**-editie haalt rclone en restic op bij het eerste gebruik),
+  zodat **lokale back-up en herstel volledig offline werken**.
 
 Enkele fijnmazige extra's (AppOps, SSAID, een paar bevoorrechte systeemonderdelen) steunen op
 het Android-framework, de module behandelt deze intern, met een pure-shell-fallback, en ze
@@ -108,10 +110,10 @@ degraderen gracieus wanneer ze op jouw apparaat niet beschikbaar zijn.
 
 ## 3. Installeren en eerste keer draaien
 
-1. Download de nieuwste `VD-Backup-vX.Y.zip`-release.
+1. Download de nieuwste release-zip (`VD-Backup-<ver>-<edition>.zip`, zie hieronder welke).
 2. Flash in je KernelSU-/APatch-/Magisk-beheerder de module-zip zoals elke andere module.
-3. Het is onmiddellijk bruikbaar, **geen herstart nodig**. (Een herstart is alleen ooit
-   relevant bij het herstellen van SSAID, zie [sectie 10](#10-ssaid-apparaat-android_id).)
+3. Het is onmiddellijk bruikbaar, **geen herstart nodig**. (Alleen sommige herstelacties vragen erom,
+   zoals SSAID, speciale gegevens en de KeyStore-kluis, en elke sectie vermeldt dat.)
 4. Open de **WebUI** van de module vanuit de beheerder. Dat is de volledige interface.
 
 **Welke editie je downloadt.** Elke release wordt geleverd als meerdere flashbare zip-edities,
@@ -121,12 +123,12 @@ zodat je alleen downloadt wat je nodig hebt. Kies er een:
   inclusief `rclone` (cloudproviders: Google Drive, S3 en 70+ andere rclone-backends) en
   `restic` (gededupliceerde snapshots). Volledig offline, er wordt nooit iets gedownload.
   Werkt op elk apparaat. Grootste download.
-- **`VD-Backup-<ver>-universal-lite.zip`**: elke architectuur, maar **zonder** de twee
-  grootste binaries (`rclone` en `restic`). Kleinste download, doet nog steeds lokale,
-  SSH/SFTP- en rsync-backups zonder download, met overdraagbare `age`-versleuteling. De eerste
-  keer dat je een cloud-bestemming (`rclone`) of snapshot-modus (`restic`) gebruikt, biedt de
-  WebUI aan die kleine architectuurspecifieke add-on eenmalig te downloaden (geverifieerd met
-  SHA-256) en te cachen, daarna werken die functies ook.
+- **`VD-Backup-<ver>-universal-lite.zip`**: elke architectuur, maar **zonder** de twee grootste
+  binaries (`rclone` en `restic`). Kleinste download, doet nog steeds lokale back-ups en een lokale
+  **Spiegel** zonder download, met overdraagbare `age`-versleuteling. De eerste keer dat je een
+  cloud-bestemming (`rclone`) of snapshot-modus (`restic`) gebruikt, biedt de WebUI aan die kleine
+  architectuurspecifieke add-on eenmalig te downloaden (geverifieerd met SHA-256) en te cachen.
+  Daarna werken die functies ook.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (een van `arm64-v8a`, `armeabi-v7a`, `x86`,
   `x86_64`), één enkele architectuur met elke binary ingebouwd (dezelfde functies als
   `universal-full` maar alleen voor de architectuur van jouw apparaat, dus kleiner dan
@@ -143,15 +145,18 @@ de architectuur van jouw apparaat over, ongeacht de editie die je flasht.
 Bij de eerste keer draaien zet de module een standaardconfiguratie neer (alleen als er nog
 geen bestaat), zodat je instellingen behouden blijven over module-updates heen.
 
-**Waar de status leeft.** VDBackups werkgegevens, je configuratie, geplande taken, opgeslagen
-bestemmingen, versleutelde inloggegevens, logboeken en auditspoor, en het staging-gebied -
-bevinden zich onder:
+**Waar de status leeft.** VDBackups werkgegevens (je configuratie, geplande taken, opgeslagen
+bestemmingen, logboeken en auditspoor, en het staging-gebied) bevinden zich onder:
 
 ```
 /data/adb/vdbackup/
 ```
 
-**Waar backups leven.** De backups zelf worden geschreven naar gebruikerszichtbare,
+Wachtwoorden, wachtwoordzinnen, cloudlogins en de apparaatsleutel worden apart bewaard, in
+`/data/misc_ce/0/vdbackup`, dat vergrendeld blijft tot je het apparaat na een herstart voor het
+eerst ontgrendelt.
+
+**Waar back-ups leven.** De back-ups zelf worden geschreven naar gebruikerszichtbare,
 inloggegevens-versleutelde opslag (zodat ze pas leesbaar zijn nadat je het apparaat hebt
 ontgrendeld, en ze het verwijderen van de module overleven), één map per Android-gebruiker:
 
@@ -159,47 +164,61 @@ ontgrendeld, en ze het verwijderen van de module overleven), één map per Andro
 /sdcard/VDBackup/            (= /data/media/<user>/VDBackup)
 ```
 
-Houd dit om twee redenen in gedachten: backups nemen ruimte in onder `/sdcard/VDBackup`, en
+Houd dit om twee redenen in gedachten: back-ups nemen ruimte in onder `/sdcard/VDBackup`, en
 `/data/adb/vdbackup/logs/` is waar je kijkt als er iets misgaat.
 
 ## 4. De WebUI-rondleiding
 
 De WebUI is georganiseerd in enkele tabbladen:
 
-- **Home**: een startoverzicht dat aantallen van je backups toont (apps, backups, mappen en geplande taken) en een opslagbalk voor hoeveel ruimte je backups gebruiken ten opzichte van de vrije ruimte, met statusbadges, kopiëren naar klembord van hashes en paden, en een actie **Controleren op updates**.
-- **Apps**: de lijst met geïnstalleerde apps (gebruiker en systeem), elk getoond met zijn
-  echte naam, zijn pakketnaam en zijn pictogram (pictogrammen laden lui en worden gecachet,
-  zodat de lijst responsief blijft). De knop op een rij back-upt de app, op de rij tikken opent
-  de backup-geschiedenis van die app, waar je elke eerdere backup kunt herstellen. Je kunt de lijst
-  filteren op **backup-status**, niet geback-upt, geback-upt, of bijgewerkt sinds de laatste backup, en
-  elke rij draagt een klein badge voor zijn status, zodat de apps die nog een backup nodig hebben, of een
-  verse na een update, gemakkelijk te vinden zijn.
-- **Back-ups**: de backups die je al hebt, elk toont de app-naam op één regel en het pakket op
-  de volgende. Tik op een backup om de volledige details te zien (versie, datum, grootte,
-  opgenomen items, machtigingstellingen en het apparaat waar het vandaan kwam). Hier herstel je
-  ook, voer je een restore-test uit, verwijder je een backup of importeer je backups uit
-  Neo-Backup of Android-DataBackup.
-- **Bestemmingen**: beheer waar backups naartoe gaan: lokale opslag plus eventuele
+- **Apps**: opent met een overzicht van je back-ups (apps, back-ups, mappen en geplande taken) en
+  een opslagbalk die toont hoeveel ruimte ze innemen ten opzichte van de vrije ruimte. Daaronder
+  staat de lijst met geïnstalleerde apps (gebruiker en systeem), elk getoond met zijn echte naam,
+  zijn pakketnaam en zijn pictogram (pictogrammen laden lui en worden gecachet, zodat de lijst
+  responsief blijft). De knop op een rij back-upt de app, op de rij tikken opent de
+  back-upgeschiedenis van die app, waar je elke eerdere back-up kunt herstellen. Je kunt de lijst
+  filteren op **back-upstatus**, niet geback-upt, geback-upt, of bijgewerkt sinds de laatste
+  back-up, en elke rij draagt een klein badge voor zijn status, zodat de apps die nog een back-up
+  nodig hebben, of een verse na een update, gemakkelijk te vinden zijn. **Selecteren** maakt van
+  meerdere apps tegelijk een back-up.
+- **Back-ups**: de back-ups die je al hebt, elk toont de app-naam op één regel en het pakket op de
+  volgende. Tik op een back-up om de volledige details te zien (versie, datum, grootte, opgenomen
+  items, machtigingstellingen en het apparaat waar het vandaan kwam). Hier herstel je ook, voer je
+  een restore-test uit, verwijder je een back-up of importeer je back-ups uit Neo-Backup of
+  Android-DataBackup. Je kunt een back-up ook een naam en tags geven en daarop zoeken, en er een
+  **Vastmaken** zodat keep-N-retentie hem nooit verwijdert.
+- **Bestemmingen**: beheer waar back-ups naartoe gaan: lokale opslag plus eventuele
   remote-bestemmingen die je toevoegt (zie [sectie 7](#7-bestemmingen-lokaal-en-op-afstand)). Je
   kunt een bestemming hier testen voordat je erop vertrouwt.
-- **Instellingen**: een licht/donker-themaschakelaar, een accentkleurkiezer (presets, een aangepaste
-  kleur, of resetten) en een taalkiezer (de interface wordt rechts-naar-links weergegeven voor
-  Arabisch en Perzisch), een interfaceschaal-schuifregelaar die je sleept om de hele interface
-  (header, inhoud en onderste navigatie samen) te herschalen van 85% tot 120% (100% is de standaard), voor schermen met
-  verschillende pixeldichtheden, standaardwaarden voor
-  nieuwe taken (standaardcompressie, verify aan/uit, standaardversleuteling), het netwerkbeleid
-  voor cloudoverdrachten (zie [sectie 7](#7-bestemmingen-lokaal-en-op-afstand)), automatische back-up en de lijst met uitgesloten
-  apps, de installatiebron-optie, de
-  versleutelingssleutel en het inplannen. Aan/uit-instellingen gebruiken schakelaars in Android-stijl.
-- **Over**: versie, links, de gerelateerde VD-modules (Zie ook), het auditmanifest van de gebundelde binaries, en een actie **Controleren op updates** die meldt of er een nieuwere versie is gepubliceerd (met de bijbehorende release-notes). Elke update installeer je via je root-manager, net zoals je de module hebt geflasht.
+- **Instellingen**: een themakiezer (Systeem, Donker of Licht), een accentkleurkiezer (presets, een
+  aangepaste kleur, of resetten), een taalkiezer (de interface wordt rechts-naar-links weergegeven
+  voor Arabisch en Perzisch), een interfaceschaal-schuifregelaar die je sleept om de hele interface
+  (header, inhoud en onderste navigatie samen) te herschalen van 85% tot 120% (100% is de
+  standaard), voor schermen met verschillende pixeldichtheden, standaardwaarden voor nieuwe taken
+  (standaardcompressie, verify aan/uit, standaardversleuteling), het netwerkbeleid voor
+  cloudoverdrachten (zie [sectie 7](#7-bestemmingen-lokaal-en-op-afstand)), automatische back-up en
+  de lijst met uitgesloten apps, de installatiebron-optie, een standaardwachtwoordzin,
+  voorinstellingen, de controle van back-ups op beschadiging, de export van instellingen en een
+  reset. Aan/uit-instellingen gebruiken schakelaars in Android-stijl.
+- **Planning**: je geplande taken, het formulier om er een toe te voegen en het activiteitenlogboek
+  (zie [sectie 8](#8-inplannen-en-retentie)).
+- **Updates**: de eigen updater van de module en zijn opties, plus **Controleren op updates**, dat
+  meldt of er een nieuwere versie is gepubliceerd. De updater downloadt alleen de gewijzigde
+  bestanden en past ze toe zonder te flashen. Hij draait vanzelf bij het opstarten en wanneer de
+  WebUI opent, en je kunt beide hier uitschakelen. Een nieuwere zip flashen in je root-manager werkt
+  ook.
+- **Over**: versie, links, de gerelateerde VD-modules (Zie ook) en het auditmanifest van de
+  gebundelde binaries.
 
-De app controleert ook zelf op een nieuwere versie telkens als je hem opent (hooguit eens per uur) en toont de updatebanner alleen als er een is, blijft stil als up-to-date of offline.
+De app controleert ook zelf op een nieuwere versie telkens als je hem opent (hooguit eens per uur)
+en toont de updatebanner op het tabblad **Updates** alleen als er een is, hij blijft stil wanneer je
+up-to-date of offline bent.
 
 Bevestigingen en meldingen gebruiken in-app-dialogen (niet de oude systeem-pop-ups), en een
 herstel of import vraagt je te erkennen dat het de huidige app-gegevens overschrijft voordat
 het doorgaat.
 
-Backups en herstelbewerkingen draaien **losgekoppeld** als een root-achtergrondproces. Je kunt
+Back-ups en herstelbewerkingen draaien **losgekoppeld** als een root-achtergrondproces. Je kunt
 de WebUI sluiten, of zelfs de root-beheerder sluiten, en de operatie gaat door. Wanneer je
 terugkomt, haakt de WebUI opnieuw aan en toont live voortgang met een gelokaliseerd faselabel.
 Voor een lopende taak toont de voortgangskaart ook de live overdrachtssnelheid en de geschatte
@@ -207,17 +226,32 @@ resterende tijd, plus een itemteller (bijvoorbeeld "12 van 40") met de naam van 
 Op ROM's die shell-meldingen doorgeven krijg je ook een Android-melding wanneer een taak start
 en eindigt, hoe dan ook is de in-app-voortgangskaart de betrouwbare indicator.
 
-## 5. Een backup maken
+## 5. Een back-up maken
 
 De basisstroom: open **Apps**, kies een app, selecteer wat je wilt opnemen, kies een modus,
 stel compressie en (optioneel) versleuteling in, voer dan uit. De voortgang verschijnt live en
 een melding vertelt je wanneer het klaar is.
 
-Terwijl een backup of herstel loopt, heeft de voortgangskaart een knop **Annuleren**. Een backup annuleren stopt hem en verwijdert elke gedeeltelijke kopie die al was begonnen, zodat er niets half geschreven achterblijft. Een herstel annuleren stopt het ook, maar de app kan gedeeltelijk hersteld achterblijven, dus VDBackup waarschuwt je eerst, voer het herstel opnieuw uit om het af te maken.
+Terwijl een back-up of herstel loopt, heeft de voortgangskaart een knop **Annuleren**. Een back-up
+annuleren stopt hem en verwijdert elke gedeeltelijke kopie die al was begonnen, zodat er niets half
+geschreven achterblijft. Een herstel annuleren stopt het ook, maar de app kan gedeeltelijk hersteld
+achterblijven, dus VDBackup waarschuwt je eerst, voer het herstel opnieuw uit om het af te maken. In
+beide gevallen wordt de operatie daarna als geannuleerd gemeld en blijft ze nooit hangen.
 
 In het back-updialoogvenster kun je ook de **bestemming** voor deze back-up kiezen, lokale opslag of een toegevoegde cloud-/externe bestemming, zonder eerst de standaardbestemming in Instellingen te wijzigen.
 
-VDBackup voert tijdens een backup twee automatische beveiligingen uit, beide standaard aan in Instellingen. **"Pauzeren om af te koelen wanneer het apparaat heet wordt"** laat een lange taak op adem komen en wacht tot het apparaat is afgekoeld als het echt heet is, zodat een grote backup de telefoon nooit oververhit, alleen het tempo verandert, nooit de getrouwheid. **"Vrije ruimte controleren vóór een batchback-up"** schat in wat een back-up van meerdere apps nodig heeft en stopt aan het begin, in plaats van halverwege, als de opslag het niet zou kunnen bevatten.
+VDBackup voert tijdens een back-up twee automatische beveiligingen uit, beide standaard aan in
+Instellingen. **"Pauzeren om af te koelen wanneer het apparaat heet wordt"** laat een lange taak op
+adem komen en wacht tot het apparaat is afgekoeld als het echt heet is, zodat een grote back-up de
+telefoon nooit oververhit, alleen het tempo verandert, nooit de getrouwheid. **"Vrije ruimte
+controleren vóór een batchback-up"** schat in wat een back-up van meerdere apps nodig heeft en stopt
+aan het begin, in plaats van halverwege, als de opslag het niet zou kunnen bevatten.
+
+Nog enkele schakelaars in Instellingen bepalen hoe back-ups verlopen. **"App-caches in back-ups
+opnemen"** staat standaard uit, omdat de app caches opnieuw opbouwt en ze de back-up alleen maar
+groter maken. **"Tijdslimiet per app in een batch (seconden)"** slaat een app over die te lang
+duurt, zodat de rest van de batch doorgaat (standaard 1800, 0 schakelt het uit). **"Apps opnieuw
+openen na een back-up"** start de app na een enkele back-up opnieuw als hij daarvoor actief was.
 
 ### 5.1 Kiezen wat je back-upt
 
@@ -239,13 +273,17 @@ grote OBB-/media-items uitvinken.
 VDBackup behoudt ook de dingen die een herstel getrouw maken: SELinux-contexten,
 uid/gid-eigendom, bestandsmodi, uitgebreide attributen (xattr) en capabilities.
 
-### 5.2 Backup-modi: Full, Snapshot, Mirror, Differentieel
+Sommige ROM's laten je het netwerk voor één app blokkeren. **Netwerkbeleid per app opnemen** in
+Instellingen maakt een back-up van die keuze en past haar bij herstel opnieuw toe. Het is optioneel
+en staat standaard uit, net als SSAID.
+
+### 5.2 Back-upmodi: Volledig, Momentopname, Spiegel, Differentieel
 
 VDBackup biedt vier modi. De WebUI selecteert **Volledig** vooraf, wat voor de meeste mensen de
 juiste keuze is.
 
-- **Volledig**: een complete, op zichzelf staande, overdraagbare backup geschreven als `tar.zst`
-  (of je gekozen compressie). Elke keer dat je het draait levert een alleenstaande backup op
+- **Volledig**: een complete, op zichzelf staande, overdraagbare back-up geschreven als `tar.zst`
+  (of je gekozen compressie). Elke keer dat je het draait levert een alleenstaande back-up op
   die je overal naartoe kunt kopiëren en op een pc kunt openen. Het best voor: een schone,
   overdraagbare snapshot van een app die je kunt archiveren en verplaatsen. Dit is de standaard
   en de meest overdraagbare optie.
@@ -258,15 +296,15 @@ juiste keuze is.
   staat (gewijzigde bestanden worden gekopieerd, verwijderde bestanden worden op de bestemming
   verwijderd). Het best voor: een snelle, altijd actuele kopie, bijvoorbeeld naar een
   cloud-remote. Merk op dat het APK ook in een mirror gecomprimeerd wordt opgeslagen, nooit ruw.
-- **Differentieel**: alleen wat er sinds de laatste **Volledige** lokale backup is veranderd,
-  geschreven als een gewone `tar` die op een pc opent zonder restic. Een herstel legt eerst de
+- **Differentieel**: alleen wat er sinds de laatste **Volledige** lokale back-up is veranderd,
+  geschreven als een standaard incrementele `tar`, gecomprimeerd zoals een Volledige, die op een pc opent zonder restic. Een herstel legt eerst de
   basis-Volledige neer en past daarna het differentieel eroverheen toe. Het best voor: een snelle,
-  kleine aanvulling tussen Volledige backups. Beschikbaar voor lokale, onversleutelde backups
+  kleine aanvulling tussen Volledige back-ups. Beschikbaar voor lokale, onversleutelde back-ups
   (het heeft de basis-Volledige en de bijbehorende wijzigingsindex nodig).
 
 ### 5.3 Compressie
 
-Je kunt de compressie voor een Full-backup kiezen:
+Je kunt de compressie voor een Volledige back-up kiezen:
 
 - **geen**: geen compressie (snelst, grootst).
 - **lz4**: zeer snel, lichte compressie.
@@ -283,23 +321,27 @@ niveau).
 
 Versleuteling is **optioneel** en overdraagbaar. VDBackup versleutelt met **age** met behulp
 van een wachtwoordzin (scrypt), die specifiek is gekozen voor overdraagbaarheid: elk standaard
-`age`-gereedschap op elk besturingssysteem kan je backup ontsleutelen met alleen de
+`age`-gereedschap op elk besturingssysteem kan je back-up ontsleutelen met alleen de
 wachtwoordzin. Versleuteling is **nooit** gebonden aan de hardwaresleutels van je apparaat,
-zodat een versleutelde backup op een ander apparaat herstelt en op een pc opent.
+zodat een versleutelde back-up op een ander apparaat herstelt en op een pc opent.
 
-Wanneer een backup is versleuteld, wordt ook zijn **metadata verzegeld**, de machtigingen,
+Wanneer een back-up is versleuteld, wordt ook zijn **metadata verzegeld**, de machtigingen,
 het app-label, de bestandsgroottes en de bestandslijst zijn allemaal versleuteld, zodat iemand
 die alleen de bestanden in handen krijgt (een cloudkopie, een verwijderde SD-kaart) er niets
-uit leert. De WebUI vermeldt je versleutelde backups nog steeds meteen, omdat een kleine
+uit leert. De WebUI vermeldt je versleutelde back-ups nog steeds meteen, omdat een kleine
 listing-stub versleuteld wordt bewaard met een sleutel die alleen op dit apparaat bestaat, en een
-backup die naar een ander apparaat is verplaatst blijft daar vermeldbaar zodra je de
+back-up die naar een ander apparaat is verplaatst blijft daar vermeldbaar zodra je de
 wachtwoordzin invoert. Alleen de pakketnaam van de app blijft zichtbaar in de mapnaam, zodat de
-backups draagbaar en makkelijk te beheren blijven.
+back-ups draagbaar en makkelijk te beheren blijven.
 
-Om versleuteling te gebruiken, genereer je de versleutelingssleutel eenmaal (Instellingen),
-schakel je vervolgens versleuteling in voor je taak en stel je een wachtwoordzin in. De
-wachtwoordzin is wat de backup beschermt, kies er dus een sterke, er is geen hardwaresleutel
-en geen herstelachterdeur.
+Om versleuteling te gebruiken, zet je **Gegevens versleutelen** aan in Instellingen en voer je een
+wachtwoordzin in wanneer je een back-up maakt. Wil je die niet elke keer typen, sla dan een
+**Standaardwachtwoordzin** op in Instellingen, en een app kan in plaats daarvan een eigen
+wachtwoordzin hebben (**Items en tags per app**). Staat versleuteling aan en is er geen
+wachtwoordzin beschikbaar, dan stopt de back-up met een fout. Hij wordt nooit onversleuteld
+geschreven. De wachtwoordzin is wat de back-up beschermt, kies er dus een sterke, er is geen
+hardwaresleutel en geen herstelachterdeur.
+Bij het maken van een back-up typ je hem twee keer, zodat een typefout je niet buitensluit.
 
 **De APK-regel (belangrijk):**
 
@@ -309,33 +351,36 @@ en geen herstelachterdeur.
   inschakelen van gegevensversleuteling versleutelt het APK **niet**. Als je specifiek wilt dat
   het APK ook versleuteld wordt, schakel dan de APK-versleutelingsschakelaar expliciet in.
 
-### 5.5 Verify en dry-run
+### 5.5 Verifiëren na back-up en proefrun
 
-Twee veiligheidsopties helpen je een backup te vertrouwen voordat je erop vertrouwt:
+Twee veiligheidsopties helpen je een back-up te vertrouwen voordat je erop vertrouwt:
 
-- **Verify**: na het schrijven re-hasht VDBackup elk archief en controleert het tegen het
-  manifest. Dit staat **standaard aan voor Full**-backups. Als een bestand niet overeenkomt,
-  mislukt de taak met een duidelijke fout in plaats van je met een stilzwijgend beschadigde
-  backup achter te laten.
-- **Dry-run**: plant de taak en rapporteert de groottes die het zou produceren **zonder iets
+- **Verifiëren na back-up**: na het schrijven re-hasht VDBackup elk gegevensarchief en controleert het tegen het
+  manifest. Dit staat **standaard aan voor Volledige** back-ups. Als een bestand niet overeenkomt,
+  mislukt de taak met een duidelijke fout in plaats van je met een stilzwijgend beschadigde back-up
+  achter te laten.
+- **Proefrun (alleen schatting)**: plant de taak en rapporteert de groottes die het zou produceren **zonder iets
   te schrijven**. Gebruik het om ruimte in te schatten of je itemselectie te controleren
   voordat je het echte ding draait.
 
-Wanneer een backup naar een **cloud**-bestemming gaat, voegt VDBackup twee extra beveiligingen
-toe. Het voert een afsluitende **checksum-verified**-stap uit die de geüploade kopie opnieuw
-vergelijkt met het origineel op de remote, en laat de taak mislukken (in plaats van een
-beschadigde kopie in de cloud achter te laten) als ze niet overeenkomen. En voor een Full-upload
+Wanneer een Volledige back-up naar een **rclone**-remote gaat, voegt VDBackup twee extra beveiligingen
+toe. Het voert een afsluitende **met checksum geverifieerde** stap uit die de geüploade kopie
+opnieuw vergelijkt met het origineel op de remote, en laat de taak mislukken (in plaats van een
+beschadigde kopie in de cloud achter te laten) als ze niet overeenkomen. En voor een Volledige upload
 controleert het de **vrije ruimte** van de remote en stopt het vroegtijdig met een duidelijke
-**"not enough space"**-fout als de backup niet zou passen, in plaats van de remote te vullen en
-halverwege te mislukken. (De ruimtecontrole geldt voor Full-uploads, Mirror is een delta-sync en
-is vrijgesteld.)
+**"onvoldoende ruimte"**-fout als de back-up niet zou passen, in plaats van de remote te vullen en
+halverwege te mislukken. (Een controle wordt overgeslagen als de remote zijn vrije ruimte niet
+meldt of geen gemeenschappelijk checksumtype heeft. De back-up zelf wordt gewoon uitgevoerd.)
 
 ### 5.6 Speciale back-ups (berichten, belgeschiedenis, Wi-Fi, Bluetooth, agenda, achtergrond, DNS, systeeminstellingen)
 
-Onder de app-lijsten op het **Back-ups**-tabblad dekken **Speciale back-ups** systeembrede
-gegevens die niet aan één enkele app gebonden zijn. Kies de categorieën en back-up ze, ze worden
-gearchiveerd met hetzelfde behoud van SELinux/xattr en optionele versleuteling als app-backups.
-De categorieën zijn:
+Onder de app-lijsten op het **Back-ups**-tabblad dekken **Speciale back-ups** systeembrede gegevens
+die niet aan één enkele app gebonden zijn. Kies de categorieën en back-up ze, ze worden gearchiveerd
+met hetzelfde behoud van SELinux/xattr en optionele versleuteling als app-back-ups. De keuzelijst
+**Bestemming** daar bepaalt waar ze worden geschreven en welke de lijst toont: de interne opslag, of
+een lokale map die je in Bestemmingen hebt toegevoegd, zoals een op een SD-kaart. De kaart moet
+geplaatst zijn, en cloudbestemmingen zijn niet beschikbaar voor speciale back-ups. De categorieën
+zijn:
 
 | Categorie | Wat het is |
 |-----------|-----------|
@@ -349,7 +394,7 @@ De categorieën zijn:
 | **DNS** | Je private DNS-modus en -server. |
 | **Systeeminstellingen** | Een volledige dump van de system-, global- en secure-instellingen van het apparaat. |
 
-Voor berichten, belgeschiedenis en contacten wordt ook een **overdraagbare kopie** (te openen
+Voor berichten, belgeschiedenis, contacten en agenda wordt ook een **overdraagbare kopie** (te openen
 JSON) geschreven, zodat je een apparaatoverschrijdende kopie hebt die je zonder de module op een
 pc kunt lezen.
 
@@ -362,24 +407,24 @@ Het herstellen van een speciale back-up overschrijft live systeemgegevens en ver
 herstart, dus het is afgeschermd achter een prominente erkenning en is betrouwbaar op hetzelfde
 apparaat en dezelfde ROM. Herstelbewerkingen zijn **idempotent**: de ruwe categorieën
 (berichten, contacten, Wi-Fi, Bluetooth, agenda) worden hersteld door de gegevens te
-**vervangen** in plaats van samen te voegen, zodat dezelfde backup tweemaal herstellen nooit
+**vervangen** in plaats van samen te voegen, zodat dezelfde back-up tweemaal herstellen nooit
 duplicaten maakt, en DNS en systeeminstellingen worden eenvoudigweg opnieuw toegepast.
 
 ### 5.7 Zelfstandige back-ups van mappen en bestanden
 
-Soms wil je een gewone map of een gewoon bestand back-uppen dat geen app is, een cameramap,
-een documentenmap, een enkele database. VDBackup kan **elk absoluut pad** op gedeelde opslag of
-onder `/data` back-uppen, met hetzelfde overdraagbare formaat als een app-backup: een
-`tar.zst`-archief plus een `manifest.json`, SHA-256-verzegeld, met een RECOVERY-notitie wanneer
-je het versleutelt. Deze pad-back-ups worden apart bewaard, onder een `.paths`-map in je
-backups-map.
+Soms wil je een gewone map of een gewoon bestand back-uppen dat geen app is, een cameramap, een
+documentenmap, een enkele database. VDBackup kan **elk absoluut pad** op gedeelde opslag, op een
+SD-kaart of USB-station, of onder `/data` back-uppen, met hetzelfde overdraagbare formaat als een
+app-back-up: een `tar.zst`-archief plus een `manifest.json`, SHA-256-verzegeld, met een
+RECOVERY-notitie wanneer je het versleutelt. Deze pad-back-ups worden apart bewaard, onder een
+`.paths`-map in je back-upmap.
 
 - **Kies een pad en back-up het.** De bron moet een absoluut pad zijn onder een van de toegestane
-  locaties (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`). Paden die met `..` naar
-  buiten proberen te klimmen worden geweigerd.
+  locaties (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, of een aangekoppelde SD-kaart of
+  USB-station). Paden die met `..` naar buiten proberen te klimmen worden geweigerd.
 - **Herstellen schrijft terug naar de oorspronkelijke locatie**, dus, zoals elk herstel, is het
   destructief en vraagt het je om **bevestiging** voordat het iets overschrijft.
-- Net als app-backups draaien pad-back-ups en -herstelbewerkingen **losgekoppeld** met live
+- Net als app-back-ups draaien pad-back-ups en -herstelbewerkingen **losgekoppeld** met live
   voortgang, gebruiken ze de door jou gekozen compressie en kunnen ze met een wachtwoordzin
   worden versleuteld.
 
@@ -404,6 +449,7 @@ zodat je je root-setup kunt meenemen over een wipe of een ROM-wissel heen.
   het iets overschrijft, maakt VDBackup een rollback-momentopname van precies de paden die het zal
   aanraken, bewaard buiten `/data/adb`, zodat het herstel ongedaan kan worden gemaakt, en als die
   momentopname niet gemaakt kan worden stopt het herstel in plaats van onherstelbaar te overschrijven.
+  Als de back-up versleuteld is, wordt de rollback-snapshot met dezelfde wachtwoordzin versleuteld.
 
 ### 5.9 App-geheimen gebonden aan het apparaat (KeyStore)
 
@@ -444,11 +490,12 @@ sectie bij /data/adb.
   herstel **wordt bij de volgende herstart toegepast** (het wordt ingewisseld voordat het systeem de keystore
   opent, zodat de live database er nooit onder wordt overschreven), en van de huidige keystore wordt **eerst
   een momentopname gemaakt** zodat het herstel ongedaan kan worden gemaakt.
-- **Automatische beveiligingen.** Zodat je gedekt bent zelfs zonder een handmatige kluis-back-up, bewaart
-  VDBackup een kleine ring van **bekend-goede momentopnamen** van de keystore, automatisch genomen bij het
-  opstarten (een nieuwe alleen wanneer hij veranderde). Als een fout buiten VDBackup, zoals het wisselen van
-  de KeyMint-backend, je apps uitlogt, herstel dan de beveiliging van **vóór** de fout, op datum. Schakel dit
-  uit in Instellingen als je dat liever hebt. Het is licht (ontdubbeld, keep-last-N).
+- **Automatische veiligheidskopieën.** Zodat je gedekt bent zelfs zonder een handmatige
+  kluis-back-up, bewaart VDBackup een kleine ring van **bekend-goede momentopnamen** van de
+  keystore, automatisch genomen bij het opstarten (een nieuwe alleen wanneer hij veranderde). Als
+  een fout buiten VDBackup, zoals het wisselen van de KeyMint-backend, je apps uitlogt, herstel dan
+  de veiligheidskopie van **vóór** de fout, op datum. Het is licht (ontdubbeld, keep-last-N). Om het
+  uit te schakelen, zet je `keystore_safeguard` op `false` in `/data/adb/vdbackup/config.json`.
 
 Dit is dezelfde veiligheidsdoctrine die VDBackup al toepast op de andere gevoelige systeembestanden die het
 bewerkt: een byte-exacte back-upkopie van `settings_ssaid.xml` en van `packages.xml` wordt **voor** elke
@@ -456,55 +503,60 @@ wijziging geschreven, en bewaard, zodat die bewerkingen ook omkeerbaar zijn.
 
 ### 5.11 Opgeslagen back-ups op corruptie controleren (integriteitssweep)
 
-Een backup helpt alleen als hij nog intact is wanneer je hem nodig hebt. Instellingen heeft een knop
-**integriteitssweep** die elke lokale backup opnieuw controleert tegen de checksums die VDBackup
-vastlegde toen elke backup werd geschreven, zodat stille corruptie van een opgeslagen backup, bit rot
-of een schijf die halverwege het kopiëren vol liep, nu wordt opgemerkt in plaats van op het moment dat
-je probeert te herstellen. Een plaintext-backup wordt archief voor archief volledig **opnieuw gehasht**,
-een versleutelde backup kan niet worden gehasht zonder zijn wachtwoordzin, dus wordt hij gecontroleerd op
-een complete set aanwezige, niet-lege archieven en zijn verzegelde `manifest.full.age`. De sweep draait op
-de achtergrond en eindigt altijd, hij meldt hoeveel backups werden gecontroleerd, hoeveel er slaagden, en
-somt de mislukte op met het bestand dat niet overeenkwam, zodat je een slechte kunt verwijderen en opnieuw
-kunt maken.
+Een back-up helpt alleen als hij nog intact is wanneer je hem nodig hebt. **Back-ups op beschadiging
+controleren** in Instellingen controleert je opgeslagen back-ups opnieuw tegen de checksums die
+VDBackup vastlegde toen elke back-up werd geschreven, zodat stille corruptie, bitrot of een schijf
+die halverwege het kopiëren vol liep, nu wordt opgemerkt in plaats van op het moment dat je probeert
+te herstellen. Het omvat app-, speciale, map-, /data/adb- en KeyStore-kluis-back-ups, in de interne
+opslag en in je lokale bestemmingen. Mirrors horen er niet bij.
+
+Van een plaintext-back-up wordt elk gegevensarchief **opnieuw gehasht** en elke APK getest op
+schade. Een versleutelde back-up kan niet worden gehasht zonder zijn wachtwoordzin, dus wordt hij
+gecontroleerd op lege bestanden, en op ontbrekende gegevensarchieven als hij op dit apparaat is
+gemaakt. De sweep draait op de achtergrond en eindigt altijd, hij meldt hoeveel back-ups werden
+gecontroleerd, hoeveel er slaagden, en somt de mislukte op met het bestand dat niet overeenkwam,
+zodat je een slechte kunt verwijderen en opnieuw kunt maken.
 
 ### 5.12 Speciale gegevens naar een ander apparaat importeren
 
 Een speciale back-up (sectie 5.6) schrijft overdraagbare `sms`-, `calls`- en `calendar`-begeleidende
-bestanden die je naar een andere telefoon kunt meenemen. **Importeren** voegt die begeleidende bestanden
-samen in de live berichten, belgeschiedenis en agenda van het nieuwe apparaat via de Android-providers,
-zodat je je sms'jes, belgeschiedenis en afspraken tussen apparaten verplaatst. De import is **additief**:
-hij voegt rijen toe in plaats van ze te vervangen, dus hem uitvoeren tegen gegevens die je al hebt kan
-duplicaten maken, de WebUI zegt dat voordat je begint. Een rij waarvan de tekst een regeleinde bevat kan op
-deze manier niet worden geïmporteerd, hij wordt overgeslagen en geteld, nooit stil weggelaten, en het
-resultaat vertelt je hoeveel van elke categorie binnenkwamen en hoeveel er werden overgeslagen. **Contacten
-en RCS worden niet ondersteund** door de cross-device import (contacten hebben gekoppelde raw-contact- en
-data-rijen nodig, RCS heeft geen import-API), en worden als niet-ondersteund gemeld.
+bestanden die je naar een andere telefoon kunt meenemen, bijvoorbeeld op een SD-kaart. **Importeren
+(samenvoegen)** voegt die begeleidende bestanden via de Android-providers toe aan de huidige
+berichten, belgeschiedenis en agenda van het nieuwe apparaat, zodat je je sms'jes, belgeschiedenis
+en afspraken tussen apparaten verplaatst. De import is **additief**: hij voegt rijen toe in plaats
+van ze te vervangen, dus hem uitvoeren tegen gegevens die je al hebt kan duplicaten maken, de WebUI
+zegt dat voordat je begint. Een rij waarvan de tekst een regeleinde bevat kan op deze manier niet
+worden geïmporteerd, en een rij die Android weigert evenmin. Beide worden overgeslagen en geteld,
+nooit stil weggelaten, en het resultaat vertelt je hoeveel van elke categorie binnenkwamen en
+hoeveel er werden overgeslagen. **Contacten en RCS worden niet ondersteund** door de cross-device
+import (contacten hebben gekoppelde raw-contact- en data-rijen nodig, RCS heeft geen import-API), en
+worden als niet-ondersteund gemeld.
 
-## 6. Een backup herstellen
+## 6. Een back-up herstellen
 
-Open het **Back-ups**-tabblad, kies de backup die je wilt en start het herstel. Omdat herstel
+Open het **Back-ups**-tabblad, kies de back-up die je wilt en start het herstel. Omdat herstel
 een destructieve actie is, vraagt VDBackup je eerst om **bevestiging**, en het legt de actie
 vast in een lokaal auditlogboek.
 
-Een herstel is **getrouw**: VDBackup wist de huidige staat van de app en pakt de backup uit,
-zodat de app wordt teruggezet naar de **exacte staat** die in die backup is vastgelegd
+Een herstel is **getrouw**: VDBackup wist de huidige staat van de app en pakt de back-up uit,
+zodat de app wordt teruggezet naar de **exacte staat** die in die back-up is vastgelegd
 (inclusief eigendom, modi, SELinux-contexten en xattr). Het is geen samenvoeging, het is een
-echt herstel naar het moment in de tijd van de backup. Omdat een herstel als root draait,
+echt herstel naar het moment in de tijd van de back-up. Omdat een herstel als root draait,
 controleert VDBackup ook elk archief voordat het iets uitpakt en weigert het een gemanipuleerd
-archief dat buiten zijn doel probeert te schrijven, zodat een aangepaste backup nooit de rest
+archief dat buiten zijn doel probeert te schrijven, zodat een aangepaste back-up nooit de rest
 van je systeem kan overschrijven.
 
 Nuttige herstelopties:
 
-- **Restore-test**: pakt de backup uit naar een tijdelijk staging-gebied en verifieert het
-  **zonder de live-app aan te raken**. Dit is de veilige manier om te bevestigen dat een backup
+- **Restore-test**: pakt de back-up uit naar een tijdelijk staging-gebied en verifieert het
+  **zonder de live-app aan te raken**. Dit is de veilige manier om te bevestigen dat een back-up
   intact en herstelbaar is voordat je iets overschrijft. Als de test mislukt, krijg je een
   duidelijke fout en blijft je geïnstalleerde app onaangeraakt.
-- **Gedeeltelijk herstel**: herstel alleen enkele van de items die geback-upt zijn.
-  Bijvoorbeeld alleen de app-gegevens herstellen zonder het APK opnieuw te installeren, of de
-  save-bestanden herstellen zonder de grote OBB/media. Kies de gewenste items op het
-  herstelscherm.
-- Voor **Momentopname**- en **Spiegel**-backups haalt het herstel respectievelijk uit de
+- **Gedeeltelijk herstel**: herstel alleen enkele van de items die geback-upt zijn. Bijvoorbeeld
+  alleen de app-gegevens herstellen zonder het APK opnieuw te installeren, of de save-bestanden
+  herstellen zonder de grote OBB/media. Kies de gewenste items op het herstelscherm, er moet er
+  minstens één zijn aangevinkt. Dit werkt ook voor een **Spiegel**.
+- Voor **Momentopname**- en **Spiegel**-back-ups haalt het herstel respectievelijk uit de
   geversioneerde repository of de gespiegelde kopie.
 - **Installatiebron**: standaard meldt een herstelde app de **Play Store** als zijn
   installatiebron (in plaats van er sideloaded uit te zien), wat de meeste apps en app-controles
@@ -520,29 +572,34 @@ Nuttige herstelopties:
   versleutelde back-up worden daarna met de hand hersteld. Zoals bij elke als systeem aangekoppelde app,
   overweeg hem met **HMA-OSS** te verbergen en zijn aankoppelpad met **SUSFS**.
 
-**Herstel in batch.** Het **Back-ups**-tabblad heeft een **Selecteren**-modus, net zoals het Apps-tabblad
-die heeft voor back-up in batch. Zet **Selecteren** aan, vink met de selectievakjes de backups aan die je
-wilt, en herstel ze allemaal tegelijk. Eén optiedialoog dekt de hele selectie, de bevestiging van
-overschrijven, de restore-test en de keuze voor de installatiebron gelden voor elke backup die je koos -
-en ze worden de een na de ander hersteld.
+**Herstel in batch.** Het **Back-ups**-tabblad heeft een **Selecteren**-modus, net zoals het
+Apps-tabblad die heeft voor back-up in batch. Zet **Selecteren** aan, vink met de selectievakjes de
+back-ups aan die je wilt, en herstel ze allemaal tegelijk. **Gedeïnstalleerd** vinkt de back-ups aan
+van apps die niet meer op het apparaat staan. Eén optiedialoog dekt de hele selectie: de bevestiging
+van overschrijven, de restore-test en de keuze voor de installatiebron gelden voor elke back-up die
+je koos, en ze worden de een na de ander hersteld. Als er een paar mislukken, noemt het resultaat
+ze.
+Elke app wordt één keer hersteld, vanuit de nieuwste geselecteerde back-up.
 
-**Een backup verwijderen.** Open de details van een backup (of de geschiedenis van een app) en
-gebruik **Verwijderen**, je wordt om bevestiging gevraagd en de verwijdering wordt naar het
-activiteitenlogboek geschreven. Je kunt ook begrenzen hoeveel backups per app bewaard blijven
-(retentie), zodat oude automatisch worden gesnoeid.
+**Een back-up verwijderen.** Open de details van een back-up (of de geschiedenis van een app) en
+gebruik **Verwijderen**. Je wordt om bevestiging gevraagd en de verwijdering wordt naar het
+activiteitenlogboek geschreven. Je kunt ook begrenzen hoeveel back-ups per app bewaard blijven
+(retentie), zodat oude in de interne opslag automatisch worden gesnoeid.
 
-**Een geïnstalleerde app als system-app aankoppelen.** Vanuit de backup-geschiedenis van een app
-stageert **Als systeem aankoppelen** de APK('s) van de app in een VDBackup-overlay-submodule,
-zodat de root-beheerder hem vanuit `/system/app` (of `/system/priv-app`) serveert, de echte
-`/system`-partitie wordt nooit aangeraakt. Een bevoorrechte app krijgt ook automatisch zijn privapp-permissions-allowlist weggeschreven, zodat zijn bevoorrechte permissies worden verleend op ROM's die ze afdwingen. Met **NoMount** op KernelSU wordt het live toegepast,
-anders wordt het na een herstart toegepast. Dit hangt nooit af van of NoMount geïnstalleerd is. De lijst
-**Aangekoppelde system-apps** op het **Back-ups**-tabblad toont elke app die op deze manier is aangekoppeld,
-laat je er een **ontkoppelen**, en controleert of elke daadwerkelijk in HMA-OSS verborgen is. Na een
-aankoppeling stelt VDBackup voor om de app met **HMA-OSS** en zijn aankoppelpad met **SUSFS** te verbergen,
-zodat een system-app die je hebt toegevoegd geen root onthult.
+**Een geïnstalleerde app als system-app aankoppelen.** Vanuit de back-upgeschiedenis van een app
+stageert **Als systeem aankoppelen** de APK('s) van de app in een VDBackup-overlay-submodule, zodat
+de root-beheerder hem vanuit `/system/app` (of `/system/priv-app`) serveert, de echte
+`/system`-partitie wordt nooit aangeraakt. Een bevoorrechte app krijgt ook automatisch zijn
+privapp-permissions-allowlist weggeschreven, zodat zijn bevoorrechte permissies worden verleend op
+ROM's die ze afdwingen. Met **NoMount** op KernelSU wordt het live toegepast, anders wordt het na
+een herstart toegepast. Dit hangt nooit af van of NoMount geïnstalleerd is. De lijst **Aangekoppelde
+system-apps** op het **Back-ups**-tabblad toont elke app die op deze manier is aangekoppeld, laat je
+er een **ontkoppelen**, en controleert of elke daadwerkelijk in HMA-OSS verborgen is. Na een
+aankoppeling stelt VDBackup voor om de app met **HMA-OSS** en zijn aankoppelpad met **SUSFS** te
+verbergen, zodat een system-app die je hebt toegevoegd geen root onthult.
 
 **De installatiebron van een geïnstalleerde app instellen of wissen.** Vanuit de
-backup-geschiedenis van een app opent **Installatiebron** een dialoogvenster dat toont wat het
+back-upgeschiedenis van een app opent **Installatiebron** een dialoogvenster dat toont wat het
 systeem momenteel registreert als de installateur van de app, en waarschuwt het je als de app een
 verrader is: een system-app die nog steeds een store-installer draagt, wat geen enkele echte
 system-app heeft. Je kunt de bron **wissen** (zodat hij op een echte system-app lijkt) of **op de
@@ -552,22 +609,29 @@ vervolgstap op het aankoppelen van een app als system-app.
 
 ## 7. Bestemmingen: lokaal en op afstand
 
-Standaard worden backups geschreven naar **lokale** opslag onder de statusmap van de module.
-Je kunt ook remote-bestemmingen toevoegen in het **Bestemmingen**-tabblad. Voor een lokale bestemming
-opent **Bladeren** een mapkiezer zodat je een submap kunt kiezen in plaats van het pad te typen. De kiezer
-toont een snelkoppeling naar elk opslagvolume, zodat je een backup kunt maken naar de interne opslag of
-naar een verwisselbare **SD-kaart of USB-station**, bestemmingen die niet versleuteld zouden blijven in rust
-(systeempaden zoals `/data/adb`) worden geweigerd. Voor een **remote** bestemming (een cloud- of rclone-remote) is het optionele
-**path**-veld een submap op de remote om back-ups in te bewaren, bijvoorbeeld `Backups/Phone`, in plaats
-van de root. Laat het leeg om de root te gebruiken. Elke app krijgt daarin nog steeds zijn eigen map.
+Standaard worden back-ups geschreven naar **lokale** opslag, in `/sdcard/VDBackup`. Je kunt ook
+remote-bestemmingen toevoegen in het **Bestemmingen**-tabblad. Voor een lokale bestemming opent
+**Bladeren** een mapkiezer zodat je een submap kunt kiezen in plaats van het pad te typen. De kiezer
+toont een snelkoppeling naar elk opslagvolume, zodat je een back-up kunt maken naar de interne
+opslag of naar een verwisselbare **SD-kaart of USB-station**. De kaart is niet versleuteld, dus
+VDBackup herinnert je eraan om er back-upversleuteling voor aan te zetten. Systeempaden zoals
+`/data/adb`, die leesbaar zijn vóór de eerste ontgrendeling, worden geweigerd. Voor een **remote**
+bestemming (een cloud- of rclone-remote) is het optionele veld **pad / submap** een submap op de remote om
+back-ups in te bewaren, bijvoorbeeld `Backups/Phone`, in plaats van de root. Laat het leeg om de
+root te gebruiken. Elke app krijgt daarin nog steeds zijn eigen map.
 
 Remote-transport wordt afgehandeld door de gebundelde tools:
 
 - **rclone**: de hub voor een enorm scala aan remotes: **SFTP, SMB, WebDAV, FTP, S3, Google
   Drive** en 70+ meer diensten.
-- **rsync** en de **ssh/scp/sftp**-suite, voor delta-sync en gewone SSH-doelen.
+- **rsync**: houdt een **Spiegel** gesynchroniseerd op lokale opslag.
 - **restic**: versleutelde, gededupliceerde **Momentopname**-repositories (lokaal of op afstand).
-- **Telegram**: je eigen Telegram-account als onbeperkte offsite-opslag. Kies de bestemming **Telegram**, log één keer in (telefoon -> code -> tweefactorwachtwoord als je dat hebt), en back-ups worden naar een privékanaal geüpload. **Herstellen uit Telegram** op het tabblad Backups haalt een back-up terug naar dit apparaat, waar hij als elke lokale back-up wordt teruggezet. Terugzetten op **hetzelfde apparaat** is het betrouwbare geval (de sessie blijft op dat apparaat).
+- **Telegram**: je eigen Telegram-account als onbeperkte offsite-opslag. Kies de bestemming
+  **Telegram**, log één keer in (telefoon -> code -> tweefactorwachtwoord als je dat hebt), en
+  back-ups worden naar een privékanaal geüpload. **Herstellen uit Telegram** op het tabblad
+  **Back-ups** haalt een back-up terug naar dit apparaat, waar hij als elke lokale back-up wordt
+  teruggezet. Terugzetten op **hetzelfde apparaat** is het betrouwbare geval (de sessie blijft op
+  dat apparaat).
 
 **Een cloud-remote aanmaken (geen SSH nodig).** Kies in het Bestemmingen-tabblad het
 **rclone**-bestemmingstype en gebruik **Cloud-remote toevoegen**. Je kunt **elke rclone-backend**
@@ -584,19 +648,29 @@ verwijderen.
 
 Twee regels houden remote-gebruik veilig:
 
-- **Inloggegevens worden versleuteld opgeslagen** in rust in de statusmap van de module, nooit
-  in klare tekst.
+- **Inloggegevens blijven op versleutelde opslag.** Ze worden bewaard in bestanden die alleen root
+  kan lezen onder `/data/misc_ce/0/vdbackup`, dat Android na een herstart vergrendeld houdt tot de
+  eerste ontgrendeling. Een login die in het adres van een restic-repository is getypt, is de
+  uitzondering: die wordt met de bestemming opgeslagen onder `/data/adb/vdbackup`.
 - **Valideer voordat je het gebruikt.** Gebruik de bestemmingstest in het Bestemmingen-tabblad
-  om te bevestigen dat een bestemming werkt voordat je er een echte backup op richt.
+  om te bevestigen dat een bestemming werkt voordat je er een echte back-up op richt.
 
 **Netwerkbeleid (wifi versus mobiele data).** In Instellingen laat "Cloudoverdrachten via" je
 beperken welke verbinding cloudoverdrachten mogen gebruiken: **Wi-Fi en mobiele data** (de
-standaard), **Alleen Wi-Fi** of **Alleen mobiele data**. Wanneer je het beperkt, controleert
-elke cloudoverdracht, handmatig of gepland, upload of herstel, eerst de actieve verbinding en
-weigert op de verkeerde te draaien, zodat een alleen-wifi-beleid nooit mobiele data verbruikt.
-Lokale backups worden nooit beïnvloed.
+standaard), **Alleen Wi-Fi**, **Alleen mobiele data** of **Uit (geen netwerk)**, wat alle
+cloudoverdrachten stopt. Wanneer je het beperkt, controleert elke cloudoverdracht, handmatig of
+gepland, upload of herstel, eerst de actieve verbinding en weigert op de verkeerde te draaien, zodat
+een alleen-wifi-beleid nooit mobiele data verbruikt. Lokale back-ups worden nooit beïnvloed.
 
-**Houd een lokale kopie, of ga alleen-op-afstand.** Wanneer een backup naar een externe bestemming gaat die VDBackup zelf kan opsommen en terughalen (Telegram of een rclone-remote), is die **standaard alleen-op-afstand**: de backup wordt geüpload en er blijft niets op dit apparaat staan, wat ruimte bespaart en geen lokaal spoor achterlaat. Zet **"Een lokale kopie bewaren wanneer een back-up naar een bestemming gaat"** aan in Instellingen om de kopie ook op het apparaat te houden voor een onmiddellijk lokaal herstel. Hoe dan ook kun je een externe backup terugkrijgen met **Herstellen van cloud-remote** op het tabblad Backups, dat je externe backups opsomt en de door jou gekozen backup terughaalt.
+**Houd een lokale kopie, of ga alleen-op-afstand.** Wanneer een back-up naar een externe bestemming
+gaat die VDBackup zelf kan opsommen en terughalen (Telegram of een rclone-remote), is die
+**standaard alleen-op-afstand**: de back-up wordt geüpload en er blijft niets op dit apparaat staan,
+wat ruimte bespaart en geen lokaal spoor achterlaat. Een back-up die naar een andere lokale map
+gaat, zoals een SD-kaart, wordt eveneens alleen daar bewaard. Google Drive via de begeleider bewaart
+altijd ook een lokale kopie. Zet **"Een lokale kopie bewaren wanneer een back-up naar een bestemming
+gaat"** aan in Instellingen om de kopie ook op het apparaat te houden voor een onmiddellijk lokaal
+herstel. Hoe dan ook kun je een externe back-up terugkrijgen met **Herstellen van cloud-remote** op
+het tabblad **Back-ups**, dat je externe back-ups opsomt en de door jou gekozen back-up terughaalt.
 
 **Google Drive.** Je hebt twee manieren om Google Drive te bereiken:
 
@@ -604,58 +678,80 @@ Lokale backups worden nooit beïnvloed.
    extra app en **zonder Google Cloud-account**. Draai op een willekeurige computer eenmaal
    `rclone authorize "drive"`, log in op je Google-account in de browser en plak de token die
    het afdrukt in het tokenveld van de Drive-remote.
-2. **Via de optionele begeleider**: een piepkleine, opt-in-begeleidingsapp die de
-   Google-aanmelding en de Drive-upload afhandelt. Het wordt **alleen geïnstalleerd wanneer je
-   expliciet de Google Drive-begeleidingsbestemming kiest**, nooit standaard, en het wordt
-   verwijderd wanneer je het uitschakelt. Het eenmalige Google-toestemmingsscherm is de enige
-   stap die buiten de WebUI gebeurt. Wanneer de begeleider is geïnstalleerd, herinnert VDBackup
-   je eraan hem **altijd te verbergen met [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** zodat zijn aanwezigheid geen root of een
-   ontgrendelde bootloader verraadt, en het biedt aan hem voor je aan de [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)-lijst toe te voegen. VDBackup herinnert je er ook aan, wanneer je lokale back-ups hebt, om de back-upmap (/sdcard/VDBackup) om dezelfde reden met SUSFS te verbergen.
+2. **Via de optionele begeleider**: een piepkleine, opt-in-begeleidingsapp die de Google-aanmelding
+   en de Drive-upload afhandelt. Het wordt **alleen geïnstalleerd wanneer je expliciet de Google
+   Drive-begeleidingsbestemming kiest**, nooit standaard, en je kunt het net als elke andere app
+   verwijderen zodra je het niet meer gebruikt. Het eenmalige Google-toestemmingsscherm is de enige
+   stap die buiten de WebUI gebeurt. Wanneer de begeleider is geïnstalleerd, herinnert VDBackup je
+   eraan hem **altijd te verbergen met [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** zodat zijn
+   aanwezigheid geen root of een ontgrendelde bootloader verraadt, en het biedt aan hem voor je aan
+   de [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)-lijst toe te voegen. VDBackup herinnert je er
+   ook aan, wanneer je lokale back-ups hebt, om de back-upmap (/sdcard/VDBackup) om dezelfde reden
+   met SUSFS te verbergen.
 
 ### 7.1 Je instellingen back-uppen
 
 Je VDBackup-configuratie zelf, de bestemmingen, planningen, voorinstellingen en opgeslagen inloggegevens, kan naar één bestand worden geschreven en naar een ander apparaat worden meegenomen of na een schone installatie worden hersteld. In **Instellingen**, onder **Instellingen back-up**:
 
-- **Instellingen exporteren** schrijft een versleuteld bestand naar `VDBackup/.export`. Het vraagt altijd om een wachtwoordzin, omdat het bestand je externe wachtwoorden bevat.
-- **Instellingen importeren** leest zo'n bestand terug en voegt het samen met dit apparaat, zonder iets te verwijderen wat er al is.
-- **Opgeslagen inloggegevens wissen** verwijdert de opgeslagen externe wachtwoorden en de versleutelingssleutel van het apparaat in één stap, je bestemmingen, planningen en back-ups blijven op hun plaats.
+- **Instellingen exporteren** schrijft een versleuteld bestand naar `VDBackup/.export`, of naar de
+  lokale bestemming die je daar kiest, zoals een SD-kaart. Het vraagt altijd om een wachtwoordzin,
+  omdat het bestand de wachtwoorden van je remotes bevat.
+- **Instellingen importeren** leest zo'n bestand terug en voegt het samen met dit apparaat.
+  Vermeldingen met dezelfde naam worden vervangen door de geïmporteerde, al het andere blijft.
+- **Opgeslagen inloggegevens wissen** verwijdert elke opgeslagen login in één stap: externe
+  wachtwoorden, standaardwachtwoordzinnen, de cloud-remotes, de Telegram-sessie en de
+  versleutelingssleutel van het apparaat. Je bestemmingen, planningen en back-ups blijven op hun
+  plaats.
+
+De Telegram-login maakt geen deel uit van het bestand, meld je dus opnieuw aan op het nieuwe
+apparaat.
+
+**Resetten / opnieuw beginnen**, ook in Instellingen, wist de eigen instellingen van deze module, de
+lokale back-ups, of beide, afhankelijk van wat je aanvinkt. Het kan niet ongedaan worden gemaakt. Het
+resetten van de instellingen verwijdert ook de cloud-aanmeldingen die op dit apparaat zijn opgeslagen. Wat in de cloud is opgeslagen, wordt nooit aangeraakt.
 
 ## 8. Inplannen en retentie
 
-VDBackup kan backups, en herstelbewerkingen, automatisch volgens een schema uitvoeren. In de
+VDBackup kan back-ups, en herstelbewerkingen, automatisch volgens een schema uitvoeren. In de
 planner definieer je een taak met:
 
-- een **doel**: een enkele app, een set apps, of **alle apps** (minus de uitgesloten-apps-lijst)
-  - en de te gebruiken items/modus,
+- een **doel**: een enkele app, een set apps, of **alle apps** (minus de uitgesloten-apps-lijst),
+  en de te gebruiken items/modus,
 - de **gebruikers om te back-uppen**: op een apparaat met meer dan één gebruiker kies je specifieke
   gebruikers of **Alle gebruikers** (wat ook een later toegevoegde gebruiker dekt, zoals een werkprofiel),
   en de taak draait dan één back-up per gebruiker,
-- een **actie**: **Back-up maken** (de standaard) of **Nieuwste herstellen**, die de meest recente backup van
-  elke doel-app herstelt,
+- een **actie**: **Back-up maken** (de standaard) of **Nieuwste herstellen**, die de meest recente
+  back-up van elke doel-app in de interne opslag herstelt,
 - een bestemming,
 - een **cron-achtig schema**: elk uur, dagelijks of wekelijks, op een tijd die je kiest (HH:MM),
-- een **retentie**-instelling: **bewaar N** meest recente backups voor die taak, oudere worden
-  automatisch gesnoeid,
+- een **retentie**-instelling: **bewaar N** meest recente back-ups van elke app, oudere worden
+  automatisch gesnoeid (alleen interne opslag, zie hieronder),
 - optionele **uitvoeringsvoorwaarden**: alleen op **Wi-Fi**, alleen tijdens **opladen**, alleen
   op of boven een **minimum accuniveau**, en alleen op gekozen **weekdagen**.
 
 Geplande taken worden geactiveerd door een boot-tijd-heartbeat in de module: wanneer een taak
 verschuldigd is draait het, legt zijn laatste-looptijd vast zodat het niet twee keer afgaat, en
-past retentie toe om oude backups te snoeien. Omdat alles als root op de achtergrond draait,
-hebben geplande backups niet nodig dat de WebUI open is.
+past retentie toe om oude back-ups te snoeien. Omdat alles als root op de achtergrond draait,
+hebben geplande back-ups niet nodig dat de WebUI open is.
+
+**Wat retentie omvat.** Keep-N werkt op de back-ups in `/sdcard/VDBackup`. Back-ups die alleen op
+een SD-kaart, een cloud-remote of Telegram staan worden niet gesnoeid, verwijder oude daar dus zelf
+via de WebUI. Vastgemaakte back-ups blijven altijd behouden, en ook een Volledige back-up die een
+Differentiële nog nodig heeft. Back-ups die je met de hand start worden alleen gesnoeid als je **Pas
+"Laatste N behouden" ook toe op handmatige back-ups** aanzet.
 
 **Uitvoeringsvoorwaarden (gates).** Een geplande taak kan voorwaarden dragen waaraan voldaan moet
 zijn voordat hij draait: alleen Wi-Fi, alleen opladen, een minimum accuniveau en specifieke
 weekdagen. Wanneer een taak verschuldigd is maar aan een voorwaarde niet is voldaan, wordt hij
-**overgeslagen en bij de volgende controle opnieuw geprobeerd**: zijn schema rukt niet op, zodat
-hij draait zodra de voorwaarde is vervuld. Een ingebouwde thermische veiligheidscontrole slaat een
-geplande taak ook over terwijl het apparaat te heet is. Elke dergelijke overslag wordt
-vastgelegd in het activiteitenlogboek.
+**overgeslagen en bij de volgende controle opnieuw geprobeerd**. Zijn schema rukt niet op, zodat hij
+draait zodra de voorwaarde is vervuld. Een ingebouwde thermische veiligheidscontrole slaat een
+geplande taak ook over terwijl het apparaat te heet is. Elke dergelijke overslag wordt vastgelegd in
+het activiteitenlogboek.
 
 **Gepland herstel overschrijft bij elke run.** Een **Nieuwste herstellen**-taak herstelt bij elke keer dat
-hij afgaat opnieuw de meest recente backup van elke doel-app, en herstel is destructief: bij elke run
-**overschrijft het de huidige gegevens van de app** met de meest recente backup. Dit is bewust en
-opt-in, kies het alleen wanneer je de doelen op hun meest recente backup wilt houden.
+hij afgaat opnieuw de meest recente back-up van elke doel-app, en herstel is destructief: bij elke run
+**overschrijft het de huidige gegevens van de app** met de meest recente back-up. Dit is bewust en
+opt-in, kies het alleen wanneer je de doelen op hun meest recente back-up wilt houden.
 
 **Automatische back-up bij installatie/update.** In Instellingen kun je **automatische back-up**
 inschakelen: dezelfde achtergrond-heartbeat merkt apps op die nieuw geïnstalleerd of bijgewerkt
@@ -670,26 +766,30 @@ toevoegen (multiselectie), en uitgesloten apps worden door beide overgeslagen.
 
 **Back-upitems per app.** Ook in Instellingen kun je precies kiezen welke items elke app back-upt in bulk-, automatische en geplande back-ups, bijvoorbeeld alleen APK, of APK + OBB. Bij een losse handmatige back-up kun je nog steeds kiezen, uitgaand van de set van de app. Apps die je hier niet instelt, back-uppen alles.
 
-**App-tags.** Tik op een app in Instellingen (Items en tags per app) om deze vrije labels te geven, bijvoorbeeld games of work. Je labels verschijnen dan als tik-om-te-schakelen chips boven de app-lijst: tik er een of meer aan om de apps te tonen die een ervan dragen, en back-up de hele groep in één keer. Je kunt het ook openen via het tabblad Apps: tik op een app en dan op Items en tags.
+**App-tags.** Tik op een app in Instellingen (Items en tags per app) om deze vrije labels te geven,
+bijvoorbeeld games of work. Je labels verschijnen dan als tik-om-te-schakelen chips boven de
+app-lijst: tik er een of meer aan om de apps te tonen die een ervan dragen, en back-up de hele groep
+in één keer. Je kunt het ook openen via het tabblad Apps: tik op een app en dan op Items en tags. Op
+dezelfde plek staat een **Notitie** in vrije tekst voor de app.
 
 **Activiteitenlogboek.** Het Schema-tabblad heeft een knop **Activiteitenlogboek bekijken** die
-een volledig scherm (direct) opent met het lokale auditspoor, backups, herstelbewerkingen,
+een volledig scherm (direct) opent met het lokale auditspoor, back-ups, herstelbewerkingen,
 verwijderingen, geplande en automatische runs, en snoeiingen, nieuwste eerst. Een actie
-**Logboek exporteren** slaat een logbestand (onder de backupmap) op dat je aan een feedback- of
+**Logboek exporteren** slaat een logbestand (onder de back-upmap) op dat je aan een feedback- of
 bugrapport kunt toevoegen.
 
 ## 9. Inmigreren: Neo-Backup en Android-DataBackup importeren
 
 Als je van Neo-Backup of Android-DataBackup komt, hoef je niet opnieuw te beginnen. Vanuit het
-**Back-ups**-tabblad kun je je bestaande backups **importeren**:
+**Back-ups**-tabblad kun je je bestaande back-ups **importeren**:
 
-1. Wijs VDBackup naar je bestaande Neo-Backup- of Android-DataBackup-backuplocatie (import-scan
+1. Wijs VDBackup naar je bestaande Neo-Backup- of Android-DataBackup-back-uplocatie (import-scan
    somt op wat het daar vindt).
-2. Kies welke backups je wilt importeren.
+2. Kies welke back-ups je wilt importeren.
 3. Start de import. Zoals andere langdurige operaties draait het losgekoppeld met live voortgang.
 
-**Wachtwoordversleutelde Neo-Backup-backups worden ondersteund.** De AES-256-versleutelde
-backups van Neo-Backup kunnen worden geïmporteerd, je wordt **om het wachtwoord gevraagd**
+**Wachtwoordversleutelde Neo-Backup-back-ups worden ondersteund.** De AES-256-versleutelde
+back-ups van Neo-Backup kunnen worden geïmporteerd, je wordt **om het wachtwoord gevraagd**
 wanneer het nodig is, en het wachtwoord wordt alleen gebruikt om te ontsleutelen, nooit
 opgeslagen in de opdrachtregel.
 
@@ -701,41 +801,49 @@ aanraakt, dus het wordt met extra zorg behandeld:
 
 - **Het is OPTIONEEL en standaard UIT.** VDBackup zal **nooit** SSAID vastleggen of herstellen
   tenzij je het expliciet inschakelt voor die taak. De WebUI toont een duidelijk gemarkeerde,
-  gemarkeerde "Optioneel"-kennisgeving overal waar SSAID verschijnt (backup, restore en import),
+  gemarkeerde "Optioneel"-kennisgeving overal waar SSAID verschijnt (back-up en restore),
   en het blijft uit totdat je je ervoor aanmeldt.
 - **Het wordt bij herstel pas na een herstart toegepast.** De Android-instellingenprovider
   cachet deze waarden, zodat een hersteld SSAID pas van kracht wordt nadat je het apparaat
   herstart.
 - **De vorige waarde wordt altijd eerst geback-upt.** Voordat een SSAID wordt overschreven,
-  kopieert VDBackup de live `settings_ssaid.xml` byte-voor-byte naar een backup met tijdstempel
+  kopieert VDBackup de live `settings_ssaid.xml` byte-voor-byte naar een back-up met tijdstempel
   (die nooit automatisch wordt verwijderd). Als die veiligheidskopie niet kan worden gemaakt,
   gebeurt het overschrijven niet. Om terug te rollen, herstel je dat opgeslagen bestand en
   herstart je.
 
 **Aanbeveling:** laat SSAID uit tenzij je specifiek weet dat je het nodig hebt (bijvoorbeeld
 een bepaalde app die zich aan de apparaat-ID koppelt en die je bewust migreert). Voor gewone
-app- en gegevensbackups heb je het niet nodig.
+app- en gegevensback-ups heb je het niet nodig.
 
-## 11. Overdraagbaarheid: backups openen op een pc
+## 11. Overdraagbaarheid: back-ups openen op een pc
 
-Je backups zitten **niet vast aan deze module** en zijn **nooit hardwaregebonden**. Alles
-gebruikt standaardformaten, zodat je een backup op Windows, macOS of Linux kunt openen zonder
+Je back-ups zitten **niet vast aan deze module** en zijn **nooit hardwaregebonden**. Alles
+gebruikt standaardformaten, zodat je een back-up op Windows, macOS of Linux kunt openen zonder
 VDBackup geïnstalleerd.
 
-Een Full-backupmap bevat een `manifest.json` (de bron van waarheid die elk bestand, de
-app-versie en de oorspronkelijke eigenaar/context beschrijft), de APK's als `*.apk.zst` en de
-gegevensarchieven als `<item>.tar.zst` (of `.tar.gz` / `.tar.lz4`), optioneel met een
-achterliggende `.age` wanneer versleuteld.
+De map van een Volledige back-up bevat een `manifest.json` (de bron van waarheid die elk bestand, de app-versie
+en de oorspronkelijke eigenaar/context beschrijft), de APK's als `*.apk.zst` en de gegevensarchieven
+als `<item>.tar.zst` (of `.tar.gz`, `.tar.lz4`, of gewone `.tar` zonder compressie), optioneel met
+een achterliggende `.age` wanneer versleuteld.
 
 Om er een op een pc te openen, kort gezegd:
 
-- **Ontsleutelen** (alleen als het bestand eindigt op `.age`) met het standaard `age`-gereedschap
-  en je wachtwoordzin of sleutelbestand.
+- **Ontsleutelen** (alleen als het bestand eindigt op `.age`) met het standaard `age`-gereedschap en
+  je wachtwoordzin.
 - **Decomprimeren en uitpakken**: `.tar.zst` met `zstd` dan `tar`, `.tar.gz` met `tar` direct,
-  `.tar.lz4` via `zstd --format=lz4`. Een APK is gewoon een zstd-gecomprimeerd APK, dus het
-  decomprimeren van `base.apk.zst` geeft je een normaal installeerbaar `base.apk`.
+  `.tar.lz4` met de tool `lz4` (`lz4 -d`) dan `tar`. Een APK is gewoon een zstd-gecomprimeerd APK,
+  dus het decomprimeren van `base.apk.zst` geeft je een normaal installeerbaar `base.apk`.
+- **Differentiële** back-ups hebben de Volledige nodig waaruit ze zijn gemaakt, genoemd in `base` binnen
+  `manifest.json`. Pak eerst de Volledige uit en de differentiële eroverheen, beide met GNU tar en
+  `--listed-incremental=/dev/null`. Zonder die optie komen bestanden terug die sinds de Volledige zijn
+  verwijderd.
+- **Telegram**-back-ups worden gedownload als één `<package>__<date>_<version>.vdb.tar`. Pak die uit
+  met `tar` en je hebt de normale back-upmap.
+- **Momentopname**-repository's open je met de standaardtool `restic` en het wachtwoord van de
+  repository.
 
-Elke versleutelde backup wordt geleverd met een **RECOVERY**-notitie die de exacte
+Elke versleutelde back-up wordt geleverd met een **RECOVERY**-notitie die de exacte
 kopieer-plak-commando's voor Windows, macOS en Linux bevat. Zie
 [`../module/etc/RECOVERY.md`](RECOVERY.md) voor de volledige, stap-voor-stap-kit.
 
@@ -752,7 +860,7 @@ terug, langdurige operaties draaien losgekoppeld en je polt hun voortgang, en de
 veiligheidsrails gelden, SSAID blijft opt-in, muterende acties blijven bevestigd en
 geaudit).
 
-Als je wilt dat een assistent je backups en herstelbewerkingen voor je uitvoert, wijs hem dan
+Als je wilt dat een assistent je back-ups en herstelbewerkingen voor je uitvoert, wijs hem dan
 naar [`AI-AGENTS.md`](AI-AGENTS.md), dat het volledige besturingsoppervlak documenteert: het
 commandocontract, elk verb met zijn argumenten en retourwaarde, en de veiligheidsregels die
 een agent moet respecteren.
@@ -763,37 +871,45 @@ een agent moet respecteren.
 voortgang voor een lopende operatie staat in `progress-<opid>.json`, en het **auditspoor** van
 muterende acties (restore, delete, import, SSAID-wijzigingen) staat in `audit.jsonl`.
 
-**Een backup/restore lijkt vast te zitten of ik heb de WebUI gesloten.** Operaties draaien
+**Een back-up/restore lijkt vast te zitten of ik heb de WebUI gesloten.** Operaties draaien
 losgekoppeld, dus het sluiten van de WebUI stopt ze niet. Heropen de WebUI en het haakt
 opnieuw aan bij elke lopende operatie en toont de huidige voortgang.
 
 **Ik kreeg een `ERR_...`-bericht.** Fouten worden gemeld met een duidelijke code. Een paar
 veelvoorkomende:
 - `ERR_VERIFY`, een geschreven archief kwam niet overeen met zijn manifest-hash (de
-  verificatie ving een slechte backup op). Draai de backup opnieuw.
-- `ERR_RESTORE_TEST`, een restore-test is mislukt, de backup pakte niet schoon uit/verifieerde
+  verificatie ving een slechte back-up op). Draai de back-up opnieuw.
+- `ERR_RESTORE_TEST`, een restore-test is mislukt, de back-up pakte niet schoon uit/verifieerde
   niet schoon en je live-app bleef onaangeraakt.
 - `ERR_UNSAFE_ARCHIVE`, een archief werd geweigerd omdat het buiten zijn doelmap probeerde te
-  schrijven (absolute of `..`-paden). Dit beschermt je tegen een gemanipuleerde backup, er werd
+  schrijven (absolute of `..`-paden). Dit beschermt je tegen een gemanipuleerde back-up, er werd
   niets geschreven.
-- `ERR_QUOTA`, een cloud-remote had niet genoeg vrije ruimte voor een Full-upload, de backup
+- `ERR_QUOTA`, een cloud-remote had niet genoeg vrije ruimte voor een Volledige upload, de back-up
   werd gestopt voordat er iets werd geüpload.
+- `ERR_CRYPTO_PASS`, versleuteling staat aan maar er is geen wachtwoordzin opgegeven of opgeslagen,
+  of de opgegeven wachtwoordzin is onjuist.
+- `ERR_DEST_AUTH`, de bestemming antwoordde niet. Controleer bij een SD-kaart of USB-station of die
+  is geplaatst.
+- `ERR_CANCELLED`, je hebt de operatie geannuleerd.
+- `ERR_WORKER_DIED`, de operatie stopte voordat ze klaar kon zijn, vaak omdat het apparaat weinig
+  geheugen had. Voer haar opnieuw uit.
 
 **Mijn remote-bestemming mislukt.** Gebruik de bestemmings-**test** in het Bestemmingen-tabblad
 om inloggegevens en connectiviteit te valideren. Onthoud dat alleen cloudbestemmingen het
-netwerk nodig hebben, lokale backup/restore is volledig offline.
+netwerk nodig hebben, lokale back-up/restore is volledig offline.
 
-**Belt iets hiervan naar huis of downloadt het tijdens runtime?** Nee. Alle binaries zijn tijdens
-de build-tijd in de module gebundeld, niets wordt tijdens runtime naar het apparaat gehaald.
-Alleen cloudbestemmingen (rclone/restic/ssh) praten met het netwerk, en alleen wanneer je ze
-gebruikt.
+**Belt iets hiervan naar huis of downloadt het tijdens runtime?** Het meldt niemand iets over jou of
+je back-ups. Afgezien van de cloudbestemmingen die je instelt, gebruikt het het netwerk voor twee
+dingen. Het controleert op module-updates en installeert ze, en de automatische installatie kan
+worden uitgeschakeld op het tabblad **Updates**. Alleen in de **lite**-editie downloadt het `rclone`
+en `restic` één keer, nadat je akkoord bent gegaan.
 
-**Herstelt mijn backup op een andere telefoon?** Ja, backups zijn overdraagbaar en niet
+**Herstelt mijn back-up op een andere telefoon?** Ja, back-ups zijn overdraagbaar en niet
 gebonden aan apparaathardware. (SSAID is de enige apparaatspecifieke uitzondering, en het is
 opt-in en wordt bij herstart toegepast, zie [sectie 10](#10-ssaid-apparaat-android_id).)
 
-**Mijn versleutelde backup wil niet openen, ik ben de wachtwoordzin kwijt.** Er is door het
-ontwerp geen herstelachterdeur, de wachtwoordzin is wat de backup beschermt. Bewaar hem veilig.
+**Mijn versleutelde back-up wil niet openen, ik ben de wachtwoordzin kwijt.** Er is door het
+ontwerp geen herstelachterdeur, de wachtwoordzin is wat de back-up beschermt. Bewaar hem veilig.
 
 ## 14. Verwijderen
 

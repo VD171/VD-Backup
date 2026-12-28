@@ -29,19 +29,19 @@
 
 # VDBackup, ein Backup auf einem PC wiederherstellen (Windows / macOS / Linux)
 
-Deine VDBackup-Backups verwenden **Standardformate**, sodass du sie überall öffnen kannst,
-ohne dieses Modul. Ein Backup-Ordner enthält eine `manifest.json`, die APKs
-(`*.apk.zst`) und die Datenarchive (`<item>.tar.zst`, `.tar.gz` oder `.tar.lz4`),
-optional verschlüsselt mit einem nachgestellten `.age`.
+Deine VDBackup-Backups verwenden **Standardformate**, sodass du sie überall öffnen kannst, ohne
+dieses Modul. Ein Backup-Ordner enthält eine `manifest.json`, die APKs (`*.apk.zst`) und die
+Datenarchive (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` oder einfaches `.tar`), optional verschlüsselt
+mit einem nachgestellten `.age`. Spezial-, Ordner- und `/data/adb`-Backups sind Ordner derselben
+Art, mit Archiven, die nach ihrem Inhalt benannt sind.
 
-**Wenn die Daten verschlüsselt sind**, sind auch die Metadaten verschlüsselt, sodass
-nichts davon an jemanden gelangt, der nur die Dateien hat. Der Ordner enthält dann
-zusätzlich `manifest.full.age` (das vollständige Manifest) und zwei kleine
-`stub.*.age`-Dateien. `manifest.json` ist in diesem Fall nur ein winziger, nicht sensibler
-Marker, und die eigentlichen Details stehen in `manifest.full.age`. Alles Portable (die
-Datenarchive und `manifest.full.age`) wird allein mit deiner **Passphrase** entschlüsselt -
-siehe Schritt 1. Die Dateien `stub.dev.age` / `stub.pass.age` sind nur der geräteinterne
-Auflistungs-Cache des Moduls. Auf einem PC kannst du sie ignorieren.
+**Wenn die Daten verschlüsselt sind**, sind auch die Metadaten verschlüsselt, sodass nichts davon an
+jemanden gelangt, der nur die Dateien hat. Der Ordner enthält dann zusätzlich `manifest.full.age`
+(das vollständige Manifest) und zwei kleine `stub.*.age`-Dateien. `manifest.json` ist in diesem Fall
+nur ein winziger, nicht sensibler Marker, und die eigentlichen Details stehen in
+`manifest.full.age`. Alles Portable (die Datenarchive und `manifest.full.age`) wird allein mit
+deiner **Passphrase** entschlüsselt, siehe Schritt 1. Die Dateien `stub.dev.age` / `stub.pass.age`
+sind nur der geräteinterne Auflistungs-Cache des Moduls. Auf einem PC kannst du sie ignorieren.
 
 ## Werkzeuge, die du brauchen könntest
 
@@ -49,6 +49,10 @@ Auflistungs-Cache des Moduls. Auf einem PC kannst du sie ignorieren.
 - **age** (nur für `.age`-Dateien): https://github.com/FiloSottile/age/releases
 - `tar` ist in macOS, Linux und modernem Windows 10/11 eingebaut.
 - `gzip` ist überall eingebaut, für `.tar.gz` brauchst du nichts Zusätzliches.
+- **lz4** (nur für `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (nur für ein Differenzielles Backup, macOS: `brew install gnu-tar`, dann `gtar`
+  verwenden).
+- **restic** (nur für ein Snapshot-Backup): https://github.com/restic/restic/releases
 
 ## 1. Entschlüsseln (nur wenn die Datei auf `.age` endet)
 
@@ -81,11 +85,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd liest lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (Komprimierung aus):
+
+```
+tar -xf data.tar
 ```
 
 APKs sind einfach zstd-komprimierte APK-(ZIP-)Dateien:
@@ -93,6 +103,33 @@ APKs sind einfach zstd-komprimierte APK-(ZIP-)Dateien:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Differenzielle Backups
+
+Ein Differenzielles enthält nur, was sich seit dem Voll-Backup geändert hat, aus dem es erstellt wurde.
+Entpacke zuerst das Voll-Backup, dann das Differenzielle darüber, in denselben Ordner und mit GNU tar. Mit
+der folgenden Option wendet tar auch die Löschungen an:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Backups, die kein Ordner sind
+
+- **Telegram:** jedes Backup ist eine einzelne `.vdb.tar`-Datei. Entpacke sie mit `tar -xf` und du
+  erhältst den oben beschriebenen Ordner.
+- **Snapshot (restic):** liste auf, was das Repository enthält, und stelle dann einen über seine id
+  wieder her:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Spiegel:** einfache Dateien, unverändert kopiert. Nur die APKs sind komprimiert (`*.apk.zst`).
+- **Einstellungs-Export:** `vdbackup-config-<date>.tar.zst.age`, wird mit den Schritten 1 und 2
+  geöffnet. Er enthält deine gespeicherten Zugangsdaten, behandle ihn also wie ein Passwort.
 
 ## Hinweise
 

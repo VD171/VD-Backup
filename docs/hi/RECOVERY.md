@@ -29,10 +29,11 @@
 
 # VDBackup, एक PC पर एक backup recover करें (Windows / macOS / Linux)
 
-आपके VDBackup backups **standard formats** का उपयोग करते हैं, इसलिए आप उन्हें कहीं भी,
-इस मॉड्यूल के बिना खोल सकते हैं। एक backup folder में एक `manifest.json`, APKs
-(`*.apk.zst`) और data archives (`<item>.tar.zst`, `.tar.gz` या `.tar.lz4`) होते हैं,
-वैकल्पिक रूप से एक trailing `.age` के साथ encrypted।
+आपके VDBackup backups **standard formats** का उपयोग करते हैं, इसलिए आप उन्हें कहीं भी, इस
+मॉड्यूल के बिना खोल सकते हैं। एक backup folder में एक `manifest.json`, APKs (`*.apk.zst`) और
+data archives (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` या सादा `.tar`) होते हैं, वैकल्पिक रूप से
+एक trailing `.age` के साथ encrypted। Special, folder और `/data/adb` backups भी इसी तरह के folder
+हैं, जिनके archives का नाम उनकी सामग्री पर रखा जाता है।
 
 **अगर data encrypted है**, तो metadata भी encrypted होता है, इसलिए किसी ऐसे व्यक्ति को जिसके पास केवल
 files हैं, इसमें से कुछ भी leak नहीं होता। तब folder में `manifest.full.age` (पूरा manifest) और दो छोटी
@@ -47,6 +48,9 @@ on-device listing cache हैं। आप उन्हें PC पर अन�
 - **age** (केवल `.age` files के लिए): https://github.com/FiloSottile/age/releases
 - `tar` macOS, Linux और आधुनिक Windows 10/11 में built-in है।
 - `gzip` हर जगह built in है, `.tar.gz` के लिए आपको कुछ अतिरिक्त की जरूरत नहीं।
+- **lz4** (केवल `.tar.lz4` के लिए): https://github.com/lz4/lz4/releases
+- **GNU tar** (केवल Differential backup के लिए, macOS: `brew install gnu-tar`, फिर `gtar` का उपयोग करें)।
+- **restic** (केवल Snapshot backup के लिए): https://github.com/restic/restic/releases
 
 ## 1. डिक्रिप्ट करें (केवल अगर फ़ाइल `.age` में समाप्त होती है)
 
@@ -78,11 +82,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd lz4 पढ़ता है):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (compression बंद):
+
+```
+tar -xf data.tar
 ```
 
 APKs बस zstd-compressed APK (ZIP) files हैं:
@@ -90,6 +100,32 @@ APKs बस zstd-compressed APK (ZIP) files हैं:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. डिफ़रेंशियल बैकअप
+
+एक Differential में केवल वही होता है जो उस Full backup के बाद बदला जिससे वह बनाया गया था। पहले Full
+को निकालें, फिर उसके ऊपर Differential को, उसी folder में और GNU tar के साथ। नीचे दिया गया विकल्प tar
+से deletions भी लागू करवाता है:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. वे बैकअप जो folder नहीं हैं
+
+- **टेलीग्राम:** हर backup एक `.vdb.tar` फ़ाइल है। उसे `tar -xf` से निकालें और आपको ऊपर बताया गया
+  folder मिल जाता है।
+- **Snapshot (restic):** repository में क्या है उसकी सूची देखें, फिर किसी एक को उसकी id से restore करें:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Mirror:** सादी फ़ाइलें, जैसी हैं वैसी ही कॉपी की गई। केवल APKs संपीड़ित होते हैं (`*.apk.zst`)।
+- **सेटिंग्स निर्यात:** `vdbackup-config-<date>.tar.zst.age`, जिसे चरण 1 और 2 से खोला जाता है। इसमें
+  आपके सहेजे गए credentials होते हैं, इसलिए इसे password की तरह रखें।
 
 ## टिप्पणियाँ
 

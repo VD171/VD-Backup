@@ -27,18 +27,19 @@
 
 ---
 
-# VDBackup, récupérer un backup sur un PC (Windows / macOS / Linux)
+# VDBackup, récupérer une sauvegarde sur un PC (Windows / macOS / Linux)
 
-Vos backups VDBackup utilisent des **formats standard**, donc vous pouvez les ouvrir n'importe où,
-sans ce module. Un dossier de backup contient un `manifest.json`, les APK
-(`*.apk.zst`) et les archives de données (`<item>.tar.zst`, `.tar.gz` ou `.tar.lz4`),
-éventuellement chiffrées avec un `.age` en suffixe.
+Vos sauvegardes VDBackup utilisent des **formats standard**, donc vous pouvez les ouvrir n'importe où,
+sans ce module. Un dossier de sauvegarde contient un `manifest.json`, les APK (`*.apk.zst`) et les
+archives de données (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` ou `.tar` simple), éventuellement
+chiffrées avec un `.age` en suffixe. Les sauvegardes spéciales, de dossiers et de `/data/adb` sont des
+dossiers du même genre, avec des archives nommées d'après leur contenu.
 
-**Si les données sont chiffrées**, les métadonnées le sont aussi, donc rien n'en fuit vers
-quiconque n'a que les fichiers. Le dossier contient alors aussi `manifest.full.age` (le manifeste
-complet) et deux petits fichiers `stub.*.age`. Dans ce cas, `manifest.json` n'est qu'un marqueur
-minuscule et non sensible, et les vrais détails sont dans `manifest.full.age`. Tout ce qui est portable
-(les archives de données et `manifest.full.age`) se déchiffre avec seulement votre **phrase de passe** -
+**Si les données sont chiffrées**, les métadonnées le sont aussi, donc rien n'en fuit vers quiconque
+n'a que les fichiers. Le dossier contient alors aussi `manifest.full.age` (le manifeste complet) et
+deux petits fichiers `stub.*.age`. Dans ce cas, `manifest.json` n'est qu'un marqueur minuscule et
+non sensible, et les vrais détails sont dans `manifest.full.age`. Tout ce qui est portable (les
+archives de données et `manifest.full.age`) se déchiffre avec seulement votre **phrase secrète**,
 voir l'étape 1. Les fichiers `stub.dev.age` / `stub.pass.age` ne sont que le cache de listage de la
 vue de la liste du module sur l'appareil. Vous pouvez les ignorer sur un PC.
 
@@ -48,16 +49,20 @@ vue de la liste du module sur l'appareil. Vous pouvez les ignorer sur un PC.
 - **age** (seulement pour les fichiers `.age`) : https://github.com/FiloSottile/age/releases
 - `tar` est intégré à macOS, Linux et Windows 10/11 modernes.
 - `gzip` est intégré partout, pour `.tar.gz` vous n'avez besoin de rien de plus.
+- **lz4** (seulement pour les `.tar.lz4`) : https://github.com/lz4/lz4/releases
+- **GNU tar** (seulement pour une sauvegarde Différentielle, macOS : `brew install gnu-tar`, puis utilisez
+  `gtar`).
+- **restic** (seulement pour une sauvegarde Instantané) : https://github.com/restic/restic/releases
 
 ## 1. Déchiffrer (seulement si le fichier se termine par `.age`)
 
-Phrase de passe (la méthode portable, fonctionne sur n'importe quel PC avec seulement votre phrase de passe) :
+Phrase secrète (la méthode portable, fonctionne sur n'importe quel PC avec seulement votre phrase secrète) :
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
 ```
 
-Faites de même pour chaque fichier `*.age` (APK et archives de données). Si le backup est chiffré,
+Faites de même pour chaque fichier `*.age` (APK et archives de données). Si la sauvegarde est chiffrée,
 déchiffrez `manifest.full.age` de la même façon pour lire le manifeste complet :
 
 ```
@@ -79,11 +84,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd lit le lz4) :
+`.tar.lz4` :
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (compression désactivée) :
+
+```
+tar -xf data.tar
 ```
 
 Les APK ne sont que des fichiers APK (ZIP) compressés en zstd :
@@ -92,15 +103,42 @@ Les APK ne sont que des fichiers APK (ZIP) compressés en zstd :
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
 
+## 3. Sauvegardes Différentielles
+
+Une Différentielle ne contient que ce qui a changé depuis la sauvegarde Complète à partir de laquelle elle a été faite.
+Extrayez d'abord la Complète, puis la Différentielle par-dessus, dans le même dossier et avec GNU tar.
+L'option ci-dessous fait aussi appliquer les suppressions par tar :
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Sauvegardes qui ne sont pas un dossier
+
+- **Telegram :** chaque sauvegarde est un seul fichier `.vdb.tar`. Extrayez-le avec `tar -xf` et vous
+  obtenez le dossier décrit ci-dessus.
+- **Instantané (restic) :** listez ce que contient le dépôt, puis restaurez un élément par son id :
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Miroir :** des fichiers ordinaires, copiés tels quels. Seuls les APK sont compressés
+  (`*.apk.zst`).
+- **Export des réglages :** `vdbackup-config-<date>.tar.zst.age`, s'ouvre avec les étapes 1 et 2. Il
+  contient vos identifiants enregistrés, traitez-le donc comme un mot de passe.
+
 ## Notes
 
 - Les fichiers extraits conservent leurs chemins relatifs, le contexte SELinux, uid/gid et modes
   sont à l'intérieur du tar (et ne sont réappliqués correctement que lorsque vous restaurez sur Android).
 - `manifest.json` décrit exactement ce qu'est chaque fichier, la version de l'application et
-  l'owner/contexte d'origine. C'est la source de vérité. Pour un backup chiffré, le manifeste complet
+  l'owner/contexte d'origine. C'est la source de vérité. Pour une sauvegarde chiffrée, le manifeste complet
   est `manifest.full.age` (déchiffrez-le comme à l'étape 1), et le `manifest.json` en clair n'est qu'un
   petit marqueur et ne porte aucune donnée sensible.
-- Rien ici n'est lié à un appareil spécifique : la même phrase de passe fonctionne sur n'importe quelle
+- Rien ici n'est lié à un appareil spécifique : la même phrase secrète fonctionne sur n'importe quelle
   machine.
 
 <!-- doc-footer -->

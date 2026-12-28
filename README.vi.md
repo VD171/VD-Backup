@@ -54,11 +54,11 @@
 
 > **Languages:** [English](README.md) · [العربية](README.ar.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · Tiếng Việt · [中文](README.zh.md)
 
-| Home | Apps | Schedule |
+| Trang chủ | Ứng dụng | Lên lịch |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/vi/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/vi/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/vi/schedule-dark.png" alt="Schedule" width="100%"> |
+| <img src="docs/screenshots/vi/home-dark.png" alt="Trang chủ" width="100%"> | <img src="docs/screenshots/vi/apps-dark.png" alt="Ứng dụng" width="100%"> | <img src="docs/screenshots/vi/schedule-dark.png" alt="Lên lịch" width="100%"> |
 | **Đích** | **Cài đặt** | **Nhật ký hoạt động** |
-| <img src="docs/screenshots/vi/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/vi/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/vi/activitylog-dark.png" alt="Activity log" width="100%"> |
+| <img src="docs/screenshots/vi/destinations-dark.png" alt="Đích" width="100%"> | <img src="docs/screenshots/vi/settings-dark.png" alt="Cài đặt" width="100%"> | <img src="docs/screenshots/vi/activitylog-dark.png" alt="Nhật ký hoạt động" width="100%"> |
 
 ---
 
@@ -79,24 +79,25 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   (`/data/user_de`), dữ liệu bên ngoài (`Android/data`), OBB, phương tiện.
 - **Dữ liệu hệ thống/đặc biệt:** quyền, AppOps và (tùy chọn bật) SSAID, trong phạm vi root cho phép.
 - **Chế độ sao lưu:** **Đầy đủ** (`tar.zst` khả chuyển), **Ảnh chụp** (tăng dần +
-  có phiên bản, qua `restic`), **Phản chiếu** (đồng bộ 1:1, qua `rclone`/`rsync`) và **Khác biệt** (chỉ
-  những gì đã thay đổi kể từ bản Đầy đủ gần nhất, dưới dạng một `tar` thuần).
+  có phiên bản, qua `restic`), **Phản chiếu** (đồng bộ 1:1, qua `rclone`/`rsync`) và **Vi sai** (chỉ
+  những gì đã thay đổi kể từ bản Đầy đủ gần nhất, dưới dạng một `tar` tăng dần chuẩn, được nén như bản Đầy đủ).
 - **Bảo toàn trung thực:** ngữ cảnh SELinux, uid/gid, chế độ, xattr và capabilities.
 - **Nén:** none / lz4 / zstd / gzip (gzip = "chế độ tương thích", mở được ở mọi nơi).
 - **Mã hóa:** tùy chọn và khả chuyển (`age` + cụm mật khẩu), không bao giờ
   gắn với phần cứng của thiết bị, nên một bản sao lưu có thể khôi phục trên thiết bị khác hoặc mở trên PC.
   Một bản sao lưu đã mã hóa cũng niêm phong siêu dữ liệu của nó (quyền, nhãn ứng dụng, danh sách tập tin), nên chỉ riêng các tập tin chẳng để lộ gì, trong khi WebUI vẫn liệt kê nó tức thì.
-- **Đích đến:** cục bộ, SFTP, SCP, SMB, WebDAV, FTP, S3 và hơn 70 loại khác (`rclone`), cùng với
-  kho `rsync` và `restic`. Tùy chọn Google Drive qua một ứng dụng đồng hành nhỏ bật theo lựa chọn.
+- **Đích đến:** bộ nhớ cục bộ, thẻ SD hoặc ổ USB, SFTP, SMB, WebDAV, FTP, S3 và hơn 70 loại khác (`rclone`),
+  cùng với kho `restic`. Tùy chọn Google Drive qua một ứng dụng đồng hành nhỏ bật theo lựa chọn.
 - **Telegram:** sao lưu vào một kênh Telegram riêng tư như kho lưu trữ đám mây không giới hạn qua MTProto, khôi phục và xóa cũng từ WebUI.
-- **Tính toàn vẹn:** mọi archive đều được kiểm tra đối chiếu với manifest, dry-run và kiểm thử khôi
-  phục cho phép bạn kiểm tra một bản sao lưu mà không đụng chạm đến bất cứ thứ gì.
+- **Tính toàn vẹn:** các archive dữ liệu được kiểm tra đối chiếu với manifest sau mỗi lần sao lưu, một lượt
+  kiểm tra hỏng hóc đọc lại những bản sao lưu bạn đã có, còn dry-run và kiểm thử khôi phục cho phép bạn
+  kiểm tra mà không đụng chạm đến bất cứ thứ gì.
 - **Khôi phục chọn lọc và hàng loạt:** khôi phục bất kỳ tập con nào các mục của một bản sao lưu,
   hoặc chọn nhiều bản sao lưu và khôi phục tất cả cùng một lúc, xóa các bản sao lưu và giữ một
   nhật ký hoạt động/kiểm toán cho mọi hành động phá hủy.
 - **Sao lưu đặc biệt:** tin nhắn (SMS/MMS/RCS), danh bạ và nhật ký cuộc gọi, Wi-Fi và Bluetooth,
   lịch, hình nền, DNS riêng tư và (tùy chọn bật) toàn bộ cài đặt hệ thống, với một bản xuất JSON
-  khả chuyển tùy chọn của tin nhắn, nhật ký cuộc gọi và lịch mà bạn có thể mở trên PC.
+  khả chuyển tùy chọn của tin nhắn, nhật ký cuộc gọi, danh bạ và lịch mà bạn có thể mở trên PC.
 - **Tệp hệ thống (`/data/adb`):** sao lưu chính môi trường root (các mô-đun, dữ liệu và cấu hình
   của chúng) toàn bộ hoặc một cây con mà bạn chọn từ một cây tệp, với mỗi tệp được khôi phục về
   chủ sở hữu và ngữ cảnh SELinux ban đầu của nó để root vẫn hoạt động. Nâng cao, chỉ những gì bạn
@@ -105,7 +106,7 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, hoặc bất kỳ ứng dụng nào
   sở hữu một khóa), đánh dấu chúng trước và sau một bản sao lưu và cảnh báo rằng chính khóa đó
   không thể sao lưu được, nên bạn có thể phải đăng nhập lại. Một **kho KeyStore** nâng cao có thể
-  chụp ảnh và khôi phục keystore của thiết bị trên **cùng một backend KeyMint phần mềm**
+  chụp nhanh và khôi phục keystore của thiết bị trên **cùng một backend KeyMint phần mềm**
   (TEESimulator, OhMyKeymint, TrickyStore), kèm các bản bảo vệ đã-biết-tốt tự động khi khởi động.
 - **Lập lịch + tự động hóa:** các tác vụ **sao lưu hoặc khôi phục** định kỳ nhắm tới một ứng
   dụng, một tập hợp, hoặc tất cả ứng dụng, cho một hoặc nhiều người dùng Android (bao gồm cả một hồ sơ công việc), với việc tỉa bớt theo kiểu keep-N, cùng với tự động
@@ -113,7 +114,7 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
 - **Nguồn cài đặt:** các ứng dụng đã khôi phục báo cáo Play Store là nguồn cài đặt của chúng
   theo mặc định (có thể bật/tắt), một tùy chọn opt-in nâng cao còn giả mạo cả gói khởi tạo và nguồn.
 - **Gắn ứng dụng hệ thống:** gắn một ứng dụng đã cài, hoặc khôi phục một ứng dụng đã sao lưu, làm ứng dụng
-  hệ thống mà không chạm vào phân vùng `/system` thật (mô-đun con overlay không-hệ-thống, nhận biết NoMount),
+  hệ thống mà không chạm vào phân vùng `/system` thật (mô-đun con overlay systemless, nhận biết NoMount),
   kèm gợi ý và kiểm tra để ẩn nó bằng HMA-OSS và SUSFS.
 - **Nền:** sao lưu/khôi phục chạy tách rời và vẫn tiếp tục khi đóng WebUI, kèm thông báo khi bắt đầu
   và khi hoàn thành.
@@ -126,22 +127,22 @@ VDBackup được xây dựng để chào đón các trợ lý và tác nhân AI
 (mọi verb của `helper.sh` trả về một đối tượng JSON duy nhất), mã nguồn, tài liệu và cấu trúc tệp
 được bố trí để máy đọc, và các đóng góp có hỗ trợ của AI được xem xét và chấp nhận như mọi đóng góp
 khác. Một tác nhân có thể quản trị **mọi** hành động của mô-đun theo kiểu không giao diện qua cùng
-API mà WebUI dùng, xem toàn bộ bề mặt điều khiển tại **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)**, và
+API mà WebUI dùng. Xem toàn bộ bề mặt điều khiển tại **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** và
 [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome) để đóng góp.
 
 ## Cài đặt
 
-1. Tải `VD-Backup-vX.Y.zip` mới nhất từ [Bản phát hành](https://github.com/VD171/VD-Backup/releases).
+1. Tải `VD-Backup-<version>-<edition>.zip` mới nhất từ [Bản phát hành](https://github.com/VD171/VD-Backup/releases) (Android 8.0 trở lên, các phiên bản được giải thích bên dưới).
 2. Flash nó trong trình quản lý KernelSU / APatch / Magisk, dùng được ngay, không cần khởi động lại.
 3. Mở **WebUI** của mô-đun để cấu hình và chạy sao lưu. Vậy là xong.
 
-**Các phiên bản.** Mỗi bản phát hành gồm sáu zip. `universal-full`, mọi kiến trúc và mọi tệp nhị phân được nhúng sẵn (gồm `rclone` cho nhà cung cấp đám mây và `restic` cho ảnh chụp nhanh), hoàn toàn ngoại tuyến, không bao giờ tải xuống bất cứ thứ gì, mọi thiết bị, lớn nhất. `universal-lite`, mọi kiến trúc nhưng bỏ hai tệp nhị phân lớn nhất (`rclone`, `restic`), nhỏ nhất, vẫn sao lưu được cục bộ, SSH/SFTP và `rsync` mà không cần tải xuống, và lần đầu tiên bạn dùng đích đám mây (`rclone`) hoặc chế độ ảnh chụp nhanh (`restic`), nó sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm, sau đó các tính năng ấy cũng hoạt động. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn, nhỏ hơn `universal-full`. Biết kiến trúc của bạn -> chọn `<abi>-full`, muốn nhỏ nhất và không ngại một lần tải xuống cho đám mây hoặc ảnh chụp nhanh -> `universal-lite`, muốn mọi thứ được nhúng sẵn mà không tải xuống gì (ngoại tuyến / khôi phục) -> một phiên bản full. Xem [Bản phát hành](https://github.com/VD171/VD-Backup/releases).
+**Các phiên bản.** Mỗi bản phát hành gồm sáu zip. `universal-full`: mọi kiến trúc và mọi tệp nhị phân được nhúng sẵn (gồm `rclone` cho nhà cung cấp đám mây và `restic` cho ảnh chụp nhanh), hoàn toàn ngoại tuyến, không bao giờ tải xuống bất cứ thứ gì, mọi thiết bị, lớn nhất. `universal-lite`: mọi kiến trúc nhưng bỏ hai tệp nhị phân lớn nhất (`rclone`, `restic`), nhỏ nhất, vẫn sao lưu cục bộ và tạo Phản chiếu cục bộ được mà không cần tải xuống, và lần đầu tiên bạn dùng đích đám mây (`rclone`) hoặc chế độ ảnh chụp nhanh (`restic`), nó sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm, sau đó các tính năng ấy cũng hoạt động. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn, nhỏ hơn `universal-full`. Biết kiến trúc của bạn -> chọn `<abi>-full`, muốn nhỏ nhất và không ngại một lần tải xuống cho đám mây hoặc ảnh chụp nhanh -> `universal-lite`, muốn mọi thứ được nhúng sẵn mà không tải xuống gì (ngoại tuyến / khôi phục) -> một phiên bản full. Xem [Bản phát hành](https://github.com/VD171/VD-Backup/releases).
 
 Mới làm quen? [Hướng dẫn người dùng](docs/USER-GUIDE.md) sẽ dẫn bạn từ cài đặt đến khôi phục.
 
 ## Bảo mật
 
-VDBackup chạy với quyền root và xử lý dữ liệu ứng dụng của bạn và, tùy chọn, thông tin đăng nhập cùng cụm mật khẩu mã hóa của bạn, một bản sao lưu có thể chứa dữ liệu nhạy cảm, vì vậy hãy bảo vệ nó bằng một cụm mật khẩu và lưu ở nơi bạn tin tưởng. Thông tin đăng nhập được lưu trữ ở dạng mã hóa khi ở trạng thái nghỉ, không bao giờ ở dạng văn bản thuần, và việc mã hóa không bao giờ gắn với phần cứng thiết bị, nên cụm mật khẩu chính là thứ bảo vệ một bản sao lưu đã mã hóa. Hãy báo cáo lỗ hổng theo [SECURITY.md](SECURITY.md).
+VDBackup chạy với quyền root và xử lý dữ liệu ứng dụng của bạn và, tùy chọn, thông tin đăng nhập cùng cụm mật khẩu mã hóa của bạn, một bản sao lưu có thể chứa dữ liệu nhạy cảm, vì vậy hãy bảo vệ nó bằng một cụm mật khẩu và lưu ở nơi bạn tin tưởng. Thông tin đăng nhập được giữ trong các tệp chỉ root đọc được, trên bộ nhớ mã hóa bằng thông tin xác thực của Android, bị khóa cho đến lần mở khóa đầu tiên sau khi khởi động lại. Việc mã hóa bản sao lưu không bao giờ gắn với phần cứng thiết bị, nên cụm mật khẩu chính là thứ bảo vệ một bản sao lưu đã mã hóa. Hãy báo cáo lỗ hổng theo [SECURITY.md](SECURITY.md).
 
 ## Xây dựng (Build)
 
@@ -152,20 +153,20 @@ Mô-đun gồm shell + WebUI cộng với các tệp nhị phân tĩnh theo từ
 ## Tính khả chuyển
 
 Các bản sao lưu của bạn **không bị khóa vào mô-đun này**. Mọi thứ đều dùng các định dạng tiêu chuẩn
-(`tar`, `gzip`, `zstd`, `age`, `restic`) mở được trên Windows, macOS và Linux bằng các công
+(`tar`, `gzip`, `zstd`, `lz4`, `age`, `restic`) mở được trên Windows, macOS và Linux bằng các công
 cụ thông dụng hoặc trình quản lý tệp. Mỗi bản sao lưu được mã hóa đều kèm một ghi chú **RECOVERY**
 chứa các lệnh chính xác để giải mã và giải nén trên PC.
 
 ## Cập nhật tăng dần (VDLU)
 
-VD Backup đi kèm engine **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** (được nhúng trong `vdlu/`): mô-đun tự cập nhật bằng cách chỉ tải về những
+VDBackup đi kèm engine **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** (được nhúng trong `vdlu/`): mô-đun tự cập nhật bằng cách chỉ tải về những
 tệp đã thay đổi (các blob định địa chỉ theo nội dung + một `manifest.json` đã ký), thay vì tải lại toàn bộ
-`.zip`. Hồ sơ **được gia cố**: chữ ký ed25519 là bắt buộc và việc hạ cấp bị chặn, `.zip` đầy đủ vẫn hợp lệ
+`.zip`. Hồ sơ **Hardened**: chữ ký ed25519 là bắt buộc và việc hạ cấp bị chặn, `.zip` đầy đủ vẫn hợp lệ
 như một phương án dự phòng.
 
-- **Chỉ LIVE** (không khởi động lại): các bản cập nhật được áp dụng ở lần khởi động kế tiếp qua `service.sh`, chạy nền, không làm gì khi không có feed nào truy cập được.
+- **Live** (không cần khởi động lại với hầu hết mọi thứ): các bản cập nhật được áp dụng khi WebUI mở ra hoặc chạy nền lúc khởi động qua `service.sh`, không làm gì khi không có feed nào truy cập được. Một số ít tệp mà Android chỉ đọc lúc khởi động sẽ chờ lần khởi động lại kế tiếp, và WebUI sẽ báo điều đó.
 - **Trạng thái** trong `/data/adb/vdbackup/vdlu/`, bên ngoài mô-đun, nên nó sống sót qua một lần flash lại.
-- **WebUI:** một bảng **Cập nhật** với toast tiến trình và nút hủy, tự động cập nhật là tùy chọn (opt-in).
+- **WebUI:** một bảng **Cập nhật** với toast tiến trình và nút hủy. Tự động cập nhật được bật theo mặc định, lúc khởi động và khi WebUI mở ra, và có thể tắt ngay tại đó.
 
 ## Tài liệu
 
@@ -182,7 +183,7 @@ như một phương án dự phòng.
 
 ## Xem thêm
 
-- **[COPG-VD](https://github.com/VD171/COPG-VD)**: giả mạo dấu vân tay thiết bị toàn cục và Play Integrity, trên toàn thiết bị với phạm vi theo từng ứng dụng và một WebUI.
+- **[COPG-VD](https://github.com/VD171/COPG-VD)**: giả mạo dấu vân tay thiết bị toàn cục, trên toàn thiết bị với phạm vi theo từng ứng dụng và một WebUI.
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: một daemon SSH chạy bằng quyền root độc lập (Dropbear).
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: các dịch vụ Google của bạn (RCS, Wallet, chứng thực Play Integrity), đọc trên thiết bị qua root.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: một trình cài đặt sideload bằng quyền root mượt mà cho APK đơn, hàng loạt và tách, kèm nút bật/tắt trình xác minh Play Protect và giả mạo nguồn cài đặt.
@@ -192,7 +193,7 @@ như một phương án dự phòng.
 - **[@VictorGabriel7Dev/build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: một tập dữ liệu dấu vân tay `build.prop` của Pixel (fork của [@T3SL4](https://github.com/0x11DFE)).
 - **[@VictorGabriel7Dev/mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: dùng Telegram như một kho lưu trữ đối tượng từ một Go CLI nhỏ gọn.
 
-## Contacts
+## Liên hệ
 
 - https://vd171.ru
 - https://vd.priv8.ru
@@ -212,9 +213,9 @@ dạng một dịch vụ, bạn phải cung cấp mã nguồn của nó.
 
 ## Thương hiệu
 
-VD Backup là một dự án độc lập, không chính thức. Nó không liên kết với, không được chứng thực hay tài trợ bởi Google LLC hoặc bất kỳ nhà cung cấp nào khác. "Google Drive", "Android" cùng các tên gọi và logo liên quan là thương hiệu của các chủ sở hữu tương ứng. VD Backup chạy trên thiết bị của bạn và chỉ tải lên các đích đến mà bạn cấu hình.
+VDBackup là một dự án độc lập, không chính thức. Nó không liên kết với, không được chứng thực hay tài trợ bởi Google LLC hoặc bất kỳ nhà cung cấp nào khác. "Google Drive", "Android" cùng các tên gọi và logo liên quan là thương hiệu của các chủ sở hữu tương ứng. VDBackup chạy trên thiết bị của bạn và chỉ tải lên các đích đến mà bạn cấu hình.
 
-## Tags
+## Thẻ
 
 `android` `backup` `restore` `app-data` `migration` `neo-backup` `databackup` `kernelsu` `apatch` `magisk` `webui` `root` `tar` `zstd` `restic` `rclone` `age` `encryption` `ssaid` `appops` `on-device` `agpl` `ai-friendly` `telegram` `rcs` `vdbackup`
 

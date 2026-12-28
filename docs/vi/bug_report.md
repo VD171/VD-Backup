@@ -44,7 +44,7 @@ Một mô tả rõ ràng về lỗi.
 - Phiên bản Android:
 - Root (KernelSU / APatch / Magisk) + phiên bản:
 - Phiên bản VDBackup:
-- Chế độ backup (Full / Snapshot / Mirror) và đích đến:
+- Chế độ backup (Full / Snapshot / Mirror / Differential) và đích đến:
 
 **Log**
 Nếu có thể, đính kèm các dòng liên quan từ `/data/adb/vdbackup/logs/`.

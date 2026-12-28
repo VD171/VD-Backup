@@ -31,14 +31,15 @@
 
 VDBackup yedekleriniz **standart biçimler** kullanır, dolayısıyla onları bu modül olmadan
 her yerde açabilirsiniz. Bir yedek klasörü bir `manifest.json`, APK'ları (`*.apk.zst`) ve
-veri arşivlerini (`<item>.tar.zst`, `.tar.gz` veya `.tar.lz4`) içerir, isteğe bağlı olarak
-sonunda bir `.age` ile şifrelenmiş.
+veri arşivlerini (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` veya düz `.tar`) içerir, isteğe bağlı olarak
+sonunda bir `.age` ile şifrelenmiş. Özel, klasör ve `/data/adb` yedekleri de aynı türden klasörlerdir,
+arşivleri içlerindekilere göre adlandırılır.
 
 **Veri şifrelenmişse** üst veri de şifrelenir, dolayısıyla yalnızca dosyalara sahip olan birine
 hiçbiri sızmaz. Klasör o zaman ayrıca `manifest.full.age` (tam manifesto) ve iki küçük
 `stub.*.age` dosyası tutar. Bu durumda `manifest.json` yalnızca küçük, hassas olmayan bir
 işaretçidir ve gerçek ayrıntılar `manifest.full.age` içindedir. Taşınabilir olan her şey (veri
-arşivleri ve `manifest.full.age`) yalnızca **parolanızla** şifresi çözülür, bkz. adım 1.
+arşivleri ve `manifest.full.age`) yalnızca **parola ifadenizle** şifresi çözülür, bkz. adım 1.
 `stub.dev.age` / `stub.pass.age` dosyaları yalnızca modülün cihaz üzerindeki listeleme
 önbelleğidir. Bir PC'de bunları yok sayabilirsiniz.
 
@@ -48,10 +49,13 @@ arşivleri ve `manifest.full.age`) yalnızca **parolanızla** şifresi çözül�
 - **age** (yalnızca `.age` dosyaları için): https://github.com/FiloSottile/age/releases
 - `tar`, macOS, Linux ve modern Windows 10/11'de yerleşiktir.
 - `gzip` her yerde yerleşiktir, `.tar.gz` için fazladan hiçbir şeye ihtiyacınız yoktur.
+- **lz4** (yalnızca `.tar.lz4` için): https://github.com/lz4/lz4/releases
+- **GNU tar** (yalnızca Diferansiyel bir yedek için, macOS: `brew install gnu-tar`, ardından `gtar` kullanın).
+- **restic** (yalnızca Anlık görüntü yedeği için): https://github.com/restic/restic/releases
 
 ## 1. Şifre çözme (yalnızca dosya `.age` ile bitiyorsa)
 
-Parola (taşınabilir yol, yalnızca parolanızla herhangi bir PC'de çalışır):
+Parola ifadesi (taşınabilir yol, yalnızca parola ifadenizle herhangi bir PC'de çalışır):
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
@@ -79,18 +83,50 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd lz4 okur):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (sıkıştırma kapalı):
+
+```
+tar -xf data.tar
 ```
 
 APK'lar yalnızca zstd-sıkıştırılmış APK (ZIP) dosyalarıdır:
 
 ```
-zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
+zstd -d base.apk.zst            # -> base.apk  (normal, kurulabilir bir APK)
 ```
+
+## 3. Diferansiyel yedekler
+
+Bir Diferansiyel yedek, yalnızca oluşturulduğu Tam yedekten bu yana değişenleri tutar. Önce Tam yedeği,
+ardından üzerine Diferansiyeli, aynı klasöre ve GNU tar ile çıkarın. Aşağıdaki seçenek, tar'ın silmeleri
+de uygulamasını sağlar:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Klasör olmayan yedekler
+
+- **Telegram:** her yedek tek bir `.vdb.tar` dosyasıdır. `tar -xf` ile çıkarın, yukarıda anlatılan
+  klasörü elde edersiniz.
+- **Anlık görüntü (restic):** deponun içindekileri listeleyin, ardından birini id'siyle geri yükleyin:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Ayna:** olduğu gibi kopyalanmış düz dosyalar. Yalnızca APK'lar sıkıştırılır (`*.apk.zst`).
+- **Ayar dışa aktarımı:** `vdbackup-config-<date>.tar.zst.age`, 1. ve 2. adımlarla açılır. Kayıtlı kimlik
+  bilgilerinizi içerir, bu yüzden ona bir parola gibi davranın.
 
 ## Notlar
 
@@ -100,7 +136,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   sahibi/bağlamı açıklar. Doğruluk kaynağıdır. Şifrelenmiş bir yedek için tam manifesto
   `manifest.full.age` dosyasıdır (adım 1'deki gibi şifresini çözün) ve düz metin `manifest.json`
   yalnızca küçük bir işaretçidir ve hassas veri taşımaz.
-- Buradaki hiçbir şey belirli bir cihaza bağlı değildir: aynı parola herhangi
+- Buradaki hiçbir şey belirli bir cihaza bağlı değildir: aynı parola ifadesi herhangi
   bir makinede çalışır.
 
 <!-- doc-footer -->

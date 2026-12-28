@@ -63,9 +63,12 @@ Los asistentes y agentes de IA son colaboradores de primera clase aquí, no una 
 ## Configuración de desarrollo
 
 - Necesitas un dispositivo/emulador rooteado (KernelSU, APatch o Magisk) para probar.
-- Construye el zip flasheable: `cd module && zip -r9 ../VD-Backup-dev.zip .` y luego flashéalo.
+- Construye el zip flasheable: ejecuta `.github/scripts/build_bin.sh` (herramientas nativas) y
+  `dex/build.sh` (helper de framework) una vez, luego `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  y flashéalo.
 - La WebUI es `module/webroot/` (ábrela desde el gestor de root). El backend es
-  `module/helper.sh` (dispatcher) y `module/worker.sh` (motor desacoplado).
+  `module/scripts/helper.sh` (dispatcher) y `module/scripts/worker.sh` (motor desacoplado),
+  con el código compartido en `module/scripts/common.sh`.
 - Los binarios nativos viven en `module/bin/<abi>/` y los produce la CI
   (`.github/scripts/build_bin.sh`), normalmente no los reconstruyes a mano.
 
@@ -75,7 +78,7 @@ Los asistentes y agentes de IA son colaboradores de primera clase aquí, no una 
   encabezado banner del proyecto (cópialo de cualquier archivo existente). Sin excepciones.
 - **Código y comentarios en inglés.** Mantén los comentarios al mínimo y solo donde haga falta.
 - **Sin em-dash ni en-dash**, usa siempre un guion simple `-`.
-- La WebUI es **vanilla JS** (un solo `scripts.js`), sin frameworks. Habla con root solo a través del
+- La WebUI es **vanilla JS** (la lógica de la app es `scripts.js`), sin frameworks. Habla con root solo a través del
   wrapper `helper(verb, args)`, y escapa cada valor interpolado.
 - **Nunca debilites** una función real (p. ej. la preservación de SELinux/uid/gid/modos).
 - Las acciones mutantes (restaurar, borrar) deben pedir confirmación y escribir un log de auditoría.

@@ -63,9 +63,12 @@ AI assistants and agents are first-class contributors here, not an afterthought.
 ## Dev setup
 
 - You need a rooted device/emulator (KernelSU, APatch or Magisk) to test.
-- Build the flashable zip: `cd module && zip -r9 ../VD-Backup-dev.zip .` then flash it.
+- Build the flashable zip: run `.github/scripts/build_bin.sh` (native tools) and
+  `dex/build.sh` (framework helper) once, then `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  and flash it.
 - The WebUI is `module/webroot/` (open it from the root manager). The backend is
-  `module/helper.sh` (dispatcher) and `module/worker.sh` (detached engine).
+  `module/scripts/helper.sh` (dispatcher) and `module/scripts/worker.sh` (detached engine),
+  with shared code in `module/scripts/common.sh`.
 - Native binaries live in `module/bin/<abi>/` and are produced by CI
   (`.github/scripts/build_bin.sh`), you normally do not rebuild them by hand.
 
@@ -75,7 +78,7 @@ AI assistants and agents are first-class contributors here, not an afterthought.
   project banner header (copy it from any existing file). No exceptions.
 - **Code and comments in English.** Keep comments minimal and only where needed.
 - **No em-dash or en-dash**, always use a plain hyphen `-`.
-- WebUI is **vanilla JS** (one `scripts.js`), no frameworks. Talk to root only through
+- WebUI is **vanilla JS** (the app logic is `scripts.js`), no frameworks. Talk to root only through
   the `helper(verb, args)` wrapper, and escape every interpolated value.
 - **Never weaken** a real feature (e.g. preservation of SELinux/uid/gid/modes).
 - Mutating actions (restore, delete) must ask for confirmation and write an audit log.

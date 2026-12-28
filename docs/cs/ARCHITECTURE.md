@@ -38,7 +38,7 @@ výzva k udělení oprávnění ani žádná doprovodná aplikace pro hlavní fu
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ výzva k udělení oprávnění ani žádná doprovodná aplikace pro hlavní fu
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Klíčové body
@@ -69,16 +69,18 @@ výzva k udělení oprávnění ani žádná doprovodná aplikace pro hlavní fu
 - **Už root.** Proces modulu je root, takže engine je prostý shell. ~85 % práce
   je čistý shell (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Odpojené spuštění.** Zálohování/obnova běží přes `setsid nohup` jako nezávislý rootovský
-  proces. Zavření WebUI je nepřeruší, UI se znovu připojí čtením
-  `logs/progress-<opid>.json`.
+  proces. Zavření WebUI je nepřeruší, UI se znovu připojí čtením `logs/progress-<opid>.json`.
+  Každá operace tam končí výsledkem, i ta zrušená nebo násilně ukončená.
 - **Pomocník frameworku (~15 %).** Jemnozrnná oprávnění, AppOps, SSAID, StorageStats,
   ikony a privilegované Wi-Fi vyžadují framework Androidu. Malý běh `dex` přes
   `app_process` (žádná nainstalovaná aplikace) je obsluhuje, se záložním řešením v shellu.
 - **Přenositelnost.** Pouze standardní formáty, zálohy se otevírají na PC bez tohoto modulu.
-- **Stav** žije v `/data/adb/vdbackup/` (konfigurace, úlohy, cíle, šifrované
-  přihlašovací údaje, logy, staging). **Zálohy** se zapisují do uživatelsky viditelného úložiště
-  šifrovaného přihlašovacími údaji na `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, pro každého uživatele),
-  nikoli do `/data/adb` (které je šifrováno zařízením a čitelné před prvním odemčením).
+- **Stav** žije v `/data/adb/vdbackup/` (konfigurace, úlohy, cíle, logy, staging). **Přihlašovací
+  údaje** a klíče žijí v `/data/misc_ce/0/vdbackup/`, šifrované přihlašovacími údaji a zamčené až
+  do prvního odemčení. **Zálohy** se zapisují do uživatelsky viditelného úložiště šifrovaného
+  přihlašovacími údaji na `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, pro každého
+  uživatele), nikoli do `/data/adb` (které je šifrováno zařízením a čitelné před prvním
+  odemčením).
 
 ## Záruka kompatibility
 
@@ -99,11 +101,11 @@ veřejného vydání dále je příslib níže absolutní:
   APK a rozbaluje archivy podle jejich názvu souboru a přípony, nikoli předpokládáním pevného
   tvaru manifestu.
 - **Zapečetěná metadata při šifrování.** Když jsou data šifrovaná, je úplný manifest
-  šifrován heslovou frází v `manifest.full.age`, takže záloha neuniká žádná metadata
+  šifrován heslem v `manifest.full.age`, takže záloha neuniká žádná metadata
   (oprávnění, název aplikace, velikosti, seznam souborů) nikomu, kdo má jen soubory,
   `manifest.json` zůstává jako malý necitlivý ukazatel, takže každá cesta typu "zde je
   uložena záloha" stále funguje. Drobný výpisový stub je uchováván dvakrát, šifrovaný
-  klíčem zařízení (WebUI vypisuje rychle bez heslové fráze) a heslovou frází (záloha
+  klíčem zařízení (WebUI vypisuje rychle bez hesla) a heslem (záloha
   přesunutá na jiné zařízení tam zůstane vypsatelná). Adresář si ponechává svůj název
   `<package>/<timestamp>`, takže balíček je to jediné, co cesta stále prozrazuje a vše
   ostatní je zapečetěno.

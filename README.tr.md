@@ -54,11 +54,11 @@
 
 > **Languages:** [English](README.md) · [العربية](README.ar.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · Türkçe · [Українська](README.uk.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-| Home | Apps | Schedule |
+| Ana sayfa | Uygulamalar | Zamanlama |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/tr/home-dark.png" alt="Home" width="100%"> | <img src="docs/screenshots/tr/apps-dark.png" alt="Apps" width="100%"> | <img src="docs/screenshots/tr/schedule-dark.png" alt="Schedule" width="100%"> |
+| <img src="docs/screenshots/tr/home-dark.png" alt="Ana sayfa" width="100%"> | <img src="docs/screenshots/tr/apps-dark.png" alt="Uygulamalar" width="100%"> | <img src="docs/screenshots/tr/schedule-dark.png" alt="Zamanlama" width="100%"> |
 | **Hedefler** | **Ayarlar** | **Etkinlik günlüğü** |
-| <img src="docs/screenshots/tr/destinations-dark.png" alt="Destinations" width="100%"> | <img src="docs/screenshots/tr/settings-dark.png" alt="Settings" width="100%"> | <img src="docs/screenshots/tr/activitylog-dark.png" alt="Activity log" width="100%"> |
+| <img src="docs/screenshots/tr/destinations-dark.png" alt="Hedefler" width="100%"> | <img src="docs/screenshots/tr/settings-dark.png" alt="Ayarlar" width="100%"> | <img src="docs/screenshots/tr/activitylog-dark.png" alt="Etkinlik günlüğü" width="100%"> |
 
 ---
 
@@ -80,23 +80,24 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
 - **Sistem/özel veri:** izinler, AppOps ve (tercihe bağlı) SSAID, root'un izin verdiği yerlerde.
 - **Yedekleme modları:** **Tam** (taşınabilir `tar.zst`), **Anlık görüntü** (artımlı +
   sürümlü, `restic` ile), **Ayna** (1:1 eşitleme, `rclone`/`rsync` ile) ve **Diferansiyel** (son
-  Tam yedekten bu yana yalnızca değişenler, düz bir `tar` olarak).
+  Tam yedekten bu yana yalnızca değişenler, Tam yedek gibi sıkıştırılmış standart bir artımlı `tar` olarak).
 - **Sadık koruma:** SELinux bağlamları, uid/gid, modlar, xattr ve yetenekler (capabilities).
 - **Sıkıştırma:** yok / lz4 / zstd / gzip (gzip = "uyumluluk modu", her yerde açılır).
-- **Şifreleme:** isteğe bağlı ve taşınabilir (`age` + parola), asla cihaz
+- **Şifreleme:** isteğe bağlı ve taşınabilir (`age` + parola ifadesi), asla cihaz
   donanımına bağlı değildir, böylece bir yedek başka bir cihazda geri yüklenir veya bir PC'de açılır.
   Şifrelenmiş bir yedek, üst verisini de mühürler (izinler, uygulama etiketi, dosya listesi), böylece dosyalar tek başına hiçbir şey ele vermez, WebUI ise onu yine de anında listeler.
-- **Hedefler:** yerel, SFTP, SCP, SMB, WebDAV, FTP, S3 ve 70'ten fazlası (`rclone`),
-  ayrıca `rsync` ve `restic` depoları. Küçük, tercihe bağlı bir yardımcı ile isteğe bağlı Google Drive.
-- **Telegram:** özel bir Telegram kanalına MTProto üzerinden sınırsız bulut depolama olarak yedekle, geri yükleme ve silme de WebUI'den.
-- **Bütünlük:** her arşiv manifest'e karşı doğrulanır, dry-run ve geri yükleme testi, hiçbir şeye
-  dokunmadan bir yedeği denetlemenizi sağlar.
+- **Hedefler:** yerel depolama, SD kart veya USB sürücüsü, SFTP, SMB, WebDAV, FTP, S3 ve 70'ten fazlası
+  (`rclone`), ayrıca `restic` depoları. Küçük, tercihe bağlı bir yardımcı ile isteğe bağlı Google Drive.
+- **Telegram:** özel bir Telegram kanalına MTProto üzerinden sınırsız bulut depolama olarak yedekleyin, geri yükleme ve silme de WebUI'den.
+- **Bütünlük:** veri arşivleri her yedeklemeden sonra manifest'e karşı doğrulanır, bozulma denetimi
+  elinizdeki yedekleri yeniden okur, dry-run ve geri yükleme testi ise hiçbir şeye dokunmadan denetim
+  yapmanızı sağlar.
 - **Seçmeli ve toplu geri yükleme:** bir yedeğin öğelerinden herhangi bir alt kümeyi geri
   yükleyin veya birden çok yedeği seçip hepsini tek seferde geri yükleyin, yedekleri silin ve
   her yıkıcı eylemin bir etkinlik/denetim günlüğünü tutun.
 - **Özel yedekler:** mesajlar (SMS/MMS/RCS), kişiler ve arama günlüğü, Wi-Fi ve Bluetooth,
   takvim, duvar kağıdı, özel DNS ve (tercihe bağlı) tüm sistem ayarları, bir PC'de
-  açabileceğiniz mesajlar, arama günlüğü ve takvimin isteğe bağlı taşınabilir bir JSON
+  açabileceğiniz mesajlar, arama günlüğü, kişiler ve takvimin isteğe bağlı taşınabilir bir JSON
   dışa aktarımıyla.
 - **Sistem dosyaları (`/data/adb`):** root ortamının kendisini yedekleyin (modülleri, verilerini
   ve yapılandırmalarını) hepsini veya bir dosya ağacından seçtiğiniz bir alt ağacı, her dosya
@@ -116,7 +117,7 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
   Play Store'u bildirir (açılıp kapatılabilir), gelişmiş bir katılımlı seçenek ayrıca başlatan
   paketi ve kaynağı sahteler.
 - **Sistem uygulaması bağlama:** kurulu bir uygulamayı veya yedeklenmiş bir uygulamayı, gerçek `/system`
-  bölümüne dokunmadan bir sistem uygulaması olarak bağlayın (sistemsiz overlay alt-modülü, NoMount farkında),
+  bölümüne dokunmadan bir sistem uygulaması olarak bağlayın (systemless overlay alt modülü, NoMount farkında),
   HMA-OSS ve SUSFS ile gizlemek için bir öneri ve denetimle.
 - **Arka plan:** yedekleme/geri yükleme ayrı çalışır ve WebUI kapatıldığında da devam eder,
   başlangıç/bitiş bildirimleriyle.
@@ -129,23 +130,23 @@ VDBackup, yalnızca insanlara değil, yapay zeka asistanlarına ve aracılarına
 şekilde inşa edilmiştir. Motor JSON konuşur (her `helper.sh` fiili tek bir JSON nesnesi döndürür),
 kod, belgeler ve dosya yapısı makine okumasına göre düzenlenmiştir ve yapay zeka destekli katkılar
 diğerleri gibi incelenip kabul edilir. Bir aracı, WebUI'nin kullandığı aynı API üzerinden modülün
-**her** eylemini arayüzsüz yönetebilir, tam kontrol yüzeyi için
+**her** eylemini arayüzsüz yönetebilir. Tam kontrol yüzeyi için
 **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)**'ye, katkıda bulunmak için ise
 [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome)'ye bakın.
 
 ## Kurulum
 
-1. En son `VD-Backup-vX.Y.zip` dosyasını [Sürümler](https://github.com/VD171/VD-Backup/releases) sayfasından indirin.
+1. En son `VD-Backup-<version>-<edition>.zip` dosyasını [Sürümler](https://github.com/VD171/VD-Backup/releases) sayfasından indirin (Android 8.0 veya üstü, sürüm çeşitleri aşağıda açıklanmıştır).
 2. KernelSU / APatch / Magisk yöneticisinde flaşlayın, hemen kullanılabilir, yeniden başlatma gerekmez.
 3. Yedeklemeleri yapılandırmak ve çalıştırmak için modülün **WebUI**'sini açın. Hepsi bu.
 
-**Sürüm çeşitleri.** Her sürüm altı zip halinde gelir. `universal-full`, her mimari ve her ikili gömülü halde (bulut sağlayıcıları için `rclone` ve anlık görüntüler için `restic` dahil), tamamen çevrimdışı, hiçbir şey asla indirilmez, her cihaz, en büyüğü. `universal-lite`, her mimari, ancak en büyük iki ikili (`rclone`, `restic`) çıkarılmış, en küçüğü, yine de yerel, SSH/SFTP ve `rsync` yedeklemelerini indirme olmadan yapar ve bir bulut hedefini (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığında o küçük mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır, böylece o özellikler de çalışır. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), her ikili gömülü halde tek bir mimari, `universal-full`'dan küçük. Mimarini biliyor musun -> `<abi>-full` seç, en küçüğünü istiyor ve bulut ya da anlık görüntüler için tek seferlik bir indirmeye aldırmıyorsan -> `universal-lite`, her şeyi gömülü halde ve hiçbir indirme olmadan istiyorsan (çevrimdışı / kurtarma) -> bir full sürüm. Bkz. [Sürümler](https://github.com/VD171/VD-Backup/releases).
+**Sürüm çeşitleri.** Her sürüm altı zip halinde gelir. `universal-full`: her mimari ve her ikili gömülü halde (bulut sağlayıcıları için `rclone` ve anlık görüntüler için `restic` dahil), tamamen çevrimdışı, hiçbir şey asla indirilmez, her cihaz, en büyüğü. `universal-lite`: her mimari, ancak en büyük iki ikili (`rclone`, `restic`) çıkarılmış, en küçüğü, yine de yerel yedeklemeleri ve yerel bir Aynayı indirme olmadan yapar ve bir bulut hedefini (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığınızda o küçük mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır, böylece o özellikler de çalışır. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): her ikili gömülü halde tek bir mimari, `universal-full`'dan küçük. Mimarinizi biliyorsanız -> `<abi>-full` seçin, en küçüğünü istiyor ve bulut ya da anlık görüntüler için tek seferlik bir indirmeye aldırmıyorsanız -> `universal-lite`, her şeyi gömülü halde ve hiçbir indirme olmadan istiyorsanız (çevrimdışı / kurtarma) -> bir full sürüm. Bkz. [Sürümler](https://github.com/VD171/VD-Backup/releases).
 
 Yeni misiniz? [Kullanıcı kılavuzu](docs/USER-GUIDE.md) sizi kurulumdan geri yüklemeye kadar adım adım götürür.
 
 ## Güvenlik
 
-VDBackup root olarak çalışır ve uygulama verilerinizi ve isteğe bağlı olarak kimlik bilgilerinizi ve şifreleme parolalarınızı işler, bir yedek hassas veriler içerebilir, bu yüzden onu bir parolayla koruyun ve güvendiğiniz bir yerde saklayın. Kimlik bilgileri beklemede şifreli olarak saklanır, asla düz metin olarak değil ve şifreleme hiçbir zaman cihaz donanımına bağlı değildir, dolayısıyla şifreli bir yedeği koruyan şey paroladır. Bir güvenlik açığını [SECURITY.md](SECURITY.md) uyarınca bildirin.
+VDBackup root olarak çalışır ve uygulama verilerinizi ve isteğe bağlı olarak kimlik bilgilerinizi ve şifreleme parola ifadelerinizi işler, bir yedek hassas veriler içerebilir, bu yüzden onu bir parola ifadesiyle koruyun ve güvendiğiniz bir yerde saklayın. Kimlik bilgileri, Android'in kimlik bilgisiyle şifrelenen ve yeniden başlatmadan sonraki ilk kilit açmaya kadar kilitli kalan depolamasında, yalnızca root'un erişebildiği dosyalarda tutulur. Yedek şifrelemesi hiçbir zaman cihaz donanımına bağlı değildir, dolayısıyla şifreli bir yedeği koruyan şey parola ifadesidir. Bir güvenlik açığını [SECURITY.md](SECURITY.md) uyarınca bildirin.
 
 ## Derleme
 
@@ -156,20 +157,20 @@ ABI başına statik ikili dosyalardan (`tar`, `zstd`, `rclone`, `rsync`, ssh, `r
 ## Taşınabilirlik
 
 Yedekleriniz **bu modüle kilitli değildir**. Her şey, Windows, macOS ve Linux'ta yaygın araçlar
-veya dosya yöneticileriyle açılan standart biçimler (`tar`, `gzip`, `zstd`, `age`, `restic`)
+veya dosya yöneticileriyle açılan standart biçimler (`tar`, `gzip`, `zstd`, `lz4`, `age`, `restic`)
 kullanır. Şifrelenmiş her yedek, bir PC'de şifre çözme ve çıkarmaya yönelik tam komutları içeren bir
 **RECOVERY** notuyla birlikte gelir.
 
 ## Artımlı güncellemeler (VDLU)
 
-VD Backup, **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** motorunu içerir (`vdlu/` içine gömülü): modül, tüm `.zip` dosyasını yeniden indirmek
+VDBackup, **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)** motorunu içerir (`vdlu/` içine gömülü): modül, tüm `.zip` dosyasını yeniden indirmek
 yerine yalnızca değişen dosyaları (içerik adresli bloblar + imzalı bir `manifest.json`) alarak kendini
-günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve sürüm düşürmeleri engellenir, tam
+günceller. **Hardened** profili: ed25519 imzası zorunludur ve sürüm düşürmeleri engellenir, tam
 `.zip` bir yedek olarak geçerli kalır.
 
-- **Yalnızca LIVE** (yeniden başlatma yok): güncellemeler bir sonraki açılışta `service.sh` ile arka planda uygulanır, erişilebilir bir feed yoksa hiçbir şey yapılmaz.
+- **Live** (neredeyse her şey için yeniden başlatma yok): güncellemeler WebUI açıldığında veya açılışta `service.sh` ile arka planda uygulanır, erişilebilir bir feed yoksa hiçbir şey yapılmaz. Android'in yalnızca açılışta okuduğu birkaç dosya bir sonraki yeniden başlatmayı bekler ve WebUI bunu bildirir.
 - **Durum** `/data/adb/vdbackup/vdlu/` içinde, modülün dışında, böylece yeniden flashlamayı atlatır.
-- **WebUI:** ilerleme bildirimi (toast) ve iptal içeren bir **Güncellemeler** paneli, otomatik güncelleme isteğe bağlıdır.
+- **WebUI:** ilerleme bildirimi (toast) ve iptal içeren bir **Güncellemeler** paneli. Otomatik güncellemeler açılışta ve WebUI açıldığında varsayılan olarak açıktır ve oradan kapatılabilir.
 
 ## Belgeler
 
@@ -186,9 +187,9 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 
 ## Ayrıca bakınız
 
-- **[COPG-VD](https://github.com/VD171/COPG-VD)**: tüm cihaz çapında, uygulama başına kapsam ve WebUI ile genel cihaz parmak izi ve Play Integrity sahteleme.
+- **[COPG-VD](https://github.com/VD171/COPG-VD)**: tüm cihaz çapında, uygulama başına kapsam ve WebUI ile genel cihaz parmak izi sahteleme.
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: bağımsız, root ile çalışan bir SSH arka plan hizmeti (Dropbear).
-- **[VDGoogle](https://github.com/VD171/VD-Google)**: Google hizmetlerin (RCS, Wallet, Play Integrity doğrulamaları), cihazında root ile okunur.
+- **[VDGoogle](https://github.com/VD171/VD-Google)**: Google hizmetleriniz (RCS, Wallet, Play Integrity doğrulamaları), cihazınızda root ile okunur.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: tekli, toplu ve bölünmüş APK'lar için sorunsuz bir root yandan yükleme kurucusu, Play Protect doğrulayıcı anahtarı ve yükleme kaynağı sahteleme ile.
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: her öğeyi onu okuyabilen her yöntemle okuyup yan yana karşılaştıran bir cihaz yöntemi hata ayıklayıcısı.
 - **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: KernelSU, APatch ve Magisk modüllerine gömülü, flash'sız, artımlı bir kendi kendini güncelleme motoru.
@@ -216,9 +217,9 @@ günceller. **Sağlamlaştırılmış** profil: ed25519 imzası zorunludur ve s�
 
 ## Ticari markalar
 
-VD Backup bağımsız, resmi olmayan bir projedir. Google LLC veya başka herhangi bir satıcıyla bağlantılı değildir, onlar tarafından onaylanmamış veya desteklenmemiştir. "Google Drive", "Android" ve ilgili adlar ile logolar, ilgili sahiplerinin ticari markalarıdır. VD Backup cihazınızda çalışır ve yalnızca yapılandırdığınız hedeflere yükleme yapar.
+VDBackup bağımsız, resmi olmayan bir projedir. Google LLC veya başka herhangi bir satıcıyla bağlantılı değildir, onlar tarafından onaylanmamış veya desteklenmemiştir. "Google Drive", "Android" ve ilgili adlar ile logolar, ilgili sahiplerinin ticari markalarıdır. VDBackup cihazınızda çalışır ve yalnızca yapılandırdığınız hedeflere yükleme yapar.
 
-## Tags
+## Etiketler
 
 `android` `backup` `restore` `app-data` `migration` `neo-backup` `databackup` `kernelsu` `apatch` `magisk` `webui` `root` `tar` `zstd` `restic` `rclone` `age` `encryption` `ssaid` `appops` `on-device` `agpl` `ai-friendly` `telegram` `rcs` `vdbackup`
 

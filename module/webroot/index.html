@@ -26,6 +26,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://vd171.github.io; form-action 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VDBackup</title>
   <link rel="icon" href="assets/logo-icon.svg">
@@ -45,7 +46,7 @@
       <span class="ver" id="ver"></span>
     </div>
     <span class="spacer"></span>
-    <button class="icon-btn" id="theme-btn" aria-label="Theme" data-i18n-title="settings_theme">&#9789;</button>
+    <button class="icon-btn" id="theme-btn" aria-label="Theme" data-i18n-aria="settings_theme" data-i18n-title="settings_theme">&#9789;</button>
   </header>
 
   <main>
@@ -70,7 +71,7 @@
         <input id="search" type="search" data-i18n-ph="search_apps" placeholder="Search apps">
         <button id="refresh" data-i18n="refresh">Refresh</button>
       </div>
-      <div class="toolbar seg-toolbar">
+      <div class="toolbar">
         <select data-cs id="app-filter">
           <option value="user" data-i18n="opt_apps_user">User apps</option>
           <option value="system" data-i18n="opt_apps_system">System apps</option>
@@ -97,7 +98,7 @@
         <button id="app-selnone" class="btn" data-i18n="ui_select_none">None</button>
         <button id="app-backupsel" class="btn go" data-i18n="ui_backup_selected">Back up</button>
       </div>
-      <ul id="applist" class="list"></ul>
+      <ul id="applist" class="list"><li class="muted" data-i18n="apps_loading">Loading apps...</li></ul>
     </section>
 
     <section id="backups" class="panel">
@@ -106,8 +107,8 @@
           <span data-i18n="susfs_notice_title">Hide the backup folder</span>
           <span class="tag" data-i18n="susfs_notice_badge">Recommended</span>
         </div>
-        <div class="notice-msg" data-i18n="susfs_notice_body">You have local backups in /sdcard/VDBackup. Hide this folder with SUSFS so its presence does not reveal root or an unlocked bootloader, just as the companion app would.</div>
-        <div class="notice-msg" data-i18n="susfs_notice_howto">Add the backup folder as a SUSFS hidden path (sus_path) in your root manager or SUSFS module. SUSFS does the hiding; this just reminds you.</div>
+        <div class="notice-msg" data-i18n="susfs_notice_body">You have local backups in /sdcard/VDBackup. Hide this folder with SUSFS so its presence does not reveal root or an unlocked bootloader. The companion app can reveal them the same way.</div>
+        <div class="notice-msg" data-i18n="susfs_notice_howto">Add the backup folder as a SUSFS hidden path (sus_path) in your root manager or SUSFS module. SUSFS does the hiding. This just reminds you.</div>
         <div class="pkg" id="susfs-notice-path"></div>
         <div class="modal-actions">
           <button class="btn small" id="susfs-notice-dismiss" data-i18n="susfs_notice_dismiss">Got it</button>
@@ -125,8 +126,8 @@
         <button id="bk-restoresel" class="btn go" data-i18n="ui_restore_selected">Restore</button>
         <button id="bk-deletesel" class="btn danger" data-i18n="ui_delete_selected">Delete</button>
       </div>
-      <ul id="backuplist" class="list"></ul>
-      <p id="backups-empty" class="muted" data-i18n="backups_empty">No backups yet.</p>
+      <ul id="backuplist" class="list"><li class="muted" data-i18n="ui_loading">Loading...</li></ul>
+      <p id="backups-empty" style="display:none" class="muted" data-i18n="backups_empty">No backups yet.</p>
       <button id="tg-backups-open" class="btn small" type="button" data-i18n="ui_tg_backups_btn">Restore from Telegram</button>
       <button id="rc-backups-open" class="btn small" type="button" data-i18n="ui_rc_backups_btn">Restore from cloud remote</button>
       <details class="grp">
@@ -144,7 +145,7 @@
 
       <details class="grp">
         <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.9z"/></svg></span><span class="sh-t" data-i18n="special_title">Special backups</span></summary>
-      <div class="muted" data-i18n="special_hint">Back up system-wide data: messages, contacts and call log, Wi-Fi and Bluetooth. Restore is same-device and needs a reboot.</div>
+      <div class="muted" data-i18n="special_hint">Back up system-wide data: messages, contacts and call log, Wi-Fi, Bluetooth, calendar, wallpaper and more. Restore is same-device and needs a reboot.</div>
       <div class="card">
         <div class="checks" id="special-cats"></div>
         <div class="notice warn" id="special-syssettings" hidden>
@@ -156,7 +157,11 @@
           <div class="notice-msg" data-i18n="msg_syssettings_warning">This backs up and, on restore, overwrites device-wide system settings such as display, sound and input options. It is optional and off by default, applies to the same device, and every value it changes is recorded in the activity log.</div>
         </div>
         <div class="checks">
-          <label><input type="checkbox" class="switch" id="special-portable" checked><span data-i18n="special_portable">Also export a portable copy (SMS, call log, contacts as JSON)</span></label>
+          <label><input type="checkbox" class="switch" id="special-portable" checked><span data-i18n="special_portable">Also export a portable copy (messages, call log, contacts and calendar as JSON)</span></label>
+        </div>
+        <div class="field">
+          <label id="special-dest-lbl" data-i18n="ui_backup_dest">Destination</label>
+          <select data-cs id="special-dest" aria-labelledby="special-dest-lbl"></select>
         </div>
         <button id="special-backup" class="btn go block" data-i18n="backup">Back up</button>
       </div>
@@ -180,14 +185,14 @@
 
       <details class="grp">
         <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg></span><span class="sh-t" data-i18n="ui_sm_title">Mounted system apps</span></summary>
-      <div class="muted" data-i18n="ui_sm_hint">Apps you mounted as system apps, from an installed app or an APK file. Unmount removes one from the mount container; when the last one goes, the container removes itself. Remember to hide them with HMA-OSS and SUSFS.</div>
+      <div class="muted" data-i18n="ui_sm_hint">Apps you mounted as system apps, from an installed app or a restored backup. Unmount removes one from the mount container. When the last one goes, the container removes itself. Remember to hide them with HMA-OSS and SUSFS.</div>
       <div id="sysmount-cap" class="muted"></div>
       <ul id="sysmount-ul" class="list"></ul>
       <p id="sysmount-empty" class="muted" data-i18n="ui_sm_empty" hidden>No apps mounted as system.</p>
       </details>
 
       <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><span class="sh-t" data-i18n="ui_adb_title">System files (/data/adb)</span></h2>
-      <div class="muted" data-i18n="ui_adb_hint">Back up the root environment under /data/adb, modules, their data and configs, all of it or a chosen subtree you pick from the file tree. Restore writes the selected files back with their original SELinux context, so root keeps working. Advanced; nothing is kept here but what you choose.</div>
+      <div class="muted" data-i18n="ui_adb_hint">Back up the root environment under /data/adb, modules, their data and configs, all of it or a chosen subtree you pick from the file tree. Restore writes the selected files back with their original SELinux context, so root keeps working. Advanced. Nothing is kept here but what you choose.</div>
       <div class="card">
         <button id="adb-backup-open" class="btn go block" data-i18n="ui_adb_do">Back up /data/adb</button>
       </div>
@@ -195,7 +200,7 @@
       <p id="adbbk-empty" class="muted" data-i18n="ui_adb_empty" hidden>No /data/adb backups yet.</p>
 
       <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="1.6"/><path d="M8.2 10.5V7.5a3.8 3.8 0 0 1 7.6 0v3"/></svg></span><span class="sh-t" data-i18n="ui_ks_title">KeyStore vault (advanced)</span></h2>
-      <div class="muted" data-i18n="ui_ks_hint">App logins protected by an Android KeyStore key are not carried by an ordinary backup. On a software KeyMint backend this vault snapshots the device keystore and the active backend's crypto together, and restores them onto the SAME backend to bring those logins back after a wipe. Advanced; the restore applies on the next reboot.</div>
+      <div class="muted" data-i18n="ui_ks_hint">App logins protected by an Android KeyStore key are not carried by an ordinary backup. On a software KeyMint backend this vault snapshots the device keystore and the active backend's crypto together, and restores them onto the SAME backend to bring those logins back after a wipe. Advanced. The restore applies on the next reboot.</div>
       <div class="card">
         <div class="ks-backend"><span class="muted" data-i18n="ui_ks_backend">Active backend</span><code id="ks-backend">-</code></div>
         <button id="ks-backup-open" class="btn go block" data-i18n="ui_ks_do">Back up the KeyStore vault</button>
@@ -222,7 +227,7 @@
           <option value="gdrive" data-i18n="ui_dest_gdrive">Google Drive (companion)</option>
           <option value="telegram" data-i18n="ui_dest_telegram">Telegram (unlimited, via your account)</option>
         </select>
-        <select data-cs id="d-remote"></select>
+        <div id="d-remote-box"><select data-cs id="d-remote"></select></div>
         <div id="d-rclone-hint" class="notice" hidden>
           <div class="notice-msg" data-i18n="ui_dest_rclone_hint">rclone needs a remote. Pick one below, or add a new one:</div>
           <button id="d-add-remote" class="btn small" type="button" data-i18n="ui_dest_add_remote_btn">Add a remote</button>
@@ -236,11 +241,11 @@
         <input id="d-repo" type="text" data-i18n-ph="ph_dest_repo" placeholder="restic repo">
         <input id="d-pass" type="password" data-i18n-ph="ph_dest_pass" placeholder="restic password">
         <div id="d-restic-hint" class="notice" hidden>
-          <div class="notice-msg" data-i18n="ui_dest_restic_hint">Repository: a local path, or a REST server as http://host:8000/repo (add user:password@ before the host if the server needs a login; the rest: prefix is optional). The password field is the restic repository password.</div>
+          <div class="notice-msg" data-i18n="ui_dest_restic_hint">Repository: a local path, or a REST server as http://host:8000/repo (add user:password@ before the host if the server needs a login. The rest: prefix is optional). The password field is the restic repository password.</div>
         </div>
         <button id="d-save" class="btn go block" data-i18n="save">Save</button>
       </div>
-      <p class="muted" data-i18n="dests_hint">rclone covers SFTP, SMB, WebDAV, FTP, Google Drive, S3 and more.</p>
+      <p class="muted" data-i18n="dests_hint">Add a destination (local, SFTP, SMB, WebDAV, rclone, restic...).</p>
 
       <h2 class="section-head" id="remote-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5-1.5A3.75 3.75 0 0 1 18 18z"/></svg></span><span class="sh-t" data-i18n="remote_add">Add cloud remote</span></h2>
       <p class="muted" data-i18n="ui_remote_section_hint">Create an rclone remote: the cloud account rclone connects to. Pick it above as a destination of type rclone.</p>
@@ -300,7 +305,7 @@
           <span class="tag" data-i18n="companion_hma_badge">Recommended</span>
         </div>
         <div class="notice-msg" data-i18n="companion_hma_body">The Google Drive companion app is installed. Always hide it with HMA-OSS so it does not reveal root or an unlocked bootloader.</div>
-        <div class="notice-msg" data-i18n="companion_hma_howto">Open HMA-OSS, edit your hide template and add this app to its list. HMA-OSS does the hiding; this just points you there.</div>
+        <div class="notice-msg" data-i18n="companion_hma_howto">Open HMA-OSS, edit your hide template and add this app to its list. HMA-OSS does the hiding. This just points you there.</div>
         <div class="pkg" id="companion-hma-pkg"></div>
         <div class="modal-actions">
           <button class="btn small" id="companion-hma-dismiss" data-i18n="companion_hma_dismiss">Got it</button>
@@ -312,8 +317,8 @@
     <section id="settings" class="panel">
       <div class="card">
         <div class="field">
-          <label data-i18n="settings_theme">Theme</label>
-          <select data-cs id="set-theme">
+          <label id="set-theme-lbl" data-i18n="settings_theme">Theme</label>
+          <select data-cs id="set-theme" aria-labelledby="set-theme-lbl">
             <option value="auto" data-i18n="opt_theme_auto">System</option>
             <option value="dark" data-i18n="opt_theme_dark">Dark</option>
             <option value="light" data-i18n="opt_theme_light">Light</option>
@@ -329,8 +334,8 @@
           <div class="muted" data-i18n="ui_scale_hint">Drag to scale the whole interface. 100% is the default size.</div>
         </div>
         <div class="field">
-          <label data-i18n="settings_language">Language</label>
-          <select data-cs id="set-lang"></select>
+          <label id="set-lang-lbl" data-i18n="settings_language">Language</label>
+          <select data-cs id="set-lang" aria-labelledby="set-lang-lbl"></select>
         </div>
         <div class="field">
           <label data-i18n="settings_accent">Accent color</label>
@@ -340,20 +345,20 @@
 
       <div class="card">
         <div class="field">
-          <label data-i18n="settings_mode">Default backup mode</label>
-          <select data-cs id="set-mode">
+          <label id="set-mode-lbl" data-i18n="settings_mode">Default backup mode</label>
+          <select data-cs id="set-mode" aria-labelledby="set-mode-lbl">
             <option value="full" data-i18n="opt_mode_full">Full (tar.zst)</option>
             <option value="snapshot" data-i18n="opt_mode_snapshot">Snapshot (restic)</option>
             <option value="mirror" data-i18n="opt_mode_mirror">Mirror (sync)</option>
           </select>
         </div>
         <div class="field">
-          <label data-i18n="settings_dest">Default destination</label>
-          <select data-cs id="set-dest"></select>
+          <label id="set-dest-lbl" data-i18n="settings_dest">Default destination</label>
+          <select data-cs id="set-dest" aria-labelledby="set-dest-lbl"></select>
         </div>
         <div class="field">
-          <label data-i18n="settings_network">Cloud transfers over</label>
-          <select data-cs id="set-netpolicy">
+          <label id="set-netpolicy-lbl" data-i18n="settings_network">Cloud transfers over</label>
+          <select data-cs id="set-netpolicy" aria-labelledby="set-netpolicy-lbl">
             <option value="any" data-i18n="opt_net_any">Wi-Fi and mobile data</option>
             <option value="wifi" data-i18n="opt_net_wifi">Wi-Fi only</option>
             <option value="mobile" data-i18n="opt_net_mobile">Mobile data only</option>
@@ -361,8 +366,8 @@
           </select>
         </div>
         <div class="field">
-          <label data-i18n="settings_compression">Compression</label>
-          <select data-cs id="set-comp">
+          <label id="set-comp-lbl" data-i18n="settings_compression">Compression</label>
+          <select data-cs id="set-comp" aria-labelledby="set-comp-lbl">
             <option value="none" data-i18n="opt_comp_none">none</option>
             <option value="lz4" data-i18n="opt_comp_lz4">lz4</option>
             <option value="zstd:3" data-i18n="opt_comp_zstd_fast">zstd (fast)</option>
@@ -374,7 +379,7 @@
         <div class="field check">
           <input type="checkbox" class="switch" id="set-local-copy"><span data-i18n="settings_local_copy">Keep a local copy when a backup goes to a destination</span>
         </div>
-        <div class="muted" data-i18n="settings_local_copy_hint">Off by default: a backup sent to Telegram or to other storage keeps no copy on this device (nothing on shared storage, no duplication). Turn it on to also keep a local copy. Cloud destinations (rclone, Google Drive) always keep a local copy for now.</div>
+        <div class="muted" data-i18n="settings_local_copy_hint">Off by default: a backup sent to Telegram, an rclone remote or another local folder keeps no copy in internal storage. Turn it on to also keep one here. Google Drive (companion) always keeps a local copy.</div>
         <div class="field check">
           <input type="checkbox" class="switch" id="set-enc-data"><span data-i18n="settings_encrypt_data">Encrypt data</span>
         </div>
@@ -384,7 +389,7 @@
         <div class="muted" data-i18n="settings_encrypt_hint">Encryption uses a passphrase you enter when you back up (age scrypt). Any age tool decrypts it on a PC with that passphrase. There is no recovery if you lose it.</div>
         <div class="field">
           <label for="set-gpass" data-i18n="settings_gpass">Default passphrase</label>
-          <div class="modal-msg" data-i18n="settings_gpass_msg">Optional. Set a master passphrase and encrypted backups use it automatically, without retyping it. Stored encrypted on this device (root-only); a specific app can override it with its own.</div>
+          <div class="modal-msg" data-i18n="settings_gpass_msg">Optional. Set a master passphrase and encrypted backups use it automatically, without retyping it. Stored encrypted on this device (root-only). A specific app can override it with its own.</div>
           <div class="muted"><span data-i18n="settings_gpass_cur">Current:</span> <b id="set-gpass-state">-</b></div>
           <input id="set-gpass" type="password" autocomplete="new-password" spellcheck="false" data-i18n-ph="settings_gpass_ph" placeholder="New passphrase (leave empty to keep)">
           <input id="set-gpass-confirm" type="password" autocomplete="new-password" spellcheck="false" data-i18n-ph="settings_pass_confirm_ph" placeholder="Confirm passphrase">
@@ -429,7 +434,7 @@
 
       <div class="card">
         <div class="field"><button class="btn" id="set-integrity-run" data-i18n="settings_integrity">Check backups for corruption</button></div>
-        <div class="muted" data-i18n="settings_integrity_hint">Re-checks every local backup against the checksums it was saved with, so silent corruption (bit rot, a disk that filled up mid-copy) is found before you ever need to restore. Encrypted backups are checked for presence; a full hash of their contents needs the passphrase.</div>
+        <div class="muted" data-i18n="settings_integrity_hint">Re-checks your stored backups, so silent corruption (a failing card, a disk that filled up mid-copy) is found before you ever need to restore. Encrypted backups are checked for missing or empty files. A full check of their contents needs the passphrase.</div>
       </div>
 
       <div class="card">
@@ -446,7 +451,7 @@
       <div class="card">
         <details class="grp">
           <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><path d="M3.3 7L12 12l8.7-5"/><path d="M12 22V12"/></svg></span><span class="sh-t" data-i18n="settings_app_items">Per-app items and tags</span></summary>
-          <div class="muted" data-i18n="settings_app_items_hint">Choose exactly which items each app backs up in bulk, automatic and scheduled backups, for example APK only, or APK + OBB. A single manual backup still lets you pick at the time. Apps you do not set here back up everything. Tap an app to also give it tags: free labels to group apps, filter the list, and back up a whole group at once.</div>
+          <div class="muted" data-i18n="settings_app_items_hint">Choose exactly which items each app backs up in bulk, automatic and scheduled backups, for example APK only or APK + OBB. A single manual backup still lets you pick at the time. Apps you do not set here back up everything. Tap an app to also give it tags: free labels to group apps, filter the list, and back up a whole group at once.</div>
           <input id="ai-app-search" type="search" class="picker-search" data-i18n-ph="ui_job_search" placeholder="Search apps by name or package" autocomplete="off">
           <div id="ai-app-count" class="muted picker-count"></div>
           <ul id="ai-applist" class="list picker-list"></ul>
@@ -459,7 +464,7 @@
           <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg></span><span class="sh-t" data-i18n="settings_presets">Backup presets</span></summary>
           <div class="muted" data-i18n="settings_presets_hint">Named sets of items to include. Pick a preset in the backup dialog to fill the item choices at once.</div>
           <ul id="presets-list" class="list"></ul>
-          <p id="presets-empty" class="muted" data-i18n="presets_empty">No presets yet.</p>
+          <p id="presets-empty" style="display:none" class="muted" data-i18n="presets_empty">No presets yet.</p>
           <div class="field">
             <input id="preset-name" type="text" autocomplete="off" data-i18n-ph="ui_preset_name" placeholder="Preset name">
           </div>
@@ -479,7 +484,7 @@
         <div class="field check">
           <input type="checkbox" class="switch" id="set-spoof"><span data-i18n="settings_spoof">Set install source to Play Store on restore</span>
         </div>
-        <div class="muted" data-i18n="settings_spoof_hint">Restored apps report the Play Store as their install source instead of looking sideloaded. On by default; you can turn it off here or per restore, and when off the original install source is kept.</div>
+        <div class="muted" data-i18n="settings_spoof_hint">Restored apps report the Play Store as their install source instead of looking sideloaded. On by default. You can turn it off here or per restore, and when off the original install source is kept.</div>
       </div>
 
       <div class="card" id="verifier-residue" hidden>
@@ -491,7 +496,7 @@
         <div class="field check">
           <input type="checkbox" class="switch" id="set-relaunch"><span data-i18n="settings_relaunch">Reopen apps after a backup</span>
         </div>
-        <div class="muted" data-i18n="settings_relaunch_hint">After a single backup, reopen the app that was running when it was paused for the snapshot. Off by default; batch and scheduled backups are not affected.</div>
+        <div class="muted" data-i18n="settings_relaunch_hint">After a single backup, reopen the app that was running when it was paused for the snapshot. Off by default. Batch and scheduled backups are not affected.</div>
       </div>
 
       <div class="notice warn">
@@ -519,13 +524,17 @@
         <details class="grp">
           <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="M8 10l4 4 4-4"/><path d="M4 20h16"/></svg></span><span class="sh-t" data-i18n="settings_config_backup">Settings backup</span></summary>
           <div class="muted" data-i18n="settings_config_backup_hint">Save your destinations, schedules, presets and stored credentials to a single encrypted file you can import onto another device or after a clean install. The file holds remote passwords, so it is always protected with a passphrase.</div>
+          <div class="field">
+            <label id="cfg-dest-lbl" data-i18n="ui_backup_dest">Destination</label>
+            <select data-cs id="cfg-dest" aria-labelledby="cfg-dest-lbl"></select>
+          </div>
           <button id="cfg-export" class="btn go block" data-i18n="settings_config_export">Export settings</button>
           <button id="cfg-import" class="btn block" data-i18n="settings_config_import">Import settings</button>
           <div id="cfg-config-status" class="muted"></div>
         </details>
         <details class="grp">
           <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg></span><span class="sh-t" data-i18n="settings_wipe_credentials">Wipe stored credentials</span></summary>
-          <div class="muted" data-i18n="settings_wipe_credentials_hint">Remove saved remote passwords and the device encryption key. Your destinations, schedules and backups stay, but you will need to re-enter passwords next time.</div>
+          <div class="muted" data-i18n="settings_wipe_credentials_hint">Remove every saved login: remote passwords, default passphrases, cloud remotes, the Telegram session and the device encryption key. Your destinations, schedules and backups stay, but you will need to sign in again.</div>
           <button id="cfg-wipe" class="btn danger block" data-i18n="settings_wipe_credentials">Wipe stored credentials</button>
         </details>
         <details class="grp">
@@ -630,7 +639,7 @@
           <div class="banner-title" id="update-banner-title"></div>
           <div class="banner-msg" id="update-banner-msg"></div>
         </div>
-        <button class="banner-x" id="update-banner-x" aria-label="Dismiss">&times;</button>
+        <button class="banner-x" id="update-banner-x" data-i18n-title="ui_close" data-i18n-aria="ui_close" title="Close" aria-label="Close">&times;</button>
       </div>
       <div id="vdlu-updates"></div>
       <button id="update-check" class="btn block" data-i18n="ui_check_updates">Check for updates</button>
@@ -659,7 +668,7 @@
       <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="sh-t" data-i18n="about_see_also">See also</span></h2>
       <div class="links stack">
         <a href="https://github.com/VD171/VD-Infos"><span class="k">VDInfos</span><span class="val" data-i18n="about_sib_vdinfos">a device method debugger: reads each item through every method that can read it and compares them side by side.</span></a>
-        <a href="https://github.com/VD171/VD-Google"><span class="k">VDGoogle</span><span class="val" data-i18n="about_sib_vdgoogle">your Google services (RCS, Wallet, Play Integrity attestations), read on your device with no internet.</span></a>
+        <a href="https://github.com/VD171/VD-Google"><span class="k">VDGoogle</span><span class="val" data-i18n="about_sib_vdgoogle">your Google services (RCS, Wallet, Play Integrity attestations), read on your device via root.</span></a>
         <a href="https://github.com/VD171/COPG-VD"><span class="k">COPG-VD</span><span class="val" data-i18n="about_sib_copg">a device spoofer that turns a fresh fingerprint into a coherent, consistent profile.</span></a>
         <a href="https://github.com/VD171/VD-dropbear"><span class="k">VD-dropbear</span><span class="val" data-i18n="about_sib_vddropbear">a standalone rooted SSH daemon (Dropbear).</span></a>
         <a href="https://github.com/VD171/VD-Installer"><span class="k">VDInstaller</span><span class="val" data-i18n="about_sib_vdinstaller">a frictionless root installer for sideloaded APKs: no grant-su prompt, no terminal, no Play Protect fight.</span></a>
@@ -670,8 +679,8 @@
       </div>
       <button id="prov-open" class="btn block" data-i18n="about_prov_btn">View bundled-binary manifest</button>
       <h2 class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span class="sh-t" data-i18n="about_disclaimer">Disclaimer</span></h2>
-      <p class="muted" data-i18n="about_disclaimer_safety">VD Backup is free software provided as is, with no warranty of any kind. Restoring overwrites what is currently on your device and can cause data loss, so review each operation before you run it and keep your own copy of anything you cannot afford to lose. Your backups contain your personal data, so store them somewhere you trust.</p>
-      <p class="muted" data-i18n="about_disclaimer_tm">VD Backup is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Google LLC or any other vendor. "Google Drive", "Android" and related names and logos are trademarks of their respective owners. VD Backup runs on your device and uploads only to the destinations you configure.</p>
+      <p class="muted" data-i18n="about_disclaimer_safety">VDBackup is free software provided as is, with no warranty of any kind. Restoring overwrites what is currently on your device and can cause data loss, so review each operation before you run it and keep your own copy of anything you cannot afford to lose. Your backups contain your personal data, so store them somewhere you trust.</p>
+      <p class="muted" data-i18n="about_disclaimer_tm">VDBackup is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Google LLC or any other vendor. "Google Drive", "Android" and related names and logos are trademarks of their respective owners. VDBackup runs on your device and uploads only to the destinations you configure.</p>
       <div class="foot" data-i18n="about_foot">GNU AGPL-3.0-or-later. Copyright (C) 2026 VD171</div>
     </section>
 
@@ -721,7 +730,7 @@
 
   <div id="ops" class="ops" hidden></div>
 
-  <div id="pw-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="pw-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pw-title">
     <div class="modal-card">
       <div class="modal-title" id="pw-title" data-i18n="ui_import_password">Backup password</div>
       <div class="modal-msg" id="pw-msg"></div>
@@ -762,7 +771,7 @@
       </div>
       <div class="checks" id="pw-deep-row" hidden>
         <label><input type="checkbox" class="switch" id="pw-deep"><span data-i18n="ui_deep_spoof">Also forge the initiating source (edits packages.xml, needs a reboot)</span></label>
-        <div class="muted" data-i18n="ui_deep_spoof_note">Advanced. Makes the app look fully Play-installed (initiating package and source), not just the installer. The system package database is backed up first; the change applies after a reboot.</div>
+        <div class="muted" data-i18n="ui_deep_spoof_note">Advanced. Makes the app look fully Play-installed (initiating package and source), not just the installer. The system package database is backed up first. The change applies after a reboot.</div>
       </div>
       <div class="checks" id="pw-assys-row" hidden>
         <label><input type="checkbox" class="switch" id="pw-assys"><span data-i18n="ui_assys">Restore as a system app (needs a reboot)</span></label>
@@ -783,7 +792,7 @@
   </div>
 
   <!-- generic confirm / alert dialog (replaces native confirm/alert) -->
-  <div id="msg-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="msg-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="msg-title">
     <div class="modal-card">
       <div class="modal-title" id="msg-title"></div>
       <div class="modal-msg" id="msg-body"></div>
@@ -795,7 +804,7 @@
   </div>
 
   <!-- backup details (tap a backup entry) -->
-  <div id="info-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="info-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="info-title">
     <div class="modal-card">
       <div class="modal-title" id="info-title"></div>
       <div id="info-body" class="info-body"></div>
@@ -815,10 +824,10 @@
   </div>
 
   <!-- per-app backup history (tap an app to see its backups and restore) -->
-  <div id="cfg-import-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="cfg-import-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cfg-import-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="settings_config_import">Import settings</div>
-      <div class="muted" data-i18n="settings_config_import_pick">Pick a settings file to import. Importing merges destinations, schedules, presets and credentials into this device without removing what is already here.</div>
+      <div class="modal-title" id="cfg-import-title" data-i18n="settings_config_import">Import settings</div>
+      <div class="muted" data-i18n="settings_config_import_pick">Pick a settings file to import. Its destinations, schedules, presets and credentials are added to this device. Entries with the same name are replaced, everything else stays.</div>
       <ul id="cfg-import-list" class="list"></ul>
       <div id="cfg-import-empty" class="muted" data-i18n="settings_config_import_empty" hidden>No settings files found. Export settings first, or copy a file into VDBackup/.export on this device.</div>
       <div class="modal-actions">
@@ -827,7 +836,7 @@
     </div>
   </div>
 
-  <div id="appbk-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="appbk-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="appbk-title">
     <div class="modal-card">
       <div class="modal-title" id="appbk-title"></div>
       <ul id="appbk-list" class="list"></ul>
@@ -843,7 +852,7 @@
   </div>
 
   <!-- choose what to include in this backup -->
-  <div id="backup-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="backup-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="backup-title">
     <div class="modal-card">
       <div class="modal-title" id="backup-title"></div>
       <div class="notice warn" id="backup-ks-note" hidden>
@@ -899,7 +908,7 @@
   </div>
 
   <!-- per-app backup item set (Settings): what a given app backs up in bulk/auto/scheduled -->
-  <div id="appitems-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="appitems-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="appitems-title">
     <div class="modal-card">
       <div class="modal-title" id="appitems-title"></div>
       <div class="modal-scroll">
@@ -944,15 +953,15 @@
   </div>
 
   <!-- mount an installed app as a system app (systemless, via a VDBackup sub-module) -->
-  <div id="sysmount-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="sysmount-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="sysmount-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_sysmount_title">Mount as system app</div>
+      <div class="modal-title" id="sysmount-title" data-i18n="ui_sysmount_title">Mount as system app</div>
       <div class="modal-msg" id="sysmount-sub"></div>
       <div class="checks">
         <label><input type="radio" name="sysmount-loc" id="sysmount-app" checked><span data-i18n="ui_sysmount_app">Regular system app (/system/app)</span></label>
         <label><input type="radio" name="sysmount-loc" id="sysmount-priv"><span data-i18n="ui_sysmount_priv">Privileged system app (/system/priv-app)</span></label>
       </div>
-      <div class="muted" data-i18n="ui_sysmount_note">This never changes the real /system partition. It adds the app through a VDBackup sub-module that the root manager mounts. A privileged app gets its privapp-permissions allowlist written automatically.</div>
+      <div class="muted" data-i18n="ui_sysmount_note">This never changes the real /system partition. It adds the app through a VDBackup sub-module that the root manager mounts. For a privileged app, its privapp-permissions allowlist is written automatically.</div>
       <div class="notice">
         <div class="notice-msg" data-i18n="ui_mount_hide_note">A system app you add can reveal root. After mounting, hide it with HMA-OSS so it does not show in app lists, and add its mount path to SUSFS so the mount itself stays hidden.</div>
       </div>
@@ -965,11 +974,11 @@
   </div>
 
   <!-- after mounting an app or an APK as a system app, point to HMA-OSS + SUSFS to hide it -->
-  <div id="mount-hide-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="mount-hide-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mount-hide-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_mount_hide_title">Hide the mounted app</div>
+      <div class="modal-title" id="mount-hide-title" data-i18n="ui_mount_hide_title">Hide the mounted app</div>
       <div class="modal-msg" id="mount-hide-status"></div>
-      <div class="modal-msg" data-i18n="ui_mount_hide_body">Hide it with HMA-OSS so it does not show in app lists or trip root detection, and add its mount path to SUSFS so the mount itself stays hidden. HMA-OSS and SUSFS do the hiding; this just points you there.</div>
+      <div class="modal-msg" data-i18n="ui_mount_hide_body">Hide it with HMA-OSS so it does not show in app lists or trip root detection, and add its mount path to SUSFS so the mount itself stays hidden. HMA-OSS and SUSFS do the hiding. This just points you there.</div>
       <div class="pkg" id="mount-hide-loc"></div>
       <div class="modal-actions">
         <button class="btn" id="mount-hide-dismiss" data-i18n="companion_hma_dismiss">Got it</button>
@@ -979,20 +988,20 @@
   </div>
 
   <!-- set or clear an installed app's recorded install source -->
-  <div id="is-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="is-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="is-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_is_title">Install source</div>
+      <div class="modal-title" id="is-title" data-i18n="ui_is_title">Install source</div>
       <div class="modal-msg" id="is-sub"></div>
       <div class="notice" id="is-tell" hidden>
         <strong data-i18n="ui_is_tell_head">This app is a tell</strong>
-        <div data-i18n="ui_is_tell_body">It is a system app but still records a store as its installer. Real system apps have no install source. Clear it to match them.</div>
+        <div data-i18n="ui_is_tell_body">It is a system app but still records a store as its installer. Real system apps have no install source, so this mismatch stands out. Clear it to match them.</div>
       </div>
       <div id="is-current" class="muted"></div>
       <div class="checks">
         <label><input type="radio" name="is-mode" id="is-clear" checked><span data-i18n="ui_is_clear">Clear it (look like a system app)</span></label>
         <label><input type="radio" name="is-mode" id="is-store"><span data-i18n="ui_is_store">Set it to the Play Store (look store-installed)</span></label>
       </div>
-      <div class="muted" data-i18n="ui_is_note">The install source is the app the system records as having installed this one. A sideloaded app records the shell or nothing; a Play app records the Play Store. Mounting an app as a system app but leaving a store source is a mismatch no real system app has, so clear the source on anything you make a system app. The package database is backed up first and the change applies after a reboot.</div>
+      <div class="muted" data-i18n="ui_is_note">The install source is the app the system records as having installed this one. A sideloaded app records the shell or nothing. A Play Store app records the Play Store. Mounting an app as a system app but leaving a store source is a mismatch no real system app has, so clear the source on anything you make a system app. The package database is backed up first and the change applies after a reboot.</div>
       <div class="modal-actions">
         <button class="btn" id="is-cancel" data-i18n="ui_import_cancel">Cancel</button>
         <button class="btn go" id="is-ok" data-i18n="ui_is_apply">Apply</button>
@@ -1001,7 +1010,7 @@
   </div>
 
   <!-- folder browser (local destination path) -->
-  <div id="dir-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="dir-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dir-title">
     <div class="modal-card">
       <div class="modal-title" id="dir-title" data-i18n="ui_dir_title">Choose a folder</div>
       <div id="dir-vols" class="vol-chips"></div>
@@ -1020,9 +1029,9 @@
   </div>
 
   <!-- bundled-binary provenance manifest (supply-chain audit) -->
-  <div id="prov-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="prov-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="prov-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="about_prov_btn">View bundled-binary manifest</div>
+      <div class="modal-title" id="prov-title" data-i18n="about_prov_btn">View bundled-binary manifest</div>
       <div class="modal-msg" data-i18n="about_prov_hint">Source and SHA-256 of every binary and library bundled for this device's ABI.</div>
       <pre id="prov-body" class="codebox"></pre>
       <div class="modal-actions">
@@ -1035,9 +1044,9 @@
        the Schedule tab's "View activity log" button -->
 
   <!-- special restore (system-wide): heavy friction, reboot required -->
-  <div id="special-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="special-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="special-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="special_restore_title">Restore special backup</div>
+      <div class="modal-title" id="special-title" data-i18n="special_restore_title">Restore special backup</div>
       <div class="modal-msg" id="special-modal-sub"></div>
       <div class="checks" id="special-modal-cats"></div>
       <div class="notice warn" id="special-modal-syssettings" hidden>
@@ -1068,9 +1077,9 @@
   </div>
 
   <!-- folder / file backup options (compression + optional encryption) -->
-  <div id="pathbk-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="pathbk-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pathbk-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_pathbk_opts_title">Back up folder or file</div>
+      <div class="modal-title" id="pathbk-title" data-i18n="ui_pathbk_opts_title">Back up folder or file</div>
       <div class="modal-msg" id="pathbk-sub"></div>
       <div class="field">
         <label data-i18n="settings_compression">Compression</label>
@@ -1086,6 +1095,10 @@
       <div class="checks">
         <label><input type="checkbox" class="switch" id="pb-enc"><span data-i18n="settings_encrypt_data">Encrypt data</span></label>
       </div>
+      <div class="field">
+        <label for="pb-dest" data-i18n="ui_backup_dest">Destination</label>
+        <select data-cs id="pb-dest"></select>
+      </div>
       <input id="pb-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
              hidden data-i18n-ph="backup_passphrase" placeholder="Encryption passphrase">
       <div class="modal-actions">
@@ -1095,7 +1108,7 @@
     </div>
   </div>
 
-  <div id="adb-modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="adb-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="adb-title">
     <div class="modal-card adb-modal-card">
       <div class="modal-title" id="adb-title" data-i18n="ui_adb_opts_title">Back up /data/adb</div>
       <div class="modal-msg muted" id="adb-sub" data-i18n="ui_adb_pick">Check a folder to include all of it, or open it to choose inside. Only what you check is included.</div>
@@ -1125,18 +1138,18 @@
           <label><input type="checkbox" class="switch" id="adb-enc"><span data-i18n="settings_encrypt_data">Encrypt data</span></label>
         </div>
       </div>
-      <div id="adb-restwarn" class="notice warn" hidden><div class="notice-msg" data-i18n="ui_adb_restore_warn">This writes the checked files back under /data/adb, over whatever is there now, and can affect running root modules. Only what you check is written; everything else is left alone.</div></div>
+      <div id="adb-restwarn" class="notice warn" hidden><div class="notice-msg" data-i18n="ui_adb_restore_warn">This writes the checked files back under /data/adb, over whatever is there now, and can affect running root modules. Only what you check is written. Everything else is left alone.</div></div>
       <input id="adb-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" hidden data-i18n-ph="backup_passphrase" placeholder="Encryption passphrase">
       <div class="modal-actions">
         <button class="btn" id="adb-cancel" data-i18n="ui_import_cancel">Cancel</button>
-        <button class="btn go" id="adb-ok" data-i18n="ui_adb_do">Back up</button>
+        <button class="btn go" id="adb-ok" data-i18n="ui_adb_do">Back up /data/adb</button>
       </div>
     </div>
   </div>
 
-  <div id="tg-login" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="tg-login" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="tg-login-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_tg_login_title">Connect Telegram</div>
+      <div class="modal-title" id="tg-login-title" data-i18n="ui_tg_login_title">Connect Telegram</div>
       <div class="modal-msg" data-i18n="ui_tg_login_msg">Log in to your Telegram account to use it as a backup destination. The login session is stored encrypted on this device.</div>
       <div id="tg-step-phone">
         <input id="tg-phone" type="tel" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-ph="ph_tg_phone" placeholder="+1 555 123 4567">
@@ -1153,10 +1166,10 @@
     </div>
   </div>
 
-  <div id="tg-backups" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="tg-backups" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="tg-backups-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_tg_backups_title">Backups in Telegram</div>
-      <div class="modal-msg" data-i18n="ui_tg_backups_msg">Pull a backup from your Telegram channel back to this device; then restore it like any local backup.</div>
+      <div class="modal-title" id="tg-backups-title" data-i18n="ui_tg_backups_title">Backups in Telegram</div>
+      <div class="modal-msg" data-i18n="ui_tg_backups_msg">Pull a backup from your Telegram channel back to this device, then restore it like any local backup.</div>
       <input id="tg-backups-search" type="search" hidden data-i18n-ph="search_apps" placeholder="Search apps">
       <ul id="tg-backups-list" class="list tgb-list"></ul>
       <div class="modal-actions">
@@ -1165,10 +1178,10 @@
     </div>
   </div>
 
-  <div id="rc-backups" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="rc-backups" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rc-backups-title">
     <div class="modal-card">
-      <div class="modal-title" data-i18n="ui_rc_backups_title">Backups on a cloud remote</div>
-      <div class="modal-msg" data-i18n="ui_rc_backups_msg">Pull a backup from an rclone remote back to this device, then restore it like any local backup.</div>
+      <div class="modal-title" id="rc-backups-title" data-i18n="ui_rc_backups_title">Backups on a cloud remote</div>
+      <div class="modal-msg" data-i18n="ui_rc_backups_msg">Get a backup back from a cloud remote. Copies are pulled to this device and then restore like any local backup. A restic snapshot is restored directly.</div>
       <ul id="rc-backups-list" class="list"></ul>
       <div class="modal-actions">
         <button class="btn" id="rc-backups-close" data-i18n="ui_import_cancel">Cancel</button>

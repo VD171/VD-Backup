@@ -38,7 +38,7 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## 핵심 사항
@@ -70,13 +70,14 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
   순수 셸입니다 (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **분리 실행.** 백업/복원은 `setsid nohup`을 통해 독립적인 root 프로세스로
   실행됩니다. WebUI를 닫아도 중단되지 않으며, UI는
-  `logs/progress-<opid>.json`을 읽어 다시 연결됩니다.
+  `logs/progress-<opid>.json`을 읽어 다시 연결됩니다. 취소되거나 강제 종료된 작업까지 포함해 모든 작업은 그곳에 결과를 남기고 끝납니다.
 - **프레임워크 헬퍼 (~15%).** 세분화된 권한, AppOps, SSAID, StorageStats,
   아이콘, 권한 있는 Wi-Fi에는 Android 프레임워크가 필요합니다. `app_process`를 통해
   실행되는 작은 `dex`(설치된 앱 없음)가 이를 처리하며, 셸 폴백이 있습니다.
-- **이식성.** 표준 형식만 사용합니다, 백업은 이 모듈 없이도 PC에서 열 수 있습니다.
-- **상태**는 `/data/adb/vdbackup/`에 저장됩니다 (구성, 작업, 대상, 암호화된
-  자격 증명, 로그, 스테이징). **백업**은 사용자에게 보이고 자격 증명으로
+- **이식성.** 표준 형식만 사용합니다. 백업은 이 모듈 없이도 PC에서 열 수 있습니다.
+- **상태**는 `/data/adb/vdbackup/`에 저장됩니다 (구성, 작업, 대상, 로그, 스테이징).
+  **자격 증명**과 키는 `/data/misc_ce/0/vdbackup/`에 저장되며, 자격 증명으로 암호화되고 첫 잠금 해제
+  전까지 잠겨 있습니다. **백업**은 사용자에게 보이고 자격 증명으로
   암호화된 저장소인 `/sdcard/VDBackup/`(`/data/media/<user>/VDBackup`, 사용자별)에
   기록되며, `/data/adb`(장치 암호화되어 있고 첫 잠금 해제 전에 읽을 수 있음)에는
   저장하지 않습니다.
@@ -99,11 +100,11 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
   대체됨), 고정된 manifest 형태를 가정하지 않고 파일 이름과 확장자에 따라 APK를 설치하고
   아카이브를 추출합니다.
 - **암호화 시 봉인되는 메타데이터.** 데이터가 암호화되면 전체 manifest는
-  `manifest.full.age`에 암호문으로 암호화되므로, 백업은 파일만 가진 사람에게 어떤
-  메타데이터(권한, 앱 라벨, 크기, 파일 목록)도 유출하지 않습니다, `manifest.json`은 작은
+  `manifest.full.age`에 암호 문구로 암호화되므로, 백업은 파일만 가진 사람에게 어떤
+  메타데이터(권한, 앱 라벨, 크기, 파일 목록)도 유출하지 않습니다. `manifest.json`은 작은
   비민감 표시자로 남아 "여기에 백업이 있다"는 모든 경로가 여전히 동작합니다. 작은 목록
-  스텁은 두 번 보관됩니다, 기기 키로 암호화되어(WebUI가 암호문 없이 빠르게 목록을 표시)
-  그리고 암호문으로 암호화되어(다른 기기로 옮긴 백업도 그곳에서 목록에 표시 가능).
+  스텁은 두 번 보관됩니다. 하나는 기기 키로 암호화되고(WebUI가 암호 문구 없이 빠르게 목록을 표시),
+  다른 하나는 암호 문구로 암호화됩니다(다른 기기로 옮긴 백업도 그곳에서 목록에 표시 가능).
   디렉터리는 `<package>/<timestamp>` 이름을 유지하므로 경로가 여전히 드러내는 것은
   패키지뿐이며, 나머지는 모두 봉인됩니다.
 - **상위 호환 복원.** 복원은 백업이 오래되었다는 이유로 거부하지 않으며, 더 오래된
@@ -113,10 +114,10 @@ VDBackup은 root WebUI 모듈입니다. 세 개의 계층으로 구성됩니다:
 
 간단히 말해: VDBackup이 지금까지 기록한 모든 것은, 미래의 모든 VDBackup(그리고 일반
 PC)이 여전히 복원할 수 있습니다. 이전 백업을 손상시키는 방식으로 형식을 변경하는 것은
-허용되지 않습니다, 새로운 기능은 `format_version`과 새롭게 추가되는 필드 뒤에 추가됩니다.
+허용되지 않습니다. 새로운 기능은 `format_version`과 새롭게 추가되는 필드 뒤에 추가됩니다.
 
 전체 기술 설계(아카이브 형식, 메타데이터 스키마, 파이프라인, 암호화, 대상, 임포터)에
-대해서는 관리자들이 상세한 설계 노트를 유지하고 있습니다, 이 파일은 기여자를 위한
+대해서는 관리자들이 상세한 설계 노트를 유지하고 있습니다. 이 파일은 기여자를 위한
 개요입니다.
 
 <!-- doc-footer -->

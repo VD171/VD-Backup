@@ -34,12 +34,16 @@ En kommenterad karta över repositoryt, så att du vet var du ska börja.
 ```
 VD-Backup/
 ├── module/                         # den flashbara modulen (detta ÄR zip-roten)
-│   ├── module.prop                 # id, namn, version (v1.0, v1.01...), versionCode, författare
+│   ├── module.prop                 # id, namn, version (v1.29, v1.29.1...), versionCode, författare
 │   ├── customize.sh                # installation: skydd, seed-config, sätt behörigheter
 │   ├── service.sh                  # boot-hook: väntar på boot, startar schemaläggaren
+│   ├── post-fs-data.sh             # tidig boot-hook: tillämpar en förberedd återställning av KeyStore-valvet
 │   ├── uninstall.sh                # behåller användardata, tar bara bort tillfälligt tillstånd
 │   ├── sepolicy.rule               # SELinux-regler (inga behövs än)
 │   ├── update.json                 # manifest för uppdatering i appen
+│   ├── update-*.json               # samma manifest, ett per utgåva
+│   ├── vdlu/                       # VDLiveUpdate-motorn, dess standardkonfiguration och signaturverifierare
+│   ├── .vd/sha256-gate.sh          # integritetskontroll av de levererade filerna vid flashning
 │   ├── scripts/                    # shell-backend (dispatcher + frånkopplad motor)
 │   │   ├── common.sh               # delad backend-SSOT, inkluderas av helper + worker
 │   │   ├── helper.sh               # WebUI-kommandodispatcher (verb -> JSON)
@@ -49,10 +53,10 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # layout (flikar: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # layout (flikar: Appar, Säkerhetskopior, Mål, Inställningar, Schema, Uppdateringar, Om)
 │       ├── ns.js                   # WebUI-namnrymd-prime (laddas först)
 │       ├── boot.js                 # anti-FOUC tema/skala-prime i <head>
-│       ├── shell.js                # delat skal: tema, gränssnittsskala, accent, språketikett
+│       ├── shell.js                # delad shell: tema, gränssnittsskala, accent, språketikett
 │       ├── scripts.js              # app-logik + root-brygga (execCommand/helper)
 │       ├── i18n.js                 # översättningsmotor (I18N.t / apply / init / set)
 │       ├── cs-dropdown.js          # temaanpassade rullgardinsmenyer (delad komponent)
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # delade tematokens + 3 lägen (ljust / mörkt / auto) + skala
 │       ├── fonts.css               # egenhostade Poppins + Roboto Mono @font-face
 │       ├── styles.css              # VDBackup-specifika stilar (palett + body-bas från theme.css)
-│       ├── config.json             # WebUI-manifest (titel, ikon, strikt CSP, inget nätverk)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI-manifest (titel, ikon, strikt CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (reserv) + en.json + 21 till <code>.json
+├── companion/                      # valfri följeslagarapp för Google Drive (Gradle/Kotlin)
+├── dex/                            # källkod till ramverkshjälparen (Java) + byggskript
 ├── README.md + README.<code>.md    # engelska + de 21 standardspråken
 ├── CHANGELOG.md                    # endast engelska
 ├── CONTRIBUTING.md                 # hur man bidrar
 ├── CODE_OF_CONDUCT.md              # uppförandekod för bidragsgivare
 ├── SECURITY.md                     # säkerhetspolicy + hur man rapporterar
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # meddelanden om tredjepartsprogram
+├── module.yaml                     # metadata för modulkatalogen
 ├── docs/                           # all offentlig dokumentation (utökad nedan)
 ├── tools/screenshots/              # dev-verktyg: renderar WebUI -> docs/screenshots (levereras inte)
 └── .github/
     ├── workflows/ci.yml            # bygge/sanity vid varje push och PR
     ├── workflows/VD-Backup.yml     # manuell release (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # veckokontroll: patch-release när ett medföljande verktyg ändrats
+    ├── workflows/wiki-sync.yml     # speglar docs/ till wikin
     ├── workflows/refresh-release-notes.yml  # återpublicera en release-notis (bot, ingen ombyggnad)
-    ├── scripts/version.sh          # versionshöjning (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # versioner av de medföljande verktygen i det senaste bygget
+    ├── scripts/version.sh          # versionshöjning (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # bygg de statiska binärerna per ABI
+    ├── scripts/package-variants.sh # paketerar de sex zip-filerna för releasen
+    ├── scripts/gen_wiki.sh         # bygger wikisidorna från docs/
+    ├── scripts/provenance-check.sh # kontrollerar binärmanifestet före en release
+    ├── scripts/*-lint.sh           # kontroller som CI kör (tillgänglighet, arbetsflöden, staging)
     ├── scripts/release-notes-body.sh  # release-text: changelog + @Priv8_VD-banner
     ├── ISSUE_TEMPLATE/             # mallar för bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # all offentlig dokumentation
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # översatta kommentarer för detta träd, per språk
 └── screenshots/<code>/             # genererade WebUI-skärmbilder, per språk
 ```
 

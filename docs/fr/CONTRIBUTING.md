@@ -39,7 +39,7 @@ WebUI en vanilla-JS + binaires statiques par ABI. Aucune application n'est requi
 [ARCHITECTURE.md](ARCHITECTURE.md) et [docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 
 C'est le **successeur** ouvert et root-natif de **Swift Backup, Neo-Backup et
-Android-DataBackup**: l'union de leurs fonctionnalités sous AGPLv3, avec l'import des
+Android-DataBackup** : l'union de leurs fonctionnalités sous AGPLv3, avec l'import des
 backups Neo-Backup et Android-DataBackup existants pour permettre la migration.
 
 ## Contributeurs IA bienvenus
@@ -63,9 +63,12 @@ Les assistants et agents IA sont des contributeurs de premier plan ici, pas une 
 ## Mise en place dev
 
 - Vous avez besoin d'un appareil/émulateur rooté (KernelSU, APatch ou Magisk) pour tester.
-- Construisez le zip flashable : `cd module && zip -r9 ../VD-Backup-dev.zip .` puis flashez-le.
+- Construisez le zip flashable : lancez une fois `.github/scripts/build_bin.sh` (outils natifs) et
+  `dex/build.sh` (helper du framework), puis `cd module && zip -r9 ../VD-Backup-dev.zip .` et
+  flashez-le.
 - La WebUI est `module/webroot/` (ouvrez-la depuis le gestionnaire root). Le backend est
-  `module/helper.sh` (dispatcher) et `module/worker.sh` (moteur détaché).
+  `module/scripts/helper.sh` (dispatcher) et `module/scripts/worker.sh` (moteur détaché), avec le
+  code partagé dans `module/scripts/common.sh`.
 - Les binaires natifs résident dans `module/bin/<abi>/` et sont produits par la CI
   (`.github/scripts/build_bin.sh`), normalement vous ne les reconstruisez pas à la main.
 
@@ -75,8 +78,9 @@ Les assistants et agents IA sont des contributeurs de premier plan ici, pas une 
   bannière du projet (copiez-le depuis n'importe quel fichier existant). Aucune exception.
 - **Code et commentaires en anglais.** Gardez les commentaires minimaux et seulement là où c'est nécessaire.
 - **Pas de tiret cadratin ni demi-cadratin**, utilisez toujours un simple trait d'union `-`.
-- La WebUI est en **vanilla JS** (un seul `scripts.js`), pas de frameworks. Communiquez avec root uniquement via
-  le wrapper `helper(verb, args)`, et échappez chaque valeur interpolée.
+- La WebUI est en **vanilla JS** (la logique de l'application est dans `scripts.js`), pas de
+  frameworks. Communiquez avec root uniquement via le wrapper `helper(verb, args)`, et échappez
+  chaque valeur interpolée.
 - **N'affaiblissez jamais** une fonctionnalité réelle (par exemple la préservation des SELinux/uid/gid/modes).
 - Les actions mutantes (restore, delete) doivent demander une confirmation et écrire un log d'audit.
 

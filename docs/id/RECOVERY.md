@@ -31,8 +31,9 @@
 
 Backup VDBackup Anda menggunakan **format standar**, jadi Anda dapat membukanya di mana saja,
 tanpa modul ini. Folder backup berisi `manifest.json`, APK
-(`*.apk.zst`) dan arsip data (`<item>.tar.zst`, `.tar.gz` atau `.tar.lz4`),
-secara opsional terenkripsi dengan `.age` di akhir.
+(`*.apk.zst`) dan arsip data (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` atau `.tar` biasa),
+secara opsional terenkripsi dengan `.age` di akhir. Backup khusus, folder, dan `/data/adb` adalah
+jenis folder yang sama, dengan arsip yang dinamai menurut isinya.
 
 **Jika datanya terenkripsi**, metadata-nya juga terenkripsi, jadi tidak ada yang bocor
 kepada siapa pun yang hanya memiliki berkasnya. Folder itu lalu juga berisi
@@ -48,6 +49,9 @@ hanyalah cache daftar di-perangkat milik modul. Anda bisa mengabaikannya di PC.
 - **age** (hanya untuk berkas `.age`): https://github.com/FiloSottile/age/releases
 - `tar` sudah terpasang di macOS, Linux dan Windows 10/11 modern.
 - `gzip` sudah terpasang di mana saja, untuk `.tar.gz` Anda tidak butuh tambahan apa pun.
+- **lz4** (hanya untuk `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (hanya untuk backup Diferensial, di macOS: `brew install gnu-tar`, lalu gunakan `gtar`).
+- **restic** (hanya untuk backup Snapshot): https://github.com/restic/restic/releases
 
 ## 1. Dekripsi (hanya jika berkas berakhir dengan `.age`)
 
@@ -80,11 +84,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd membaca lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (kompresi mati):
+
+```
+tar -xf data.tar
 ```
 
 APK hanyalah berkas APK (ZIP) yang terkompresi-zstd:
@@ -92,6 +102,32 @@ APK hanyalah berkas APK (ZIP) yang terkompresi-zstd:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Backup Diferensial
+
+Backup Diferensial hanya berisi yang berubah sejak backup Penuh yang menjadi dasarnya. Ekstrak Penuh
+terlebih dahulu, lalu Diferensial di atasnya, di folder yang sama dan dengan GNU tar. Opsi di bawah ini
+membuat tar menerapkan penghapusan juga:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Backup yang bukan berupa folder
+
+- **Telegram:** setiap backup adalah satu berkas `.vdb.tar`. Ekstrak dengan `tar -xf` dan Anda mendapatkan
+  folder yang dijelaskan di atas.
+- **Snapshot (restic):** tampilkan isi repositori, lalu pulihkan salah satunya berdasarkan id-nya:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Cermin:** berkas biasa, disalin apa adanya. Hanya APK yang dikompresi (`*.apk.zst`).
+- **Ekspor pengaturan:** `vdbackup-config-<date>.tar.zst.age`, dibuka dengan langkah 1 dan 2. Berkas ini
+  menyimpan kredensial Anda, jadi perlakukan seperti kata sandi.
 
 ## Catatan
 

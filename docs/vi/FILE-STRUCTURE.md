@@ -34,12 +34,16 @@ Một bản đồ có chú thích của repository, để bạn biết nên bắ
 ```
 VD-Backup/
 ├── module/                         # mô-đun có thể flash (đây CHÍNH LÀ gốc zip)
-│   ├── module.prop                 # id, tên, phiên bản (v1.0, v1.01...), versionCode, tác giả
+│   ├── module.prop                 # id, tên, phiên bản (v1.29, v1.29.1...), versionCode, tác giả
 │   ├── customize.sh                # cài đặt: bảo vệ, khởi tạo config, đặt quyền
 │   ├── service.sh                  # hook khởi động: chờ khởi động, chạy bộ lập lịch
+│   ├── post-fs-data.sh             # hook khởi động sớm: áp dụng một lần khôi phục kho KeyStore đã chuẩn bị
 │   ├── uninstall.sh                # giữ dữ liệu người dùng, chỉ xóa trạng thái tạm thời
 │   ├── sepolicy.rule               # quy tắc SELinux (chưa cần)
 │   ├── update.json                 # manifest trình cập nhật trong ứng dụng
+│   ├── update-*.json               # cùng manifest đó, mỗi phiên bản một tệp
+│   ├── vdlu/                       # engine VDLiveUpdate, cấu hình mặc định và trình xác minh chữ ký của nó
+│   ├── .vd/sha256-gate.sh          # kiểm tra toàn vẹn các tệp đi kèm lúc flash
 │   ├── scripts/                    # backend shell (bộ điều phối + engine tách rời)
 │   │   ├── common.sh               # SSOT backend dùng chung, được nạp bởi helper + worker
 │   │   ├── helper.sh               # bộ điều phối lệnh WebUI (verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # bố cục (tab: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # bố cục (tab: Apps, Backups, Destinations, Settings, Schedule, Updates, About)
 │       ├── ns.js                   # khởi tạo không gian tên WebUI (nạp đầu tiên)
 │       ├── boot.js                 # khởi tạo theme/tỷ lệ chống FOUC trong <head>
 │       ├── shell.js                # shell dùng chung: theme, tỷ lệ giao diện, màu nhấn, nhãn ngôn ngữ
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # token theme dùng chung + 3 trạng thái (sáng / tối / tự động) + tỷ lệ
 │       ├── fonts.css               # Poppins + Roboto Mono tự lưu trữ @font-face
 │       ├── styles.css              # kiểu dáng riêng cho VDBackup (bảng màu + nền body từ theme.css)
-│       ├── config.json             # manifest WebUI (tiêu đề, biểu tượng, CSP nghiêm ngặt, không mạng)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # manifest WebUI (tiêu đề, biểu tượng, CSP nghiêm ngặt)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (dự phòng) + en.json + 21 tệp <code>.json nữa
+├── companion/                      # ứng dụng đồng hành Google Drive tùy chọn (Gradle/Kotlin)
+├── dex/                            # mã nguồn trình trợ giúp framework (Java) + script dựng
 ├── README.md + README.<code>.md    # tiếng Anh + 21 ngôn ngữ chuẩn
 ├── CHANGELOG.md                    # chỉ tiếng Anh
 ├── CONTRIBUTING.md                 # cách đóng góp
 ├── CODE_OF_CONDUCT.md              # quy tắc ứng xử của người đóng góp
 ├── SECURITY.md                     # chính sách bảo mật + cách báo cáo
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # thông báo về phần mềm bên thứ ba
+├── module.yaml                     # siêu dữ liệu của mô-đun cho danh mục
 ├── docs/                           # toàn bộ tài liệu công khai (mở rộng bên dưới)
 ├── tools/screenshots/              # bộ công cụ dev: render WebUI -> docs/screenshots (không kèm theo bản phát hành)
 └── .github/
     ├── workflows/ci.yml            # build/kiểm tra toàn vẹn mỗi push và PR
     ├── workflows/VD-Backup.yml     # phát hành thủ công (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # kiểm tra hằng tuần: phát hành bản vá khi một công cụ đi kèm thay đổi
+    ├── workflows/wiki-sync.yml     # sao chép docs/ sang wiki
     ├── workflows/refresh-release-notes.yml  # đăng lại ghi chú của một bản phát hành (bot, không build lại)
-    ├── scripts/version.sh          # tăng phiên bản (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # phiên bản các công cụ đi kèm của lần dựng gần nhất
+    ├── scripts/version.sh          # tăng phiên bản (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # build các tệp nhị phân tĩnh theo ABI
+    ├── scripts/package-variants.sh # đóng gói sáu tệp zip của bản phát hành
+    ├── scripts/gen_wiki.sh         # tạo các trang wiki từ docs/
+    ├── scripts/provenance-check.sh # kiểm tra manifest tệp nhị phân trước khi phát hành
+    ├── scripts/*-lint.sh           # các bộ kiểm tra do CI chạy (khả năng tiếp cận, workflow, staging)
     ├── scripts/release-notes-body.sh  # nội dung bản phát hành: changelog + banner @Priv8_VD
     ├── ISSUE_TEMPLATE/             # mẫu bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # toàn bộ tài liệu công khai
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # chú thích đã dịch của cây này, theo từng ngôn ngữ
 └── screenshots/<code>/             # ảnh chụp màn hình WebUI được tạo ra, theo từng ngôn ngữ
 ```
 

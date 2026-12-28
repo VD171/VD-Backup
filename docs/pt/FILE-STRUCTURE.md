@@ -34,22 +34,26 @@ Um mapa comentado do repositório, para você saber por onde começar.
 ```
 VD-Backup/
 ├── module/                         # o módulo flasheável (esta É a raiz do zip)
-│   ├── module.prop                 # id, nome, versão (v1.0, v1.01...), versionCode, autor
+│   ├── module.prop                 # id, nome, versão (v1.29, v1.29.1...), versionCode, autor
 │   ├── customize.sh                # instalação: guardas, semeia a config, define permissões
 │   ├── service.sh                  # gancho de boot: espera o boot, inicia o agendador
+│   ├── post-fs-data.sh             # gancho do início do boot: aplica uma restauração do cofre KeyStore já preparada
 │   ├── uninstall.sh                # mantém os dados do usuário, remove só o estado transiente
 │   ├── sepolicy.rule               # regras SELinux (nenhuma necessária ainda)
 │   ├── update.json                 # manifesto do atualizador in-app
-│   ├── scripts/                    # backend shell (dispatcher + engine destacado)
+│   ├── update-*.json               # o mesmo manifesto, um por edição
+│   ├── vdlu/                       # engine do VDLiveUpdate, sua config padrão e o verificador de assinatura
+│   ├── .vd/sha256-gate.sh          # verificação de integridade dos arquivos distribuídos ao flashear
+│   ├── scripts/                    # backend shell (dispatcher + engine desacoplado)
 │   │   ├── common.sh               # SSOT do backend compartilhado, sourceado por helper + worker
 │   │   ├── helper.sh               # dispatcher de comandos da WebUI (verbo -> JSON)
-│   │   └── worker.sh               # engine de backup/restauração destacado (sobrevive ao fechar a UI)
+│   │   └── worker.sh               # engine de backup/restauração desacoplado (sobrevive ao fechar a UI)
 │   ├── META-INF/.../update-binary  # stub instalador padrão (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # binários estáticos por-ABI (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # a WebUI
-│       ├── index.html              # layout (abas: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # layout (abas: Apps, Backups, Destinos, Configurações, Agendamento, Atualizações, Sobre)
 │       ├── ns.js                   # prime do namespace da WebUI (carrega primeiro)
 │       ├── boot.js                 # prime de tema/escala anti-FOUC no <head>
 │       ├── shell.js                # shell compartilhado: tema, escala da interface, acento, rótulo de idioma
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # tokens de tema compartilhados + 3 estados (claro / escuro / auto) + escala
 │       ├── fonts.css               # Poppins + Roboto Mono self-hosted @font-face
 │       ├── styles.css              # estilos específicos do VDBackup (paleta + base do body vinda do theme.css)
-│       ├── config.json             # manifesto da WebUI (título, ícone, CSP estrita, sem rede)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # manifesto da WebUI (título, ícone, CSP estrita)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + mais 21 <code>.json
+├── companion/                      # app complementar opcional do Google Drive (Gradle/Kotlin)
+├── dex/                            # código-fonte do helper de framework (Java) + script de build
 ├── README.md + README.<code>.md    # inglês + os 21 idiomas padrão
 ├── CHANGELOG.md                    # somente inglês
 ├── CONTRIBUTING.md                 # como contribuir
 ├── CODE_OF_CONDUCT.md              # código de conduta do contribuidor
 ├── SECURITY.md                     # política de segurança + como reportar
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # avisos de terceiros
+├── module.yaml                     # metadados do catálogo de módulos
 ├── docs/                           # todas as docs públicas (expandidas abaixo)
 ├── tools/screenshots/              # harness de dev: renderiza a WebUI -> docs/screenshots (não vai no pacote)
 └── .github/
     ├── workflows/ci.yml            # build/sanidade em todo push e PR
     ├── workflows/VD-Backup.yml     # release manual (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # checagem semanal: release de patch quando uma ferramenta embarcada mudou
+    ├── workflows/wiki-sync.yml     # espelha docs/ na wiki
     ├── workflows/refresh-release-notes.yml  # re-publica as notas de um release (bot, sem rebuild)
-    ├── scripts/version.sh          # bump de versão (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # versões das ferramentas embarcadas no último build
+    ├── scripts/version.sh          # bump de versão (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # compila os binários estáticos por-ABI
+    ├── scripts/package-variants.sh # empacota os seis zips do release
+    ├── scripts/gen_wiki.sh         # gera as páginas da wiki a partir de docs/
+    ├── scripts/provenance-check.sh # confere o manifesto de binários antes de um release
+    ├── scripts/*-lint.sh           # verificações rodadas pelo CI (acessibilidade, workflows, staging)
     ├── scripts/release-notes-body.sh  # corpo do release: changelog + banner @Priv8_VD
     ├── ISSUE_TEMPLATE/             # templates de bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # toda a documentação pública
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # comentários traduzidos desta árvore, por idioma
 └── screenshots/<code>/             # screenshots gerados da WebUI, por idioma
 ```
 

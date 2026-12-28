@@ -44,7 +44,7 @@ labels: bug
 - เวอร์ชัน Android:
 - Root (KernelSU / APatch / Magisk) + เวอร์ชัน:
 - เวอร์ชัน VDBackup:
-- โหมด backup (Full / Snapshot / Mirror) และ destination:
+- โหมด backup (Full / Snapshot / Mirror / Differential) และ destination:
 
 **Logs**
 หากเป็นไปได้ แนบบรรทัดที่เกี่ยวข้องจาก `/data/adb/vdbackup/logs/`

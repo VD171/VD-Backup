@@ -30,7 +30,7 @@
 # Güvenlik Politikası
 
 VDBackup root olarak çalışır ve verilerinizi ve (isteğe bağlı olarak) kimlik
-bilgilerinizi ve şifreleme parolalarınızı işler. Güvenliği ciddiye alıyoruz.
+bilgilerinizi ve şifreleme parola ifadelerinizi işler. Güvenliği ciddiye alıyoruz.
 
 ## Bir güvenlik açığını bildirme
 
@@ -50,20 +50,19 @@ Açık bir açıklama ve mümkünse yeniden üretme adımlarını ekleyin. Elimi
 
 ## Kapsam notları
 
-- Kimlik bilgileri ve parolalar beklemede şifreli olarak saklanır ve asla düz metin
-  olarak yazılmaz. Yedekler asla cihaza bağlı donanım anahtarlarına bağlanmaz (böylece
-  taşınabilir kalırlar), bu da şifreli bir yedeği parolanın koruduğu anlamına gelir -
-  güçlü bir parola seçin.
-- Bu kimlik bilgileri, yeniden başlatmadan sonraki ilk kilit açmaya kadar kilitli kalan kimlik bilgisiyle şifreli depolamada (`/data/misc_ce`) bulunur, bu nedenle `/data/adb`'nin aksine o açılmadan önce asla okunamaz. Bir modül güncellemesi eski kopyaları oraya kalıcı olarak taşır (orijinali silmeden önce her birini doğrular) ve yeniden kurulumlar arasında kalıcıdır.
+- Kayıtlı kimlik bilgileri ve parola ifadeleri, Android'in şifrelediği depolamada yalnızca root'un erişebildiği
+  dosyalardır. Yedekler asla cihaza bağlı donanım anahtarlarına bağlanmaz (böylece taşınabilir kalırlar),
+  bu da şifreli bir yedeği parola ifadesinin koruduğu anlamına gelir. Güçlü bir parola ifadesi seçin.
+- Bu kimlik bilgileri, yeniden başlatmadan sonraki ilk kilit açmaya kadar kilitli kalan kimlik bilgisiyle şifreli depolamada (`/data/misc_ce`) bulunur, bu nedenle `/data/adb`'nin aksine o açılmadan önce asla okunamaz. Bir modül güncellemesi eski kopyaları oraya kalıcı olarak taşır (orijinali silmeden önce her birini doğrular) ve yeniden kurulumlar arasında kalıcıdır. Tek bir istisna vardır: bir restic deposunun adresi içine yazılan oturum bilgileri, o hedefle birlikte `/data/adb` altında saklanır, bu yüzden böyle bir bilgiye ihtiyaç duyan depoyu buna göre koruyun.
 - Yerel bir yedek hedefi de beklemede şifreli kalmalıdır: yalnızca dahili ve çıkarılabilir kullanıcı depolaması izinlidir, asla `/data/adb`, `/data/system` ya da ilk kilit açmadan önce okunabilen başka yollar ve asla bir `..` geçişi. Çıkarılabilir SD/USB beklemede hiç şifreli değildir, bu yüzden bunun için yedek şifrelemesini açmanız konusunda uyarılırsınız (engellenmezsiniz).
 - İsteğe bağlı Google Drive yardımcı uygulaması, root'u veya kilidi açılmış bir
   önyükleyiciyi ifşa etmemesi için her zaman [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) ile gizlenmelidir.
-- Geri yükleme root olarak çalışır, bu yüzden herhangi bir şey yazılmadan önce her arşiv
-  denetlenir: içeriği hedefinin dışını gösteren bir yedek (mutlak bir yol veya bir `..`
-  bileşeni) reddedilir ve arşivin tamamı onaylanana kadar hiçbir dosya çıkarılmaz.
-- Her önceden derlenmiş ikili dosya ve kütüphane, kaydedilmiş bir SHA-256 ile sabitlenmiş genel bir
-  upstream'e kadar izlenebilir ve manifest cihazda birlikte gelir, böylece paketlenmiş yük denetlenebilir
-  ve yeniden üretilebilir. Bkz. [BINARIES.md](BINARIES.md).
+- Geri yükleme root olarak çalışır, bu yüzden her arşiv çıkarılmadan ve yerine geçtiği veri silinmeden
+  önce denetlenir: içeriği hedefinin dışını gösteren bir arşiv (mutlak bir yol veya bir `..`
+  bileşeni) reddedilir.
+- Her önceden derlenmiş ikili dosya ve kütüphane, tam sürümü, adresi ve SHA-256 değeri kaydedilmiş olarak
+  herkese açık bir üst kaynağa kadar izlenebilir ve manifest cihazda birlikte gelir, böylece paketlenmiş
+  yük denetlenebilir. Bkz. [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

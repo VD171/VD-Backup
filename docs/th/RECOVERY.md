@@ -31,13 +31,14 @@
 
 backup ของ VDBackup ใช้ **รูปแบบมาตรฐาน** ดังนั้นคุณสามารถเปิดมันได้ทุกที่
 โดยไม่ต้องมีโมดูลนี้ โฟลเดอร์ backup มี `manifest.json` ตัว APK
-(`*.apk.zst`) และ archive ข้อมูล (`<item>.tar.zst`, `.tar.gz` หรือ `.tar.lz4`)
-ซึ่งอาจเข้ารหัสด้วย `.age` ต่อท้ายเป็นตัวเลือก
+(`*.apk.zst`) และ archive ข้อมูล (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` หรือ `.tar` ธรรมดา)
+ซึ่งอาจเข้ารหัสด้วย `.age` ต่อท้ายเป็นตัวเลือก backup แบบพิเศษ แบบโฟลเดอร์ และของ `/data/adb`
+ก็เป็นโฟลเดอร์ชนิดเดียวกัน โดยตั้งชื่อ archive ตามสิ่งที่เก็บอยู่ข้างใน
 
 **หากข้อมูลถูกเข้ารหัส** เมทาดาทาก็จะถูกเข้ารหัสด้วย ดังนั้นจึงไม่มีส่วนใดรั่วไหลไปยังใครก็ตามที่มีเพียงไฟล์
 จากนั้นโฟลเดอร์จะมี `manifest.full.age` (manifest ฉบับเต็ม) และไฟล์ `stub.*.age` ขนาดเล็กสองไฟล์เพิ่มเข้ามาด้วย
 ในกรณีนั้น `manifest.json` เป็นเพียง marker ขนาดเล็กที่ไม่ละเอียดอ่อน รายละเอียดจริงอยู่ใน `manifest.full.age`
-ทุกอย่างที่พกพาได้ (archive ข้อมูลและ `manifest.full.age`) ถอดรหัสได้ด้วยเพียง **passphrase** ของคุณ, ดูขั้นตอนที่ 1
+ทุกอย่างที่พกพาได้ (archive ข้อมูลและ `manifest.full.age`) ถอดรหัสได้ด้วยเพียง **passphrase** ของคุณ (ดูขั้นตอนที่ 1)
 ไฟล์ `stub.dev.age` / `stub.pass.age` เป็นเพียงแคชการแสดงรายการบนอุปกรณ์ของโมดูล คุณสามารถเพิกเฉยต่อมันบน PC ได้
 
 ## เครื่องมือที่คุณอาจต้องใช้
@@ -45,7 +46,10 @@ backup ของ VDBackup ใช้ **รูปแบบมาตรฐาน** 
 - **zstd**: https://github.com/facebook/zstd/releases  (macOS: `brew install zstd`, Linux: `apt install zstd`)
 - **age** (เฉพาะไฟล์ `.age`): https://github.com/FiloSottile/age/releases
 - `tar` มีมาในตัวบน macOS, Linux และ Windows 10/11 รุ่นใหม่
-- `gzip` มีมาในตัวทุกที่, สำหรับ `.tar.gz` คุณไม่ต้องการอะไรเพิ่ม
+- `gzip` มีมาในตัวทุกที่ สำหรับ `.tar.gz` คุณไม่ต้องการอะไรเพิ่ม
+- **lz4** (เฉพาะไฟล์ `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (เฉพาะ backup แบบ Differential บน macOS: `brew install gnu-tar` แล้วใช้ `gtar`)
+- **restic** (เฉพาะ backup แบบ Snapshot): https://github.com/restic/restic/releases
 
 ## 1. ถอดรหัส (เฉพาะเมื่อไฟล์ลงท้ายด้วย `.age`)
 
@@ -77,11 +81,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd อ่าน lz4 ได้):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (ปิดการบีบอัด):
+
+```
+tar -xf data.tar
 ```
 
 APK เป็นเพียงไฟล์ APK (ZIP) ที่บีบอัดด้วย zstd:
@@ -89,6 +99,32 @@ APK เป็นเพียงไฟล์ APK (ZIP) ที่บีบอั�
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. backup แบบ Differential
+
+backup แบบ Differential เก็บเฉพาะสิ่งที่เปลี่ยนไปนับจาก backup แบบ Full ที่ใช้สร้างมัน ให้แตก Full ก่อน
+แล้วแตก Differential ทับลงไปในโฟลเดอร์เดียวกันด้วย GNU tar ตัวเลือกด้านล่างทำให้ tar
+ลบไฟล์ที่ถูกลบไปแล้วตามด้วย:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. backup ที่ไม่ใช่โฟลเดอร์
+
+- **Telegram:** backup แต่ละชุดเป็นไฟล์ `.vdb.tar` ไฟล์เดียว แตกด้วย `tar -xf` แล้วคุณจะได้โฟลเดอร์
+  ตามที่อธิบายไว้ข้างต้น
+- **Snapshot (restic):** แสดงรายการสิ่งที่อยู่ในที่เก็บ แล้วกู้คืนรายการที่ต้องการด้วย id ของมัน:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Mirror:** ไฟล์ธรรมดาที่คัดลอกมาตามเดิม มีเพียง APK เท่านั้นที่ถูกบีบอัด (`*.apk.zst`)
+- **ไฟล์ส่งออกการตั้งค่า:** `vdbackup-config-<date>.tar.zst.age` เปิดได้ด้วยขั้นตอนที่ 1 และ 2
+  ไฟล์นี้เก็บข้อมูลรับรองที่คุณบันทึกไว้ จึงควรดูแลเหมือนเป็นรหัสผ่าน
 
 ## หมายเหตุ
 

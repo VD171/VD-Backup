@@ -29,6 +29,7 @@
 # No-op unless a restore armed it ($STATE/ksvault.pending). Everything else
 # the module does at boot stays in service.sh (which runs much later).
 
+umask 022   # the root manager starts module scripts with umask 0
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d" 2>/dev/null && pwd || echo "$d")"
 
 # fast path: nothing staged -> do not even source the helper

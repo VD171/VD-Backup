@@ -37,6 +37,13 @@
 # (module/update*.json, cross-checked against the live raw.githubusercontent head), fail-closed.
 # Exit: 0 Pages head AND every raw per-variant feed == released code; 1 any feed STALE/unpublished;
 #       2 usage / Pages feed unreachable or malformed.
+#
+# MANUAL-RITUAL gate (by design): the Pages/VDLU feed is packed+signed OFF-CI and pushed by the release
+# ritual, NOT by CI (the signing key never touches CI). So this cannot meaningfully run inside a CI
+# auto-publish (e.g. bin-refresh): the Pages head would still be stale at CI time. A CI auto-publish that
+# changes the shipped version therefore needs a FOLLOW-UP manual feed ritual (pack+sign off-CI, push,
+# run_sync=Yes, then this verify). A "raw-only" CI mode is deliberately NOT offered: passing on the raw
+# per-ABI feeds while the Pages head is stale would be false confidence, a loosening of the gate.
 set -eu
 
 if [ "${1:-}" = "--self-test" ]; then

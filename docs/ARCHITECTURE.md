@@ -38,7 +38,7 @@ permission prompt and no companion app for the core features.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ permission prompt and no companion app for the core features.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Key points
@@ -70,14 +70,16 @@ permission prompt and no companion app for the core features.
   the work is pure shell (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Detached execution.** Backup/restore run via `setsid nohup`, as an independent root
   process. Closing the WebUI does not interrupt them, the UI reattaches by reading
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Every operation ends with a result there, a cancelled or
+  killed one included.
 - **Framework helper (~15%).** Fine-grained permissions, AppOps, SSAID, StorageStats,
   icons and privileged Wi-Fi need the Android framework. A small `dex` run via
   `app_process` (no installed app) handles these, with a shell fallback.
 - **Portability.** Only standard formats, backups open on a PC without this module.
-- **State** lives in `/data/adb/vdbackup/` (config, jobs, destinations, encrypted
-  credentials, logs, staging). **Backups** are written to user-visible, credential-
-  encrypted storage at `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per user),
+- **State** lives in `/data/adb/vdbackup/` (config, jobs, destinations, logs, staging).
+  **Credentials** and keys live in `/data/misc_ce/0/vdbackup/`, credential-encrypted and
+  locked until the first unlock. **Backups** are written to user-visible,
+  credential-encrypted storage at `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per user),
   not in `/data/adb` (which is device-encrypted and readable before first unlock).
 
 ## Compatibility guarantee

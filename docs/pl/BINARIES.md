@@ -36,15 +36,16 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
 
 ## Zasady
 
-- **Nic nieprzejrzystego.** Każdy dostarczany plik binarny i biblioteka jest możliwy do prześledzenia do nazwanego, publicznego
-   upstreamu na przypiętej wersji, z zapisanym SHA-256. Żaden blob nie jest dołączany bez
-  wpisu, który możesz sprawdzić.
+- **Nic nieprzejrzystego.** Pochodzenie każdego dostarczanego pliku binarnego i każdej biblioteki
+  można prześledzić do nazwanego, publicznego upstreamu, z zapisaną dokładną wersją i SHA-256.
+  Żaden blob nie jest dołączany bez wpisu, który możesz sprawdzić.
 - **Pobierane z upstreamu, nigdy z urządzenia.** Narzędzia natywne pochodzą z oficjalnego
-  repozytorium pakietów Termux (podpisane pliki `.deb` pod `packages.termux.dev/apt`), nigdy
-  nie są kopiowane z Termuksa zainstalowanego na jakimś telefonie. Build zawodzi głośno, nigdy
-  nie improwizuje.
-- **Odtwarzalne.** Uruchom build ponownie, a otrzymasz te same pliki, pobierz ponownie przypięte
-   źródła, a wartości SHA-256 będą się zgadzać.
+  repozytorium pakietów Termux (podpisane pliki `.deb` pod `packages.termux.dev/apt`), nigdy nie
+  są kopiowane z Termuksa zainstalowanego na jakimś telefonie. Jeśli brakuje któregoś z tych
+  narzędzi, build się zatrzymuje.
+- **Weryfikowalne.** Każdy build bierze bieżące pakiety z upstreamu i zapisuje dokładną wersję,
+  adres i SHA-256, których użył. Pobierz ponownie te zapisane źródła, a wartości będą się zgadzać,
+  dopóki upstream udostępnia tę wersję.
 - **Ścieżka audytu podróżuje z modułem.** Nie jest tylko na stronie, podróżuje
   wewnątrz zainstalowanego modułu, na Twoim urządzeniu, więc możesz przeprowadzić audyt offline.
 
@@ -52,7 +53,7 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
 
 | Artefakt | Źródło | Jak jest budowane |
 |---|---|---|
-| narzędzia natywne w `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ich domknięcie `lib/` | Oficjalne repozytorium apt **Termux** (`packages.termux.dev/apt`), oficjalne pakiety `.deb` | `.github/scripts/build_bin.sh` pobiera pliki `.deb` + ich zależności przechodnie, rozpakowuje je i kopiuje pliki binarne wraz z tylko tymi bibliotekami współdzielonymi, których każdy potrzebuje |
+| narzędzia natywne w `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ich domknięcie `lib/` | Oficjalne repozytorium apt **Termux** (`packages.termux.dev/apt`), oficjalne pakiety `.deb` | `.github/scripts/build_bin.sh` pobiera pliki `.deb` + ich zależności przechodnie, rozpakowuje je i kopiuje pliki binarne wraz z tylko tymi bibliotekami współdzielonymi, których każdy potrzebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (zapasowy konwerter ABX) | Wydanie na GitHubie **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statyczny ELF) | pobierane z przypiętego wydania przez `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI magazynu obiektów Telegram) | Wydanie na GitHubie **VictorGabriel7Dev/mtproto-store** (statyczny plik binarny Go, zasób per-ABI) | pobierane z najnowszego wydania (przypięty fallback `MTPROTO_FALLBACK`, gdy API jest nieosiągalne) przez `build_bin.sh`, z własnym wpisem `PROVENANCE.json` |
 | `companion.apk` (opcjonalny companion Google Drive) | **To repozytorium**, `companion/` (Gradle/Kotlin) | budowane ze źródeł przez CI i podpisane kluczem projektu, nie jest prekompilowanym blobem |
@@ -61,12 +62,12 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
 Trzy pierwsze wiersze to prekompilowane pliki binarne osób trzecich, dwa ostatnie są budowane ze
 źródeł, które znajdują się w tym repozytorium i mogą być odczytane oraz ponownie zbudowane.
 
-> **Edycje Full kontra lite.** Edycje lite pomijają tylko `rclone` i `restic` (dwa największe
+> **Edycje full kontra lite.** Edycje lite pomijają tylko `rclone` i `restic` (dwa największe
 > pliki binarne), aby pozostać małymi, i pobierają je na żądanie (zweryfikowane przez SHA-256)
-> przy pierwszym użyciu miejsca docelowego w chmurze lub trybu migawek, `rsync` i
-> `ssh`/`scp`/`sftp` są nadal obecne, a każdy inny plik binarny wymieniony powyżej również jest
-> obecny. Edycje Full dostarczają `rclone` (dostawcy chmury) i `restic` (migawki) wbudowane,
-> więc nic nigdy nie jest pobierane.
+> przy pierwszym użyciu miejsca docelowego w chmurze lub trybu migawek, `rsync` i `ssh`/`sftp` są
+> nadal obecne, a każdy inny plik binarny wymieniony powyżej również jest obecny. Edycje full
+> dostarczają `rclone` (dostawcy chmury) i `restic` (migawki) wbudowane, więc nic nigdy nie jest
+> pobierane.
 
 ## Manifest na urządzeniu: `PROVENANCE.json`
 
@@ -81,7 +82,7 @@ zachowuje tylko ABI Twojego urządzenia, więc ten plik pozostaje na urządzeniu
 Możesz go odczytać w WebUI (zakładka **O aplikacji** do niego linkuje) lub przez API agenta:
 
 ```sh
-sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
+sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
 ```
 
 ## Jak zweryfikować (krok po kroku)
@@ -92,12 +93,13 @@ sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
    cd /data/adb/modules/vdbackup/bin/<abi>
    sha256sum tar zstd jq rclone ... lib/*
    ```
-2. **Sprawdź pliki względem upstreamu.** Dla każdego wpisu `sources[]` pobierz przypięty
-   `.deb` z jego URL, potwierdź, że jego SHA-256 zgadza się z `deb_sha256`, rozpakuj go i potwierdź,
-   że pliki binarne/biblioteki, które zawiera, mają te same wartości hash co dostarczone. Pliki `.deb` w
-   repozytorium Termux są same serwowane z podpisanego repozytorium apt Termuksa.
+2. **Sprawdź pliki względem upstreamu.** Dla każdego wpisu `sources[]` pobierz zapisany `.deb` z
+   jego URL, potwierdź, że jego SHA-256 zgadza się z `deb_sha256`, rozpakuj go i potwierdź, że
+   pliki binarne/biblioteki, które zawiera, mają te same wartości hash co dostarczone. Pliki
+   `.deb` w repozytorium Termux są same serwowane z podpisanego repozytorium apt Termuksa.
 3. **Zbuduj od zera.** Uruchom samodzielnie `.github/scripts/build_bin.sh` (potrzebuje tylko
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) i porównaj wynik z tym, co dostarczono.
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) i porównaj wynik z tym, co dostarczono. Pliki,
+   których upstream od czasu tego wydania przeszedł na nowszą wersję, będą się różnić.
 4. **Companion i dex.** Zbuduj ponownie `companion/` i `dex/` ze źródeł, podpisem
    companion jest klucz projektu (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`).

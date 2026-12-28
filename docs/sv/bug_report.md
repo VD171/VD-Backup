@@ -44,7 +44,7 @@ Vad du förväntade dig skulle hända.
 - Android-version:
 - Root (KernelSU / APatch / Magisk) + version:
 - VDBackup-version:
-- Backup-läge (Full / Snapshot / Mirror) och destination:
+- Backup-läge (Full / Snapshot / Mirror / Differential) och destination:
 
 **Loggar**
 Om möjligt, bifoga de relevanta raderna från `/data/adb/vdbackup/logs/`.

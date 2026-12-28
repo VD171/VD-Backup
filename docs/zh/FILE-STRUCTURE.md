@@ -34,12 +34,16 @@
 ```
 VD-Backup/
 ├── module/                         # 可刷入的模块（这就是 zip 根目录）
-│   ├── module.prop                 # id、名称、版本（v1.0, v1.01...）、versionCode、作者
+│   ├── module.prop                 # id、名称、版本（v1.29, v1.29.1...）、versionCode、作者
 │   ├── customize.sh                # 安装：守卫检查、初始化配置、设置权限
 │   ├── service.sh                  # 启动钩子：等待启动，然后启动调度器
+│   ├── post-fs-data.sh             # 早期启动钩子：应用已暂存的 KeyStore 保险库恢复
 │   ├── uninstall.sh                # 保留用户数据，仅移除临时状态
 │   ├── sepolicy.rule               # SELinux 规则（目前尚不需要）
 │   ├── update.json                 # 应用内更新器清单
+│   ├── update-*.json               # 同样的清单，每个版本一份
+│   ├── vdlu/                       # VDLiveUpdate 引擎、其默认配置和签名验证器
+│   ├── .vd/sha256-gate.sh          # 刷入时对随附文件进行完整性检查
 │   ├── scripts/                    # shell 后端（分发器 + 分离的引擎）
 │   │   ├── common.sh               # 共享后端 SSOT，由 helper + worker 引入
 │   │   ├── helper.sh               # WebUI 命令分发器（verb -> JSON）
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # layout（标签页：Apps, Backups, Destinations, Settings）
+│       ├── index.html              # 布局（标签页：应用、备份、目标、设置、计划、更新、关于）
 │       ├── ns.js                   # WebUI namespace prime（最先加载）
 │       ├── boot.js                 # <head> 中的 anti-FOUC 主题/缩放 prime
 │       ├── shell.js                # 共享 shell：主题、界面缩放、强调色、语言标签
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # 共享主题 tokens + 3 种状态（浅色 / 深色 / auto）+ 缩放
 │       ├── fonts.css               # 自托管的 Poppins + Roboto Mono @font-face
 │       ├── styles.css              # VDBackup 专属样式（调色板 + 来自 theme.css 的 body 基础）
-│       ├── config.json             # WebUI 清单（标题、图标、严格 CSP、无网络）
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI 清单（标题、图标、严格的 CSP）
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + 另外 21 个 <code>.json
+├── companion/                      # 可选的 Google Drive 配套应用（Gradle/Kotlin）
+├── dex/                            # 框架辅助程序源代码（Java）+ 构建脚本
 ├── README.md + README.<code>.md    # 英语 + 21 种标准语言
 ├── CHANGELOG.md                    # 仅英语
 ├── CONTRIBUTING.md                 # 如何贡献
 ├── CODE_OF_CONDUCT.md              # 贡献者行为准则
 ├── SECURITY.md                     # 安全策略 + 如何报告
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # 第三方声明
+├── module.yaml                     # 模块目录元数据
 ├── docs/                           # 所有公开文档（在下方展开）
 ├── tools/screenshots/              # 开发用 harness：渲染 WebUI -> docs/screenshots（不随包发布）
 └── .github/
     ├── workflows/ci.yml            # 每次 push 和 PR 时执行 build/完整性检查
     ├── workflows/VD-Backup.yml     # 手动发布（workflow_dispatch）
+    ├── workflows/bin-refresh.yml   # 每周检查：捆绑的工具有变化时发布补丁版本
+    ├── workflows/wiki-sync.yml     # 将 docs/ 镜像到 wiki
     ├── workflows/refresh-release-notes.yml  # 重新发布某个发布的说明（bot，不重新构建）
-    ├── scripts/version.sh          # 版本号递增（v1.0 -> v1.01 ...）+ update.json
+    ├── bin-versions.lock           # 上次构建所捆绑工具的版本
+    ├── scripts/version.sh          # 版本号提升（v1.29 -> v1.30 ...）+ update.json
     ├── scripts/build_bin.sh        # 构建按 ABI 分的静态二进制文件
+    ├── scripts/package-variants.sh # 打包六个发布 zip
+    ├── scripts/gen_wiki.sh         # 从 docs/ 生成 wiki 页面
+    ├── scripts/provenance-check.sh # 发布前检查二进制文件清单
+    ├── scripts/*-lint.sh           # 由 CI 运行的守卫检查（无障碍、工作流、暂存）
     ├── scripts/release-notes-body.sh  # 发布正文：changelog + @Priv8_VD 横幅
     ├── ISSUE_TEMPLATE/             # bug / 功能 模板
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # 所有公开文档
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # 此目录树注释的翻译，按语言
 └── screenshots/<code>/             # 生成的 WebUI 截图，按语言
 ```
 

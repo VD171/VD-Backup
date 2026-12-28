@@ -34,12 +34,16 @@ Eine kommentierte Karte des Repositorys, damit du weißt, wo du anfangen sollst.
 ```
 VD-Backup/
 ├── module/                         # das flashbare Modul (DIES ist die Zip-Wurzel)
-│   ├── module.prop                 # id, Name, Version (v1.0, v1.01...), versionCode, Autor
+│   ├── module.prop                 # id, Name, Version (v1.29, v1.29.1...), versionCode, Autor
 │   ├── customize.sh                # Installation: Schutzvorkehrungen, Konfiguration anlegen, Berechtigungen setzen
 │   ├── service.sh                  # Boot-Hook: wartet auf den Start, startet den Scheduler
+│   ├── post-fs-data.sh             # früher Boot-Hook: wendet eine vorgemerkte KeyStore-Tresor-Wiederherstellung an
 │   ├── uninstall.sh                # behält Benutzerdaten, entfernt nur den flüchtigen Zustand
 │   ├── sepolicy.rule               # SELinux-Regeln (bisher keine nötig)
 │   ├── update.json                 # Manifest des In-App-Updaters
+│   ├── update-*.json               # dasselbe Manifest, eines pro Edition
+│   ├── vdlu/                       # VDLiveUpdate-Engine, ihre Standardkonfiguration und der Signaturprüfer
+│   ├── .vd/sha256-gate.sh          # Integritätsprüfung der mitgelieferten Dateien beim Flashen
 │   ├── scripts/                    # Shell-Backend (Dispatcher + losgelöste Engine)
 │   │   ├── common.sh               # gemeinsames Backend-SSOT, eingebunden von helper + worker
 │   │   ├── helper.sh               # WebUI-Befehls-Dispatcher (Verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # die WebUI
-│       ├── index.html              # Layout (Tabs: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # Layout (Tabs: Apps, Backups, Ziele, Einstellungen, Zeitplan, Aktualisierungen, Über)
 │       ├── ns.js                   # WebUI-Namespace-Prime (lädt zuerst)
 │       ├── boot.js                 # Anti-FOUC-Theme-/Skalierungs-Prime im <head>
 │       ├── shell.js                # gemeinsame Shell: Theme, Oberflächenskalierung, Akzent, Sprachbezeichnung
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # gemeinsame Theme-Tokens + 3 Zustände (hell / dunkel / auto) + Skalierung
 │       ├── fonts.css               # self-hosted @font-face für Poppins + Roboto Mono
 │       ├── styles.css              # VDBackup-spezifische Stile (Palette + Body-Basis aus theme.css)
-│       ├── config.json             # WebUI-Manifest (Titel, Icon, strikte CSP, kein Netzwerk)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI-Manifest (Titel, Icon, strikte CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + 21 weitere <code>.json
+├── companion/                      # optionale Google-Drive-Begleit-App (Gradle/Kotlin)
+├── dex/                            # Quellcode des Framework-Helfers (Java) + Build-Skript
 ├── README.md + README.<code>.md    # Englisch + die 21 Standardsprachen
 ├── CHANGELOG.md                    # nur Englisch
 ├── CONTRIBUTING.md                 # wie man beiträgt
 ├── CODE_OF_CONDUCT.md              # Verhaltenskodex für Mitwirkende
 ├── SECURITY.md                     # Sicherheitsrichtlinie + wie man meldet
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # Hinweise zu Drittanbietern
+├── module.yaml                     # Metadaten für den Modulkatalog
 ├── docs/                           # alle öffentlichen Dokumente (unten ausführlich)
 ├── tools/screenshots/              # Dev-Harness: rendert die WebUI -> docs/screenshots (nicht im Paket)
 └── .github/
     ├── workflows/ci.yml            # Build/Prüfung bei jedem push und PR
     ├── workflows/VD-Backup.yml     # manuelles Release (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # wöchentliche Prüfung: Patch-Release, wenn sich ein mitgeliefertes Werkzeug geändert hat
+    ├── workflows/wiki-sync.yml     # spiegelt docs/ ins Wiki
     ├── workflows/refresh-release-notes.yml  # Release-Notizen neu veröffentlichen (Bot, kein Rebuild)
-    ├── scripts/version.sh          # Versionssprung (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # Versionen der mitgelieferten Werkzeuge des letzten Builds
+    ├── scripts/version.sh          # Versionssprung (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # die statischen Binärdateien pro ABI bauen
+    ├── scripts/package-variants.sh # packt die sechs Release-Zips
+    ├── scripts/gen_wiki.sh         # erzeugt die Wiki-Seiten aus docs/
+    ├── scripts/provenance-check.sh # prüft das Manifest der Binärdateien vor einem Release
+    ├── scripts/*-lint.sh           # von der CI ausgeführte Prüfungen (Barrierefreiheit, Workflows, Staging)
     ├── scripts/release-notes-body.sh  # Release-Text: Changelog + @Priv8_VD-Banner
     ├── ISSUE_TEMPLATE/             # Vorlagen für bug / feature
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # gesamte öffentliche Dokumentation
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # übersetzte Kommentare dieses Baums, pro Sprache
 └── screenshots/<code>/             # generierte WebUI-Screenshots, pro Sprache
 ```
 

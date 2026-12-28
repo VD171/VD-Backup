@@ -31,15 +31,16 @@
 
 Tus backups de VDBackup usan **formatos estándar**, así que puedes abrirlos en cualquier parte,
 sin este módulo. Una carpeta de backup contiene un `manifest.json`, los APK
-(`*.apk.zst`) y los archivos de datos (`<item>.tar.zst`, `.tar.gz` o `.tar.lz4`),
-opcionalmente cifrados con una `.age` al final.
+(`*.apk.zst`) y los archivos de datos (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` o
+`.tar` plano), opcionalmente cifrados con una `.age` al final. Las copias especiales, de carpeta y de
+`/data/adb` son el mismo tipo de carpeta, con archivos nombrados según lo que contienen.
 
 **Si los datos están cifrados**, los metadatos también lo están, así que nada de ellos se
 filtra a quien solo tenga los archivos. La carpeta entonces contiene además `manifest.full.age`
 (el manifest completo) y dos pequeños archivos `stub.*.age`. En ese caso `manifest.json` es solo
 un marcador diminuto no sensible, y los detalles reales están en `manifest.full.age`. Todo lo
 portable (los archivos de datos y `manifest.full.age`) se descifra con solo tu **frase de
-cifrado**, ver el paso 1. Los archivos `stub.dev.age` / `stub.pass.age` son solo la caché de
+contraseña**, ver el paso 1. Los archivos `stub.dev.age` / `stub.pass.age` son solo la caché de
 listado en el dispositivo del módulo. Puedes ignorarlos en un PC.
 
 ## Herramientas que podrías necesitar
@@ -48,10 +49,13 @@ listado en el dispositivo del módulo. Puedes ignorarlos en un PC.
 - **age** (solo para archivos `.age`): https://github.com/FiloSottile/age/releases
 - `tar` está integrado en macOS, Linux y Windows 10/11 modernos.
 - `gzip` está integrado en todas partes, para `.tar.gz` no necesitas nada extra.
+- **lz4** (solo para `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (solo para una copia Diferencial, macOS: `brew install gnu-tar`, luego usa `gtar`).
+- **restic** (solo para una copia Snapshot): https://github.com/restic/restic/releases
 
 ## 1. Descifrar (solo si el archivo termina en `.age`)
 
-Frase de cifrado (la vía portable, funciona en cualquier PC con solo tu frase de cifrado):
+Frase de contraseña (la vía portable, funciona en cualquier PC con solo tu frase de contraseña):
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
@@ -79,11 +83,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd lee lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (compresión desactivada):
+
+```
+tar -xf data.tar
 ```
 
 Los APK son solo archivos APK (ZIP) comprimidos con zstd:
@@ -91,6 +101,32 @@ Los APK son solo archivos APK (ZIP) comprimidos con zstd:
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Copias Diferenciales
+
+Una Diferencial contiene solo lo que cambió desde la copia Completa a partir de la que se hizo. Extrae
+primero la Completa y luego la Diferencial encima, en la misma carpeta y con GNU tar. La opción de abajo
+hace que tar aplique también los borrados:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Copias que no son una carpeta
+
+- **Telegram:** cada copia es un único archivo `.vdb.tar`. Extráelo con `tar -xf` y obtienes la carpeta
+  descrita arriba.
+- **Snapshot (restic):** lista lo que contiene el repositorio y luego restaura una por su id:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Espejo:** archivos normales, copiados tal cual. Solo los APK están comprimidos (`*.apk.zst`).
+- **Exportación de la configuración:** `vdbackup-config-<date>.tar.zst.age`, se abre con los pasos 1 y 2.
+  Contiene tus credenciales guardadas, así que trátalo como una contraseña.
 
 ## Notas
 
@@ -100,7 +136,7 @@ zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
   propietario/contexto original. Es la fuente de verdad. Para un backup cifrado, el manifest
   completo es `manifest.full.age` (descífralo como en el paso 1), y el `manifest.json` en texto
   claro es solo un marcador pequeño y no contiene datos sensibles.
-- Nada aquí está atado a un dispositivo específico: la misma frase de cifrado funciona en cualquier
+- Nada aquí está atado a un dispositivo específico: la misma frase de contraseña funciona en cualquier
   máquina.
 
 <!-- doc-footer -->

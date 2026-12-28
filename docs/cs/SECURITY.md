@@ -30,7 +30,7 @@
 # Bezpečnostní zásady
 
 VDBackup běží jako root a pracuje s vašimi daty a (volitelně) s vašimi přihlašovacími údaji a
-šifrovacími heslovými frázemi. Bezpečnost bereme vážně.
+šifrovacími hesly. Bezpečnost bereme vážně.
 
 ## Nahlášení zranitelnosti
 
@@ -50,20 +50,24 @@ a připíšeme vám zásluhy, pokud si to budete přát.
 
 ## Poznámky k rozsahu
 
-- Přihlašovací údaje a heslové fráze jsou uloženy šifrovaně v klidovém stavu a nikdy se nezapisují
-  v otevřeném textu. Zálohy nikdy nejsou vázány na hardwarové klíče zařízení (takže zůstávají
-  přenositelné), což také znamená, že právě heslová fráze chrání šifrovanou zálohu -
-  zvolte silnou.
-- Tyto přihlašovací údaje jsou na úložišti šifrovaném přihlašovacími údaji (`/data/misc_ce`), zamčeném až do prvního odemknutí po restartu, takže před ním nikdy nejsou čitelné, na rozdíl od `/data/adb`. Aktualizace modulu tam staré kopie přesune trvale (každou ověří před odstraněním originálu) a přetrvávají mezi přeinstalacemi.
+- Uložené přihlašovací údaje a hesla jsou soubory přístupné jen rootu, na úložišti, které Android
+  šifruje. Zálohy nikdy nejsou vázány na hardwarové klíče zařízení (takže zůstávají přenositelné),
+  což také znamená, že šifrovanou zálohu chrání právě heslo. Zvolte silné.
+- Tyto přihlašovací údaje jsou na úložišti šifrovaném přihlašovacími údaji (`/data/misc_ce`),
+  zamčeném až do prvního odemknutí po restartu, takže před ním nikdy nejsou čitelné, na rozdíl od
+  `/data/adb`. Aktualizace modulu tam staré kopie přesune trvale (každou ověří před odstraněním
+  originálu) a přetrvávají mezi přeinstalacemi. Jedna výjimka: přihlášení zapsané přímo v adrese
+  repozitáře restic se ukládá s daným cílem pod `/data/adb`, takže repozitář, který je vyžaduje,
+  podle toho chraňte.
 - Lokální cíl zálohy musí sám zůstat šifrovaný v klidu: povoleno je jen vnitřní a vyměnitelné uživatelské úložiště, nikdy `/data/adb`, `/data/system` ani jiné cesty čitelné před prvním odemknutím, ani průchod `..`. Vyměnitelné SD/USB nejsou v klidu šifrovány, proto jste upozorněni (nikoli zablokováni), abyste pro ně zapnuli šifrování zálohy.
 - Volitelná doprovodná aplikace Google Drive by měla být vždy skryta pomocí [HMA-OSS](https://github.com/frknkrc44/HMA-OSS), aby
   neodhalila root ani odemčený bootloader.
-- Obnovení běží jako root, takže každý archiv je zkontrolován, než se cokoli zapíše:
-  záloha, jejíž obsah ukazuje mimo svůj cíl (absolutní cesta nebo komponenta `..`), je
-  odmítnuta a žádný soubor není rozbalen, dokud není prověřen celý archiv.
-- Každý předkompilovaný binární soubor a knihovna jsou dohledatelné k připnutému veřejnému upstreamu
-  se zaznamenaným SHA-256 a manifest je dodáván v zařízení, takže přibalený obsah lze auditovat a
-  reprodukovat. Viz [BINARIES.md](BINARIES.md).
+- Obnovení běží jako root, takže každý archiv je zkontrolován dříve, než se rozbalí a než se
+  vymažou data, která nahrazuje: archiv, jehož obsah ukazuje mimo svůj cíl (absolutní cesta nebo
+  komponenta `..`), je odmítnut.
+- Každý předkompilovaný binární soubor a každá knihovna jsou dohledatelné k veřejnému upstreamu,
+  se zaznamenanou přesnou verzí, adresou a SHA-256, a manifest je dodáván v zařízení, takže
+  přibalený obsah lze auditovat. Viz [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

@@ -27,18 +27,19 @@
 
 ---
 
-# VDBackup, استرداد نسخة احتياطية على حاسوب شخصي (Windows / macOS / Linux)
+# VDBackup، استرداد نسخة احتياطية على حاسوب شخصي (Windows / macOS / Linux)
 
-تستخدم نسخك الاحتياطية من VDBackup **صيغا قياسية**، فيمكنك فتحها في أي مكان،
-دون هذه الوحدة. يحتوي مجلد النسخة الاحتياطية على `manifest.json`، وملفات APK
-(`*.apk.zst`) وأرشيفات البيانات (`<item>.tar.zst`، `.tar.gz` أو `.tar.lz4`)،
-مشفرة اختياريا بـ `.age` لاحقة.
+تستخدم نسخك الاحتياطية من VDBackup **صيغا قياسية**، فيمكنك فتحها في أي مكان، دون هذه الوحدة.
+يحتوي مجلد النسخة الاحتياطية على `manifest.json`، وملفات APK (`*.apk.zst`) وأرشيفات البيانات
+(`<item>.tar.zst` أو `.tar.gz` أو `.tar.lz4` أو `.tar` العادي)، مشفرة اختياريا بـ `.age` لاحقة.
+والنسخ الاحتياطية الخاصة ونسخ المجلدات ونسخ `/data/adb` هي النوع نفسه من المجلدات، بأرشيفات
+تُسمّى على اسم ما تحتويه.
 
 **إن كانت البيانات مشفرة**، فإن البيانات الوصفية مشفرة أيضا، فلا يتسرب منها شيء إلى
 من يملك الملفات فقط. عندئذ يحتوي المجلد أيضا على `manifest.full.age` (البيان الكامل)
 وملفين صغيرين `stub.*.age`. في تلك الحالة لا يكون `manifest.json` سوى علامة صغيرة غير
 حساسة، أما التفاصيل الحقيقية فتوجد في `manifest.full.age`. كل ما هو قابل للنقل (أرشيفات
-البيانات و`manifest.full.age`) يُفك تشفيره بـ**عبارة المرور** وحدها, راجع الخطوة 1. أما
+البيانات و`manifest.full.age`) يُفك تشفيره بـ**عبارة المرور** وحدها، راجع الخطوة 1. أما
 ملفا `stub.dev.age` / `stub.pass.age` فليسا سوى ذاكرة التخزين المؤقتة للقوائم على الجهاز
 الخاصة بالوحدة. ويمكنك تجاهلهما على الحاسوب.
 
@@ -48,10 +49,13 @@
 - **age** (فقط لملفات `.age`): https://github.com/FiloSottile/age/releases
 - `tar` مدمج في macOS وLinux وWindows 10/11 الحديثة.
 - `gzip` مدمج في كل مكان. لـ `.tar.gz` لا تحتاج شيئا إضافيا.
+- **lz4** (فقط لـ `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (فقط للنسخة التفاضلية، على macOS: `brew install gnu-tar`، ثم استخدم `gtar`).
+- **restic** (فقط لنسخة اللقطة): https://github.com/restic/restic/releases
 
 ## 1. فك التشفير (فقط إن انتهى الملف بـ `.age`)
 
-عبارة المرور (الطريقة القابلة للنقل, تعمل على أي حاسوب بعبارة المرور وحدها):
+عبارة المرور (الطريقة القابلة للنقل، تعمل على أي حاسوب بعبارة المرور وحدها):
 
 ```
 age -d -o data.tar.zst  data.tar.zst.age      # age will prompt for the passphrase
@@ -79,11 +83,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (يقرأ zstd صيغة lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (دون ضغط):
+
+```
+tar -xf data.tar
 ```
 
 ملفات APK مجرد ملفات APK (ZIP) مضغوطة بـ zstd:
@@ -91,6 +101,32 @@ tar  -xf data.tar
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. النسخ الاحتياطية التفاضلية
+
+لا تحتوي النسخة التفاضلية إلا على ما تغيّر منذ النسخة الكاملة التي أُنشئت منها. استخرج النسخة
+الكاملة أولا، ثم التفاضلية فوقها، في المجلد نفسه وبأداة GNU tar. الخيار أدناه يجعل tar يطبّق عمليات
+الحذف أيضا:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. نسخ احتياطية ليست مجلدا
+
+- **تيليجرام:** كل نسخة احتياطية ملف `.vdb.tar` واحد. استخرجه بـ `tar -xf` فتحصل على المجلد
+  الموصوف أعلاه.
+- **اللقطة (restic):** اسرد ما يحتويه المستودع، ثم استعد لقطة بمعرّفها:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **المرآة:** ملفات عادية، منسوخة كما هي. وحدها ملفات APK مضغوطة (`*.apk.zst`).
+- **تصدير الإعدادات:** `vdbackup-config-<date>.tar.zst.age`، يُفتح بالخطوتين 1 و2. وهو يحمل
+  بيانات اعتمادك المحفوظة، فعامله كما تعامل كلمة المرور.
 
 ## ملاحظات
 

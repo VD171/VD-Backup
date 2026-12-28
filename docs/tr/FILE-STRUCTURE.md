@@ -34,22 +34,26 @@ Nereden başlayacağınızı bilmeniz için deponun yorumlu bir haritası.
 ```
 VD-Backup/
 ├── module/                         # flash'lanabilir modül (bu, zip kökünün TA KENDİSİdir)
-│   ├── module.prop                 # id, ad, sürüm (v1.0, v1.01...), versionCode, yazar
+│   ├── module.prop                 # id, ad, sürüm (v1.29, v1.29.1...), versionCode, yazar
 │   ├── customize.sh                # kurulum: korumalar, başlangıç config, izinleri ayarla
 │   ├── service.sh                  # boot kancası: boot'u bekler, zamanlayıcıyı başlatır
+│   ├── post-fs-data.sh             # erken önyükleme hook'u: hazırlanmış KeyStore kasası geri yüklemesini uygular
 │   ├── uninstall.sh                # kullanıcı verisini korur, yalnızca geçici durumu kaldırır
 │   ├── sepolicy.rule               # SELinux kuralları (henüz gerekmiyor)
 │   ├── update.json                 # uygulama içi güncelleyici manifestosu
+│   ├── update-*.json               # aynı manifest, her sürüm çeşidi için bir tane
+│   ├── vdlu/                       # VDLiveUpdate motoru, varsayılan yapılandırması ve imza doğrulayıcısı
+│   ├── .vd/sha256-gate.sh          # gönderilen dosyaların flash sırasındaki bütünlük denetimi
 │   ├── scripts/                    # shell arka ucu (dağıtıcı + ayrık motor)
 │   │   ├── common.sh               # paylaşılan arka uç SSOT, helper + worker tarafından source edilir
 │   │   ├── helper.sh               # WebUI komut dağıtıcısı (verb -> JSON)
 │   │   └── worker.sh               # ayrık yedekleme/geri yükleme motoru (UI kapansa da sürer)
-│   ├── META-INF/.../update-binary  # standart yükleyici saplaması (Magisk/KernelSU/APatch)
+│   ├── META-INF/.../update-binary  # standart yükleyici taslağı (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ABI başına statik ikililer (tar, zstd, rclone, ...)
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # WebUI
-│       ├── index.html              # düzen (sekmeler: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # düzen (sekmeler: Uygulamalar, Yedekler, Hedefler, Ayarlar, Zamanlama, Güncellemeler, Hakkında)
 │       ├── ns.js                   # WebUI ad alanı önyüklemesi (ilk yüklenir)
 │       ├── boot.js                 # <head> içinde anti-FOUC tema/ölçek önyüklemesi
 │       ├── shell.js                # paylaşılan kabuk: tema, arayüz ölçeği, vurgu, dil etiketi
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # paylaşılan tema token'ları + 3 durum (açık / koyu / otomatik) + ölçek
 │       ├── fonts.css               # kendi sunucusunda barındırılan Poppins + Roboto Mono @font-face
 │       ├── styles.css              # VDBackup'a özgü stiller (palet + theme.css'ten body tabanı)
-│       ├── config.json             # WebUI manifestosu (başlık, simge, katı CSP, ağ yok)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI manifesti (başlık, simge, katı CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (yedek) + en.json + 21 adet daha <code>.json
+├── companion/                      # isteğe bağlı Google Drive eşlikçi uygulaması (Gradle/Kotlin)
+├── dex/                            # framework yardımcısının kaynağı (Java) + derleme betiği
 ├── README.md + README.<code>.md    # İngilizce + 21 standart dil
 ├── CHANGELOG.md                    # yalnızca İngilizce
 ├── CONTRIBUTING.md                 # nasıl katkı sağlanır
 ├── CODE_OF_CONDUCT.md              # katkıda bulunan davranış kuralları
 ├── SECURITY.md                     # güvenlik politikası + nasıl bildirilir
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # üçüncü taraf bildirimleri
+├── module.yaml                     # modül kataloğu üst verisi
 ├── docs/                           # tüm genel belgeler (aşağıda genişletildi)
-├── tools/screenshots/              # geliştirici koşumu: WebUI'yi -> docs/screenshots olarak render eder (pakete girmez)
+├── tools/screenshots/              # geliştirici aracı: WebUI'yi -> docs/screenshots olarak render eder (pakete girmez)
 └── .github/
     ├── workflows/ci.yml            # her push ve PR'da derleme/sağlık kontrolü
     ├── workflows/VD-Backup.yml     # manuel yayın (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # haftalık denetim: paketlenmiş bir araç değiştiyse yama sürümü
+    ├── workflows/wiki-sync.yml     # docs/ klasörünü wiki'ye yansıtır
     ├── workflows/refresh-release-notes.yml  # bir yayının notlarını yeniden yayımlar (bot, yeniden derleme yok)
-    ├── scripts/version.sh          # sürüm yükseltme (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # son derlemedeki paketlenmiş araçların sürümleri
+    ├── scripts/version.sh          # sürüm yükseltme (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # ABI başına statik ikilileri derle
+    ├── scripts/package-variants.sh # altı sürüm zip'ini paketler
+    ├── scripts/gen_wiki.sh         # wiki sayfalarını docs/ klasöründen oluşturur
+    ├── scripts/provenance-check.sh # sürümden önce ikili manifestini denetler
+    ├── scripts/*-lint.sh           # CI'nin çalıştırdığı denetimler (erişilebilirlik, workflows, staging)
     ├── scripts/release-notes-body.sh  # yayın gövdesi: changelog + @Priv8_VD afişi
     ├── ISSUE_TEMPLATE/             # bug / feature şablonları
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # tüm genel belgeler
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # bu ağacın çevrilmiş yorumları, dil başına
 └── screenshots/<code>/             # oluşturulan WebUI ekran görüntüleri, dile göre
 ```
 

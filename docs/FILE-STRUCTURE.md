@@ -34,12 +34,16 @@ A commented map of the repository, so you know where to start.
 ```
 VD-Backup/
 ├── module/                         # the flashable module (this IS the zip root)
-│   ├── module.prop                 # id, name, version (v1.0, v1.01...), versionCode, author
+│   ├── module.prop                 # id, name, version (v1.29, v1.29.1...), versionCode, author
 │   ├── customize.sh                # install: guards, seed config, set permissions
 │   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
+│   ├── post-fs-data.sh             # early boot hook: applies a staged KeyStore vault restore
 │   ├── uninstall.sh                # keeps user data, removes only transient state
 │   ├── sepolicy.rule               # SELinux rules (none needed yet)
 │   ├── update.json                 # in-app updater manifest
+│   ├── update-*.json               # the same manifest, one per edition
+│   ├── vdlu/                       # VDLiveUpdate engine, its default config and signature verifier
+│   ├── .vd/sha256-gate.sh          # flash-time integrity check of the shipped files
 │   ├── scripts/                    # shell backend (dispatcher + detached engine)
 │   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
 │   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
@@ -49,7 +53,7 @@ VD-Backup/
 │   │   ├── arm64-v8a/  armeabi-v7a/  x86/  x86_64/
 │   ├── etc/                        # notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk
 │   └── webroot/                    # the WebUI
-│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings)
+│       ├── index.html              # layout (tabs: Apps, Backups, Destinations, Settings, Schedule, Updates, About)
 │       ├── ns.js                   # WebUI namespace prime (loads first)
 │       ├── boot.js                 # anti-FOUC theme/scale prime in <head>
 │       ├── shell.js                # shared shell: theme, interface scale, accent, language label
@@ -63,24 +67,35 @@ VD-Backup/
 │       ├── theme.css               # shared theme tokens + 3-state (light / dark / auto) + scale
 │       ├── fonts.css               # self-hosted Poppins + Roboto Mono @font-face
 │       ├── styles.css              # VDBackup-specific styles (palette + body base from theme.css)
-│       ├── config.json             # WebUI manifest (title, icon, strict CSP, no network)
-│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg
+│       ├── config.json             # WebUI manifest (title, icon, strict CSP)
+│       ├── assets/                 # logo-icon.svg, logo-wordmark.svg, logo-wordmark.png
 │       ├── fonts/                  # Poppins + Roboto Mono woff2
 │       └── lang/                   # en.js (fallback) + en.json + 21 more <code>.json
+├── companion/                      # optional Google Drive companion app (Gradle/Kotlin)
+├── dex/                            # framework helper source (Java) + build script
 ├── README.md + README.<code>.md    # English + the 21 standard languages
 ├── CHANGELOG.md                    # English only
 ├── CONTRIBUTING.md                 # how to contribute
 ├── CODE_OF_CONDUCT.md              # contributor code of conduct
 ├── SECURITY.md                     # security policy + how to report
 ├── LICENSE                         # GNU AGPL-3.0-or-later
+├── NOTICE.md                       # third-party notices
+├── module.yaml                     # module catalog metadata
 ├── docs/                           # all public docs (expanded below)
 ├── tools/screenshots/              # dev harness: renders the WebUI -> docs/screenshots (not shipped)
 └── .github/
     ├── workflows/ci.yml            # build/sanity on every push & PR
     ├── workflows/VD-Backup.yml     # manual release (workflow_dispatch)
+    ├── workflows/bin-refresh.yml   # weekly check: patch release when a bundled tool changed
+    ├── workflows/wiki-sync.yml     # mirrors docs/ into the wiki
     ├── workflows/refresh-release-notes.yml  # re-publish a release's notes (bot, no rebuild)
-    ├── scripts/version.sh          # version bump (v1.0 -> v1.01 ...) + update.json
+    ├── bin-versions.lock           # bundled tool versions of the last build
+    ├── scripts/version.sh          # version bump (v1.29 -> v1.30 ...) + update.json
     ├── scripts/build_bin.sh        # build the per-ABI static binaries
+    ├── scripts/package-variants.sh # packages the six release zips
+    ├── scripts/gen_wiki.sh         # builds the wiki pages from docs/
+    ├── scripts/provenance-check.sh # checks the binary manifest before a release
+    ├── scripts/*-lint.sh           # guards run by CI (accessibility, workflows, staging)
     ├── scripts/release-notes-body.sh  # release body: changelog + @Priv8_VD banner
     ├── ISSUE_TEMPLATE/             # bug / feature templates
     └── PULL_REQUEST_TEMPLATE.md
@@ -105,6 +120,7 @@ docs/                               # all public documentation
 │   ├── USER-GUIDE.md  ARCHITECTURE.md  FILE-STRUCTURE.md  BINARIES.md  AI-AGENTS.md
 │   ├── SECURITY.md  CODE_OF_CONDUCT.md  CONTRIBUTING.md
 │   └── RECOVERY.md  bug_report.md  feature_request.md  PULL_REQUEST_TEMPLATE.md
+├── _tree-comments/                 # translated comments of this tree, per language
 └── screenshots/<code>/             # generated WebUI screenshots, per language
 ```
 

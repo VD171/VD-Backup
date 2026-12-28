@@ -51,7 +51,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}   # authenticate the mtproto-store release lookup (unauth API rate-limits on shared runner IPs -> curl 22)
         run: bash .github/scripts/build_bin.sh
 
-      # Supply-chain gate (STANDARDS 8, vendored kit guard): never ship a release without
+      # Supply-chain gate (vendored kit guard): never ship a release without
       # per-ABI provenance. The v1.04 payload went out without it because that build was done
       # by hand (bypassing build_bin.sh). provenance-check fails the release if any bundled
       # binary under module/bin/<abi>/ lacks a PROVENANCE.json beside it that NAMES it. It runs
@@ -59,6 +59,16 @@ jobs:
       # every shipped file) for every ABI, so a clean build passes and a hand-made one fails.
       - name: Verify binary provenance (kit guard)
         run: sh .github/scripts/provenance-check.sh module
+
+      # The weekly refresh compares upstream with this lock. Written here too, it always describes what the
+      # last release shipped, so the refresh publishes a patch only when a tool really changed since then.
+      - name: Record the bundled tool versions
+        run: |
+          set -e
+          grep -hoE '"package": "[^"]+", "version": "[^"]+"' module/bin/*/PROVENANCE.json \
+            | sed -E 's/.*"package": "([^"]+)", "version": "([^"]+)".*/\1=\2/' | sort -u > /tmp/bin.lock
+          [ -s /tmp/bin.lock ]
+          cp /tmp/bin.lock .github/bin-versions.lock
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -136,10 +146,14 @@ jobs:
       # Always commit the release artifacts (regenerated screenshots, filled update.json and
       # any version bump), so no manual follow-up is ever pending after a release, including
       # the no-bump path. Authored as github-actions[bot] so every CI-made commit is auditably
-      # distinct from a human VD171 commit (owner HARD rule; the gh release is already the bot).
+      # distinct from a human VD171 commit (the gh release is already the bot).
       # Publish the release BEFORE committing the version bump + feeds, so a failed publish can never
       # leave main advertising a tag whose zipUrl 404s (the in-app updater / MMRL / raw per-ABI feeds
       # would offer an update that cannot be downloaded). Mirrors the bin-refresh ordering.
+      # Every .sha256 inside a zip must belong to a file that is inside it too.
+      - name: Zip orphan .sha256 guard
+        run: sh .github/scripts/zip-orphan-check.sh ./*.zip
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,7 +184,7 @@ jobs:
               --notes-file release-notes.md
           fi
 
-      # Auditability guard (owner HARD rule): every release MUST be
+      # Auditability guard: every release MUST be
       # published by github-actions[bot], never a human account. GH_TOKEN above is github.token (the
       # Actions bot), so this holds, but assert it, so a future switch to a user PAT (which would
       # publish the release under that user) fails the workflow loud instead of shipping unaudited.
@@ -188,7 +202,7 @@ jobs:
       # Commit the release artifacts (regenerated screenshots, filled update.json and any version
       # bump) AFTER the release is live, so no manual follow-up is ever pending, including the
       # no-bump path. Authored as github-actions[bot] so every CI-made commit is auditably distinct
-      # from a human VD171 commit (owner HARD rule; the gh release is already the bot).
+      # from a human VD171 commit (the gh release is already the bot).
       - name: Commit release changes
         run: |
           git config user.name  'github-actions[bot]'

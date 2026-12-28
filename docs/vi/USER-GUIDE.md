@@ -42,7 +42,7 @@ này sẽ thấy quen thuộc, chỉ là mọi thứ diễn ra ở một nơi, k
 - [4. Tham quan WebUI](#4-tham-quan-webui)
 - [5. Tạo một bản sao lưu](#5-tạo-một-bản-sao-lưu)
   - [5.1 Chọn những gì để sao lưu](#51-chọn-những-gì-để-sao-lưu)
-  - [5.2 Các chế độ sao lưu: Full, Snapshot, Mirror, Differential](#52-các-chế-độ-sao-lưu-full-snapshot-mirror-differential)
+  - [5.2 Các chế độ sao lưu: Đầy đủ, Ảnh chụp, Phản chiếu, Vi sai](#52-các-chế-độ-sao-lưu-đầy-đủ-ảnh-chụp-phản-chiếu-vi-sai)
   - [5.3 Nén](#53-nén)
   - [5.4 Mã hóa](#54-mã-hóa)
   - [5.5 Xác minh và chạy thử (dry-run)](#55-xác-minh-và-chạy-thử-dry-run)
@@ -79,7 +79,7 @@ từ WebUI của trình quản lý root của bạn**, và mô-đun đã là roo
 hành nào phải cài cho các tính năng cốt lõi, không có lời nhắc "cấp su" nào phải chấp
 thuận, và không có gì phải bật lên. Bạn mở WebUI, chọn những gì để sao lưu, và chạy nó.
 
-Mọi thứ VDBackup tạo ra đều dùng **các định dạng chuẩn** (tar, gzip, zstd, age, zip,
+Mọi thứ VDBackup tạo ra đều dùng **các định dạng chuẩn** (tar, gzip, zstd, lz4, age,
 restic), nên các bản sao lưu của bạn không bao giờ bị khóa vào mô-đun và không bao giờ
 gắn với thiết bị cụ thể của bạn. Xem [phần 11](#11-tính-di-động-mở-các-bản-sao-lưu-trên-pc).
 
@@ -95,11 +95,12 @@ gắn với thiết bị cụ thể của bạn. Xem [phần 11](#11-tính-di-đ
 
 - **Một thiết bị Android đã root** được quản lý bởi **KernelSU**, **APatch** hoặc
   **Magisk**. VDBackup được cài như một mô-đun từ trình quản lý đó.
-- Đủ bộ nhớ trống cho các bản sao lưu của bạn (các bản sao lưu cục bộ nằm dưới thư mục
-  trạng thái của mô-đun, xem [phần 3](#3-cài-đặt-và-chạy-lần-đầu)).
-- Không gì khác. Mô-đun đóng gói tất cả các tệp nhị phân nó cần (tar, zstd, lz4, rclone,
-  rsync, ssh, restic), nên **sao lưu và khôi phục cục bộ hoạt động hoàn toàn ngoại tuyến**.
-  Chỉ các đích đám mây mới nói chuyện với mạng.
+- **Android 8.0 trở lên.**
+- Đủ bộ nhớ trống cho các bản sao lưu của bạn (các bản sao lưu cục bộ nằm trong `/sdcard/VDBackup`,
+  xem [phần 3](#3-cài-đặt-và-chạy-lần-đầu)).
+- Không gì khác. Mô-đun đóng gói các tệp nhị phân nó cần (tar, zstd, age, rclone, rsync, ssh, restic
+  và một vài công cụ nữa, còn phiên bản **lite** tải rclone và restic trong lần dùng đầu tiên), nên
+  **sao lưu và khôi phục cục bộ hoạt động hoàn toàn ngoại tuyến**.
 
 Một vài phần bổ sung chi tiết (AppOps, SSAID, một vài bit hệ thống đặc quyền) dựa vào
 khung Android, mô-đun xử lý chúng nội bộ, với một dự phòng shell thuần, và chúng suy giảm
@@ -107,11 +108,11 @@ một cách nhẹ nhàng khi chúng không khả dụng trên thiết bị của
 
 ## 3. Cài đặt và chạy lần đầu
 
-1. Tải bản phát hành `VD-Backup-vX.Y.zip` mới nhất.
+1. Tải tệp zip của bản phát hành mới nhất (`VD-Backup-<ver>-<edition>.zip`, xem bên dưới để biết nên chọn bản nào).
 2. Trong trình quản lý KernelSU / APatch / Magisk của bạn, flash zip mô-đun như bất kỳ mô-đun
    nào khác.
-3. Nó dùng được ngay lập tức, **không cần khởi động lại**. (Khởi động lại chỉ liên quan khi
-   khôi phục SSAID, xem [phần 10](#10-ssaid-android_id-của-thiết-bị).)
+3. Nó dùng được ngay lập tức, **không cần khởi động lại**. (Chỉ một số lần khôi phục mới cần
+   khởi động lại, chẳng hạn SSAID, dữ liệu đặc biệt và kho KeyStore, và từng phần đều nói rõ điều đó.)
 4. Mở **WebUI** của mô-đun từ trình quản lý. Đó là toàn bộ giao diện.
 
 **Nên tải phiên bản nào.** Mỗi bản phát hành đi kèm nhiều phiên bản zip có thể flash, nên bạn chỉ tải
@@ -122,12 +123,12 @@ cái mình cần. Hãy chọn một:
   (snapshot khử trùng lặp). Hoàn toàn ngoại tuyến, không bao giờ tải xuống gì. Hoạt động trên mọi
   thiết bị. Bản tải lớn nhất.
 - **`VD-Backup-<ver>-universal-lite.zip`**: mọi kiến trúc, nhưng **không có** hai tệp nhị phân
-  lớn nhất (`rclone` và `restic`). Bản tải nhỏ nhất, vẫn làm được sao lưu cục bộ, SSH/SFTP và
-  rsync mà không cần tải xuống, với mã hóa `age` khả chuyển. Lần đầu tiên bạn dùng đích đám mây
+  lớn nhất (`rclone` và `restic`). Bản tải nhỏ nhất, vẫn làm được sao lưu cục bộ và một bản
+  **Phản chiếu** cục bộ mà không cần tải xuống, với mã hóa `age` khả chuyển. Lần đầu tiên bạn dùng đích đám mây
   (`rclone`) hoặc chế độ snapshot (`restic`), WebUI sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc
-  đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm, sau đó các tính năng ấy cũng
+  đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm. Sau đó các tính năng ấy cũng
   hoạt động.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (một trong `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) -
+- **`VD-Backup-<ver>-<abi>-full.zip`** (một trong `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`):
   một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn (cùng tính năng như `universal-full`
   nhưng chỉ cho kiến trúc thiết bị của bạn, nên nhỏ hơn `universal-full`).
 
@@ -142,13 +143,16 @@ phiên bản nào.
 Ở lần chạy đầu, mô-đun gieo một cấu hình mặc định (chỉ khi chưa có cái nào), nên các cài
 đặt của bạn được giữ nguyên qua các lần cập nhật mô-đun.
 
-**Trạng thái nằm ở đâu.** Dữ liệu làm việc của VDBackup, cấu hình, các công việc theo
-lịch, các đích đã lưu, thông tin đăng nhập đã mã hóa, nhật ký và dấu vết kiểm toán, và khu
-vực dàn dựng của bạn, nằm dưới:
+**Trạng thái nằm ở đâu.** Dữ liệu làm việc của VDBackup (cấu hình của bạn, các công việc theo lịch, các đích
+đã lưu, nhật ký và dấu vết kiểm toán, và khu vực dàn dựng) nằm dưới:
 
 ```
 /data/adb/vdbackup/
 ```
+
+Mật khẩu, cụm mật khẩu, thông tin đăng nhập đám mây và khóa thiết bị được giữ riêng, trong
+`/data/misc_ce/0/vdbackup`, nơi vẫn bị khóa cho đến khi bạn mở khóa thiết bị lần đầu tiên sau khi
+khởi động lại.
 
 **Các bản sao lưu nằm ở đâu.** Bản thân các bản sao lưu được ghi vào bộ nhớ hiển thị cho
 người dùng, được mã hóa bằng thông tin đăng nhập (nên chúng chỉ đọc được sau khi bạn mở
@@ -165,28 +169,41 @@ Hãy nhớ điều này vì hai lý do: các bản sao lưu chiếm dung lượn
 
 WebUI được tổ chức thành một vài tab:
 
-- **Home**: một tổng quan trang chủ hiển thị số lượng các bản sao lưu của bạn (ứng dụng, bản sao lưu, thư mục và công việc đã lập lịch) và một thanh lưu trữ cho biết các bản sao lưu của bạn dùng bao nhiêu dung lượng so với dung lượng trống, kèm huy hiệu trạng thái, sao chép hash và đường dẫn vào bảng tạm, và một hành động **Kiểm tra cập nhật**.
-- **Ứng dụng**: danh sách các ứng dụng đã cài (người dùng và hệ thống), mỗi cái hiển thị với
+- **Ứng dụng**: mở ra với phần tổng quan về các bản sao lưu của bạn (ứng dụng, bản sao lưu, thư mục và công
+  việc theo lịch) và một thanh bộ nhớ cho biết chúng dùng bao nhiêu dung lượng so với phần còn trống. Bên dưới
+  là danh sách các ứng dụng đã cài (người dùng và hệ thống), mỗi cái hiển thị với
   tên thật, tên gói, và biểu tượng của nó (biểu tượng tải lười và được lưu đệm, nên danh
   sách vẫn phản hồi nhanh). Nút trên một hàng sao lưu ứng dụng, chạm vào hàng sẽ mở lịch sử
-  sao lưu của ứng dụng đó, nơi bạn có thể khôi phục bất kỳ bản sao lưu trước nào. Bạn có thể lọc danh sách theo **trạng thái sao lưu**, chưa sao lưu, đã sao lưu, hoặc đã cập nhật kể từ lần sao lưu gần nhất, và mỗi hàng mang một huy hiệu nhỏ cho trạng thái của nó, nên các ứng dụng vẫn cần một bản sao lưu, hoặc một bản mới sau khi cập nhật, dễ dàng tìm thấy.
+  sao lưu của ứng dụng đó, nơi bạn có thể khôi phục bất kỳ bản sao lưu trước nào. Bạn có thể lọc danh sách
+  theo **trạng thái sao lưu**, chưa sao lưu, đã sao lưu, hoặc đã cập nhật kể từ lần sao lưu gần nhất, và mỗi
+  hàng mang một huy hiệu nhỏ cho trạng thái của nó, nên các ứng dụng vẫn cần một bản sao lưu, hoặc một bản mới
+  sau khi cập nhật, dễ dàng tìm thấy.
+  **Chọn** sao lưu nhiều ứng dụng cùng lúc.
 - **Bản sao lưu**: các bản sao lưu bạn đã có, mỗi cái hiển thị tên ứng dụng trên một dòng và
   tên gói trên dòng kế tiếp. Chạm vào một bản sao lưu để xem toàn bộ chi tiết của nó (phiên
   bản, ngày, kích thước, các mục đã bao gồm, số lượng quyền, và thiết bị mà nó đến từ đó).
   Đây cũng là nơi bạn khôi phục, chạy một bài kiểm tra khôi phục, xóa một bản sao lưu, hoặc
-  nhập các bản sao lưu từ Neo-Backup hay Android-DataBackup.
+  nhập các bản sao lưu từ Neo-Backup hay Android-DataBackup. Bạn cũng có thể đặt tên và gắn thẻ cho một bản sao
+  lưu rồi tìm kiếm theo chúng, và **Ghim** một bản để việc lưu giữ keep-N không bao giờ xóa nó.
 - **Đích**: quản lý nơi các bản sao lưu đi đến: bộ nhớ cục bộ cộng với bất kỳ đích
   từ xa nào bạn thêm (xem [phần 7](#7-đích-cục-bộ-và-từ-xa)). Bạn có thể kiểm tra một đích ở
   đây trước khi dựa vào nó.
-- **Cài đặt**: một công tắc chủ đề sáng/tối, một bộ chọn màu nhấn (mẫu dựng sẵn, màu tùy chỉnh,
+- **Cài đặt**: một bộ chọn chủ đề (Hệ thống, Tối hoặc Sáng), một bộ chọn màu nhấn (mẫu dựng sẵn, màu tùy chỉnh,
   hoặc đặt lại), một bộ chọn ngôn ngữ (giao diện hiển thị từ phải sang trái cho tiếng Ả Rập
   và tiếng Ba Tư), một thanh trượt tỷ lệ giao diện mà bạn kéo để co giãn toàn bộ
   giao diện (đầu trang, nội dung và thanh điều hướng dưới cùng cùng nhau) từ 85% đến 120% (100% là mặc định), cho các màn hình có mật độ điểm ảnh khác nhau, các mặc định cho công việc mới (nén mặc định, bật/tắt xác minh,
   mã hóa mặc định), chính sách mạng cho các lần truyền đám mây (xem [phần 7](#7-đích-cục-bộ-và-từ-xa)), sao lưu tự động
-  và danh sách ứng dụng loại trừ, tùy chọn nguồn cài đặt, khóa mã hóa, và lập lịch. Các thiết lập bật/tắt dùng công tắc gạt kiểu Android.
-- **Giới thiệu**: phiên bản, liên kết, các mô-đun VD liên quan (See also), tệp kê khai kiểm toán nhị phân đi kèm, và một hành động **Kiểm tra cập nhật** báo cáo liệu một phiên bản mới hơn đã được phát hành hay chưa (cùng với ghi chú phát hành của nó). Bạn cài đặt mọi bản cập nhật thông qua trình quản lý root của mình, giống như cách bạn đã flash mô-đun.
+  và danh sách ứng dụng loại trừ, tùy chọn nguồn cài đặt, một cụm mật khẩu mặc định, các cấu hình sẵn, việc kiểm tra bản sao lưu xem có hỏng không,
+  xuất cài đặt và đặt lại. Các thiết lập bật/tắt dùng công tắc gạt kiểu Android.
+- **Lên lịch**: các công việc theo lịch của bạn, biểu mẫu để thêm một công việc, và nhật ký hoạt động (xem
+  [phần 8](#8-lập-lịch-và-lưu-giữ)).
+- **Cập nhật**: trình cập nhật riêng của mô-đun cùng các tùy chọn của nó, và **Kiểm tra cập nhật**, báo cáo liệu một
+  phiên bản mới hơn đã được phát hành hay chưa. Trình cập nhật chỉ tải những tệp đã thay đổi và áp dụng chúng mà
+  không cần flash. Nó tự chạy lúc khởi động và khi WebUI mở ra, và bạn có thể tắt cả hai tại đây. Flash một tệp zip
+  mới hơn trong trình quản lý root cũng được.
+- **Giới thiệu**: phiên bản, liên kết, các mô-đun VD liên quan (See also) và tệp kê khai kiểm toán nhị phân đi kèm.
 
-Ứng dụng cũng tự kiểm tra phiên bản mới hơn mỗi khi bạn mở (nhiều nhất một lần mỗi giờ) và chỉ hiển thị biểu ngữ cập nhật khi có, im lặng khi đã mới nhất hoặc ngoại tuyến.
+Ứng dụng cũng tự kiểm tra phiên bản mới hơn mỗi khi bạn mở (nhiều nhất một lần mỗi giờ) và chỉ hiển thị biểu ngữ cập nhật trên tab **Cập nhật** khi có phiên bản mới, nó im lặng khi đã mới nhất hoặc ngoại tuyến.
 
 Các xác nhận và thông báo dùng hộp thoại trong ứng dụng (không phải các cửa sổ bật lên của
 hệ thống kiểu cũ), và một lần khôi phục hoặc nhập sẽ yêu cầu bạn thừa nhận rằng nó ghi đè
@@ -196,7 +213,7 @@ Các lần sao lưu và khôi phục chạy **tách rời** như một tiến tr
 WebUI, hoặc thậm chí đóng trình quản lý root, và thao tác vẫn tiếp tục. Khi bạn quay lại,
 WebUI gắn lại và hiển thị tiến trình trực tiếp với nhãn pha đã bản địa hóa. Đối với một công
 việc đang chạy, thẻ tiến trình cũng hiển thị tốc độ truyền trực tiếp và thời gian còn lại ước
-tính, cùng một bộ đếm mục (ví dụ "12 of 40") với tên của mục hiện tại. Trên các ROM
+tính, cùng một bộ đếm mục (ví dụ "12 trên 40") với tên của mục hiện tại. Trên các ROM
 hiển thị thông báo shell, bạn cũng nhận được một thông báo Android khi một công việc bắt
 đầu và kết thúc, dù sao đi nữa, thẻ tiến trình trong ứng dụng là chỉ báo đáng tin cậy.
 
@@ -206,11 +223,13 @@ Luồng cơ bản: mở **Ứng dụng**, chọn một ứng dụng, chọn nh�
 đặt nén và (tùy chọn) mã hóa, rồi chạy. Tiến trình xuất hiện trực tiếp và một thông báo cho
 bạn biết khi nó xong.
 
-Trong khi một lần sao lưu hoặc khôi phục đang chạy, thẻ tiến trình của nó có một nút **Hủy**. Hủy một lần sao lưu sẽ dừng nó và xóa bất kỳ bản sao một phần nào mà nó đã bắt đầu, nên không có gì viết dở còn sót lại. Hủy một lần khôi phục cũng dừng nó, nhưng ứng dụng có thể bị khôi phục một phần, nên VDBackup cảnh báo bạn trước, chạy lại lần khôi phục để hoàn tất.
+Trong khi một lần sao lưu hoặc khôi phục đang chạy, thẻ tiến trình của nó có một nút **Hủy**. Hủy một lần sao lưu sẽ dừng nó và xóa bất kỳ bản sao một phần nào mà nó đã bắt đầu, nên không có gì viết dở còn sót lại. Hủy một lần khôi phục cũng dừng nó, nhưng ứng dụng có thể bị khôi phục một phần, nên VDBackup cảnh báo bạn trước, chạy lại lần khôi phục để hoàn tất. Dù thế nào, thao tác sau đó cũng được báo là đã hủy, không bao giờ bị treo lơ lửng.
 
 Trong hộp thoại sao lưu, bạn cũng có thể chọn **đích** cho bản sao lưu này, bộ nhớ cục bộ hoặc bất kỳ đích đám mây/từ xa nào bạn đã thêm, mà không cần đổi đích mặc định trong Cài đặt trước.
 
 VDBackup chạy hai biện pháp bảo vệ tự động trong một lần sao lưu, cả hai bật theo mặc định trong Cài đặt. **"Tạm dừng để hạ nhiệt khi thiết bị nóng lên"** cho một tác vụ dài được nghỉ, và chờ thiết bị nguội nếu nó thực sự nóng, nên một bản sao lưu lớn không bao giờ làm điện thoại quá nhiệt, chỉ nhịp độ thay đổi, không bao giờ là độ trung thực. **"Kiểm tra dung lượng trống trước khi sao lưu theo lô"** ước tính một lần sao lưu nhiều ứng dụng sẽ cần bao nhiêu và dừng ngay từ đầu, thay vì giữa chừng, nếu bộ nhớ không đủ chứa.
+
+Một vài công tắc nữa trong Cài đặt điều chỉnh cách sao lưu chạy. **"Bao gồm bộ nhớ đệm của ứng dụng trong bản sao lưu"** tắt theo mặc định, vì ứng dụng tự dựng lại bộ nhớ đệm và nó chỉ làm bản sao lưu lớn hơn. **"Giới hạn thời gian cho mỗi ứng dụng trong một đợt (giây)"** bỏ qua một ứng dụng mất quá nhiều thời gian để phần còn lại của lô tiếp tục (mặc định 1800, 0 là tắt). **"Mở lại ứng dụng sau khi sao lưu"** khởi chạy lại ứng dụng sau một lần sao lưu đơn lẻ nếu trước đó nó đang chạy.
 
 ### 5.1 Chọn những gì để sao lưu
 
@@ -232,7 +251,10 @@ OBB/media lớn.
 VDBackup cũng bảo tồn những thứ làm cho một lần khôi phục trung thực: ngữ cảnh SELinux, sở
 hữu uid/gid, chế độ tệp, thuộc tính mở rộng (xattr) và khả năng (capabilities).
 
-### 5.2 Các chế độ sao lưu: Full, Snapshot, Mirror, Differential
+Một số ROM cho phép bạn chặn mạng đối với từng ứng dụng. **Bao gồm chính sách mạng theo từng ứng dụng** trong
+Cài đặt sao lưu lựa chọn đó và áp dụng lại khi khôi phục. Nó là tùy chọn và tắt theo mặc định, giống như SSAID.
+
+### 5.2 Các chế độ sao lưu: Đầy đủ, Ảnh chụp, Phản chiếu, Vi sai
 
 VDBackup cung cấp bốn chế độ. WebUI chọn sẵn **Đầy đủ**, đó là lựa chọn đúng cho hầu hết mọi
 người.
@@ -250,16 +272,16 @@ người.
   `rclone`/`rsync`. Nó giữ đích giống hệt những gì đang có trên thiết bị ngay lúc này (các
   tệp thay đổi được sao chép, các tệp bị xóa được xóa ở đích). Tốt nhất cho: một bản sao
   nhanh, luôn cập nhật, ví dụ tới một remote đám mây. Lưu ý rằng APK vẫn được lưu ở dạng
-  nén ngay cả trong một mirror, không bao giờ ở dạng thô.
-- **Khác biệt**: chỉ những gì đã thay đổi kể từ bản sao lưu **Đầy đủ** cục bộ gần nhất, được
-  ghi dưới dạng một `tar` thuần mở được trên một PC mà không cần restic. Khi khôi phục, bản
-  Đầy đủ gốc được đặt xuống trước, rồi bản khác biệt được áp lên trên. Tốt nhất cho: một lần
+  nén ngay cả trong một bản Phản chiếu, không bao giờ ở dạng thô.
+- **Vi sai**: chỉ những gì đã thay đổi kể từ bản sao lưu **Đầy đủ** cục bộ gần nhất, được
+  ghi dưới dạng một `tar` tăng dần chuẩn, được nén như bản Đầy đủ, mở được trên một PC mà không cần restic. Khi khôi phục, bản
+  Đầy đủ gốc được đặt xuống trước, rồi bản vi sai được áp lên trên. Tốt nhất cho: một lần
   bổ sung nhanh, nhỏ giữa các bản sao lưu Đầy đủ. Có sẵn cho các bản sao lưu cục bộ, không mã
   hóa (nó cần bản Đầy đủ gốc và chỉ mục thay đổi của nó hiện diện).
 
 ### 5.3 Nén
 
-Bạn có thể chọn mức nén cho một bản sao lưu Full:
+Bạn có thể chọn mức nén cho một bản sao lưu Đầy đủ:
 
 - **không**: không nén (nhanh nhất, lớn nhất).
 - **lz4**: nén rất nhanh, nhẹ.
@@ -287,9 +309,12 @@ bằng một khóa chỉ dành cho thiết bị, và một bản sao lưu đư�
 được ở đó một khi bạn nhập cụm mật khẩu của nó. Chỉ tên gói của ứng dụng vẫn hiển thị trong tên
 thư mục, nên các bản sao lưu vẫn khả chuyển và dễ quản lý.
 
-Để dùng mã hóa, tạo khóa mã hóa một lần (Settings), rồi bật mã hóa cho công việc của bạn và
-đặt một cụm mật khẩu. Cụm mật khẩu là thứ bảo vệ bản sao lưu, vậy nên hãy chọn một cụm mạnh
-- không có khóa phần cứng và không có cửa hậu khôi phục.
+Để dùng mã hóa, bật **Mã hóa dữ liệu** trong Cài đặt và nhập một cụm mật khẩu khi bạn sao lưu. Nếu không muốn gõ
+nó mỗi lần, hãy lưu một **Mật khẩu mặc định** trong Cài đặt, và một ứng dụng có thể có cụm mật khẩu riêng thay
+cho nó (**Mục và thẻ theo ứng dụng**). Nếu mã hóa đang bật mà không có cụm mật khẩu nào, việc sao lưu dừng lại với
+một lỗi. Nó không bao giờ được ghi ở dạng không mã hóa. Cụm mật khẩu là thứ bảo vệ bản sao lưu, vậy nên hãy chọn
+một cụm mạnh, không có khóa phần cứng và không có cửa hậu khôi phục.
+Khi tạo bản sao lưu, bạn nhập cụm này hai lần để lỗi gõ không khiến bạn không mở được.
 
 **Quy tắc APK (quan trọng):**
 
@@ -303,28 +328,30 @@ thư mục, nên các bản sao lưu vẫn khả chuyển và dễ quản lý.
 
 Hai tùy chọn an toàn giúp bạn tin tưởng một bản sao lưu trước khi dựa vào nó:
 
-- **Verify**: sau khi ghi, VDBackup băm lại mỗi kho lưu trữ và kiểm tra nó so với
-  manifest. Cái này **bật theo mặc định cho các bản sao lưu Full**. Nếu một tệp không khớp,
+- **Xác minh sau khi sao lưu**: sau khi ghi, VDBackup băm lại mỗi kho dữ liệu và kiểm tra nó so với
+  manifest. Cái này **bật theo mặc định cho các bản sao lưu Đầy đủ**. Nếu một tệp không khớp,
   công việc thất bại với một lỗi rõ ràng thay vì để bạn lại với một bản sao lưu hỏng âm
   thầm.
-- **Dry-run**: lập kế hoạch cho công việc và báo cáo các kích thước nó sẽ tạo ra **mà
+- **Chạy thử (chỉ ước tính)**: lập kế hoạch cho công việc và báo cáo các kích thước nó sẽ tạo ra **mà
   không ghi gì cả**. Dùng nó để ước tính dung lượng hoặc để kiểm tra lựa chọn mục của bạn
   trước khi chạy thứ thật.
 
-Khi một bản sao lưu đi tới một đích **đám mây**, VDBackup thêm hai lớp bảo vệ nữa. Nó chạy một
+Khi một bản sao lưu Đầy đủ đi tới một remote **rclone**, VDBackup thêm hai lớp bảo vệ nữa. Nó chạy một
 bước **checksum-verified** cuối cùng để kiểm tra lại bản sao đã tải lên so với bản gốc trên
 remote, và khiến công việc thất bại (thay vì để lại một bản sao hỏng trên đám mây) nếu chúng
-không khớp. Và trước một lần tải lên Full, nó kiểm tra **dung lượng trống** của remote và dừng
-sớm với một lỗi rõ ràng **"not enough space"** nếu bản sao lưu sẽ không vừa, thay vì lấp đầy
-remote rồi thất bại giữa chừng. (Kiểm tra dung lượng là cho các lần tải lên Full, Mirror là một
-đồng bộ delta và được miễn trừ.)
+không khớp. Và trước một lần tải lên Đầy đủ, nó kiểm tra **dung lượng trống** của remote và dừng
+sớm với một lỗi rõ ràng **"không đủ dung lượng"** nếu bản sao lưu sẽ không vừa, thay vì lấp đầy
+remote rồi thất bại giữa chừng. (Một bước kiểm tra sẽ được bỏ qua khi remote không báo dung lượng
+trống hoặc không có chung loại checksum nào. Bản thân việc sao lưu vẫn chạy.)
 
 ### 5.6 Sao lưu đặc biệt (tin nhắn, nhật ký cuộc gọi, Wi-Fi, Bluetooth, lịch, hình nền, DNS, cài đặt hệ thống)
 
 Bên dưới các danh sách ứng dụng trong tab **Bản sao lưu**, **Sao lưu đặc biệt** bao gồm dữ liệu
 toàn hệ thống không gắn với một ứng dụng đơn lẻ. Chọn các hạng mục và sao lưu chúng, chúng được
-lưu trữ với cùng việc bảo toàn SELinux/xattr và mã hóa tùy chọn như các bản sao lưu ứng dụng. Các
-hạng mục là:
+lưu trữ với cùng việc bảo toàn SELinux/xattr và mã hóa tùy chọn như các bản sao lưu ứng dụng. Bộ chọn
+**Đích** ở đó quyết định chúng được ghi vào đâu và danh sách hiển thị những bản nào: bộ nhớ trong, hoặc
+một thư mục cục bộ bạn đã thêm trong tab Đích, chẳng hạn trên thẻ SD. Thẻ phải được cắm sẵn, và các đích đám mây
+không dùng được cho sao lưu đặc biệt. Các hạng mục là:
 
 | Hạng mục | Nó là gì |
 |----------|-----------|
@@ -338,7 +365,7 @@ hạng mục là:
 | **DNS** | Chế độ và máy chủ DNS riêng tư của bạn. |
 | **Cài đặt hệ thống** | Một bản dump đầy đủ các cài đặt system, global và secure của thiết bị. |
 
-Đối với tin nhắn, nhật ký cuộc gọi và danh bạ, một **bản sao khả chuyển** (JSON mở được) cũng được
+Đối với tin nhắn, nhật ký cuộc gọi, danh bạ và lịch, một **bản sao khả chuyển** (JSON mở được) cũng được
 ghi, nên bạn có một bản sao xuyên thiết bị mà bạn có thể đọc trên PC mà không cần mô-đun.
 
 **Cài đặt hệ thống là opt-in và ghi đè các cài đặt thiết bị của bạn khi khôi phục.** Giống hệt SSAID
@@ -356,13 +383,13 @@ không bao giờ tạo ra các bản trùng lặp, và DNS cùng cài đặt h�
 
 Đôi khi bạn muốn sao lưu một thư mục hoặc tệp thông thường không phải là một ứng dụng, một thư mục
 camera, một thư mục tài liệu, một cơ sở dữ liệu đơn. VDBackup có thể sao lưu **bất kỳ đường dẫn tuyệt
-đối nào** trên bộ nhớ dùng chung hoặc dưới `/data`, với cùng định dạng khả chuyển như một bản sao lưu
+đối nào** trên bộ nhớ dùng chung, trên thẻ SD hoặc ổ USB, hoặc dưới `/data`, với cùng định dạng khả chuyển như một bản sao lưu
 ứng dụng: một kho lưu trữ `tar.zst` cộng một `manifest.json`, được niêm phong bằng SHA-256, kèm một
 ghi chú RECOVERY khi bạn mã hóa nó. Các bản sao lưu đường dẫn này được giữ riêng, dưới một thư mục
 `.paths` trong thư mục backups của bạn.
 
 - **Chọn một đường dẫn và sao lưu nó.** Nguồn phải là một đường dẫn tuyệt đối dưới một trong các vị
-  trí được phép (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`). Các đường dẫn cố trèo ra
+  trí được phép (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, hoặc một thẻ SD hay ổ USB đã gắn). Các đường dẫn cố trèo ra
   ngoài bằng `..` sẽ bị từ chối.
 - **Khôi phục ghi lại về vị trí gốc**, nên, như bất kỳ lần khôi phục nào, nó có tính phá hủy và yêu
   cầu bạn **xác nhận** trước khi nó ghi đè bất cứ thứ gì.
@@ -389,6 +416,7 @@ thể mang theo thiết lập root của mình qua một lần xóa sạch hoặ
   bất cứ thứ gì, VDBackup chụp một ảnh rollback của đúng các đường dẫn mà nó sẽ chạm tới, được giữ
   bên ngoài `/data/adb`, nên việc khôi phục có thể được hoàn tác, và nếu không chụp được ảnh đó thì
   việc khôi phục dừng lại thay vì ghi đè không thể phục hồi.
+  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng mật khẩu.
 
 ### 5.9 Bí mật ứng dụng gắn với thiết bị (KeyStore)
 
@@ -400,37 +428,40 @@ Khóa mất vĩnh viễn trong hai trường hợp: nếu ứng dụng được 
 
 ### 5.10 Kho KeyStore (nâng cao)
 
-Mục 5.9 giải thích vì sao các lần đăng nhập gắn với KeyStore không sống sót qua một lần khôi phục thông thường: khóa mở chúng nằm trong backend KeyMint của thiết bị, không nằm trong ứng dụng. Trên một backend KeyMint **phần mềm** (một module root như TEESimulator, OhMyKeymint hoặc TrickyStore) vật liệu khóa đó nằm trên đĩa, nên VDBackup có thể chụp ảnh nó và đặt lại. Đó là **kho KeyStore**, dưới mục nâng cao cùng với /data/adb.
+Mục 5.9 giải thích vì sao các lần đăng nhập gắn với KeyStore không sống sót qua một lần khôi phục thông thường: khóa mở chúng nằm trong backend KeyMint của thiết bị, không nằm trong ứng dụng. Trên một backend KeyMint **phần mềm** (một module root như TEESimulator, OhMyKeymint hoặc TrickyStore) vật liệu khóa đó nằm trên đĩa, nên VDBackup có thể chụp nhanh nó và khôi phục lại. Đó là **kho KeyStore**, dưới mục nâng cao cùng với /data/adb.
 
-- **Sao lưu kho.** Nó chụp ảnh keystore của thiết bị (`/data/misc/keystore`) cùng với crypto riêng của backend đang hoạt động. Vì đây là vật liệu khóa thô, kho **luôn được mã hóa** bằng một cụm mật khẩu do bạn chọn. Bảng điều khiển hiển thị **backend đang hoạt động** để bạn biết kho phụ thuộc vào điều gì.
-- **Khôi phục kho.** Nó chỉ hoạt động trên **cùng backend** mà kho đã được tạo dưới đó. Nếu backend đã thay đổi, VDBackup từ chối và báo cho bạn, vì các khóa sẽ không còn giải mã được. Việc khôi phục **áp dụng ở lần khởi động lại tiếp theo** (nó được hoán đổi vào trước khi hệ thống mở keystore, nên cơ sở dữ liệu đang chạy không bao giờ bị ghi đè bên dưới), và keystore hiện tại **được chụp ảnh trước** để có thể hoàn tác việc khôi phục.
-- **Các bản bảo vệ tự động.** Để bạn được bảo vệ ngay cả khi không có bản sao lưu kho thủ công, VDBackup giữ một vòng nhỏ các **ảnh chụp đã-biết-tốt** của keystore, được chụp tự động khi khởi động (một bản mới chỉ khi nó thay đổi). Nếu một sai lầm bên ngoài VDBackup, chẳng hạn như đổi backend KeyMint, làm đăng xuất các ứng dụng của bạn, hãy khôi phục bản bảo vệ từ **trước** sai lầm đó, theo ngày. Tắt tính năng này trong Cài đặt nếu bạn muốn. Nó nhẹ (đã khử trùng lặp, giữ-N-mới-nhất).
+- **Sao lưu kho.** Nó chụp nhanh keystore của thiết bị (`/data/misc/keystore`) cùng với crypto riêng của backend đang hoạt động. Vì đây là vật liệu khóa thô, kho **luôn được mã hóa** bằng một cụm mật khẩu do bạn chọn. Bảng điều khiển hiển thị **backend đang hoạt động** để bạn biết kho phụ thuộc vào điều gì.
+- **Khôi phục kho.** Nó chỉ hoạt động trên **cùng backend** mà kho đã được tạo dưới đó. Nếu backend đã thay đổi, VDBackup từ chối và báo cho bạn, vì các khóa sẽ không còn giải mã được. Việc khôi phục **áp dụng ở lần khởi động lại tiếp theo** (nó được hoán đổi vào trước khi hệ thống mở keystore, nên cơ sở dữ liệu đang chạy không bao giờ bị ghi đè bên dưới), và keystore hiện tại **được chụp nhanh trước** để có thể hoàn tác việc khôi phục.
+- **Các bản bảo vệ tự động.** Để bạn được bảo vệ ngay cả khi không có bản sao lưu kho thủ công, VDBackup giữ một vòng nhỏ các **ảnh chụp đã-biết-tốt** của keystore, được chụp tự động khi khởi động (một bản mới chỉ khi nó thay đổi). Nếu một sai lầm bên ngoài VDBackup, chẳng hạn như đổi backend KeyMint, làm đăng xuất các ứng dụng của bạn, hãy khôi phục bản bảo vệ từ **trước** sai lầm đó, theo ngày. Nó nhẹ (đã khử trùng lặp, giữ-N-mới-nhất). Để tắt nó, đặt `keystore_safeguard` thành `false` trong
+  `/data/adb/vdbackup/config.json`.
 
-Đây là cùng học thuyết an toàn mà VDBackup đã áp dụng cho các tệp hệ thống nhạy cảm khác mà nó chỉnh sửa: một bản sao lưu chính xác từng byte của `settings_ssaid.xml` và của `packages.xml` được ghi **trước** bất kỳ thay đổi nào, và được giữ lại, nên các chỉnh sửa đó cũng có thể hoàn tác.
+Đây là cùng nguyên tắc an toàn mà VDBackup đã áp dụng cho các tệp hệ thống nhạy cảm khác mà nó chỉnh sửa: một bản sao lưu chính xác từng byte của `settings_ssaid.xml` và của `packages.xml` được ghi **trước** bất kỳ thay đổi nào, và được giữ lại, nên các chỉnh sửa đó cũng có thể hoàn tác.
 
 ### 5.11 Kiểm tra các bản sao lưu đã lưu xem có hỏng không (quét toàn vẹn)
 
-Một bản sao lưu chỉ hữu ích nếu nó vẫn còn nguyên vẹn khi bạn cần đến. Cài đặt có một nút **quét
-toàn vẹn** kiểm tra lại mọi bản sao lưu cục bộ đối chiếu với các checksum mà VDBackup đã ghi khi
-mỗi bản được tạo ra, nên hỏng hóc âm thầm của một bản sao lưu đã lưu, dù là bit rot hay một đĩa
-đầy giữa chừng khi sao chép, được phát hiện ngay bây giờ thay vì vào lúc bạn thử khôi phục. Một
-bản sao lưu dạng văn bản thuần được **băm lại** hoàn toàn theo từng archive, một bản sao lưu đã
-mã hóa thì không thể băm nếu không có cụm mật khẩu của nó, nên nó được kiểm tra xem có đủ một bộ
-archive hiện diện và không rỗng cùng với `manifest.full.age` đã niêm phong của nó. Lần quét chạy
-ở nền và luôn luôn hoàn tất, nó báo cáo đã kiểm tra bao nhiêu bản sao lưu, bao nhiêu bản đạt, và
-liệt kê bất kỳ bản nào thất bại kèm theo tệp không khớp, để bạn có thể xóa và tạo lại một bản hỏng.
+Một bản sao lưu chỉ hữu ích nếu nó vẫn còn nguyên vẹn khi bạn cần đến. **Kiểm tra bản sao lưu xem có hỏng không**
+trong Cài đặt kiểm tra lại các bản sao lưu đã lưu của bạn, đối chiếu với các checksum mà VDBackup đã ghi khi mỗi bản
+được tạo ra, nên hỏng hóc âm thầm, dù là dữ liệu tự xuống cấp trên bộ nhớ hay một đĩa đầy giữa chừng khi sao chép,
+được phát hiện ngay bây giờ thay vì vào lúc bạn thử khôi phục. Nó bao gồm các bản sao lưu ứng dụng, đặc biệt, thư mục,
+/data/adb và kho KeyStore, trong bộ nhớ trong và ở các đích cục bộ của bạn. Các bản Phản chiếu không nằm trong đó.
+
+Một bản sao lưu dạng văn bản thuần được **băm lại** mọi archive dữ liệu và được kiểm tra mọi APK xem có hỏng không.
+Một bản sao lưu đã mã hóa thì không thể băm nếu không có cụm mật khẩu của nó, nên nó được kiểm tra xem có tệp rỗng
+không, và có thiếu archive dữ liệu không nếu nó được tạo trên thiết bị này. Lần quét chạy ở nền và luôn luôn hoàn tất,
+nó báo cáo đã kiểm tra bao nhiêu bản sao lưu, bao nhiêu bản đạt, và liệt kê bất kỳ bản nào thất bại kèm theo tệp không
+khớp, để bạn có thể xóa và tạo lại một bản hỏng.
 
 ### 5.12 Nhập dữ liệu đặc biệt sang một thiết bị khác
 
 Một bản sao lưu đặc biệt (mục 5.6) ghi các tệp đồng hành `sms`, `calls` và `calendar` khả chuyển
-mà bạn có thể mang sang một điện thoại khác. **Nhập** sẽ hợp nhất các tệp đồng hành đó vào tin
-nhắn, nhật ký cuộc gọi và lịch đang hoạt động của thiết bị mới qua các provider của Android, nên
+mà bạn có thể mang sang một điện thoại khác, chẳng hạn trên thẻ SD. **Nhập (hợp nhất)** thêm các tệp đồng hành đó
+vào tin nhắn, nhật ký cuộc gọi và lịch hiện tại của thiết bị mới qua các provider của Android, nên
 bạn chuyển được tin nhắn, lịch sử cuộc gọi và sự kiện của mình giữa các thiết bị. Việc nhập mang
 tính **cộng thêm**: nó thêm các hàng thay vì thay thế chúng, nên chạy nó trên dữ liệu bạn đã có
 thể tạo ra các bản trùng lặp, WebUI nói rõ điều đó trước khi bạn bắt đầu. Một hàng mà văn bản của
-nó chứa một dấu ngắt dòng không thể nhập theo cách này, nó bị bỏ qua và được đếm, không bao giờ
-bị loại bỏ âm thầm, và kết quả cho bạn biết mỗi loại đã nhập vào bao nhiêu và bao nhiêu đã bị bỏ
-qua. **Danh bạ và RCS không được hỗ trợ** bởi việc nhập liên-thiết-bị (danh bạ cần các hàng
+nó chứa một dấu ngắt dòng không thể nhập theo cách này, một hàng bị Android từ chối cũng vậy. Cả hai đều bị bỏ qua
+và được đếm, không bao giờ bị loại bỏ âm thầm, và kết quả cho bạn biết mỗi loại đã nhập vào bao nhiêu và bao nhiêu
+đã bị bỏ qua. **Danh bạ và RCS không được hỗ trợ** bởi việc nhập liên-thiết-bị (danh bạ cần các hàng
 raw-contact và data được liên kết, RCS không có API nhập), và được báo cáo là không hỗ trợ.
 
 ## 6. Khôi phục một bản sao lưu
@@ -441,8 +472,7 @@ một nhật ký kiểm toán cục bộ.
 
 Một lần khôi phục là **trung thực**: VDBackup xóa trạng thái hiện tại của ứng dụng và giải
 nén bản sao lưu, nên ứng dụng được đưa về **đúng trạng thái** được chụp trong bản sao lưu
-đó (bao gồm sở hữu, chế độ, ngữ cảnh SELinux và xattr). Nó không phải là một lần hợp nhất -
-nó là một lần khôi phục thật về thời điểm của bản sao lưu. Vì một lần khôi phục chạy với quyền root,
+đó (bao gồm sở hữu, chế độ, ngữ cảnh SELinux và xattr). Nó không phải là một lần hợp nhất, nó là một lần khôi phục thật về thời điểm của bản sao lưu. Vì một lần khôi phục chạy với quyền root,
 VDBackup cũng kiểm tra mọi kho lưu trữ trước khi giải nén bất cứ thứ gì và từ chối một kho bị giả mạo
 cố ghi ra ngoài đích của nó, nên một bản sao lưu đã bị sửa đổi không bao giờ có thể ghi đè phần còn
 lại của hệ thống bạn.
@@ -455,12 +485,13 @@ Các tùy chọn khôi phục hữu ích:
   bại bạn nhận được một lỗi rõ ràng và ứng dụng đã cài của bạn được để nguyên không bị chạm.
 - **Partial restore**: chỉ khôi phục một số mục đã được sao lưu. Ví dụ, chỉ khôi phục dữ
   liệu ứng dụng mà không cài lại APK, hoặc khôi phục các tệp lưu mà không có OBB/media lớn.
-  Chọn các mục bạn muốn trên màn hình khôi phục.
-- Đối với các bản sao lưu **Snapshot** và **Mirror**, lần khôi phục kéo từ kho có phiên bản
+  Chọn các mục bạn muốn trên màn hình khôi phục, phải đánh dấu ít nhất một mục. Cách này cũng dùng được
+  cho bản **Phản chiếu**.
+- Đối với các bản sao lưu **Ảnh chụp** và **Phản chiếu**, lần khôi phục kéo từ kho có phiên bản
   hoặc bản sao được phản chiếu tương ứng.
 - **Nguồn cài đặt**: theo mặc định một ứng dụng đã khôi phục báo cáo **Play Store** là
   nguồn cài đặt của nó (thay vì trông như được cài ngoài), đó là điều mà hầu hết các ứng dụng
-  và các bài kiểm tra ứng dụng mong đợi. Bạn có thể tắt điều này trên toàn cục trong Settings
+  và các bài kiểm tra ứng dụng mong đợi. Bạn có thể tắt điều này trên toàn cục trong Cài đặt
   hoặc theo từng lần khôi phục, và khi tắt thì nguồn cài đặt gốc được giữ lại. Một công tắc
   opt-in nâng cao **"giả mạo nguồn khởi tạo"** còn đi xa hơn và cũng làm cho gói khởi tạo và
   nguồn gói của ứng dụng trông như được cài từ Play, nó chỉnh sửa cơ sở dữ liệu gói của hệ
@@ -473,24 +504,26 @@ Các tùy chọn khôi phục hữu ích:
   bất kỳ ứng dụng nào được gắn làm hệ thống, hãy cân nhắc ẩn nó bằng HMA-OSS và đường dẫn gắn của nó
   bằng SUSFS.
 
-**Khôi phục hàng loạt.** Tab **Bản sao lưu** có chế độ **Chọn**, giống như cách tab Apps có nó
+**Khôi phục hàng loạt.** Tab **Bản sao lưu** có chế độ **Chọn**, giống như cách tab Ứng dụng có nó
 cho sao lưu hàng loạt. Bật **Chọn**, đánh dấu các bản sao lưu bạn muốn bằng các ô đánh dấu
-của chúng, và khôi phục tất cả cùng một lúc. Một hộp thoại tùy chọn duy nhất bao trùm toàn bộ
-lựa chọn, việc xác nhận ghi đè, kiểm tra khôi phục và tùy chọn nguồn cài đặt áp dụng cho mọi
-bản sao lưu bạn đã chọn, và chúng được khôi phục lần lượt nối tiếp nhau.
+của chúng, và khôi phục tất cả cùng một lúc. **Đã gỡ** đánh dấu các bản sao lưu của những ứng dụng
+không còn trên thiết bị. Một hộp thoại tùy chọn duy nhất bao trùm toàn bộ lựa chọn: việc xác nhận ghi đè,
+kiểm tra khôi phục và tùy chọn nguồn cài đặt áp dụng cho mọi bản sao lưu bạn đã chọn, và chúng được khôi phục
+lần lượt nối tiếp nhau. Nếu một số bản thất bại, kết quả sẽ nêu tên chúng.
+Mỗi ứng dụng chỉ được khôi phục một lần, từ bản sao lưu mới nhất đã chọn.
 
 **Xóa một bản sao lưu.** Mở chi tiết của một bản sao lưu (hoặc lịch sử của một ứng dụng) và
-dùng **Xóa**, bạn được yêu cầu xác nhận, và việc xóa được ghi vào nhật ký hoạt động. Bạn
-cũng có thể giới hạn số bản sao lưu giữ lại cho mỗi ứng dụng (lưu giữ) để các bản cũ được tỉa
-tự động.
+dùng **Xóa**. Bạn được yêu cầu xác nhận, và việc xóa được ghi vào nhật ký hoạt động. Bạn
+cũng có thể giới hạn số bản sao lưu giữ lại cho mỗi ứng dụng (lưu giữ) để các bản cũ trong bộ nhớ trong
+được tỉa tự động.
 
 **Gắn một ứng dụng đã cài làm ứng dụng hệ thống.** Từ lịch sử sao lưu của một ứng dụng,
-**Mount as system** dàn dựng APK của ứng dụng vào một mô-đun con overlay của VDBackup để trình
+**Gắn như hệ thống** dàn dựng APK của ứng dụng vào một mô-đun con overlay của VDBackup để trình
 quản lý root phục vụ nó từ `/system/app` (hoặc `/system/priv-app`), phân vùng `/system` thật không bao
 giờ bị chạm tới. Một ứng dụng có đặc quyền cũng được tự động ghi danh sách cho phép privapp-permissions
 của nó, nên các quyền đặc quyền của nó được cấp trên các ROM thực thi chúng. Với **NoMount** trên KernelSU nó áp dụng trực tiếp, nếu không thì nó áp dụng
 sau khi khởi động lại. Điều này không bao giờ phụ thuộc vào việc NoMount phải được cài. Danh sách
-**Mounted system apps** trên tab Bản sao lưu hiển thị mọi ứng dụng được gắn theo cách này, cho phép bạn
+**Ứng dụng hệ thống đã gắn** trên tab Bản sao lưu hiển thị mọi ứng dụng được gắn theo cách này, cho phép bạn
 gỡ gắn một ứng dụng, và kiểm tra xem mỗi ứng dụng có thực sự được ẩn trong **HMA-OSS** hay không. Sau khi
 gắn, VDBackup gợi ý ẩn ứng dụng bằng **HMA-OSS** và đường dẫn gắn của nó bằng **SUSFS**, để một ứng dụng
 hệ thống bạn đã thêm không làm lộ root.
@@ -505,45 +538,47 @@ nguồn là bước tiếp theo tự nhiên sau khi gắn một ứng dụng là
 
 ## 7. Đích: cục bộ và từ xa
 
-Theo mặc định, các bản sao lưu được ghi vào bộ nhớ **cục bộ** dưới thư mục trạng thái của
-mô-đun. Bạn cũng có thể thêm các đích từ xa trong tab **Đích**. Đối với đích cục bộ, **Duyệt**
-mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời, những đích sẽ không được mã hóa khi ở trạng thái nghỉ (các đường dẫn hệ thống như `/data/adb`) sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **path** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó. Để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
+Theo mặc định, các bản sao lưu được ghi vào bộ nhớ **cục bộ**, trong
+`/sdcard/VDBackup`. Bạn cũng có thể thêm các đích từ xa trong tab **Đích**. Đối với đích cục bộ, **Duyệt**
+mở một bộ chọn thư mục để bạn chọn một thư mục con thay vì nhập đường dẫn. Bộ chọn hiển thị một lối tắt đến từng ổ lưu trữ, nên bạn có thể sao lưu vào bộ nhớ trong hoặc vào **thẻ SD hoặc ổ USB** có thể tháo rời. Thẻ không được mã hóa, nên VDBackup nhắc bạn bật mã hóa bản sao lưu cho nó. Các đường dẫn hệ thống như `/data/adb`, vốn đọc được trước lần mở khóa đầu tiên, sẽ bị từ chối. Đối với một đích **từ xa** (một đám mây hoặc remote rclone), trường **đường dẫn / thư mục con** tùy chọn là một thư mục con trên remote để giữ các bản sao lưu, ví dụ `Backups/Phone`, thay vì gốc của nó. Để trống để dùng gốc. Mỗi ứng dụng vẫn có thư mục riêng bên trong.
 
 Việc truyền từ xa được xử lý bởi các công cụ đóng gói sẵn:
 
 - **rclone**: trung tâm cho một loạt rất lớn các remote: **SFTP, SMB, WebDAV, FTP, S3,
   Google Drive** và hơn 70 dịch vụ khác.
-- **rsync** và bộ **ssh/scp/sftp**: cho đồng bộ delta và các đích SSH thuần.
-- **restic**: các kho **Snapshot** đã mã hóa, khử trùng lặp (cục bộ hoặc từ xa).
-- **Telegram**: tài khoản Telegram của riêng bạn làm bộ nhớ ngoài không giới hạn. Chọn đích **Telegram**, đăng nhập một lần (điện thoại -> mã -> mật khẩu hai lớp nếu có), và các bản sao lưu được tải lên một kênh riêng tư. **Khôi phục từ Telegram** ở tab Backups kéo một bản sao lưu về thiết bị này, nơi nó khôi phục như mọi bản sao lưu cục bộ. Khôi phục trên **cùng thiết bị** là trường hợp đáng tin cậy (phiên vẫn ở thiết bị đó).
+- **rsync**: giữ một bản **Phản chiếu** luôn đồng bộ trên bộ nhớ cục bộ.
+- **restic**: các kho **Ảnh chụp** đã mã hóa, khử trùng lặp (cục bộ hoặc từ xa).
+- **Telegram**: tài khoản Telegram của riêng bạn làm bộ nhớ ngoài không giới hạn. Chọn đích **Telegram**, đăng nhập một lần (điện thoại -> mã -> mật khẩu hai lớp nếu có), và các bản sao lưu được tải lên một kênh riêng tư. **Khôi phục từ Telegram** ở tab Bản sao lưu kéo một bản sao lưu về thiết bị này, nơi nó khôi phục như mọi bản sao lưu cục bộ. Khôi phục trên **cùng thiết bị** là trường hợp đáng tin cậy (phiên vẫn ở thiết bị đó).
 
-**Tạo một remote đám mây (không cần SSH).** Trong tab Destinations, chọn loại đích
-**rclone** và dùng **Add cloud remote**. Bạn có thể kết nối **bất kỳ backend rclone nào**:
+**Tạo một remote đám mây (không cần SSH).** Trong tab Đích, chọn loại đích
+**rclone** và dùng **Thêm remote đám mây**. Bạn có thể kết nối **bất kỳ backend rclone nào**:
 menu thả xuống cung cấp những cái phổ biến (**Google Drive, Dropbox, OneDrive, Box, pCloud,
 Mega, Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) cùng một tùy chọn **Tùy chỉnh (nâng cao)** nơi
 bạn gõ bất kỳ loại backend nào khác và các tham số `key=value` của nó. Điền các trường
 (host/user/password, hoặc các khóa S3, chẳng hạn) và lưu. Với các nhà cung cấp đăng nhập cho
-bạn bằng trình duyệt (Google Drive, Dropbox, OneDrive, Box, pCloud) hãy dùng nút **Authorize
-in browser**: nó đăng nhập cho bạn qua trình duyệt của chính điện thoại và tự động bắt lấy
+bạn bằng trình duyệt (Google Drive, Dropbox, OneDrive, Box, pCloud) hãy dùng nút **Cấp quyền
+trong trình duyệt**: nó đăng nhập cho bạn qua trình duyệt của chính điện thoại và tự động bắt lấy
 token, nên **không cần PC** (dán token thủ công vẫn hoạt động như một phương án dự phòng).
 Remote sau đó xuất hiện trong danh sách remote của đích. Mật khẩu được lưu ở dạng che giấu,
 không bao giờ ở dạng văn bản rõ. Bạn có thể liệt kê và xóa các remote của mình từ cùng một chỗ.
 
 Hai quy tắc giữ cho việc dùng từ xa an toàn:
 
-- **Thông tin đăng nhập được lưu đã mã hóa** khi nghỉ trong thư mục trạng thái của mô-đun,
-  không bao giờ ở dạng văn bản rõ.
-- **Xác thực trước khi dùng.** Dùng bài kiểm tra đích trong tab Destinations để xác nhận
+- **Thông tin đăng nhập luôn nằm trên bộ nhớ được mã hóa.** Chúng được giữ trong các tệp chỉ root đọc được dưới
+  `/data/misc_ce/0/vdbackup`, nơi Android khóa lại cho đến lần mở khóa đầu tiên sau khi khởi động lại. Thông tin đăng
+  nhập gõ bên trong địa chỉ của một kho restic là ngoại lệ: nó được lưu cùng đích đó dưới `/data/adb/vdbackup`.
+- **Xác thực trước khi dùng.** Dùng bài kiểm tra đích trong tab Đích để xác nhận
   một đích hoạt động trước khi bạn hướng một bản sao lưu thật vào nó.
 
-**Chính sách mạng (Wi-Fi so với dữ liệu di động).** Trong Settings, "Cloud transfers over"
+**Chính sách mạng (Wi-Fi so với dữ liệu di động).** Trong Cài đặt, "Chuyển lên đám mây qua"
 cho phép bạn hạn chế loại kết nối nào mà các lần truyền đám mây có thể dùng: **Wi-Fi và dữ
-liệu di động** (mặc định), **Chỉ Wi-Fi**, hoặc **Chỉ dữ liệu di động**. Khi bạn hạn chế nó,
+liệu di động** (mặc định), **Chỉ Wi-Fi**, **Chỉ dữ liệu di động**, hoặc **Tắt (không có mạng)**, vốn dừng
+mọi lần truyền đám mây. Khi bạn hạn chế nó,
 mọi lần truyền đám mây, thủ công hay theo lịch, tải lên hay khôi phục, kiểm tra kết nối
 đang hoạt động trước và từ chối chạy trên kết nối sai, nên một chính sách chỉ-Wi-Fi không
 bao giờ tiêu dữ liệu di động. Các bản sao lưu cục bộ không bao giờ bị ảnh hưởng.
 
-**Giữ một bản sao cục bộ, hoặc chỉ dùng từ xa.** Khi một bản sao lưu đi đến một đích từ xa mà VDBackup có thể tự liệt kê và kéo về (Telegram hoặc một đích rclone), nó **chỉ từ xa theo mặc định**: bản sao lưu được tải lên và không có gì được giữ trên thiết bị này, điều này tiết kiệm dung lượng và không để lại dấu vết cục bộ. Bật **"Giữ một bản sao cục bộ khi một bản sao lưu đi tới một đích"** trong Settings để cũng giữ bản sao trên thiết bị cho một lần khôi phục cục bộ tức thì. Dù theo cách nào, bạn cũng có thể lấy lại một bản sao lưu từ xa bằng **Khôi phục từ remote đám mây** trên thẻ Backups, nơi liệt kê các bản sao lưu từ xa của bạn và kéo về bản bạn chọn.
+**Giữ một bản sao cục bộ, hoặc chỉ dùng từ xa.** Khi một bản sao lưu đi đến một đích từ xa mà VDBackup có thể tự liệt kê và kéo về (Telegram hoặc một đích rclone), nó **chỉ từ xa theo mặc định**: bản sao lưu được tải lên và không có gì được giữ trên thiết bị này, điều này tiết kiệm dung lượng và không để lại dấu vết cục bộ. Một bản sao lưu gửi tới một thư mục cục bộ khác, chẳng hạn trên thẻ SD, cũng chỉ được giữ ở đó. Google Drive qua ứng dụng đồng hành thì luôn giữ thêm một bản sao cục bộ. Bật **"Giữ một bản sao cục bộ khi một bản sao lưu đi tới một đích"** trong Cài đặt để cũng giữ bản sao trên thiết bị cho một lần khôi phục cục bộ tức thì. Dù theo cách nào, bạn cũng có thể lấy lại một bản sao lưu từ xa bằng **Khôi phục từ remote đám mây** trên tab Bản sao lưu, nơi liệt kê các bản sao lưu từ xa của bạn và kéo về bản bạn chọn.
 
 **Google Drive.** Bạn có hai cách để tiếp cận Google Drive:
 
@@ -553,7 +588,7 @@ bao giờ tiêu dữ liệu di động. Các bản sao lưu cục bộ không ba
    duyệt, và dán token nó in ra vào trường token của remote Drive.
 2. **Qua ứng dụng đồng hành tùy chọn**: một ứng dụng đồng hành nhỏ, opt-in xử lý việc đăng
    nhập Google và tải lên Drive. Nó được cài **chỉ khi bạn chọn một cách rõ ràng đích đồng
-   hành Google Drive**, không bao giờ theo mặc định, và nó bị gỡ khi bạn tắt nó. Màn hình
+   hành Google Drive**, không bao giờ theo mặc định, và bạn có thể gỡ cài đặt nó như mọi ứng dụng khác khi không còn dùng nữa. Màn hình
    đồng ý Google một lần là bước duy nhất diễn ra bên ngoài WebUI. Khi ứng dụng đồng hành
    được cài, VDBackup nhắc bạn **luôn ẩn nó với [HMA-OSS](https://github.com/frknkrc44/HMA-OSS)** để sự hiện diện của nó không làm
    lộ root hoặc một bootloader đã mở khóa, và nó đề nghị thêm nó vào danh sách [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) giúp
@@ -563,9 +598,14 @@ bao giờ tiêu dữ liệu di động. Các bản sao lưu cục bộ không ba
 
 Bản thiết lập VDBackup của bạn, tức là các đích đến, lịch trình, cài đặt sẵn và thông tin xác thực đã lưu, có thể được ghi vào một tệp duy nhất và mang sang thiết bị khác hoặc khôi phục sau khi cài đặt lại. Trong **Cài đặt**, mục **Sao lưu cài đặt**:
 
-- **Xuất cài đặt** ghi một tệp mã hóa vào `VDBackup/.export`. Nó luôn yêu cầu một cụm mật khẩu, vì tệp chứa mật khẩu từ xa của bạn.
-- **Nhập cài đặt** đọc lại tệp đó và hợp nhất vào thiết bị này, mà không xóa bất cứ thứ gì đã có.
-- **Xóa thông tin xác thực đã lưu** xóa mật khẩu từ xa đã lưu và khóa mã hóa thiết bị trong một bước, các đích đến, lịch trình và bản sao lưu của bạn vẫn ở nguyên.
+- **Xuất cài đặt** ghi một tệp mã hóa vào `VDBackup/.export`, hoặc vào đích cục bộ bạn chọn ở đó, chẳng hạn một thẻ SD. Nó luôn yêu cầu một cụm mật khẩu, vì tệp chứa mật khẩu từ xa của bạn.
+- **Nhập cài đặt** đọc lại tệp đó và hợp nhất vào thiết bị này. Các mục trùng tên bị thay thế bằng mục được nhập, mọi thứ khác vẫn giữ nguyên.
+- **Xóa thông tin xác thực đã lưu** xóa mọi thông tin đăng nhập đã lưu trong một bước: mật khẩu từ xa, cụm mật khẩu mặc định, các remote đám mây, phiên Telegram và khóa mã hóa thiết bị. Các đích đến, lịch trình và bản sao lưu của bạn vẫn ở nguyên.
+
+Phiên đăng nhập Telegram không nằm trong tệp, nên hãy đăng nhập lại trên thiết bị mới.
+
+**Đặt lại / bắt đầu lại**, cũng trong Cài đặt, xóa cài đặt riêng của mô-đun này, các bản sao lưu cục bộ của nó,
+hoặc cả hai, tùy bạn đánh dấu. Thao tác này không thể hoàn tác. Đặt lại cài đặt cũng xóa các thông tin đăng nhập đám mây đã lưu trên thiết bị này. Những gì được lưu trên đám mây không bao giờ bị chạm tới.
 
 ## 8. Lập lịch và lưu giữ
 
@@ -576,12 +616,12 @@ lập lịch bạn định nghĩa một công việc với:
   (trừ danh sách ứng dụng loại trừ), và các mục/chế độ để dùng,
 - **người dùng cần sao lưu**: trên thiết bị có nhiều hơn một người dùng, chọn những người dùng cụ thể hoặc **Tất cả người dùng** (cũng bao gồm một người dùng được thêm sau, chẳng hạn một hồ sơ công việc), và khi đó công việc chạy một bản sao lưu cho mỗi người dùng,
 - một **hành động**: **Sao lưu** (mặc định) hoặc **Khôi phục bản mới nhất**, khôi phục bản sao lưu
-  gần nhất của mỗi ứng dụng mục tiêu,
+  gần nhất trong bộ nhớ trong của mỗi ứng dụng mục tiêu,
 - một đích,
 - một **lịch kiểu cron**: theo giờ, theo ngày hoặc theo tuần, vào một thời điểm bạn chọn
   (HH:MM),
-- một cài đặt **lưu giữ**: **giữ N** bản sao lưu gần nhất cho công việc đó, các bản cũ hơn
-  được tỉa tự động,
+- một cài đặt **lưu giữ**: **giữ N** bản sao lưu gần nhất của mỗi ứng dụng, các bản cũ hơn
+  được tỉa tự động (chỉ bộ nhớ trong, xem bên dưới),
 - các **điều kiện chạy** tùy chọn: chỉ trên **Wi-Fi**, chỉ khi đang **sạc**, chỉ ở mức **pin
   tối thiểu** trở lên, và chỉ vào các **ngày trong tuần** đã chọn.
 
@@ -590,10 +630,15 @@ việc đến hạn nó chạy, ghi lại thời điểm chạy lần cuối đ�
 dụng lưu giữ để tỉa các bản sao lưu cũ. Vì mọi thứ chạy với quyền root ở nền, các bản sao
 lưu theo lịch không cần WebUI phải mở.
 
+**Lưu giữ áp dụng cho những gì.** Keep-N hoạt động trên các bản sao lưu trong `/sdcard/VDBackup`. Các bản sao lưu
+chỉ nằm trên thẻ SD, một remote đám mây hoặc Telegram không bị tỉa, nên hãy tự xóa các bản cũ ở đó từ WebUI. Các bản
+đã ghim luôn được giữ lại, và một bản Đầy đủ mà một bản Vi sai còn cần cũng vậy. Các bản sao lưu bạn bắt đầu bằng tay
+chỉ bị tỉa nếu bạn bật **Cũng áp dụng "Giữ N bản gần nhất" cho các bản sao lưu thủ công**.
+
 **Điều kiện chạy (cổng).** Một công việc theo lịch có thể mang các điều kiện phải được thỏa để
 nó chạy: chỉ Wi-Fi, chỉ khi sạc, một mức pin tối thiểu, và các ngày cụ thể trong tuần. Khi một
 công việc đến hạn nhưng một điều kiện không được thỏa, nó bị **bỏ qua và thử lại ở lần kiểm tra
-kế tiếp**: lịch của nó không đẩy tiến, nên nó chạy ngay khi điều kiện được thỏa. Một kiểm tra
+kế tiếp**. Lịch của nó không đẩy tiến, nên nó chạy ngay khi điều kiện được thỏa. Một kiểm tra
 an toàn nhiệt tích hợp cũng bỏ qua một công việc theo lịch khi thiết bị quá nóng. Mỗi lần bỏ qua
 như vậy được ghi vào nhật ký hoạt động.
 
@@ -603,12 +648,12 @@ phá hủy: ở mỗi lần chạy nó **ghi đè dữ liệu hiện tại của
 Điều này là có chủ đích và phải tự chọn, chỉ chọn nó khi bạn muốn giữ các mục tiêu ở bản sao
 lưu gần nhất của chúng.
 
-**Tự động sao lưu khi cài đặt/cập nhật.** Trong Settings bạn có thể bật **sao lưu tự động**:
+**Tự động sao lưu khi cài đặt/cập nhật.** Trong Cài đặt, bạn có thể bật **sao lưu tự động**:
 chính nhịp nền đó nhận thấy các ứng dụng vừa được cài mới hoặc được cập nhật và sao lưu chúng
 cho bạn (với lưu giữ keep-N). Lần chạy đầu tiên chỉ ghi lại những gì đã được cài, nên việc bật
 nó không bao giờ sao lưu toàn bộ thiết bị của bạn cùng một lúc.
 
-**Ứng dụng loại trừ (danh sách chặn).** Cũng trong Settings, bạn có thể loại trừ các ứng dụng
+**Ứng dụng loại trừ (danh sách chặn).** Cũng trong Cài đặt, bạn có thể loại trừ các ứng dụng
 mà bạn không bao giờ muốn được sao lưu tự động hoặc theo lịch, bạn có thể thêm nhiều ứng dụng cùng
 lúc (chọn nhiều), và các ứng dụng bị loại trừ được cả hai bỏ qua.
 
@@ -616,9 +661,9 @@ lúc (chọn nhiều), và các ứng dụng bị loại trừ được cả hai
 
 **Mục sao lưu theo ứng dụng.** Cũng trong Cài đặt, bạn có thể chọn chính xác những mục nào mỗi ứng dụng sao lưu trong sao lưu hàng loạt, tự động và theo lịch, ví dụ chỉ APK, hoặc APK + OBB. Một bản sao lưu thủ công đơn lẻ vẫn cho bạn chọn lúc đó, bắt đầu từ bộ của ứng dụng. Ứng dụng bạn không đặt ở đây sẽ sao lưu mọi thứ.
 
-**Thẻ ứng dụng.** Chạm vào một ứng dụng trong Cài đặt (Mục và thẻ theo ứng dụng) để gán cho nó các nhãn tự do, ví dụ games hoặc work. Các nhãn của bạn sau đó hiện ra dưới dạng chip chạm để bật/tắt phía trên danh sách ứng dụng: chạm vào một hoặc nhiều chip để hiện các ứng dụng mang bất kỳ nhãn nào trong số đó, và sao lưu cả nhóm cùng lúc. Bạn cũng có thể mở nó từ tab Ứng dụng: chạm vào một ứng dụng, rồi chọn Mục và thẻ.
+**Thẻ ứng dụng.** Chạm vào một ứng dụng trong Cài đặt (Mục và thẻ theo ứng dụng) để gán cho nó các nhãn tự do, ví dụ games hoặc work. Các nhãn của bạn sau đó hiện ra dưới dạng chip chạm để bật/tắt phía trên danh sách ứng dụng: chạm vào một hoặc nhiều chip để hiện các ứng dụng mang bất kỳ nhãn nào trong số đó, và sao lưu cả nhóm cùng lúc. Bạn cũng có thể mở nó từ tab Ứng dụng: chạm vào một ứng dụng, rồi chọn Mục và thẻ. Cũng tại đó có một **Ghi chú** tự do cho ứng dụng.
 
-**Nhật ký hoạt động.** Tab Schedule có một nút **Xem nhật ký hoạt động** mở ra một màn hình đầy đủ (ngay
+**Nhật ký hoạt động.** Tab Lên lịch có một nút **Xem nhật ký hoạt động** mở ra một màn hình đầy đủ (ngay
 lập tức) hiển thị dấu vết kiểm toán cục bộ, sao lưu, khôi phục, xóa, các lần chạy theo lịch và tự
 động, và các lần tỉa, mới nhất trước. Một hành động **Xuất nhật ký** lưu một tệp nhật ký (trong thư
 mục sao lưu) mà bạn có thể đính kèm vào một báo cáo phản hồi hoặc báo lỗi.
@@ -645,8 +690,8 @@ nên nó được xử lý với sự cẩn trọng đặc biệt:
 
 - **Nó là TÙY CHỌN và TẮT theo mặc định.** VDBackup sẽ **không bao giờ** chụp hoặc khôi
   phục SSAID trừ khi bạn bật nó một cách rõ ràng cho công việc đó. WebUI hiển thị một thông
-  báo "Optional" được đánh dấu rõ ràng, được tô sáng ở bất cứ đâu SSAID xuất hiện (sao lưu,
-  khôi phục và nhập), và nó vẫn tắt cho đến khi bạn opt in.
+  báo "Tùy chọn" được đánh dấu rõ ràng, được tô sáng ở bất cứ đâu SSAID xuất hiện (sao lưu
+  và khôi phục), và nó vẫn tắt cho đến khi bạn opt in.
 - **Nó chỉ áp dụng sau khi khởi động lại khi khôi phục.** Trình cung cấp cài đặt Android lưu
   đệm các giá trị này, nên một SSAID đã khôi phục chỉ có hiệu lực sau khi bạn khởi động lại
   thiết bị.
@@ -666,18 +711,24 @@ Các bản sao lưu của bạn **không bị khóa vào mô-đun này** và **k
 cứng**. Mọi thứ dùng các định dạng chuẩn, nên bạn có thể mở một bản sao lưu trên Windows,
 macOS hoặc Linux mà không cần cài VDBackup.
 
-Một thư mục sao lưu Full chứa một `manifest.json` (nguồn sự thật mô tả mỗi tệp, phiên bản
+Một thư mục sao lưu Đầy đủ chứa một `manifest.json` (nguồn sự thật mô tả mỗi tệp, phiên bản
 ứng dụng và chủ sở hữu/ngữ cảnh gốc), các APK dưới dạng `*.apk.zst`, và các kho dữ liệu
-dưới dạng `<item>.tar.zst` (hoặc `.tar.gz` / `.tar.lz4`), tùy chọn có một `.age` ở cuối khi
+dưới dạng `<item>.tar.zst` (hoặc `.tar.gz`, `.tar.lz4`, hoặc `.tar` thuần không nén), tùy chọn có một `.age` ở cuối khi
 được mã hóa.
 
 Để mở một cái trên một PC, nói ngắn gọn:
 
 - **Giải mã** (chỉ nếu tệp kết thúc bằng `.age`) với công cụ `age` chuẩn và cụm mật khẩu
-  hoặc tệp khóa của bạn.
+  của bạn.
 - **Giải nén và trích xuất**: `.tar.zst` với `zstd` rồi `tar`, `.tar.gz` với `tar` trực
-  tiếp, `.tar.lz4` qua `zstd --format=lz4`. Một APK chỉ là một APK được nén zstd, nên giải
+  tiếp, `.tar.lz4` với công cụ `lz4` (`lz4 -d`) rồi `tar`. Một APK chỉ là một APK được nén zstd, nên giải
   nén `base.apk.zst` cho bạn một `base.apk` bình thường có thể cài được.
+- Các bản sao lưu **Vi sai** cần bản Đầy đủ mà chúng được tạo từ đó, nêu tên trong `base` bên trong `manifest.json`.
+  Giải nén bản Đầy đủ trước rồi giải nén bản vi sai đè lên, cả hai đều bằng GNU tar và
+  `--listed-incremental=/dev/null`. Thiếu tùy chọn đó, các tệp đã bị xóa kể từ bản Đầy đủ sẽ quay trở lại.
+- Các bản sao lưu **Telegram** được tải xuống dưới dạng một tệp `<package>__<date>_<version>.vdb.tar`. Giải nén nó bằng
+  `tar` và bạn có được thư mục sao lưu thông thường.
+- Các kho **Ảnh chụp** mở được bằng công cụ `restic` chuẩn và mật khẩu của kho.
 
 Mỗi bản sao lưu đã mã hóa đi kèm một ghi chú **RECOVERY** chứa các lệnh sao chép-dán chính
 xác cho Windows, macOS và Linux. Xem
@@ -721,17 +772,22 @@ mã phổ biến:
 - `ERR_UNSAFE_ARCHIVE`, một kho lưu trữ bị từ chối vì nó cố ghi ra ngoài thư mục đích của mình
   (đường dẫn tuyệt đối hoặc `..`). Điều này bảo vệ bạn khỏi một bản sao lưu bị giả mạo, không có gì
   được ghi.
-- `ERR_QUOTA`, một remote đám mây không có đủ dung lượng trống cho một lần tải lên Full, bản sao
+- `ERR_QUOTA`, một remote đám mây không có đủ dung lượng trống cho một lần tải lên Đầy đủ, bản sao
   lưu đã bị dừng trước khi tải lên bất cứ thứ gì.
+- `ERR_CRYPTO_PASS`, mã hóa đang bật nhưng không có cụm mật khẩu nào được nhập hoặc đã lưu, hoặc cụm được nhập
+  bị sai.
+- `ERR_DEST_AUTH`, đích không phản hồi. Với thẻ SD hoặc ổ USB, hãy kiểm tra xem nó đã được cắm chưa.
+- `ERR_CANCELLED`, bạn đã hủy thao tác.
+- `ERR_WORKER_DIED`, thao tác dừng trước khi kịp hoàn tất, thường là do thiết bị sắp hết bộ nhớ. Hãy chạy lại.
 
-**Đích từ xa của tôi thất bại.** Dùng **bài kiểm tra** đích trong tab Destinations để xác
+**Đích từ xa của tôi thất bại.** Dùng **bài kiểm tra** đích trong tab Đích để xác
 thực thông tin đăng nhập và kết nối. Nhớ rằng chỉ các đích đám mây mới cần mạng, sao
 lưu/khôi phục cục bộ hoàn toàn ngoại tuyến.
 
-**Có bất kỳ phần nào trong số này gọi về nhà hay tải xuống lúc chạy không?** Không. Tất cả
-các tệp nhị phân được đóng gói trong mô-đun lúc build, không có gì được lấy về thiết bị lúc
-chạy. Chỉ các đích đám mây (rclone/restic/ssh) mới nói chuyện với mạng, và chỉ khi bạn dùng
-chúng.
+**Có bất kỳ phần nào trong số này gọi về nhà hay tải xuống lúc chạy không?** Nó không báo cáo gì về bạn hay các bản
+sao lưu của bạn cho bất kỳ ai. Ngoài các đích đám mây bạn đã thiết lập, nó dùng mạng cho hai việc. Nó kiểm tra và cài
+đặt các bản cập nhật mô-đun, và việc tự động cài đặt có thể tắt trong tab **Cập nhật**. Chỉ trên phiên bản **lite**,
+nó tải `rclone` và `restic` một lần, sau khi bạn đồng ý.
 
 **Bản sao lưu của tôi có khôi phục được trên một điện thoại khác không?** Có, các bản sao
 lưu di động và không gắn với phần cứng thiết bị. (SSAID là ngoại lệ đặc thù thiết bị duy

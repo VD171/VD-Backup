@@ -36,15 +36,15 @@ och hur du verifierar att inget ogenomskinligt har smugits in.
 
 ## Principer
 
-- **Inget ogenomskinligt.** Varje levererad binär och bibliotek kan spåras till en namngiven, publik
-   uppström på en fastnålad version, med en registrerad SHA-256. Ingen blob medföljer utan en
-  post som du kan kontrollera.
+- **Inget ogenomskinligt.** Varje levererad binär och varje bibliotek kan spåras till en
+  namngiven, publik uppström, med exakt version och SHA-256 registrerade. Ingen blob medföljer
+  utan en post som du kan kontrollera.
 - **Hämtas från uppströms, aldrig från en enhet.** Nativa verktyg kommer från Termux officiella
-  paketförråd (de signerade `.deb`-filerna på `packages.termux.dev/apt`), aldrig
-  kopierade ur en Termux installerad på någon telefon. Bygget misslyckas högljutt, det improviserar
-  aldrig.
-- **Reproducerbart.** Kör bygget igen och du får samma filer, hämta de fastnålade
-   källorna på nytt och SHA-256-värdena stämmer.
+  paketförråd (de signerade `.deb`-filerna på `packages.termux.dev/apt`), aldrig kopierade ur en
+  Termux installerad på någon telefon. Om ett av de verktygen saknas stoppas bygget.
+- **Verifierbart.** Varje bygge tar de aktuella uppströmspaketen och registrerar exakt vilken
+  version, adress och SHA-256 det använde. Hämta de registrerade källorna igen så stämmer värdena,
+  så länge uppströms håller den versionen tillgänglig.
 - **Granskningsspåret följer med modulen.** Det finns inte bara på webbplatsen, det följer
   med inuti den installerade modulen, på din enhet, så att du kan granska offline.
 
@@ -52,7 +52,7 @@ och hur du verifierar att inget ogenomskinligt har smugits in.
 
 | Artefakt | Källa | Hur det byggs |
 |---|---|---|
-| nativa verktyg i `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`scp`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + deras `lib/`-slutenhet | **Termux** officiella apt-förråd (`packages.termux.dev/apt`), officiella `.deb`-paket | `.github/scripts/build_bin.sh` laddar ner `.deb`-filerna + deras transitiva beroenden, extraherar dem och kopierar binärerna plus endast de delade bibliotek som var och en behöver |
+| nativa verktyg i `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + deras `lib/`-slutenhet | **Termux** officiella apt-förråd (`packages.termux.dev/apt`), officiella `.deb`-paket | `.github/scripts/build_bin.sh` laddar ner `.deb`-filerna + deras transitiva beroenden, extraherar dem och kopierar binärerna plus endast de delade bibliotek som var och en behöver |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-konverterare, reserv) | **rhythmcache/android-xml-converter** GitHub-utgåva (`ABX_RELEASE`, statisk ELF) | laddas ner från den fastnålade utgåvan av `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (Telegram-objektlager-CLI) | **VictorGabriel7Dev/mtproto-store** GitHub-utgåva (statisk Go-binär, resurs per ABI) | laddas ner från den senaste utgåvan (fastnålad reserv `MTPROTO_FALLBACK` när API:et inte går att nå) av `build_bin.sh`, med en egen post i `PROVENANCE.json` |
 | `companion.apk` (valfri Google Drive-companion) | **Detta repository**, `companion/` (Gradle/Kotlin) | byggd från källkod av CI och signerad med projektnyckeln, inte en förbyggd blob |
@@ -61,12 +61,12 @@ och hur du verifierar att inget ogenomskinligt har smugits in.
 De tre första raderna är förbyggda tredjepartsbinärer, de två sista byggs från
 källkod som finns i detta repository och kan läsas och byggas om.
 
-> **Full- kontra lite-utgåvor.** lite-utgåvorna utelämnar endast `rclone` och `restic` (de två
+> **Full- kontra lite-utgåvor.** Lite-utgåvorna utelämnar endast `rclone` och `restic` (de två
 > största binärerna) för att hålla sig små och hämtar dem vid behov (verifierat med SHA-256)
-> första gången du använder en molndestination eller ögonblicksbildsläge, `rsync` och
-> `ssh`/`scp`/`sftp` finns fortfarande med, och alla andra binärer som listas ovan finns också
-> med. Full-utgåvorna levererar `rclone` (molnleverantörer) och `restic` (ögonblicksbilder)
-> inbäddade, så ingenting laddas någonsin ner.
+> första gången du använder en molndestination eller ögonblicksbildsläge, `rsync` och `ssh`/`sftp`
+> finns fortfarande med, och alla andra binärer som listas ovan finns också med. Full-utgåvorna
+> levererar `rclone` (molnleverantörer) och `restic` (ögonblicksbilder) inbäddade, så ingenting
+> laddas någonsin ner.
 
 ## Manifestet på enheten: `PROVENANCE.json`
 
@@ -81,7 +81,7 @@ endast din enhets ABI, så att filen stannar på enheten på
 Du kan läsa den i WebUI (fliken **Om** länkar till den) eller via agent-API:et:
 
 ```sh
-sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
+sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
 ```
 
 ## Hur du verifierar (steg för steg)
@@ -92,12 +92,13 @@ sh /data/adb/modules/vdbackup/helper.sh provenance '' | jq .
    cd /data/adb/modules/vdbackup/bin/<abi>
    sha256sum tar zstd jq rclone ... lib/*
    ```
-2. **Kontrollera filerna mot uppströms.** För varje `sources[]`-post, ladda ner den fastnålade
-   `.deb`-filen från dess URL, bekräfta att dess SHA-256 matchar `deb_sha256`, extrahera den och bekräfta
-   att binärerna/biblioteken den innehåller hashas till samma värden som levererades. `.deb`-filerna i
-   Termux-förrådet serveras själva från Termux signerade apt-förråd.
-3. **Bygg om från grunden.** Kör `.github/scripts/build_bin.sh` själv (behöver bara
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) och jämför utdata med det som levererades.
+2. **Kontrollera filerna mot uppströms.** För varje `sources[]`-post, ladda ner den registrerade
+   `.deb`-filen från dess URL, bekräfta att dess SHA-256 matchar `deb_sha256`, extrahera den och
+   bekräfta att binärerna/biblioteken den innehåller hashas till samma värden som levererades.
+   `.deb`-filerna i Termux-förrådet serveras själva från Termux signerade apt-förråd.
+3. **Bygg om från grunden.** Kör `.github/scripts/build_bin.sh` själv (behöver bara `curl`, `ar`,
+   `tar`, `xz`, `zstd`, `readelf`) och jämför utdata med det som levererades. Filer vars uppström
+   har gått vidare till en nyare version sedan den releasen kommer att skilja sig.
 4. **Companion och dex.** Bygg om `companion/` och `dex/` från källkod, companionens
    signatur är projektnyckeln (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`).

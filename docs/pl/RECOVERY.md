@@ -29,10 +29,11 @@
 
 # VDBackup, odzyskiwanie kopii zapasowej na komputerze (Windows / macOS / Linux)
 
-Twoje kopie zapasowe VDBackup używają **standardowych formatów**, więc możesz otworzyć je gdziekolwiek,
-bez tego modułu. Folder kopii zapasowej zawiera `manifest.json`, pliki APK
-(`*.apk.zst`) oraz archiwa danych (`<item>.tar.zst`, `.tar.gz` lub `.tar.lz4`),
-opcjonalnie zaszyfrowane z końcowym `.age`.
+Twoje kopie zapasowe VDBackup używają **standardowych formatów**, więc możesz otworzyć je
+gdziekolwiek, bez tego modułu. Folder kopii zapasowej zawiera `manifest.json`, pliki APK
+(`*.apk.zst`) oraz archiwa danych (`<item>.tar.zst`, `.tar.gz`, `.tar.lz4` lub zwykły `.tar`),
+opcjonalnie zaszyfrowane z końcowym `.age`. Kopie specjalne, kopie folderów i kopie `/data/adb` to
+taki sam folder, z archiwami nazwanymi od tego, co zawierają.
 
 **Jeśli dane są zaszyfrowane**, metadane również są zaszyfrowane, więc nic z nich nie wycieka do
 nikogo, kto ma tylko pliki. Folder zawiera wtedy także `manifest.full.age` (pełny manifest) oraz
@@ -48,6 +49,9 @@ komputerze możesz je zignorować.
 - **age** (tylko dla plików `.age`): https://github.com/FiloSottile/age/releases
 - `tar` jest wbudowany w macOS, Linux oraz nowoczesny Windows 10/11.
 - `gzip` jest wbudowany wszędzie, dla `.tar.gz` nie potrzebujesz niczego dodatkowego.
+- **lz4** (tylko dla `.tar.lz4`): https://github.com/lz4/lz4/releases
+- **GNU tar** (tylko dla kopii Różnicowej, macOS: `brew install gnu-tar`, a potem używaj `gtar`).
+- **restic** (tylko dla kopii typu Migawka): https://github.com/restic/restic/releases
 
 ## 1. Odszyfruj (tylko jeśli plik kończy się na `.age`)
 
@@ -79,11 +83,17 @@ tar  -xf data.tar               # extracts the files
 tar -xzf data.tar.gz
 ```
 
-`.tar.lz4` (zstd odczytuje lz4):
+`.tar.lz4`:
 
 ```
-zstd -d --format=lz4 data.tar.lz4 -o data.tar
-tar  -xf data.tar
+lz4 -d data.tar.lz4 data.tar
+tar -xf data.tar
+```
+
+`.tar` (kompresja wyłączona):
+
+```
+tar -xf data.tar
 ```
 
 APK to po prostu skompresowane zstd pliki APK (ZIP):
@@ -91,6 +101,33 @@ APK to po prostu skompresowane zstd pliki APK (ZIP):
 ```
 zstd -d base.apk.zst            # -> base.apk  (a normal installable APK)
 ```
+
+## 3. Kopie różnicowe
+
+Kopia Różnicowa zawiera tylko to, co zmieniło się od kopii Pełnej, z której powstała. Najpierw
+rozpakuj Pełną, a potem na nią Różnicową, w tym samym folderze i za pomocą GNU tar. Poniższa opcja
+sprawia, że tar stosuje także usunięcia:
+
+```
+tar --listed-incremental=/dev/null -xf full/data.tar
+tar --listed-incremental=/dev/null -xf differential/data.tar
+```
+
+## 4. Kopie, które nie są folderem
+
+- **Telegram:** każda kopia to jeden plik `.vdb.tar`. Rozpakuj go przez `tar -xf`, a otrzymasz
+  folder opisany powyżej.
+- **Migawka (restic):** wyświetl, co zawiera repozytorium, a potem przywróć jedną po jej id:
+
+```
+restic -r <repository> snapshots --tag vdbackup
+restic -r <repository> restore <id> --target restored
+```
+
+- **Kopia lustrzana:** zwykłe pliki, skopiowane tak, jak są. Skompresowane są tylko APK
+  (`*.apk.zst`).
+- **Eksport ustawień:** `vdbackup-config-<date>.tar.zst.age`, otwierany krokami 1 i 2. Zawiera
+  twoje zapisane poświadczenia, więc traktuj go jak hasło.
 
 ## Uwagi
 

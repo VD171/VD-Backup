@@ -29,16 +29,16 @@
 
 # Architektur
 
-VDBackup ist ein Root-WebUI-Modul. Es besteht aus drei Schichten: der **WebUI** (was Sie sehen),
-dem **Shell-Backend** (was die Arbeit erledigt, als Root) und den **mitgelieferten Binaries**
-(die Archivierer und Transporte). Alles läuft bereits als Root, sodass es keine
-Berechtigungsabfrage und keine Begleit-App für die Kernfunktionen gibt.
+VDBackup ist ein Root-WebUI-Modul. Es besteht aus drei Schichten: der **WebUI** (was du siehst), dem
+**Shell-Backend** (was die Arbeit erledigt, als Root) und den **mitgelieferten Binaries** (die
+Archivierer und Transporte). Alles läuft bereits als Root, sodass es keine Berechtigungsabfrage und
+keine Begleit-App für die Kernfunktionen gibt.
 
 ```
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,25 +60,28 @@ Berechtigungsabfrage und keine Begleit-App für die Kernfunktionen gibt.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Kernpunkte
 
 - **Bereits Root.** Der Modulprozess läuft als Root, daher ist die Engine reine Shell. ~85% der
   Arbeit ist reine Shell (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
-- **Losgelöste Ausführung.** Backup/Restore laufen über `setsid nohup` als eigenständiger Root-
-  Prozess. Das Schließen der WebUI unterbricht sie nicht, die UI klinkt sich wieder ein, indem sie
-  `logs/progress-<opid>.json` liest.
+- **Losgelöste Ausführung.** Backup/Restore laufen über `setsid nohup` als eigenständiger
+  Root-Prozess. Das Schließen der WebUI unterbricht sie nicht, die UI klinkt sich wieder ein, indem
+  sie `logs/progress-<opid>.json` liest. Jede Operation endet dort mit einem Ergebnis, auch eine
+  abgebrochene oder beendete.
 - **Framework-Helfer (~15%).** Feingranulare Berechtigungen, AppOps, SSAID, StorageStats,
   Icons und privilegiertes Wi-Fi benötigen das Android-Framework. Ein kleiner `dex`-Lauf über
   `app_process` (keine installierte App) erledigt diese, mit einem Shell-Fallback.
 - **Portabilität.** Nur Standardformate, Backups lassen sich auf einem PC ohne dieses Modul öffnen.
-- **Der Zustand** liegt in `/data/adb/vdbackup/` (Konfiguration, Jobs, Ziele, verschlüsselte
-  Anmeldedaten, Logs, Staging). **Backups** werden in nutzersichtbaren, zugangsdaten-
-  verschlüsselten Speicher unter `/sdcard/VDBackup/` geschrieben (`/data/media/<user>/VDBackup`, pro Nutzer),
-  nicht in `/data/adb` (das geräteverschlüsselt und vor dem ersten Entsperren lesbar ist).
+- **Der Zustand** liegt in `/data/adb/vdbackup/` (Konfiguration, Jobs, Ziele, Logs, Staging).
+  **Zugangsdaten** und Schlüssel liegen in `/data/misc_ce/0/vdbackup/`, credential-verschlüsselt und
+  bis zur ersten Entsperrung gesperrt. **Backups** werden in nutzersichtbaren,
+  credential-verschlüsselten Speicher unter `/sdcard/VDBackup/` geschrieben
+  (`/data/media/<user>/VDBackup`, pro Nutzer), nicht in `/data/adb` (das geräteverschlüsselt und vor
+  dem ersten Entsperren lesbar ist).
 
 ## Kompatibilitätsgarantie
 

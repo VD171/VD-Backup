@@ -50,21 +50,25 @@ szybko, jak zdołamy, i wymienimy Cię w podziękowaniach, jeśli sobie tego ży
 
 ## Uwagi o zakresie
 
-- Poświadczenia i hasła są przechowywane w postaci zaszyfrowanej w spoczynku i nigdy nie są zapisywane
-  jawnym tekstem. Kopie zapasowe nigdy nie są powiązane z kluczami sprzętowymi urządzenia (więc pozostają
-  przenośne), co oznacza również, że to hasło chroni zaszyfrowaną kopię zapasową -
-  wybierz silne.
-- Te poświadczenia znajdują się w pamięci szyfrowanej poświadczeniami (`/data/misc_ce`), zablokowanej do pierwszego odblokowania po ponownym uruchomieniu, więc przed nim nigdy nie są czytelne, inaczej niż `/data/adb`. Aktualizacja modułu przenosi tam stare kopie na stałe (sprawdzając każdą przed usunięciem oryginału) i przetrwają one między reinstalacjami.
+- Zapisane poświadczenia i hasła to pliki dostępne tylko dla roota, w pamięci, którą szyfruje
+  Android. Kopie zapasowe nigdy nie są powiązane z kluczami sprzętowymi urządzenia (więc pozostają
+  przenośne), co oznacza również, że to hasło chroni zaszyfrowaną kopię zapasową. Wybierz silne.
+- Te poświadczenia znajdują się w pamięci szyfrowanej poświadczeniami (`/data/misc_ce`),
+  zablokowanej do pierwszego odblokowania po ponownym uruchomieniu, więc przed nim nigdy nie są
+  czytelne, inaczej niż `/data/adb`. Aktualizacja modułu przenosi tam stare kopie na stałe
+  (sprawdzając każdą przed usunięciem oryginału) i przetrwają one reinstalacje. Jeden wyjątek:
+  login wpisany w adresie repozytorium restic jest zapisywany razem z tym celem pod `/data/adb`,
+  więc odpowiednio chroń repozytorium, które go wymaga.
 - Lokalny cel kopii musi sam pozostać zaszyfrowany w spoczynku: dozwolona jest tylko wewnętrzna i wymienna pamięć użytkownika, nigdy `/data/adb`, `/data/system` ani inne ścieżki czytelne przed pierwszym odblokowaniem, ani przejście `..`. Wymienne SD/USB nie są szyfrowane w spoczynku, więc jesteś ostrzegany (nie blokowany), by włączyć dla nich szyfrowanie kopii.
 - Opcjonalna aplikacja towarzysząca Google Drive powinna być zawsze ukryta za pomocą [HMA-OSS](https://github.com/frknkrc44/HMA-OSS), aby nie
   ujawniała roota ani odblokowanego bootloadera.
-- Przywracanie działa jako root, więc każde archiwum jest sprawdzane, zanim cokolwiek zostanie
-  zapisane: kopia zapasowa, której zawartość wskazuje poza swój cel (ścieżka bezwzględna lub
-  komponent `..`), zostaje odrzucona, a żaden plik nie jest wypakowywany, dopóki całe archiwum
-  nie przejdzie weryfikacji.
-- Każdy prekompilowany plik binarny i biblioteka są możliwe do prześledzenia do przypiętego publicznego
-  źródła nadrzędnego z zapisanym SHA-256, a manifest jest dostarczany na urządzeniu, więc dołączony
-  ładunek można poddać audytowi i odtworzyć. Zobacz [BINARIES.md](BINARIES.md).
+- Przywracanie działa jako root, więc każde archiwum jest sprawdzane, zanim zostanie rozpakowane i
+  zanim zostaną wyczyszczone dane, które zastępuje: takie, którego zawartość wskazuje poza swój
+  cel (ścieżka bezwzględna lub komponent `..`), zostaje odrzucone.
+- Pochodzenie każdego prekompilowanego pliku binarnego i każdej biblioteki można prześledzić do
+  publicznego źródła nadrzędnego, z zapisaną dokładną wersją, adresem i SHA-256, a manifest jest
+  dostarczany na urządzeniu, więc dołączony ładunek można poddać audytowi. Zobacz
+  [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

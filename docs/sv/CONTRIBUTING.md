@@ -63,9 +63,12 @@ AI-assistenter och agenter är förstklassiga bidragsgivare här, inte en eftert
 ## Utvecklingsuppsättning
 
 - Du behöver en rootad enhet/emulator (KernelSU, APatch eller Magisk) för att testa.
-- Bygg den flashbara zip-filen: `cd module && zip -r9 ../VD-Backup-dev.zip .` och flasha den sedan.
+- Bygg den flashbara zip-filen: kör `.github/scripts/build_bin.sh` (nativa verktyg) och
+  `dex/build.sh` (ramverkshjälpare) en gång, sedan `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  och flasha den.
 - WebUI:n är `module/webroot/` (öppna den från root-hanteraren). Backenden är
-  `module/helper.sh` (dispatcher) och `module/worker.sh` (frånkopplad motor).
+  `module/scripts/helper.sh` (dispatcher) och `module/scripts/worker.sh` (frånkopplad motor), med
+  delad kod i `module/scripts/common.sh`.
 - Native-binärer bor i `module/bin/<abi>/` och produceras av CI
   (`.github/scripts/build_bin.sh`), du bygger dem normalt inte om för hand.
 
@@ -75,7 +78,7 @@ AI-assistenter och agenter är förstklassiga bidragsgivare här, inte en eftert
   projektbanner-headern (kopiera den från valfri befintlig fil). Inga undantag.
 - **Kod och kommentarer på engelska.** Håll kommentarerna minimala och bara där de behövs.
 - **Ingen em-dash eller en-dash**, använd alltid ett vanligt bindestreck `-`.
-- WebUI är **vanilla JS** (en `scripts.js`), inga ramverk. Prata med root endast genom
+- WebUI är **vanilla JS** (applogiken är `scripts.js`), inga ramverk. Prata med root endast genom
   `helper(verb, args)`-omslaget, och escapea varje interpolerat värde.
 - **Försvaga aldrig** en riktig funktion (t.ex. bevarande av SELinux/uid/gid/modes).
 - Muterande åtgärder (restore, delete) måste be om bekräftelse och skriva en revisionslogg.

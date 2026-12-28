@@ -4,6 +4,8 @@ source=https://vd171.github.io/VD-Modules/VD-Backup
 channel=stable
 profile=hardened
 allow_metered=0
+# At boot the network is not up yet: keep trying, in the background, for this many minutes of awake time.
+boot_retry_minutes=1440
 pubkey_dir=keyring
 # VDLU defers APPLY while this marker exists (the worker touches it during a backup/restore), so an
 # update never swaps module files mid-op. Must equal $STATE/apply.busy in worker.sh/helper.sh.

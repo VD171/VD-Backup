@@ -24,9 +24,9 @@
 -->
 
 ---
-name: Rapport de bug
-about: Quelque chose s'est mal passé avec un backup ou un restore
-labels: bug
+name : Rapport de bug
+about : Quelque chose s'est mal passé avec un backup ou un restore
+labels : bug
 ---
 
 **Ce qui s'est passé**
@@ -44,7 +44,7 @@ Ce que vous vous attendiez à voir se produire.
 - Version d'Android :
 - Root (KernelSU / APatch / Magisk) + version :
 - Version de VDBackup :
-- Mode de backup (Full / Snapshot / Mirror) et destination :
+- Mode de backup (Full / Snapshot / Mirror / Differential) et destination :
 
 **Logs**
 Si possible, joignez les lignes pertinentes de `/data/adb/vdbackup/logs/`.

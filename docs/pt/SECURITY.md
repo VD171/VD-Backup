@@ -30,7 +30,7 @@
 # Política de Segurança
 
 VDBackup roda como root e lida com os seus dados e (opcionalmente) suas credenciais e
-senhas de criptografia. Levamos segurança a sério.
+frases secretas de criptografia. Levamos segurança a sério.
 
 ## Reportando uma vulnerabilidade
 
@@ -50,21 +50,20 @@ que pudermos e daremos crédito a você se desejar.
 
 ## Notas de escopo
 
-- Credenciais e senhas são armazenadas cifradas em repouso e nunca são gravadas em
-  texto claro. Backups nunca são atrelados a chaves de hardware vinculadas ao dispositivo (para que permaneçam
-  portáveis), o que também significa que a senha é o que protege um backup cifrado -
-  escolha uma forte.
-- Essas credenciais ficam em armazenamento credential-encrypted (`/data/misc_ce`), bloqueado até o primeiro desbloqueio após reiniciar, então nunca são legíveis antes desse desbloqueio, ao contrário de `/data/adb`. Uma atualização do módulo move cópias antigas para lá de forma permanente (verificando cada uma antes de remover a original), e elas persistem entre reinstalações.
+- As credenciais e frases secretas salvas são arquivos somente-root em um armazenamento que o Android
+  criptografa. Backups nunca são atrelados a chaves de hardware vinculadas ao dispositivo (para que
+  permaneçam portáveis), o que também significa que a frase secreta é o que protege um backup
+  criptografado. Escolha uma forte.
+- Essas credenciais ficam em armazenamento credential-encrypted (`/data/misc_ce`), bloqueado até o primeiro desbloqueio após reiniciar, então nunca são legíveis antes desse desbloqueio, ao contrário de `/data/adb`. Uma atualização do módulo move cópias antigas para lá de forma permanente (verificando cada uma antes de remover a original), e elas persistem entre reinstalações. Uma exceção: um login digitado dentro do endereço de um repositório restic é salvo com aquele destino sob `/data/adb`, então proteja de acordo um repositório que precise de um.
 - Um destino de backup local precisa permanecer criptografado em repouso: só é permitido armazenamento interno e removível do usuário, nunca `/data/adb`, `/data/system` ou outros caminhos legíveis antes do primeiro desbloqueio, e nunca um traversal `..`. Mídia removível SD/USB não é criptografada em repouso, então você é avisado (não bloqueado) para ligar a criptografia do backup nela.
 - O app companheiro opcional do Google Drive deve sempre ser ocultado com o [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) para que ele não
   revele root ou um bootloader desbloqueado.
-- A restauração roda como root, então todo pacote é verificado antes de qualquer coisa ser
-  gravada: um backup cujo conteúdo aponte para fora do seu destino (um caminho absoluto ou
-  um componente `..`) é recusado, e nenhum arquivo é extraído enquanto o pacote inteiro não
-  for aprovado.
-- Todo binário e biblioteca pré-compilados são rastreáveis até um upstream público fixado, com um
-  SHA-256 registrado, e o manifesto é embarcado no dispositivo, de modo que o payload empacotado pode
-  ser auditado e reproduzido. Veja [BINARIES.md](BINARIES.md).
+- A restauração roda como root, então cada pacote é verificado antes de ser extraído e antes de
+  os dados que ele substitui serem apagados: um cujo conteúdo aponte para fora do seu destino (um
+  caminho absoluto ou um componente `..`) é recusado.
+- Todo binário e biblioteca pré-compilados são rastreáveis até um upstream público, com a versão
+  exata, o endereço e o SHA-256 registrados, e o manifesto é embarcado no dispositivo, de modo que o
+  payload empacotado pode ser auditado. Veja [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

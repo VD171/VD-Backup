@@ -38,7 +38,7 @@ prompt di permesso né app companion per le funzioni centrali.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ prompt di permesso né app companion per le funzioni centrali.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Punti chiave
@@ -70,15 +70,17 @@ prompt di permesso né app companion per le funzioni centrali.
   lavoro è shell puro (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Esecuzione staccata.** Backup/ripristino girano via `setsid nohup`, come processo root
   indipendente. Chiudere la WebUI non li interrompe, la UI si riaggancia leggendo
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Ogni operazione termina lì con un risultato, anche se annullata o
+  terminata forzatamente.
 - **Helper di framework (~15%).** Permessi granulari, AppOps, SSAID, StorageStats,
   icone e Wi-Fi privilegiato richiedono il framework Android. Una piccola esecuzione `dex` via
   `app_process` (senza app installata) se ne occupa, con fallback in shell.
 - **Portabilità.** Solo formati standard, i backup si aprono su un PC senza questo modulo.
-- **Lo stato** risiede in `/data/adb/vdbackup/` (config, job, destinazioni, credenziali
-  cifrate, log, staging). **I backup** vengono scritti in uno storage visibile all'utente e cifrato
-  per credenziali in `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per utente),
-  non in `/data/adb` (che è cifrato dal dispositivo e leggibile prima del primo sblocco).
+- **Lo stato** risiede in `/data/adb/vdbackup/` (config, job, destinazioni, log, staging).
+  **Le credenziali** e le chiavi risiedono in `/data/misc_ce/0/vdbackup/`, cifrate per credenziale e bloccate
+  fino al primo sblocco. **I backup** vengono scritti in uno storage visibile all'utente e cifrato per
+  credenziale in `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per utente), non in `/data/adb` (che è
+  cifrato dal dispositivo e leggibile prima del primo sblocco).
 
 ## Garanzia di compatibilità
 

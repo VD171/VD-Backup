@@ -44,7 +44,7 @@ labels: bug
 - Android 버전:
 - Root (KernelSU / APatch / Magisk) + 버전:
 - VDBackup 버전:
-- 백업 모드 (Full / Snapshot / Mirror)와 destination:
+- 백업 모드 (Full / Snapshot / Mirror / Differential)와 destination:
 
 **로그**
 가능하면 `/data/adb/vdbackup/logs/`에서 관련 줄을 첨부하세요.

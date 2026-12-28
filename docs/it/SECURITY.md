@@ -50,21 +50,20 @@ prima possibile e ti daremo credito se lo desideri.
 
 ## Note sull'ambito
 
-- Le credenziali e le passphrase sono memorizzate cifrate a riposo e non vengono mai scritte in
-  chiaro. I backup non sono mai legati a chiavi hardware vincolate al dispositivo (così da restare
-  portabili), il che significa anche che la passphrase è ciò che protegge un backup cifrato -
-  scegline una robusta.
-- Queste credenziali risiedono su archiviazione cifrata per credenziale (`/data/misc_ce`), bloccata fino al primo sblocco dopo il riavvio, quindi mai leggibili prima di quello sblocco, a differenza di `/data/adb`. Un aggiornamento del modulo vi sposta le copie vecchie in modo permanente (verificando ciascuna prima di rimuovere l'originale), e persistono tra le reinstallazioni.
+- Le credenziali e le passphrase salvate sono file accessibili solo a root su un'archiviazione cifrata da
+  Android. I backup non sono mai legati a chiavi hardware vincolate al dispositivo (così da restare
+  portabili), il che significa anche che la passphrase è ciò che protegge un backup cifrato. Scegline una
+  robusta.
+- Queste credenziali risiedono su archiviazione cifrata per credenziale (`/data/misc_ce`), bloccata fino al primo sblocco dopo il riavvio, quindi mai leggibili prima di quello sblocco, a differenza di `/data/adb`. Un aggiornamento del modulo vi sposta le copie vecchie in modo permanente (verificando ciascuna prima di rimuovere l'originale), e persistono tra le reinstallazioni. Un'eccezione: un login digitato dentro l'indirizzo di un repository restic viene salvato con quella destinazione sotto `/data/adb`, quindi proteggi di conseguenza un repository che ne richiede uno.
 - Una destinazione di backup locale deve restare cifrata a riposo: sono consentiti solo archiviazione utente interna e rimovibile, mai `/data/adb`, `/data/system` o altri percorsi leggibili prima del primo sblocco, né un attraversamento `..`. I supporti rimovibili SD/USB non sono cifrati a riposo, quindi vieni avvisato (non bloccato) di attivare la cifratura del backup per essi.
 - L'app companion opzionale per Google Drive dovrebbe sempre essere nascosta con [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) così da non
   rivelare il root o un bootloader sbloccato.
 - Il ripristino viene eseguito come root, quindi ogni archivio viene controllato prima di
-  scrivere qualsiasi cosa: un backup il cui contenuto punti al di fuori della sua destinazione
-  (un percorso assoluto o un componente `..`) viene rifiutato, e nessun file viene estratto
-  finché l'intero archivio non è stato approvato.
-- Ogni binario e libreria precompilati sono tracciabili fino a un upstream pubblico fissato, con un
-  SHA-256 registrato, e il manifest è incluso sul dispositivo, così che il payload incluso possa
-  essere verificato e riprodotto. Vedi [BINARIES.md](BINARIES.md).
+  essere estratto e prima che i dati che sostituisce vengano cancellati: uno il cui contenuto punti al di fuori
+  della sua destinazione (un percorso assoluto o un componente `..`) viene rifiutato.
+- Ogni binario e libreria precompilati sono tracciabili fino a un upstream pubblico, con versione esatta,
+  indirizzo e SHA-256 registrati, e il manifest è incluso sul dispositivo, così che il payload incluso possa
+  essere verificato. Vedi [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

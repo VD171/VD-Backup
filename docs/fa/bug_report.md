@@ -44,7 +44,7 @@ labels: bug
 - نسخه اندروید:
 - روت (KernelSU / APatch / Magisk) + نسخه:
 - نسخه VDBackup:
-- حالت بکاپ (Full / Snapshot / Mirror) و مقصد:
+- حالت بکاپ (Full / Snapshot / Mirror / Differential) و مقصد:
 
 **لاگ‌ها**
 در صورت امکان، خطوط مرتبط از `/data/adb/vdbackup/logs/` را پیوست کنید.

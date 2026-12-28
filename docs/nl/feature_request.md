@@ -39,7 +39,7 @@ Wat zou je willen dat er gebeurt?
 Alles wat je hebt overwogen.
 
 **Extra context**
-Bestemmingen, backup-modi, apps of ROM's waar dit betrekking op heeft.
+Bestemmingen, back-upmodi, apps of ROM's waar dit betrekking op heeft.
 
 <!-- doc-footer -->
 

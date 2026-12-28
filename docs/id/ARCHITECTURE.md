@@ -38,7 +38,7 @@ prompt izin dan tidak ada aplikasi pendamping untuk fitur inti.
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ prompt izin dan tidak ada aplikasi pendamping untuk fitur inti.
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## Poin penting
@@ -70,13 +70,15 @@ prompt izin dan tidak ada aplikasi pendamping untuk fitur inti.
   pekerjaan adalah shell murni (`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...).
 - **Eksekusi terlepas.** Backup/restore berjalan via `setsid nohup`, sebagai proses root
   independen. Menutup WebUI tidak menghentikannya, UI menyambung kembali dengan membaca
-  `logs/progress-<opid>.json`.
+  `logs/progress-<opid>.json`. Setiap operasi berakhir dengan sebuah hasil di sana, termasuk yang dibatalkan
+  atau dimatikan paksa.
 - **Framework helper (~15%).** Izin berbutir-halus, AppOps, SSAID, StorageStats,
   ikon dan Wi-Fi berhak-istimewa memerlukan framework Android. Satu `dex` kecil yang dijalankan via
   `app_process` (tanpa aplikasi terpasang) menangani ini, dengan fallback shell.
 - **Portabilitas.** Hanya format standar, backup bisa dibuka di PC tanpa modul ini.
-- **State** berada di `/data/adb/vdbackup/` (config, job, tujuan, kredensial
-  terenkripsi, log, staging). **Backup** ditulis ke penyimpanan yang terlihat pengguna dan
+- **State** berada di `/data/adb/vdbackup/` (config, job, tujuan, log, staging). **Kredensial** dan kunci
+  berada di `/data/misc_ce/0/vdbackup/`, terenkripsi-kredensial dan terkunci hingga unlock pertama.
+  **Backup** ditulis ke penyimpanan yang terlihat pengguna dan
   terenkripsi-kredensial di `/sdcard/VDBackup/` (`/data/media/<user>/VDBackup`, per pengguna),
   bukan di `/data/adb` (yang terenkripsi-perangkat dan bisa dibaca sebelum unlock pertama).
 

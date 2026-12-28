@@ -63,9 +63,12 @@ AI asistenti a agenti jsou zde plnohodnotnými přispěvateli, nikoli dodatečno
 ## Vývojové prostředí
 
 - K testování potřebujete rootnuté zařízení/emulátor (KernelSU, APatch nebo Magisk).
-- Sestavte flashovatelný zip: `cd module && zip -r9 ../VD-Backup-dev.zip .` a poté ho flashněte.
-- WebUI je `module/webroot/` (otevřete ho ze správce rootu). Backend je
-  `module/helper.sh` (dispatcher) a `module/worker.sh` (odpojený engine).
+- Sestavte flashovatelný zip: jednou spusťte `.github/scripts/build_bin.sh` (nativní nástroje) a
+  `dex/build.sh` (pomocník frameworku), poté `cd module && zip -r9 ../VD-Backup-dev.zip .` a
+  flashněte ho.
+- WebUI je `module/webroot/` (otevřete ho ze správce rootu). Backend je `module/scripts/helper.sh`
+  (dispatcher) a `module/scripts/worker.sh` (odpojený engine), se sdíleným kódem v
+  `module/scripts/common.sh`.
 - Nativní binárky žijí v `module/bin/<abi>/` a vytváří je CI
   (`.github/scripts/build_bin.sh`), běžně je ručně nepřekompilováváte.
 
@@ -75,8 +78,8 @@ AI asistenti a agenti jsou zde plnohodnotnými přispěvateli, nikoli dodatečno
   banner hlavičkou projektu (zkopírujte ji z libovolného existujícího souboru). Bez výjimek.
 - **Kód a komentáře v angličtině.** Udržujte komentáře minimální a jen tam, kde jsou potřeba.
 - **Žádná em-dash ani en-dash**, vždy používejte obyčejný spojovník `-`.
-- WebUI je **vanilla JS** (jeden `scripts.js`), žádné frameworky. S rootem komunikujte jen přes
-  wrapper `helper(verb, args)` a escapujte každou interpolovanou hodnotu.
+- WebUI je **vanilla JS** (logika aplikace je `scripts.js`), žádné frameworky. S rootem
+  komunikujte jen přes wrapper `helper(verb, args)` a escapujte každou interpolovanou hodnotu.
 - **Nikdy neoslabujte** skutečnou funkci (např. zachování SELinux/uid/gid/režimů).
 - Měnící akce (obnova, mazání) musí vyžádat potvrzení a zapsat auditní log.
 

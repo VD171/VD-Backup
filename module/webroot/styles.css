@@ -29,14 +29,14 @@
    restore is red. The aliases are through var(), so they follow the active theme. */
 :root {
   --backup: var(--accent);  --backup-ink: var(--accent-ink);
-  --restore: var(--danger); --restore-ink: var(--danger-ink);
+  --restore: var(--danger);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* Controls behave like app controls: a long press on a tab, button or tappable row no longer
    starts a text selection or the link/callout menu, and taps skip the double-tap-zoom wait.
    Text in rows, notices and dialogs stays selectable. */
-.tabs, .tab, .btn, .icon-btn, .segment, .row.tappable .name, .row.tappable .pkg, summary.section-head {
+.tabs, .tab, .btn, .icon-btn, .row.tappable .name, .row.tappable .pkg, summary.section-head {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 button, .tab, .row.tappable, summary, input[type="checkbox"] { touch-action: manipulation; }
@@ -93,6 +93,10 @@ main { padding: var(--pad-main); max-width: 760px; margin: 0 auto; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
 }
 .row .grow { flex: 1; min-width: 0; }
+/* a long button label moves to its own line instead of squeezing the name out of the row */
+.row { flex-wrap: wrap; }
+.row > .grow { flex: 1 1 110px; }
+.row > .btn { margin-inline-start: auto; }
 .row .name { font-weight: 650; font-size: 16px; }
 .row .pkg, .row .sub { color: var(--muted); font-size: 13px; }
 .row .pkg, .row .name, .row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -156,16 +160,18 @@ main { padding: var(--pad-main); max-width: 760px; margin: 0 auto; }
 /* ---- buttons ---- */
 button { cursor: pointer; font-family: inherit; }
 .btn, #refresh {
-  min-height: var(--tap); padding: 0 18px;
+  min-height: var(--tap); padding: 6px 18px;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   background: var(--surface); border: 1px solid var(--line-strong); color: var(--text);
-  border-radius: 13px; font-size: 15px; font-weight: 650; white-space: nowrap;
+  border-radius: 13px; font-size: 15px; font-weight: 650; max-width: 100%; line-height: 1.25; text-align: center;
 }
 .btn:active, #refresh:active { transform: scale(.97); }
 .btn.go, .btn.backup { background: var(--backup); border-color: var(--backup); color: var(--backup-ink); }
 .btn.danger, .btn.restore { background: transparent; border-color: var(--restore); color: var(--restore); }
-.btn.small { min-height: 42px; padding: 0 14px; font-size: 14px; }
+.btn.small { min-height: 42px; padding: 5px 14px; font-size: 14px; }
 .btn.block { width: 100%; }
+#tg-backups-open, #rc-backups-open { margin-top: 10px; margin-inline-end: 8px; }
+.links + .btn { margin-top: 10px; }
 .row .btn.small { flex: none; }
 
 /* ---- forms ---- */
@@ -227,7 +233,7 @@ button { cursor: pointer; font-family: inherit; }
 }
 .notice.warn { border-color: color-mix(in srgb, var(--restore) 60%, var(--line));
   background: color-mix(in srgb, var(--restore) 10%, var(--surface)); }
-.notice .notice-toggle { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+.notice .notice-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
 .notice .notice-toggle input { width: 24px; height: 24px; accent-color: var(--restore); flex: none; }
 .tag {
   margin-inline-start: auto; font-size: 12px; font-weight: 700; color: var(--muted);
@@ -254,8 +260,6 @@ button { cursor: pointer; font-family: inherit; }
    it everywhere (the per-element [hidden] rules below are now belt-and-suspenders). */
 [hidden] { display: none !important; }
 .ops[hidden] { display: none; }
-.op-name { font-weight: 650; font-size: 15px; }
-.op-phase { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .bar { height: 9px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 10px; }
 .bar > i { display: block; height: 100%; width: 0; border-radius: 6px;
   background: linear-gradient(90deg, var(--backup), var(--accent)); transition: width .3s ease; }
@@ -292,15 +296,18 @@ button { cursor: pointer; font-family: inherit; }
 #ops.multi::before { content: attr(data-count); position: absolute; top: -7px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 11px; line-height: 18px; text-align: center; z-index: 2; }
 
 /* ---- modal (floating, centered) ---- */
-.modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center;
+.inline-chk { display: inline-flex; align-items: center; gap: 8px; }
+.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; display: flex; align-items: center;
   justify-content: center; background: rgba(2,6,16,.72);
   padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); }
 .modal[hidden] { display: none; }
+/* an open dialog keeps the scroll to itself: the page behind must not move */
+html:has(.modal:not([hidden])) { overflow: hidden; }
 /* the generic confirm/alert always opens on top of another modal (e.g. delete from
    the backup-info dialog), so it must stack above every other modal. */
 #msg-modal { z-index: 70; }
 .modal-card {
-  width: 100%; max-width: 440px; overflow: auto;
+  width: 100%; max-width: 440px; overflow: auto; overscroll-behavior: contain;
   /* 86vh is a hard fallback so the card fits even where the webview reports no
      safe-area insets; the inset calc tightens it further where they are reported. */
   max-height: min(86vh, calc(100vh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
@@ -335,14 +342,16 @@ button { cursor: pointer; font-family: inherit; }
 .links a {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: var(--tap); padding: 12px 16px; color: var(--text); text-decoration: none;
-  background: var(--surface); border: 1px solid var(--line);
+  background: var(--surface); border: 1px solid var(--line); flex-wrap: wrap;
 }
 .links a:first-child { border-radius: var(--r) var(--r) 0 0; }
 .links a:last-child { border-radius: 0 0 var(--r) var(--r); }
 .links a + a { border-top: 0; }
 .links a .k { font-weight: 600; }
-.links a .val { color: var(--muted); font-size: 14px; }
-.links.stack a { flex-direction: column; align-items: flex-start; gap: 3px; }
+.links a .val { color: var(--muted); font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.links.stack a { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 3px; }
+/* addresses and handles read left to right in every language */
+.links:not(.stack) a .val { direction: ltr; unicode-bidi: isolate; }
 .links.stack a .val { font-size: 13px; line-height: 1.45; white-space: normal; }
 .about .foot { color: var(--faint); font-size: 13px; text-align: center; margin-top: 18px; line-height: 1.6; }
 
@@ -456,7 +465,8 @@ html[data-theme="light"] {
 /* visible keyboard focus (accessibility + Material state) */
 .btn:focus-visible, .tab:focus-visible, input:focus-visible, select:focus-visible,
 textarea:focus-visible, a:focus-visible, .row.tappable:focus-visible, .swatch:focus-visible,
-.daytoggle:focus-visible, .vol-chip:focus-visible, .tag-filter-chip:focus-visible, .tag-chip button:focus-visible {
+.daytoggle:focus-visible, .vol-chip:focus-visible, .tag-filter-chip:focus-visible, .tag-chip button:focus-visible,
+.adb-twisty:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
@@ -589,31 +599,7 @@ html[data-density="large"] .tile .tile-n { font-size: 25px; }
 }
 .scale-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-/* ---- segmented control: small 2-3 option selects render as an inline, Material
-   segmented button group (all options visible). The native <select> stays in the
-   DOM hidden as the value source; the buttons sync and dispatch its change. ---- */
-.segmented { display: flex; align-items: stretch; width: 100%;
-  border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden;
-  background: var(--surface); }
-.segment { flex: 1 1 0; min-width: 0; min-height: var(--tap); padding: 8px 8px;
-  display: flex; align-items: center; justify-content: center; text-align: center;
-  border: 0; border-left: 1px solid var(--line); background: transparent;
-  color: var(--muted); font-family: inherit; font-size: 15px; font-weight: 650;
-  line-height: 1.25; cursor: pointer;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
-.segment:first-child { border-left: 0; }
-/* segmented groups in a tight toolbar (Apps filter/sort): size to content, share
-   the row, and wrap onto the next line on a narrow screen instead of overflowing. */
-.toolbar.seg-toolbar { flex-wrap: wrap; }
-.toolbar.seg-toolbar .segmented { width: auto; flex: 1 1 auto; min-width: min(100%, 9em); }
-/* the destination-type options carry long descriptive labels (local (SFTP/SMB/...),
-   restic (snapshot repo), ...) that overlap as side-by-side segments; stack them
-   vertically so each label gets a full-width row. Still on-screen, no dropdown. */
-#d-type + .segmented { flex-direction: column; }
-#d-type + .segmented .segment { text-align: start; }
-.segment.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); }
-.segment:active { transform: scale(.98); }
-.segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 
 /* ---- Android-style toggle switch: an accessible styled checkbox (track + knob)
    for boolean on/off settings. Reuses the ".selbox" appearance:none + ::after
@@ -762,3 +748,21 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
 .tgb-acts { display: flex; gap: 8px; flex: 0 0 auto; margin-left: auto; }
 .tgb-acts .btn.small { min-height: 36px; padding: 0 12px; font-size: 13.5px; }
 [dir="rtl"] .tgb-acts { margin-left: 0; margin-right: auto; }
+
+/* A WebView without color-mix (before Chrome 111) drops the whole declaration, and since the values use var() an
+   earlier plain one would not take its place: borders and fills would vanish. Plain theme colours for those. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .topbar .ver, .badge, .tag-chip, .tag-filter-chip.on, .vol-chip, .vol-chip:hover, .notice.warn, #companion-hma,
+  .row.sel, .daytoggle.on, .tab.active, .section-head .sh-ic, .banner { background: var(--surface-2); }
+  .badge { border: 1px solid var(--bc); }
+  .tag-chip, .vol-chip { border: 1px solid var(--accent); }
+  .section-head .sh-ic { border: 1px solid var(--line); }
+  .banner { border: 1px solid var(--info); }
+  .notice.warn { border-color: var(--restore); }
+  #companion-hma { border-color: var(--backup); }
+  .row .selbox:checked { box-shadow: none; }
+  details.grp[open] > summary.section-head, summary.section-head:active,
+  summary.section-head:hover::after, details.grp[open] > summary.section-head::after { border-color: var(--accent); }
+  @keyframes needsack { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30%, 70% { box-shadow: 0 0 0 3px var(--restore); } }
+  @keyframes remoteflash { 0%, 100% { background: transparent; box-shadow: none; } 18% { background: var(--surface-2); box-shadow: 0 0 0 1px var(--accent); } }
+}

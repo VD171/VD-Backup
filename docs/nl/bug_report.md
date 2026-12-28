@@ -25,7 +25,7 @@
 
 ---
 name: Bugrapport
-about: Er ging iets mis met een backup of restore
+about: Er ging iets mis met een back-up of restore
 labels: bug
 ---
 
@@ -44,7 +44,7 @@ Wat je verwachtte dat er zou gebeuren.
 - Android-versie:
 - Root (KernelSU / APatch / Magisk) + versie:
 - VDBackup-versie:
-- Backup-modus (Full / Snapshot / Mirror) en bestemming:
+- Back-upmodus (Full / Snapshot / Mirror / Differential) en bestemming:
 
 **Logs**
 Voeg indien mogelijk de relevante regels uit `/data/adb/vdbackup/logs/` toe.

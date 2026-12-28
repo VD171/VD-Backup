@@ -50,20 +50,19 @@ soon as we can and credit you if you wish.
 
 ## Scope notes
 
-- Credentials and passphrases are stored encrypted at rest and are never written in
-  clear text. Backups are never tied to device-bound hardware keys (so they stay
-  portable), which also means the passphrase is what protects an encrypted backup -
-  choose a strong one.
-- Those credentials live on credential-encrypted storage (`/data/misc_ce`), locked until the first unlock after a reboot, so they are never readable before that unlock, unlike `/data/adb`. A module update moves any legacy copies there permanently (verifying each before removing the original), and they persist across reinstalls.
+- Stored credentials and passphrases are root-only files on storage that Android encrypts.
+  Backups are never tied to device-bound hardware keys (so they stay portable), which also
+  means the passphrase is what protects an encrypted backup. Choose a strong one.
+- Those credentials live on credential-encrypted storage (`/data/misc_ce`), locked until the first unlock after a reboot, so they are never readable before that unlock, unlike `/data/adb`. A module update moves any legacy copies there permanently (verifying each before removing the original), and they persist across reinstalls. One exception: a login typed inside a restic repository address is saved with that destination under `/data/adb`, so protect a repository that needs one accordingly.
 - A local backup destination must itself stay encrypted at rest: only internal and removable user storage is allowed, never `/data/adb`, `/data/system` or other paths readable before first unlock, and never a `..` traversal. Removable SD/USB is not encrypted at rest, so you are warned (not blocked) to turn on backup encryption for it.
 - The optional Google Drive companion app should always be hidden with [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) so it
   does not reveal root or an unlocked bootloader.
-- Restore runs as root, so every archive is checked before anything is written: a
-  backup whose contents point outside their target (an absolute path or a `..`
-  component) is refused, and no file is extracted until the whole archive is cleared.
-- Every prebuilt binary and library is traceable to a pinned public upstream with a
-  recorded SHA-256, and the manifest ships on-device, so the bundled payload can be
-  audited and reproduced. See [docs/BINARIES.md](docs/BINARIES.md).
+- Restore runs as root, so each archive is checked before it is extracted and before the
+  data it replaces is wiped: one whose contents point outside their target (an absolute
+  path or a `..` component) is refused.
+- Every prebuilt binary and library is traceable to a public upstream, with its exact
+  version, address and SHA-256 recorded, and the manifest ships on-device, so the bundled
+  payload can be audited. See [docs/BINARIES.md](docs/BINARIES.md).
 
 <!-- doc-footer -->
 

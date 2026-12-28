@@ -50,20 +50,26 @@ snel als we kunnen en vermelden je als je dat wilt.
 
 ## Scope-notities
 
-- Inloggegevens en wachtwoordzinnen worden versleuteld opgeslagen in rust en worden nooit in
-  platte tekst geschreven. Backups worden nooit gekoppeld aan apparaatgebonden hardwaresleutels (zodat ze
-  draagbaar blijven), wat ook betekent dat de wachtwoordzin is wat een versleutelde backup beschermt -
-  kies een sterke.
-- Die inloggegevens staan op credential-versleutelde opslag (`/data/misc_ce`), vergrendeld tot de eerste ontgrendeling na een herstart, dus daarvoor nooit leesbaar, anders dan `/data/adb`. Een module-update verplaatst oude kopieën er permanent heen (elk gecontroleerd voordat het origineel wordt verwijderd) en ze blijven behouden over herinstallaties.
+- Opgeslagen inloggegevens en wachtwoordzinnen zijn bestanden die alleen root kan lezen, op opslag
+  die Android versleutelt. Back-ups worden nooit gekoppeld aan apparaatgebonden hardwaresleutels
+  (zodat ze draagbaar blijven), wat ook betekent dat de wachtwoordzin is wat een versleutelde
+  back-up beschermt. Kies een sterke.
+- Die inloggegevens staan op credential-versleutelde opslag (`/data/misc_ce`), vergrendeld tot de
+  eerste ontgrendeling na een herstart, dus daarvoor nooit leesbaar, anders dan `/data/adb`. Een
+  module-update verplaatst oude kopieën er permanent heen (elk gecontroleerd voordat het origineel
+  wordt verwijderd) en ze blijven behouden over herinstallaties. Eén uitzondering: een login die in
+  het adres van een restic-repository is getypt, wordt met die bestemming onder `/data/adb`
+  opgeslagen, bescherm een repository die er een nodig heeft dus dienovereenkomstig.
 - Een lokale back-upbestemming moet zelf in rust versleuteld blijven: alleen interne en verwisselbare gebruikersopslag is toegestaan, nooit `/data/adb`, `/data/system` of andere paden die vóór de eerste ontgrendeling leesbaar zijn, en nooit een `..`-traversal. Verwisselbare SD/USB is in rust niet versleuteld, dus word je gewaarschuwd (niet geblokkeerd) om er back-upversleuteling voor in te schakelen.
 - De optionele Google Drive-begeleidende app moet altijd verborgen worden met [HMA-OSS](https://github.com/frknkrc44/HMA-OSS) zodat hij
   geen root of een ontgrendelde bootloader onthult.
-- Herstel draait als root, dus elk archief wordt gecontroleerd voordat er iets wordt geschreven:
-  een backup waarvan de inhoud buiten het doel wijst (een absoluut pad of een `..`-component)
-  wordt geweigerd, en er wordt geen bestand uitgepakt totdat het hele archief is goedgekeurd.
-- Elk voorgecompileerd binair bestand en elke bibliotheek is te herleiden tot een vastgezette publieke
-  upstream met een vastgelegde SHA-256, en het manifest wordt op het apparaat meegeleverd, zodat de
-  gebundelde payload gecontroleerd en gereproduceerd kan worden. Zie [BINARIES.md](BINARIES.md).
+- Herstel draait als root, dus elk archief wordt gecontroleerd voordat het wordt uitgepakt en
+  voordat de gegevens die het vervangt worden gewist: een archief waarvan de inhoud buiten het doel
+  wijst (een absoluut pad of een `..`-component) wordt geweigerd.
+- Elk voorgecompileerd binair bestand en elke bibliotheek is te herleiden tot een publieke upstream,
+  waarvan de exacte versie, het adres en de SHA-256 zijn vastgelegd, en het manifest wordt op het
+  apparaat meegeleverd, zodat de gebundelde payload gecontroleerd kan worden. Zie
+  [BINARIES.md](BINARIES.md).
 
 <!-- doc-footer -->
 

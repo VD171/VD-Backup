@@ -58,14 +58,17 @@ Assistentes e agentes de IA são colaboradores de primeira classe aqui, não um 
   contrato, não raspe a WebUI.
 - Mesma régua para todos: recursos reais nunca são enfraquecidos, segredos e dados do dispositivo
   nunca vão para o repo (veja o estrito [.gitignore](../../.gitignore)), e ações
-  mutáveis seguem confirmadas e auditadas.
+  que alteram dados seguem confirmadas e auditadas.
 
 ## Setup de dev
 
 - Você precisa de um dispositivo/emulador rooteado (KernelSU, APatch ou Magisk) para testar.
-- Monte o zip flashável: `cd module && zip -r9 ../VD-Backup-dev.zip .` e então flashe.
+- Monte o zip flashável: rode `.github/scripts/build_bin.sh` (ferramentas nativas) e
+  `dex/build.sh` (helper de framework) uma vez, depois `cd module && zip -r9 ../VD-Backup-dev.zip .`
+  e flashe-o.
 - A WebUI é `module/webroot/` (abra-a pelo gerenciador de root). O backend é
-  `module/helper.sh` (dispatcher) e `module/worker.sh` (engine destacada).
+  `module/scripts/helper.sh` (dispatcher) e `module/scripts/worker.sh` (engine desacoplada),
+  com o código compartilhado em `module/scripts/common.sh`.
 - Binários nativos vivem em `module/bin/<abi>/` e são produzidos pela CI
   (`.github/scripts/build_bin.sh`), normalmente você não os recompila à mão.
 
@@ -75,10 +78,10 @@ Assistentes e agentes de IA são colaboradores de primeira classe aqui, não um 
   cabeçalho banner do projeto (copie de qualquer arquivo existente). Sem exceções.
 - **Código e comentários em inglês.** Mantenha os comentários mínimos e só onde necessário.
 - **Sem em-dash ou en-dash**, sempre use um hífen simples `-`.
-- A WebUI é **vanilla JS** (um `scripts.js`), sem frameworks. Fale com o root só por meio do
+- A WebUI é **vanilla JS** (a lógica do app é o `scripts.js`), sem frameworks. Fale com o root só por meio do
   wrapper `helper(verb, args)`, e escape cada valor interpolado.
 - **Nunca enfraqueça** um recurso real (ex.: preservação de SELinux/uid/gid/modes).
-- Ações mutáveis (restauração, exclusão) devem pedir confirmação e gravar um log de auditoria.
+- Ações que alteram dados (restauração, exclusão) devem pedir confirmação e gravar um log de auditoria.
 
 ## Internacionalização (i18n)
 

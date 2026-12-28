@@ -38,7 +38,7 @@ VDBackup は root WebUI モジュールです。3 つの層で構成されてい
    ┌──────────────────────────────────────────────────────────┐
    │  WebUI  (module/webroot, vanilla JS)                      │
    │    index.html · scripts.js · i18n.js · styles.css         │
-   │    lang/en.js + 21 languages · config.json (CSP, no net)  │
+   │    lang/en.js + 21 languages · config.json (strict CSP)   │
    └───────────────┬──────────────────────────────────────────┘
                    │  ksu.exec("sh scripts/helper.sh <verb> <b64json>")
                    ▼
@@ -60,8 +60,8 @@ VDBackup は root WebUI モジュールです。3 つの層で構成されてい
    │  bin/<abi>/  tar · zstd · rclone · rsync · ssh · restic │
    └──────────────────────────────────────────────────────────┘
                    ▼
-   Destinations: local · SFTP/SCP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
-                 rsync · restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
+   Destinations: local · SD/USB · SFTP · SMB · WebDAV · FTP · S3 · 70+ (rclone)
+                 restic repos · Google Drive (opt-in companion) · Telegram (MTProto)
 ```
 
 ## 要点
@@ -70,13 +70,14 @@ VDBackup は root WebUI モジュールです。3 つの層で構成されてい
   純粋な shell です(`tar`/`zstd`/`age`/`pm`/`am`/`chown`/`chcon`/`rclone`/...)。
 - **デタッチ実行。** バックアップ/リストアは `setsid nohup` 経由で、独立した root プロセスとして
   実行されます。WebUI を閉じてもそれらは中断されません。UI は
-  `logs/progress-<opid>.json` を読むことで再アタッチします。
+  `logs/progress-<opid>.json` を読むことで再アタッチします。キャンセルされた操作や強制終了された操作も含め、すべての操作はそこに結果を残して終わります。
 - **Framework helper(約 15%)。** きめ細かな権限、AppOps、SSAID、StorageStats、
   アイコン、特権 Wi-Fi には Android framework が必要です。`app_process` 経由で実行される
   小さな `dex`(インストール済みアプリなし)がこれらを処理し、shell フォールバックを備えています。
 - **ポータビリティ。** 標準フォーマットのみ。バックアップはこのモジュールなしで PC 上でも開けます。
-- **State** は `/data/adb/vdbackup/` に置かれます(config、jobs、destinations、暗号化された
-  認証情報、logs、staging)。**バックアップ** はユーザーから見える、認証情報で暗号化された
+- **State** は `/data/adb/vdbackup/` に置かれます(設定、ジョブ、保存先、ログ、staging)。
+  **認証情報** と鍵は `/data/misc_ce/0/vdbackup/` に置かれ、認証情報で暗号化され、最初のロック解除まで
+  施錠されています。**バックアップ** はユーザーから見える、認証情報で暗号化された
   ストレージ `/sdcard/VDBackup/`(`/data/media/<user>/VDBackup`、ユーザーごと)に書き込まれ、
   `/data/adb`(デバイス暗号化で初回アンロック前に読み取り可能)には書き込まれません。
 
@@ -102,8 +103,8 @@ VDBackup は root WebUI モジュールです。3 つの層で構成されてい
   `manifest.full.age` に暗号化されるため、バックアップはファイルだけを持つ人にメタデータ（権限、
   アプリのラベル、サイズ、ファイル一覧）を一切漏らしません。`manifest.json` は小さな機微でない
   マーカーとして残るため、「ここにバックアップがある」というすべての経路が引き続き機能します。
-  小さな一覧用スタブは 2 回保持されます, デバイス鍵で暗号化（WebUI はパスフレーズなしで高速に
-  一覧表示）と、パスフレーズで暗号化（別のデバイスへ移したバックアップもそこで一覧表示できます）。
+  小さな一覧用スタブは 2 回保持されます。デバイス鍵で暗号化（WebUI はパスフレーズなしで高速に
+  一覧表示）と、パスフレーズで暗号化（別のデバイスへ移したバックアップもそこで一覧表示できます）です。
   ディレクトリは `<package>/<timestamp>` の名前を保つため、パスが依然として明かすのはパッケージ
   だけで、それ以外はすべて封印されます。
 - **前方互換のリストア。** リストアは古いという理由でバックアップを拒否することは決してなく、
@@ -116,7 +117,7 @@ VDBackup は root WebUI モジュールです。3 つの層で構成されてい
 されません。新機能は `format_version` と新しい追加フィールドの背後に加えられます。
 
 完全な技術設計(アーカイブフォーマット、メタデータスキーマ、パイプライン、暗号、
-destinations、importers)については、メンテナが詳細な設計ノートを保持しています。このファイルは
+保存先、インポーター)については、メンテナが詳細な設計ノートを保持しています。このファイルは
 コントリビューター向けの概要です。
 
 <!-- doc-footer -->
