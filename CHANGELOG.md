@@ -66,7 +66,7 @@ Fixed:
 - On a narrow screen nothing scrolls sideways any more: long button labels and addresses wrap, and in the backup list a long "Restore" label moves below the app instead of squeezing its name out.
 - In Arabic and Persian, handles such as @VD_Priv8 are shown with the @ in its place.
 - Drop-down lists scroll inside when the screen is too short for them, so the last option is reachable with the phone in landscape.
-- Updates panel: changing the source during a check no longer shows the answer of the old one, a check that gets no answer gives up, and the reason an update waits is shown in your language.
+- Updates panel: changing the source during a check no longer shows the answer of the old one, a check that gets no answer gives up, and the reason an update waits is shown in your language. The updater itself is only replaced by installing the zip, so install this version that way once.
 - On Android 11, a restored app gets its install source back, and the backup records it. The system tools there dropped the option without an error.
 - On devices whose toybox always forks in `setsid` (Android 11), a running operation is found again: Cancel works and the operation shows up when the WebUI is reopened.
 - A Mirror sent to a folder inside `/sdcard/VDBackup` keeps the owners and permissions of the app files: the cleanup at boot no longer changes them.
