@@ -2,6 +2,20 @@
 # WORKER_SHELL=mksh sh tests/backup.sh  (also runs with dash and bash)
 . "$(dirname "$0")/worker-fixture.sh"
 
+# A preview with a retention setting must leave all previous versions intact.
+for stamp in 20261220T100000Z 20261221T100000Z; do
+  folder="$backups/$pkg/${stamp}_42"
+  mkdir -p "$folder"
+  jq -n --arg p "$pkg" '{format_version:1,user_id:0,mode:"full",package:{name:$p,versionCode:42}}' > "$folder/manifest.json"
+done
+preview=$(jq -nc --arg p "$pkg" '{packages:[$p],dry_run:true,keep:1}')
+"$scripts/worker.sh" backup-batch op-preview "$(b64 "$preview")" > "$logs/preview.out" 2>&1
+jq -e '.done and .ok and .n==1' "$logs/progress-op-preview.json" >/dev/null
+test -s "$backups/$pkg/20261220T100000Z_42/manifest.json" || { echo 'Preview pruned the older backup'; exit 1; }
+test -s "$backups/$pkg/20261221T100000Z_42/manifest.json"
+rm -rf "$backups/$pkg"
+echo 'Batch preview preserved both backups'
+
 run_backup() {
   id="op-test-$1"
   args=$(jq -nc --arg pkg "$pkg" --argjson opt "$2" '{package:$pkg,items:["data"],compression:"gzip"} + $opt')

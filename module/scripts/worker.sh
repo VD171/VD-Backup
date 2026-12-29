@@ -2873,12 +2873,13 @@ backup_batch() {
   audit "batch backup start: $BATCH_N apps"
   _base="$ARGS"; IN_BATCH=1; BATCH_I=0; _bok=0; _bfail=0; _bskip=0; _bcodes=""; _bff="$STATE/staging/batchfail.$OPID"; rm -f "$_bff"
   _bu="$(jget "$_base" '.user // 0')"
+  _bdry="$(jget "$_base" .dry_run)"
   _bmode="$(jget "$_base" .mode)"; _bstop=""; _bstage=""; _bdefer=false; _bprune=""; _bdegraded=0
   if [ "$_bmode" = snapshot ]; then
     U="$_bu"
     if ! repo_user "$U"; then
       _bstop=ERR_BAD_REF
-    elif [ "$(jget "$_base" .dry_run)" != true ]; then
+    elif [ "$_bdry" != true ]; then
       backup_verify_setting
       _bdefer="$VERIFY"
       if [ "$(jget "$_base" '.sched == true or .auto == true')" = true ]; then SNAP_QUEUE=1; fi
@@ -2898,8 +2899,8 @@ backup_batch() {
   # scheduled/auto batches carry .keep: prune each app to <keep> finished backups (helper.sh
   # prune) only after ITS backup succeeded, so a failed run never costs an older good backup.
   _bkeep="$(jget "$_base" '.keep // empty')"; case "$_bkeep" in *[!0-9]*) _bkeep="" ;; esac
-  # A snapshot dry run has no repository or new backup to retain.
-  if [ "$_bmode" = snapshot ] && [ "${SNAP_READY:-0}" != 1 ]; then _bkeep=""; fi
+  # A successful preview never creates a replacement in any backup mode.
+  [ "$_bdry" != true ] || _bkeep=""
   # Pre-run space check: a batch to LOCAL storage keeps every app's archive, so a big
   # run can fill the disk partway and end with a bare partial deep in. For a local destination,
   # sum the uncompressed app data (data + data_de, the always-present core footprint) up front;
