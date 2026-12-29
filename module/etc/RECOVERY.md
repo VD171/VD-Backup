@@ -136,13 +136,7 @@ restic -r <repository> restore <id> --target restored
   original owner/context. It is the source of truth. For an encrypted backup the full
   manifest is `manifest.full.age` (decrypt it as in step 1), and the plaintext `manifest.json`
   is only a small marker and carries no sensitive data.
-- Nothing here is tied to a specific device: the same passphrase works on any machine.
-
-<!-- doc-footer -->
-
----
-
-> _This documentation was generated with Claude (Anthropic) and is maintained by VD171. Corrections and improvements are welcome, see [CONTRIBUTING.md](../../CONTRIBUTING.md)._
+- Ordinary passphrase-encrypted backups can be opened on any machine with that passphrase.
 
 ## Local emergency rollback on the original device
 
@@ -162,3 +156,9 @@ of older shared rollback archives during backup-folder maintenance. An audit
 entry with `ERR_ROLLBACK_MIGRATION` means the old directory needs attention.
 Check user 0 is unlocked and there is free space. Preserve the source until
 a private, readable copy has been verified.
+
+<!-- doc-footer -->
+
+---
+
+> _This documentation was generated with Claude (Anthropic) and is maintained by VD171. Corrections and improvements are welcome, see [CONTRIBUTING.md](../../CONTRIBUTING.md)._

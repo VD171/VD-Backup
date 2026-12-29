@@ -279,9 +279,9 @@ for most people.
   now (changed files are copied, removed files are deleted on the destination). Best
   for: a fast, always-current copy, for example to a cloud remote. Note that the APK
   is still stored compressed even in a mirror, never raw.
-- **Differential** saves changes since a Full backup for the same Android user and destination. VD15 supports internal storage and rclone. Turn off data encryption and create a Full backup first. Repeat this if an older Full lacks its `.snar` index. Restore retrieves and checks the base before applying changes. Keep the base while other versions depend on it.
+- **Differential** saves changes since a Full backup for the same Android user and destination. This build supports internal storage and rclone. Turn off data encryption and create a Full backup first. Repeat this if an older Full lacks its `.snar` index. Restore retrieves and checks the base before applying changes. Keep the base while other versions depend on it.
 
-**Cloud destinations and verification in VD15.** Save your remote as an rclone destination to use it in all four modes. Mirror does not support encryption. Snapshot uses a separate `vdbackup-restic` repository. Set a password on first use or enter the existing repository password. Keep a copy off the device.
+**Cloud destinations and verification.** Save your remote as an rclone destination to use it in all four modes. Mirror does not support encryption. Snapshot uses a separate `vdbackup-restic` repository. Set a password on first use or enter the existing repository password. Keep a copy off the device.
 
 Snapshots omit app caches by default. With verification enabled, a single backup checks the repository immediately. A batch with any successful writes checks once at the end, sampling about 5% of packs. This cannot guarantee that every new file is readable. A failed check preserves individual results and stops batch pruning. A `WARN_SNAPSHOT_APK` snapshot contains data without a verified APK identity. Direct app restore is disabled for it. Keep an older verified backup or extract the data separately for review.
 
@@ -420,12 +420,11 @@ so you can carry your root setup across a wipe or a ROM change.
 - **Restore keeps root working.** Each file is written back with its original owner, group,
   mode and SELinux context, one file at a time, over the live tree (never a blanket wipe), so
   the differing contexts under `/data/adb` are preserved and your root manager still boots.
-- **Advanced.** This touches the root environment directly. Restoring is destructive and asks
-  you to confirm, a selective restore writes back only the paths you chose. Before it overwrites
-  anything, VDBackup takes a rollback snapshot of exactly the paths it will touch, kept outside
-  `/data/adb`, so the restore can be undone, and if that snapshot cannot be taken the restore stops
-  rather than overwrite unrecoverably.
-  When the backup is encrypted, the rollback snapshot is encrypted with the same passphrase.
+- **Advanced.** Restoring writes directly to the root environment and requires confirmation.
+  A selective restore writes back only the paths you chose. Before writing, VDBackup saves a
+  rollback archive of the affected files and stops if it cannot create a verified copy. This
+  archive uses a separate age identity under `/data/misc_ce/0/vdbackup/rollback/`. See
+  [Local emergency rollback](../module/etc/RECOVERY.md#local-emergency-rollback-on-the-original-device).
 
 ### 5.9 App secrets tied to the device (KeyStore)
 
@@ -613,14 +612,16 @@ automatically, so **no PC is needed** (pasting a token by hand still works as a 
 The remote then appears in the destination's remote list. Passwords are stored obscured,
 never in clear text. You can list and delete your remotes from the same place.
 
-Two rules keep remote use safe:
+Check credentials and the remote folder before you rely on a destination.
 
 - **Credentials stay on encrypted storage.** They are kept in root-only files under
   `/data/misc_ce/0/vdbackup`, which Android keeps locked until the first unlock after a
-  reboot. A login typed inside a restic repository address is the exception: it is saved with
-  the destination under `/data/adb/vdbackup`.
-- **Validate before you use.** Use the destination test in the Destinations tab to
-  confirm a destination works before you point a real backup at it.
+  reboot. VDBackup separates any login embedded in a restic repository address and saves
+  it there as well.
+- **Test the destination.** For rclone, **Test** checks whether the configured folder
+  can be listed. An empty folder can pass. If the folder already has a `vdbackup` entry,
+  that entry must be a directory. **Test** does not verify write access or count
+  backups.
 
 **Network policy (Wi-Fi vs mobile data).** In Settings, "Cloud transfers over" lets you
 restrict which connection cloud transfers may use: **Wi-Fi and mobile data** (the
@@ -636,8 +637,11 @@ default**: the backup is uploaded and nothing is kept on this device, which save
 and leaves no local trace. A backup sent to another local folder, such as an SD card, is
 likewise kept only there. Google Drive through the companion always keeps a local copy too. Turn on **"Keep a local copy when a backup goes to a
 destination"** in Settings to also keep the copy on-device for an instant local restore.
-Either way you can get a remote backup back with **Restore from cloud remote** on the
-Backups tab, which lists your remote backups and pulls the one you choose.
+Use **Restore from cloud remote** on the Backups tab to select one or more versions.
+For rclone, the list looks for Full and Differential archives under `vdbackup` inside the
+configured folder. After the snapshot password is saved, it also lists snapshots from
+the separate `vdbackup-restic` repository. Downloaded archives stay on this device.
+Snapshots restore directly from the repository.
 
 **Google Drive.** You have two ways to reach Google Drive:
 
@@ -693,7 +697,7 @@ you define a job with:
 - optional **run conditions**: only on **Wi-Fi**, only while **charging**, only at or above
   a **minimum battery level**, and only on chosen **days of the week**.
 
-VD15 starts or checks its scheduler at boot, during live installation and when saving a job. It reads jobs every 30 seconds and uses the local calendar for daily and weekly times. Moving a completed daily job to a later time today lets it run again. Device sleep can delay checks. Use activity logs and exported heartbeats to distinguish unmet conditions from gaps in polling.
+VDBackup starts or checks its scheduler at boot, during live installation and when saving a job. It reads jobs every 30 seconds and uses the local calendar for daily and weekly times. Moving a completed daily job to a later time today lets it run again. Device sleep can delay checks. Use activity logs and exported heartbeats to distinguish unmet conditions from gaps in polling.
 
 **What retention covers.** Keep-N works on the backups in `/sdcard/VDBackup`. Backups that
 live only on an SD card, a cloud remote or Telegram are not pruned, so delete old ones there
