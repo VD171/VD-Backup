@@ -6,14 +6,17 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const data = { phase: "data", percent: 40, done: false };
 const finished = code => ({ phase: "finished", done: true, ok: code === "ERR_NONE", code });
 
-function track() {
+function track(context = {}) {
   const el = () => ({
     style: {}, dataset: {}, classList: { toggle() {} }, children: [],
-    appendChild(child) { this.children.push(child); child.parentNode = this; },
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      this.children.push(child); child.parentNode = this;
+    },
     removeChild(child) { this.children.splice(this.children.indexOf(child), 1); child.parentNode = null; },
     querySelector() { return null; }, querySelectorAll() { return this.children; }
   });
-  const ops = el(), timers = new Map(), results = [], alerts = [];
+  const ops = el(), timers = new Map(), results = [], alerts = [], confirms = [], refreshes = [];
   const ui = {
     Shell: {}, addEventListener() {},
     document: { querySelector: () => ops, createElement: el, addEventListener() {} },
@@ -26,17 +29,18 @@ function track() {
   for (const name of ["lang/en.js", "i18n.js", "scripts.js"]) {
     vm.runInContext(fs.readFileSync(__dirname + "/../module/webroot/" + name, "utf8"), ui);
   }
-  ui.loadBackupIndex = () => {};
-  ui.modalConfirm = async () => true;
+  ui.loadBackupIndex = () => refreshes.push("index");
+  ui.loadBackups = () => refreshes.push("backups");
+  ui.modalConfirm = async msg => { confirms.push(msg); return true; };
   ui.modalAlert = text => alerts.push(text);
   ui.helper = async (verb, opid, raw, timeout) => {
     assert(opid === "test" && raw && timeout > 0);
     return ui[verb];
   };
-  ui.trackOp("test", { onDone: p => results.push(p.code) });
+  ui.trackOp("test", { onDone: p => results.push(p.code), ...context });
   const [label, , , button] = ops.children[0].children;
   return {
-    ui, ops, timers, button, results, alerts, label,
+    ui, ops, timers, button, results, alerts, confirms, refreshes, label,
     async tick(p) { ui.progress = p; ui.poll(); await flush(); },
     async cancel(r) { ui.cancel = r; button.onclick(); await flush(); }
   };
@@ -61,7 +65,7 @@ async function check() {
   for (const extra of [{}, { operation: "backup-batch", n: 2, of: 2, degraded: 1 }]) {
     const t = track();
     await t.tick({ ...finished("ERR_NONE"), warn: "WARN_SNAPSHOT_APK", ...extra });
-    assert.equal(t.ops.children[0].children.at(-1).textContent, extra.degraded
+    assert.equal(t.ops.children[0].children.at(-2).textContent, extra.degraded
       ? t.ui.I18N.t("msg_batch_snapshot_degraded", { n: 1 })
       : t.ui.I18N.t("msg_warn_snapshot_apk"));
     assert.deepEqual(t.results, ["ERR_NONE"]);
@@ -70,11 +74,32 @@ async function check() {
     t.button.onclick(); assert.equal(t.ops.children.length, 0);
   }
 
+  const preview = track({ kind: "backup" });
+  preview.ui.curTabId = () => "backups";
+  preview.ui.backupsLoaded = true;
+  await preview.tick({ ...finished("ERR_NONE"), dry_run: true,
+    plan: { package: "com.example.app", items: [{ type: "apk", bytes: 1024 }, { type: "data", bytes: 2048 }], total_bytes: 3072 } });
+  assert.equal(preview.label.textContent, preview.ui.I18N.t("msg_dry_run", { size: "3.0 KB" }));
+  assert.deepEqual(preview.ops.children[0].children.slice(3).map(child => child.textContent), [
+    preview.ui.I18N.t("item_apk") + ": 1.0 KB", preview.ui.I18N.t("item_data") + ": 2.0 KB", "Close"
+  ]);
+  assert.deepEqual(preview.results, ["ERR_NONE"]);
+  assert.deepEqual(preview.refreshes, []);
+  assert.equal(preview.ui.backupsLoaded, true);
+  assert(!preview.timers.has(4000));
+  preview.button.onclick(); assert.equal(preview.ops.children.length, 0);
+
+  const visible = track({ kind: "backup" });
+  visible.ui.curTabId = () => "backups";
+  await visible.tick(finished("ERR_NONE"));
+  assert.deepEqual(visible.refreshes, ["index", "backups"]);
+  assert.equal(visible.ui.backupsLoaded, true);
+
   // A card reattached mid-restore must get its batch context from the result.
   const batch = track();
   await batch.tick({ ...finished("ERR_BATCH_PARTIAL"), operation: "restore-batch", n: 1, of: 2,
     failed: [{ pkg: "com.example.a", code: "ERR_VERIFY", index: 2 }] });
-  const failures = batch.ops.children[0].children.at(-1);
+  const failures = batch.ops.children[0].children.at(-2);
   assert.equal(batch.label.textContent, batch.ui.I18N.t("msg_batch_done", { n: 1, of: 2 }));
   assert.equal(failures.children[0].textContent, batch.ui.I18N.t("msg_restore_batch_failed_head", { n: 1 }));
   assert.equal(failures.children[1].children[0].textContent, "#2 com.example.a");
@@ -86,7 +111,7 @@ async function check() {
   assert(locked.label.textContent.includes("Waiting for the repository"));
   await locked.tick({ ...finished("ERR_RESTIC_LOCKED"), operation: "backup-batch", n: 0, of: 88,
     unprocessed: 88, failed: [] });
-  const lockedDetails = locked.ops.children[0].children.slice(4);
+  const lockedDetails = locked.ops.children[0].children.slice(3, -1);
   assert.equal(locked.label.textContent, "0 of 88 done");
   assert.deepEqual(lockedDetails.map(child => child.textContent), [
     "The repository is locked. Wait for the operation using it to finish, then try again.",
@@ -104,14 +129,14 @@ async function check() {
     assert.equal(verify.label.textContent, verify.ui.I18N.t("msg_err_verify"));
     assert.deepEqual(verify.results, [code]);
     assert(!verify.timers.has(4000));
-    if (code === "ERR_RESTIC_LOCKED") assert.equal(verify.ops.children[0].children.at(-1).textContent, lockedDetails[0].textContent);
+    if (code !== "ERR_VERIFY") assert.equal(verify.ops.children[0].children.at(-2).textContent, verify.ui.errMsg({ code }));
     verify.button.onclick(); assert.equal(verify.ops.children.length, 0);
   }
 
   const interrupted = track();
   await interrupted.tick({ ...finished("ERR_RESTIC_LOCKED"), operation: "backup-batch", n: 1, of: 4,
     unprocessed: 2, failed: [{ pkg: "com.example.b", code: "ERR_RESTIC_LOCKED", index: 2 }] });
-  const [reason, unprocessed, attempted] = interrupted.ops.children[0].children.slice(4);
+  const [reason, unprocessed, attempted] = interrupted.ops.children[0].children.slice(3, -1);
   assert.equal(interrupted.label.textContent, "1 of 4 done");
   assert.equal(reason.textContent, lockedDetails[0].textContent);
   assert.equal(unprocessed.textContent, "Apps not processed: 2");
@@ -143,6 +168,7 @@ async function check() {
   const t = track();
   await t.tick(data);
   await t.cancel({ ok: false, code: "ERR_CANCEL_FAILED" });
+  assert.deepEqual(t.confirms, [t.ui.I18N.t("msg_cancel_op")]);
   assert.equal(t.button.disabled, false);
   await t.cancel({ ok: true, cancelling: true });
   assert(t.button.disabled);
@@ -160,8 +186,10 @@ async function check() {
   for (let i = 0; i < 3; i++) await failed.tick({ ok: false, code: "ERR_PARSE" });
   assert.equal(failed.ui.poll, null);
   assert.deepEqual(failed.results, []);
-  failed.timers.get(4000)();
+  assert.equal(failed.label.textContent, failed.ui.I18N.t("msg_err_progress_lost"));
+  assert(!failed.timers.has(4000));
+  failed.button.onclick();
   assert.equal(failed.ops.children.length, 0);
-  console.log("Worker exit, cancellation, retry, stale replies, bridge failure and repository batch stop passed");
+  console.log("Previews, backup refresh, worker exit, cancellation, stale replies, bridge failure and repository batch results passed");
 }
 check().catch(error => { console.error(error); process.exitCode = 1; });

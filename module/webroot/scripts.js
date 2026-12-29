@@ -2640,7 +2640,8 @@ function startOp(verb, args, ctx) {
     return r;
   });
 }
-var OP_WARN = { WARN_KEYSTORE_SECRETS: "msg_warn_keystore_secrets", WARN_KEYSTORE_BACKEND_CHANGED: "msg_warn_keystore_backend", WARN_KS_REBOOT: "msg_warn_ks_reboot", WARN_ACCESS_NOT_RESTORED: "msg_warn_access" };
+var OP_WARN = { WARN_KEYSTORE_SECRETS: "msg_warn_keystore_secrets", WARN_KEYSTORE_BACKEND_CHANGED: "msg_warn_keystore_backend",
+  WARN_KS_REBOOT: "msg_warn_ks_reboot", WARN_SNAPSHOT_APK: "msg_warn_snapshot_apk" };
 function trackOp(opid, ctx) {
   var box = opCard(opid); box.innerHTML = "";
   var me = box._track = {};   // a newer tracker on the same card retires this one, with any answer still in flight
@@ -2662,7 +2663,7 @@ function trackOp(opid, ctx) {
     modalAlert(I18N.t("msg_err_cancel_failed"));
   }
   cancelBtn.onclick = function () {
-    modalConfirm(I18N.t(isRestore ? "msg_cancel_restore" : (ctx ? "msg_cancel_backup" : "msg_cancel_op"))).then(function (yes) {
+    modalConfirm(I18N.t(isRestore ? "msg_cancel_restore" : (ctx && ctx.kind === "backup" ? "msg_cancel_backup" : "msg_cancel_op"))).then(function (yes) {
       if (!yes || !active()) return;
       cancelBtn.disabled = true;
       helper("cancel", opid, true, 8000).then(function (r) {
@@ -2686,6 +2687,53 @@ function trackOp(opid, ctx) {
     }, function () { polling = false; showProgress(null); });
   }, 1000);
   box._timer = timer;
+  function keepOpen() {
+    cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.disabled = false;
+    cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
+    box.appendChild(cancelBtn);
+  }
+  function showResult(p) {
+    var stay = !p.ok && p.code !== "ERR_CANCELLED";
+    if (p.ok && p.dry_run && p.plan) {
+      label.textContent = I18N.t("msg_dry_run", { size: fmtSize(p.plan.total_bytes) });
+      (p.plan.items || []).forEach(function (it) {
+        box.appendChild(el("div", "op-skipped", I18N.t("item_" + it.type) + ": " + fmtSize(it.bytes)));
+      });
+      stay = true;
+    } else if (((ctx && ctx.batch) || Array.isArray(p.failed) || p.operation === "restore-batch" || p.operation === "backup-batch") && p.of > 0) {
+      var batchStopped = !p.ok && p.code !== "ERR_BATCH_PARTIAL";
+      var checkFailed = batchStopped && p.stage === "check";
+      // n counts successful writes. A failed check still means the batch was unsuccessful.
+      label.textContent = checkFailed ? I18N.t("msg_err_verify") : I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });
+      if (batchStopped && !(checkFailed && p.code === "ERR_VERIFY")) {
+        box.appendChild(el("div", "op-warn", errMsg(p)));
+      }
+      if (p.skipped > 0) box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_skipped", { n: p.skipped })));
+      if (p.unprocessed > 0) box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_unprocessed", { n: p.unprocessed })));
+      if (p.degraded > 0) box.appendChild(el("div", "op-warn", I18N.t("msg_batch_snapshot_degraded", { n: p.degraded })));
+      var failures = Array.isArray(p.failed) && p.failed;
+      if (failures && failures.length) {
+        var fl = el("div", "op-failed");
+        var head = isRestore || p.operation === "restore-batch" ? "msg_restore_batch_failed_head" : "msg_batch_failed_head";
+        fl.appendChild(el("div", "op-failed-h", I18N.t(head, { n: failures.length })));
+        failures.forEach(function (f) {
+          var row = el("div", "op-failed-row");
+          row.appendChild(el("span", "op-failed-pkg", (f.index ? "#" + f.index + " " : "") + f.pkg));
+          row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code, opid: p.opid })));
+          fl.appendChild(row);
+        });
+        box.appendChild(fl);
+        stay = true;
+      }
+      stay = stay || p.unprocessed > 0 || p.degraded > 0;
+    } else label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
+    if (p.ok && OP_WARN[p.warn] && !(p.warn === "WARN_SNAPSHOT_APK" && p.degraded > 0)) {
+      box.appendChild(el("div", "op-warn", I18N.t(OP_WARN[p.warn])));
+      stay = true;
+    }
+    if (stay) keepOpen();
+    else setTimeout(function () { if (live()) closeCard(box); }, 4000);
+  }
   function showProgress(p) {
     // Ignore late replies after a cancel response, reattach, or another poll won.
     if (!active()) return;
@@ -2695,10 +2743,12 @@ function trackOp(opid, ctx) {
       label.textContent = I18N.t("op_phase", { phase: phaseLabel(p.phase) }) + " " + (p.percent || 0) + "%";
       updateProgSub(sub, p);
       if (p.done) {
-        clearInterval(timer); box._timer = null;
-        cancelBtn.disabled = false;
-        backupsLoaded = false; loadBackupIndex();   // an op finished: refresh the Apps badge index now; the cached Backups panel reloads on its next visit
+        clearInterval(timer); box._timer = null; sub.hidden = true;
         cancelBtn.style.display = "none";
+        if (!p.dry_run) {
+          backupsLoaded = false; loadBackupIndex();
+          if (curTabId() === "backups") { backupsLoaded = true; loadBackups(); }
+        }
         if (!p.ok && ctx && ctx.askPass && ctx.withPass && p.code === "ERR_CRYPTO_PASS") {
           closeCard(box);
           openOpModal(Object.assign({ needPassword: true, confirmKey: "restore" }, ctx.askPass)).then(function (res) {
@@ -2752,77 +2802,14 @@ function trackOp(opid, ctx) {
           fetchCloudThenRetry(ctx.retry);
           return;
         }
-        if (((ctx && ctx.batch) || p.operation === "restore-batch" || p.operation === "backup-batch") && typeof p.of === "number" && p.of > 0) {
-          var batchStopped = !p.ok && !!p.code && p.code !== "ERR_BATCH_PARTIAL";
-          // At a failed batch check, n counts writes only. Even n == of
-          // must not label the batch as complete.
-          var checkFailed = batchStopped && p.stage === "check";
-          label.textContent = checkFailed ? I18N.t("msg_err_verify")
-            : I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });
-          if (batchStopped && !(checkFailed && p.code === "ERR_VERIFY")) {
-            box.appendChild(el("div", "op-warn", checkFailed && p.code === "ERR_TIMEOUT" ? "restic check · ERR_TIMEOUT" : errMsg(p)));
-          }
-          if (p.skipped > 0) {   // apps intentionally skipped (root manager / not installed), distinct from failures
-            box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_skipped", { n: p.skipped })));
-          }
-          if (p.unprocessed > 0) {
-            box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_unprocessed", { n: p.unprocessed })));
-          }
-          if (p.degraded > 0) {
-            box.appendChild(el("div", "op-warn", I18N.t("msg_batch_snapshot_degraded", { n: p.degraded })));
-          }
-          var hasFailedApps = p.failed && p.failed.length > 0;
-          if (hasFailedApps) {
-            var fl = el("div", "op-failed");
-            var head = isRestore || p.operation === "restore-batch" ? "msg_restore_batch_failed_head" : "msg_batch_failed_head";
-            fl.appendChild(el("div", "op-failed-h", I18N.t(head, { n: p.failed.length })));
-            p.failed.forEach(function (f) {
-              var row = el("div", "op-failed-row");
-              row.appendChild(el("span", "op-failed-pkg", (f.index ? "#" + f.index + " " : "") + f.pkg));
-              row.appendChild(el("span", "op-failed-why", errMsg({ code: f.code, opid: p.opid })));
-              fl.appendChild(row);
-            });
-            box.appendChild(fl);
-          }
-          if (batchStopped || hasFailedApps || p.unprocessed > 0 || p.degraded > 0) {
-            cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-            if (ctx && ctx.onDone) ctx.onDone(p);
-            return;
-          }
-        } else {
-          label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
-        }
-        if (!p.ok && p.code !== "ERR_CANCELLED") {
-          cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-          if (ctx && ctx.onDone) ctx.onDone(p);
-          return;
-        }
-        if (p.ok && p.warn === "WARN_SNAPSHOT_APK") {
-          box.appendChild(el("div", "op-warn", I18N.t("msg_warn_snapshot_apk")));
-          cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-          if (ctx && ctx.onDone) ctx.onDone(p);
-          return;
-        }
-        if (p.ok && (p.warn === "WARN_KEYSTORE_SECRETS" || p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" || p.warn === "WARN_KS_REBOOT")) {
-          // non-fatal notices kept visible (card stays open with a Close button): the app's secrets
-          // may not survive a restore (generic / backend-changed), or a KeyStore vault restore is
-          // staged and will apply on the next reboot.
-          var wmsg = p.warn === "WARN_KEYSTORE_BACKEND_CHANGED" ? "msg_warn_keystore_backend"
-                   : p.warn === "WARN_KS_REBOOT" ? "msg_warn_ks_reboot" : "msg_warn_keystore_secrets";
-          box.appendChild(el("div", "op-warn", I18N.t(wmsg)));
-          cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.onclick = function () { closeCard(box); }; cancelBtn.style.display = "";
-          if (ctx && ctx.onDone) ctx.onDone(p);
-          return;
-        }
+        showResult(p);
         if (ctx && ctx.onDone) ctx.onDone(p);
-        setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
       }
     } else if (++missing >= 3) {
       // The bridge is unavailable. Don't claim that a detached job was cancelled.
       clearInterval(timer); box._timer = null;
-      cancelBtn.style.display = "none";
       label.textContent = I18N.t("msg_err_progress_lost");
-      setTimeout(function () { if (!box._timer) closeCard(box); }, 4000);
+      keepOpen();
     }
   }
 }
