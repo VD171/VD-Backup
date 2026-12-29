@@ -69,6 +69,11 @@ AI assistants and agents are first-class contributors here, not an afterthought.
 - The WebUI is `module/webroot/` (open it from the root manager). The backend is
   `module/scripts/helper.sh` (dispatcher) and `module/scripts/worker.sh` (detached engine),
   with shared code in `module/scripts/common.sh`.
+- For VD15, rebuild and commit `module/etc/vdbackup_helper.dex` after changes
+  to `dex/src/`. Both Helper and CredentialBridge must ship together.
+  Run `python3 tools/pack-vd15.py VD-Backup-v1.30-arm64-v8a-full.zip /workspace`
+  to overlay committed files on the official release, regenerate the install seed
+  and verify the extracted payload. The resulting local ZIP is unsigned.
 - Native binaries live in `module/bin/<abi>/` and are produced by CI
   (`.github/scripts/build_bin.sh`), you normally do not rebuild them by hand.
 

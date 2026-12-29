@@ -279,11 +279,11 @@ for most people.
   now (changed files are copied, removed files are deleted on the destination). Best
   for: a fast, always-current copy, for example to a cloud remote. Note that the APK
   is still stored compressed even in a mirror, never raw.
-- **Differential**: only what changed since the last **Full** local backup, written
-  as a standard incremental `tar`, compressed like a Full, that opens on a PC without restic. A restore lays down the base
-  Full first, then applies the differential on top. Best for: a quick, small top-up
-  between Full backups. Available for local, unencrypted backups (it needs the base
-  Full and its change-index present).
+- **Differential** saves changes since a Full backup for the same Android user and destination. VD15 supports internal storage and rclone. Turn off data encryption and create a Full backup first. Repeat this if an older Full lacks its `.snar` index. Restore retrieves and checks the base before applying changes. Keep the base while other versions depend on it.
+
+**Cloud destinations and verification in VD15.** Save your remote as an rclone destination to use it in all four modes. Mirror does not support encryption. Snapshot uses a separate `vdbackup-restic` repository. Set a password on first use or enter the existing repository password. Keep a copy off the device.
+
+Snapshots omit app caches by default. With verification enabled, a single backup checks the repository immediately. A batch with any successful writes checks once at the end, sampling about 5% of packs. This cannot guarantee that every new file is readable. A failed check preserves individual results and stops batch pruning. A `WARN_SNAPSHOT_APK` snapshot contains data without a verified APK identity. Direct app restore is disabled for it. Keep an older verified backup or extract the data separately for review.
 
 ### 5.3 Compression
 
@@ -693,10 +693,7 @@ you define a job with:
 - optional **run conditions**: only on **Wi-Fi**, only while **charging**, only at or above
   a **minimum battery level**, and only on chosen **days of the week**.
 
-Scheduled jobs are triggered by a boot-time heartbeat in the module: when a job is
-due it runs, records its last-run time so it does not fire twice, and applies
-retention to prune old backups. Because everything runs as root in the background,
-scheduled backups do not need the WebUI to be open.
+VD15 starts or checks its scheduler at boot, during live installation and when saving a job. It reads jobs every 30 seconds and uses the local calendar for daily and weekly times. Moving a completed daily job to a later time today lets it run again. Device sleep can delay checks. Use activity logs and exported heartbeats to distinguish unmet conditions from gaps in polling.
 
 **What retention covers.** Keep-N works on the backups in `/sdcard/VDBackup`. Backups that
 live only on an SD card, a cloud remote or Telegram are not pruned, so delete old ones there
@@ -708,8 +705,7 @@ Differential still needs. Backups you start by hand are pruned only if you turn 
 run: Wi-Fi only, charging only, a minimum battery level, and specific days of the week. When
 a job is due but a condition is not met, it is **skipped and tried again at the next check**.
 Its schedule does not advance, so it runs as soon as the condition is satisfied. A built-in
-thermal safety check also skips a scheduled job while the device is too hot. Every such skip
-is recorded in the activity log.
+thermal safety check also skips a scheduled job while the device is too hot. The activity log groups repeated skips for the same reason.
 
 **Scheduled restore overwrites on every run.** A **Restore latest** job re-restores each
 target app's most recent backup every time it fires, and restore is destructive: on every
@@ -831,8 +827,7 @@ running operation and shows current progress.
 
 **I got an `ERR_...` message.** Errors are reported with a clear code. A few common
 ones:
-- `ERR_VERIFY`, a written archive did not match its manifest hash (verification
-  caught a bad backup). Re-run the backup.
+- `ERR_VERIFY` indicates an archive digest or snapshot repository check failed. Review the activity log and keep your earlier backups.
 - `ERR_RESTORE_TEST`, a restore-test failed, the backup did not extract/verify
   cleanly and your live app was left untouched.
 - `ERR_UNSAFE_ARCHIVE`, an archive was refused because it tried to write outside its
