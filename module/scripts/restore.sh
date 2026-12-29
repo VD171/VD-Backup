@@ -17,6 +17,17 @@ canonical_existing() {
 }
 regular_input() { canonical_existing "$1" && [ -f "$1" ] && [ -s "$1" ]; }
 
+# Android also supports /data/user/0 as an alias for the legacy /data/data
+# directory. Return only that exact physical directory, in both namespaces.
+app_data_parent() {
+  if [ "$U" = 0 ] && [ "$(realpath /data/user/0 2>/dev/null)" = /data/data ] &&
+    [ "$(exec_ns realpath /data/user/0 2>/dev/null)" = /data/data ]; then
+    printf '%s' /data/data
+  else
+    printf '/data/user/%s' "$U"
+  fi
+}
+
 file_hash() {
   _fh="$(sha256sum < "$1")" || return 1
   _fh="${_fh%% *}"
@@ -390,7 +401,7 @@ apply_items() (
     _tree="$RESTORE_TMP/$typ"
     [ -d "$_tree" ] || continue
     case "$typ" in
-      data) parent="/data/user/$U" ;;
+      data) parent="$(app_data_parent)" ;;
       data_de) parent="/data/user_de/$U" ;;
       external) parent="/data/media/$U/Android/data" ;;
       obb|media) parent="/data/media/$U/Android/$typ" ;;

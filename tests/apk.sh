@@ -51,8 +51,10 @@ fw() {
 }
 # Model the UID of the installed app even when the fixture is run by root.
 stat() {
-  if [ "$1 $2 $3" = "-c %u $MODDIR/data/user/0/com.example.fixture" ]; then echo 10003
-  else command stat "$@"; fi
+  case "$1 $2 $3" in
+    "-c %u $MODDIR/data/user/0/com.example.fixture"|"-c %u $MODDIR/data/data/com.example.fixture") echo 10003 ;;
+    *) command stat "$@" ;;
+  esac
 }
 restorecon() { :; }
 chown() { :; }
@@ -226,3 +228,18 @@ rm "$1/split.en.apk.zst"
 run custom-missing integrity-sweep '{"user":0}' ERR_NONE
 jq -e --arg v "${1##*/}" '.checked==3 and .ok==2 and (.failed|length)==1 and
   .failed[0].backup==$v and .failed[0].problem=="payload"' "$state/sweep_result.json" >/dev/null
+
+# AOSP also supports the primary user's CE directory as /data/data, with
+# /data/user/0 pointing to it. Restore must accept that exact alias only.
+mv "$root/data/user/0" "$root/data/data"
+ln -s ../data "$root/data/user/0"
+echo live > "$src/input"
+legacy_owner=$(echo "$live" | jq -c '.items=["data"]')
+run legacy-owner restore "$legacy_owner" ERR_NONE
+test "$(cat "$root/data/data/$pkg/input")" = sample
+mv "$root/data/data" "$root/data/redirect"
+rm "$root/data/user/0"
+ln -s ../redirect "$root/data/user/0"
+echo live > "$src/input"
+run redirected-owner restore "$legacy_owner" ERR_INSTALL
+test "$(cat "$src/input")" = live

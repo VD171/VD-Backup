@@ -404,7 +404,9 @@ live_app() {
   _live="$(apk_info installed "$PKG")" || return 1
   [ -z "${EXPECTED_SIGNERS:-}" ] || [ "$(jget "$_live" .signers)" = "$EXPECTED_SIGNERS" ] || return 1
   _data="/data/user/$U/$PKG"
-  wait_datadir "$_data" && canonical_existing "$_data" &&
+  wait_datadir "$_data" || return 1
+  _data="$(app_data_parent)/$PKG"
+  canonical_existing "$_data" &&
     LIVEU="$(stat -c %u "$_data")" && LIVEG="$(stat -c %g "$_data")" &&
     [ "$LIVEU" -gt 0 ] && [ $(( LIVEU / 100000 )) = "$U" ] &&
     [ "$LIVEU" = "$(jget "$_live" .uid)" ] || return 1

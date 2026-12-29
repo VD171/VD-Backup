@@ -20,7 +20,7 @@ cp module/module.prop "$root/"
 touch "$root/.scheduler.skip"
 for file in module/scripts/*.sh; do
   sed -e "1s|^#!.*|#!$shell|" \
-      -e "s@/data/\(adb\|media\|user\|local\|misc\|system\)@$root/data/\1@g" \
+      -e "s@/data/\(adb\|data\|media\|user\|local\|misc\|system\)@$root/data/\1@g" \
       -e "s@/sys/power/wake_@$root/wake_@g" -e "s@/proc/\$\$/oom_score_adj@$root/oom_score@g" \
       -e "s@/sys/fs/cgroup/cgroup.procs@$root/cgroup.procs@g" \
       "$file" > "$scripts/${file##*/}"
