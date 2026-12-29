@@ -2428,8 +2428,10 @@ function openBackupModal(pkg, label) {
     // flag up front when the app keeps KeyStore-backed secrets (logins may not survive a restore),
     // instead of only showing it in the backup's details afterwards.
     var ksNote = $("#backup-ks-note"); if (ksNote) { ksNote.hidden = true;
-      helper("keystore-app-check", { package: pkg, user: activeUser }).then(function (r) { if (r && r.keystore) ksNote.hidden = false; }).catch(function () {}); }
+      helper("keystore-app-check", { package: pkg, user: activeUser }).then(function (r) { if (seq === _bkmSeq && r && r.keystore) ksNote.hidden = false; }).catch(function () {}); }
     var destSel = $("#backup-dest"), repoPass = $("#backup-repo-pass"), dry = $("#bi-dryrun");
+    var verify = $("#bi-verify");
+    verify.checked = CFG.verify !== false; dry.checked = false;
     var preferred = CFG.default_dest, repoId = "", stored = false, saving = false;
     pass.value = repoPass.value = "";
     var modeSel = $("#backup-mode"); setSelectValue(modeSel, CFG.default_mode || "full");
@@ -2490,7 +2492,7 @@ function openBackupModal(pkg, label) {
           var e = $("#bi-" + k); return e && e.checked;
         });
         if (!items.length) { showToast(I18N.t("msg_pick_item")); return; }
-        if (!pass.hidden && !passMatches(pass)) return;          // nothing ticked = nothing to do
+        if (!pass.hidden && !passMatches(pass)) return;
         if (!pass.hidden && !pass.value) { pass.focus(); return; }
         if (!dry.checked) {
           if (!destSel.value) { modalAlert(I18N.t("msg_err_no_dest")); return; }
@@ -2499,7 +2501,7 @@ function openBackupModal(pkg, label) {
         }
         var result = { items: items, password: pass.hidden ? null : pass.value, dest: destSel.value,
           mode: modeSel.value, ssaid: !!($("#backup-ssaid") && $("#backup-ssaid").checked),
-          verify: $("#bi-verify").checked, dry_run: dry.checked };
+          verify: verify.checked, dry_run: dry.checked };
         if (!repoPass.hidden) {
           var d = destById(result.dest);
           if (!repoPass.value) { repoPass.focus(); return; }

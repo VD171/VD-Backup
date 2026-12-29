@@ -39,7 +39,7 @@ function fixture(languages) {
   const destinations = new Promise(resolve => { releaseDestinations = resolve; });
   const responses = {
     "config-get": { user: 10, language: "zh", default_mode: "snapshot", default_dest: "repo",
-      network_policy: "wifi", compression: "zstd:19", blocklist: ["test.app"], app_items: { "test.app": ["data"] },
+      network_policy: "wifi", compression: "zstd:19", verify: false, blocklist: ["test.app"], app_items: { "test.app": ["data"] },
       presets: [{ id: "both", name: "Both", items: ["apk", "data"] }] },
     "list-users": { users: [{ id: 0, name: "Owner" }, { id: 10, name: "Work" }] },
     "installed-packages": { packages: ["test.app"] },
@@ -151,6 +151,9 @@ function fixture(languages) {
     const result = openBackupModal("test.app");
     selected("backup-mode", "snapshot");
     selected("backup-dest", "repo");
+    const verify = get("bi-verify");
+    check(!verify.checked, "verification setting ignored");
+    verify.click();
     const apk = get("bi-apk");
     choose("backup-mode", "full");
     selected("backup-dest", "local");
@@ -173,8 +176,9 @@ function fixture(languages) {
     choose("backup-preset", "both");
     get("backup-ok").click();
     const args = await result;
-    check(args.mode === "snapshot" && args.dest === "repo" && args.items.join() === "apk,data", "wrong submission");
+    check(args.mode === "snapshot" && args.dest === "repo" && args.verify && args.items.join() === "apk,data", "wrong submission");
     openBackupModal("test.app");
+    check(!verify.checked, "verification override retained on reopen");
     selected("backup-mode", "snapshot");
     selected("backup-preset", "");
     check(!apk.disabled && !apk.checked, "app preference lost on reopen");
@@ -290,11 +294,12 @@ function fixture(languages) {
       { id: "sd", type: "local", path: "/sdcard/custom" }, { id: "drive", type: "gdrive" }, { id: "tg", type: "telegram" }]);
     const plan = openBackupModal("test.app");
     check(options() === "移动云盘,repo", "incompatible repository options");
+    check(get("bi-verify").checked, "verification should default to enabled");
     dry.click(); ok.click();
     check((await plan).dry_run && calls.length === 2, "dry run modified credentials");
     for (const mode of ["full", "differential"]) {
       const modal = openBackupModal("test.app");
-      if (dry.checked) dry.click();
+      check(!dry.checked, "dry-run retained on reopen");
       choose("backup-mode", mode);
       check(options() === (mode === "full" ? "local,移动云盘,sd,drive,tg" : "local,移动云盘"), mode + " targets");
       ok.click();
