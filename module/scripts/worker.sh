@@ -696,13 +696,6 @@ comp() { case "$1" in
   none) cat ;; gzip) "$GZIP" -c ;; lz4) "$ZSTD" -q -T0 --format=lz4 ;;
   zstd:*) "$ZSTD" -q -T0 "-${1#zstd:}" ;; *) "$ZSTD" -q -T0 -10 ;; esac; }   # -T0: compress the big data dirs on all cores
 comp_ext() { case "$1" in none) echo tar ;; gzip) echo tar.gz ;; lz4) echo tar.lz4 ;; *) echo tar.zst ;; esac; }
-# decompress by filename (lz4 via zstd, so DataBackup imports also work).
-# package names are [A-Za-z0-9._] and never start with a dot, so "." / ".." or a
-# slash can't turn "/data/user/$U/$PKG" or "$BACKUPS/$PKG" into a parent path.
-# valid_pkg comes from common.sh (shared backend SSOT)
-decomp() { case "$1" in
-  *.tar.gz*) "$GZIP" -dc "$1" ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c "$1" ;;
-  *.tar.zst*) "$ZSTD" -dqc "$1" ;; *.tar*) cat "$1" ;; *) "$ZSTD" -dqc "$1" ;; esac; }
 
 # media_own [-R] <path>: create <path> and give it the ownership + SELinux context
 # of /sdcard content, so backups written as root are visible to the user and the

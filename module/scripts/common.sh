@@ -317,21 +317,3 @@ verifier_keep() {   # <adb> <consent>: the user's permanent choice. While others
   _lock_free "$VFDIR.lock"; return $_vfr
 }
 # <<< COMMON SSOT <<<
-
-# Is the operation <opid> still running? Its pid file outlives a killed worker and Android hands the number to
-# another process soon after, so a live pid alone proves nothing: it must be the process recorded at launch
-# (<opid>.start). For an operation launched before that record existed, the process must be older than the file.
-op_alive() {
-  _oap="$(cat "$LOGS/$1.pid" 2>/dev/null)"
-  case "$_oap" in ''|*[!0-9]*) return 1 ;; esac
-  _oan="$(_pid_start "$_oap")" || return 1
-  if [ ! -s "$LOGS/$1.start" ]; then
-    # no record (launched before it existed, or it could not be written): the process must at least be older
-    # than its pid file
-    _oab="$(sed -n 's/^btime //p' /proc/stat 2>/dev/null)"; _oam="$(stat -c %Y "$LOGS/$1.pid" 2>/dev/null)"
-    _oah="$(getconf CLK_TCK 2>/dev/null)"; case "$_oah" in ''|*[!0-9]*|0) _oah=100 ;; esac
-    case "$_oan$_oab$_oam" in ''|*[!0-9]*) return 0 ;; esac
-    [ $(( _oab + _oan / _oah )) -le $(( _oam + 2 )) ]; return
-  fi
-  [ -n "$_oan" ] && [ "$_oan" = "$(cat "$LOGS/$1.start" 2>/dev/null)" ]
-}
