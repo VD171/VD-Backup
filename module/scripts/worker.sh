@@ -32,9 +32,9 @@
 #  Google Drive companion. Runtime permissions and AppOps are recorded only.
 #  SSAID restore is opt-in; verify, dry-run and restore-test are supported.
 
-umask 077
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
 . "$MODDIR/scripts/common.sh"   # shared backend SSOT (STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, wrappers, sysmount + staging + ABX + audit_line)
+umask 077
 . "$MODDIR/scripts/restore.sh"
 . "$MODDIR/scripts/apk.sh"
 . "$MODDIR/scripts/snapshot-lock.sh"
@@ -2473,7 +2473,7 @@ do_path_backup() {
   case "$SRCP" in ''|null) finish false ERR_BAD_PATH; return ;; /*) : ;; *) finish false ERR_BAD_PATH; return ;; esac
   case "$SRCP" in *..*) finish false ERR_BAD_PATH; return ;; esac   # never allow traversal in the source
   # shared storage, or any /data path (root can read all); reject anything else.
-  case "$SRCP" in /storage/*|/mnt/media_rw/*|/data/*|/sdcard/*) : ;; *) finish false ERR_BAD_PATH; return ;; esac
+  case "$SRCP" in /storage/*|/mnt/media_rw/*|/data/media/*|/data/*|/sdcard/*) : ;; *) finish false ERR_BAD_PATH; return ;; esac
   exec_ns test -e "$SRCP" || { finish false ERR_NO_PATH; return; }
   COMP="$(jget "$ARGS" '.compression')"; { [ -z "$COMP" ] || [ "$COMP" = null ]; } && COMP="$(cfg .compression)"; [ -n "$COMP" ] || COMP="zstd:10"
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""

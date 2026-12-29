@@ -29,6 +29,7 @@
 
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
 . "$MODDIR/scripts/common.sh"   # shared backend SSOT: STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, pm/dumpsys/cmd/fw/exec_ns, sysmount + staging + ABX + audit_line
+umask 077
 SQLITE="$BIN/sqlite3"
 RCL="$BIN/rclone"; [ -x "$RCL" ] || RCL="$STATE/bin/rclone"   # lite: the copy fetched on demand
 # rclone is needed and absent: say whether this build can fetch it, so the UI can offer the download

@@ -37,8 +37,8 @@ case "${KSH_VERSION:-}" in *MIRBSD*)
   printf() {
     if [ $# = 2 ]; then
       case "$1" in
-        '%s')   print -rn -- "$2"; return ;;
-        '%s\n') print -r -- "$2"; return ;;
+        '%s')   print -rn -- "$2"; return "$?" ;;
+        '%s\n') print -r -- "$2"; return "$?" ;;
       esac
     fi
     command printf "$@"
