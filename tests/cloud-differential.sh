@@ -93,6 +93,10 @@ rm "$src/deleted"
 cp -a "$src" "$root/expected"
 backup delta 移动云盘 differential ERR_NONE
 
+# A mirror can coexist with these versions. Its files must never appear in
+# the archive picker or be read as manifests during a dependency check.
+mkdir -p "$remote/$pkg/data"
+echo unrelated > "$remote/$pkg/data/manifest.json"
 listing=$(helper rclone-list '{"dest":"移动云盘"}' | jq -ce 'select(.ok and .count==2) | [.backups[] | {dest,rref,user:0}]')
 full=$(echo "$listing" | jq -ce --arg b "$pkg/$ver" '.[] | select(.rref==$b)')
 delta=$(echo "$listing" | jq -ce --arg b "$pkg/$ver" '.[] | select(.rref!=$b)')
@@ -116,6 +120,7 @@ helper rclone-delete "$delta" | jq -e .ok >/dev/null
 helper rclone-delete "$full" | jq -e .ok >/dev/null
 test ! -e "$base"
 test ! -e "$remote/$ref"
+grep -Fxq unrelated "$remote/$pkg/data/manifest.json"
 
 echo '{"local_copy":true}' > "$state/config.json"
 backup local-full other full ERR_NONE

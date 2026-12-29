@@ -36,7 +36,7 @@ def check(mode, result, path="my phone/", timeout=5, accessible=False):
             items = response["backups"]
             assert len(items) == count
             if count:
-                assert items == [dict(dest="cloud", package="my.app", tsvc="123", rref="my.app/123")]
+                assert items == [dict(dest="cloud", package="my.app", tsvc="20261225T090102Z_42", rref="my.app/20261225T090102Z_42")]
     assert not list((root / "state/staging").glob("rclone.*"))
 
 
@@ -105,10 +105,10 @@ def loopback(rclone):
         manifest = root / "manifest.json"
         manifest.write_text("{}")
         subprocess.run([rclone, "--config", cfg, "copyto", manifest,
-                        "dav:my phone/vdbackup/my.app/123/manifest.json"], timeout=10, check=True)
-        assert (folder / "my.app/123/manifest.json").read_text() == "{}"
-        (folder / "my.app/123/data").mkdir()
-        (folder / "my.app/123/data/manifest.json").write_text("{}")
+                        "dav:my phone/vdbackup/my.app/20261225T090102Z_42/manifest.json"], timeout=10, check=True)
+        assert (folder / "my.app/20261225T090102Z_42/manifest.json").read_text() == "{}"
+        (folder / "my.app/20261225T090102Z_42/data").mkdir()
+        (folder / "my.app/20261225T090102Z_42/data/manifest.json").write_text("{}")
         check("populated", (True, 1))
     finally:
         server.terminate()
@@ -155,7 +155,7 @@ case "$MODE" in
   config) echo "didn't find section in config file" >&2; exit 1 ;;
   parse) echo '[bad' ;;
   partial) echo '[]'; exit 1 ;;
-  *) echo '[{"Path":"my.app/123/manifest.json"}]' ;;
+  *) echo '[{"Path":"my.app/20261225T090102Z_42/manifest.json"}]' ;;
 esac
 ''')
     fake.chmod(0o700)

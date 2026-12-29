@@ -108,6 +108,11 @@ rclone_query() {   # <probe|target|parent> <lsjson args...>, share one wall-cloc
   audit_line "\"op\":\"$verb\",\"stage\":\"$_rcstage\",\"rc\":$_rcexit,\"seconds\":$(( $(date +%s) - _rcstart )),\"code\":\"$_rccode\""
 }
 
+# Full/differential versions start with a UTC stamp, optionally followed by
+# a nonce. Mirror folders such as data/ may contain an app's own manifest.json.
+# Keep listing and the pre-delete dependency scan on the same set of files.
+RC_VERSION_MANIFEST='/????????T??????Z*_[0-9]*/manifest.json'
+
 # Test checks the configured folder. Only List walks the archive index.
 # Neither mirrors (meta.json) nor snapshots (vdbackup-restic) use that index.
 rclone_probe() {   # <destination JSON> <id> <timeout>
@@ -125,7 +130,7 @@ rclone_probe() {   # <destination JSON> <id> <timeout>
   if [ "$verb" = dest-test ]; then
     rclone_query probe --include /vdbackup --include /vdbackup/ "$_rcparent"
   else
-    rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rcrem:$(repo_prefix "$_rcpath")"
+    rclone_query target -R --max-depth 3 --files-only --include "/*$RC_VERSION_MANIFEST" "$_rcrem:$(repo_prefix "$_rcpath")"
     if [ "$_rccode" = MISSING ]; then
       # Only a listable parent with no vdbackup entry confirms a fresh destination.
       rclone_query parent --include /vdbackup --include /vdbackup/ "$_rcparent"
@@ -163,7 +168,7 @@ rclone_delete_version() (
   if [ "$_versions" -gt 1 ]; then
     _manifests="$(mktemp "$STAGING/deps.XXXXXXXX")" || { err ERR_DELETE "cannot check dependencies"; exit 0; }
     trap 'rm -f "$_manifests"' EXIT
-    net_ns 20 "$RCL" --config "$SECRETS/rclone.conf" cat --max-depth 2 --include '/*/manifest.json' \
+    net_ns 20 "$RCL" --config "$SECRETS/rclone.conf" cat --max-depth 2 --include "$RC_VERSION_MANIFEST" \
       "$rem:$pfx/${rref%/*}" > "$_manifests" 2>/dev/null &&
       _deps="$("$JQ" -es --arg base "${rref##*/}" --argjson n "$_versions" '
         select(length==$n and all(.[];type=="object")) |
