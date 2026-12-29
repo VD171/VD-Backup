@@ -1194,9 +1194,10 @@ do_snapshot() {
   prog 5 freezing "$PKG"; notify backup_start "$PKG"
   freeze "$PKG"
   transport_inventory snapshot || { finish false "$INVENTORY_ERROR"; return; }
-  # Scheduled profiles can back up the same package at the same time.
-  SNAPMETA="$STATE/snapmeta/$U/$PKG.json"
-  mkdir -p "$STATE/snapmeta/$U" &&
+  # Different repositories can back up the same app and Android user in
+  # parallel. Same-repository workers share a mutex and an incremental path.
+  SNAPMETA="$STATE/snapmeta/$SNAP_REPO_ID/$U/$PKG.json"
+  mkdir -p "${SNAPMETA%/*}" &&
     transport_metadata > "$STAGING/meta.$OPID" && mv -f "$STAGING/meta.$OPID" "$SNAPMETA" ||
     { finish false ERR_BACKUP; return; }
   set -- "$SNAPMETA"
@@ -1801,10 +1802,22 @@ do_restore_snapshot() {
       --include "/data/media/$U/Android/data/$PKG" --include "/data/media/$U/Android/obb/$PKG" \
       --include "/data/media/$U/Android/media/$PKG" --include "/data/app" --include "/system" \
       --include "/product" --include "/vendor" --include "/system_ext" --include "/odm" \
+      --include "$STATE/snapmeta/*/$U/$PKG.json" \
       --include "$STATE/snapmeta/$U/$PKG.json" --include "$STATE/snapmeta/$PKG.json" ||
     { restic_failure restore "$?" ERR_RESTORE; finish false ERR_RESTORE; return; }
-  SNAPMETA="$ST$STATE/snapmeta/$U/$PKG.json"
-  [ -e "$SNAPMETA" ] || SNAPMETA="$ST$STATE/snapmeta/$PKG.json"  # legacy snapshots
+  SNAPMETA=""
+  # Use the ID saved in the snapshot. Restic can copy a snapshot to a repo
+  # with a different ID. Still accept both older metadata paths.
+  for _meta in "$ST$STATE/snapmeta/"*/"$U/$PKG.json"; do
+    [ -e "$_meta" ] || [ -L "$_meta" ] || continue
+    _id="${_meta%/"$U/$PKG.json"}"; _id="${_id##*/}"
+    case "$_id" in *[!0-9a-f]*) continue ;; esac
+    [ "${#_id}" = 64 ] || continue
+    [ -z "$SNAPMETA" ] || { finish false ERR_BAD_REF; return; }
+    SNAPMETA="$_meta"
+  done
+  [ -n "$SNAPMETA" ] || SNAPMETA="$ST$STATE/snapmeta/$U/$PKG.json"
+  [ -e "$SNAPMETA" ] || [ -L "$SNAPMETA" ] || SNAPMETA="$ST$STATE/snapmeta/$PKG.json"
   transport_info "$SNAPMETA" || { finish false ERR_BAD_REF; return; }
   # A degraded snapshot has no backup-time signer to match to a live app.
   # The data remains available for manual extraction with restic.

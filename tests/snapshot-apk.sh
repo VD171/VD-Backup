@@ -21,6 +21,10 @@ getprop() { [ "$1" != sys.user.0.ce_available ] || echo true; }
 fw() {
   if [ "$1 $2" = 'pm path' ]; then printf 'package:%s/base.apk\n' "$MODDIR"; fi
 }
+stat() {
+  if [ "$*" = "-c %u $MODDIR/data/user/0/com.example.fixture" ]; then echo 10003
+  else command stat "$@"; fi
+}
 sleep() { command sleep 0.01; }
 MOCK
 export REAL_RESTIC XDG_CACHE_HOME="$root/cache" TEST_ROOT="$root" TEST_CASE=normal
@@ -28,6 +32,12 @@ REAL_RESTIC=$(command -v restic)
 cat > "$bin/restic" <<'MOCK'
 #!/bin/sh
 printf '%s\n' "$3" >> "$TEST_ROOT/restic.trace"
+if [ "$TEST_CASE:$3" = concurrent:backup ]; then
+  : > "$TEST_ROOT/holding"
+  i=0
+  while [ ! -f "$TEST_ROOT/release" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i+1)); done
+  [ -f "$TEST_ROOT/release" ] || exit 98
+fi
 exec "$REAL_RESTIC" "$@"
 MOCK
 cat > "$bin/app_process" <<'MOCK'
@@ -61,6 +71,7 @@ chmod +x "$bin/app_process" "$bin/restic"
 export LD_LIBRARY_PATH="$root/never-inherit"
 repo() { RESTIC_PASSWORD_FILE="$secrets/creds/snap.pass" "$REAL_RESTIC" -r "$root/repo" "$@"; }
 repo init >/dev/null
+repo_id=$(repo cat config | jq -er .id)
 args=$(jq -nc --arg p "$pkg" '{package:$p,mode:"snapshot",dest:"snap",user:0,items:["apk","data"]}')
 data=$(printf '%s' "$args" | jq -c '.items=["data"]')
 run() { # case, worker verb, request, expected terminal result
@@ -73,7 +84,7 @@ run() { # case, worker verb, request, expected terminal result
   echo "$id $(jq -c '{code,warn,degraded}' "$progress")"
 }
 latest() { repo snapshots --tag "vdbackup,$pkg" --json | jq -er 'sort_by(.time)|last.id'; }
-meta="$state/snapmeta/0/$pkg.json"
+meta="$state/snapmeta/$repo_id/0/$pkg.json"
 warning='.ok and .code=="ERR_NONE" and .warn=="WARN_SNAPSHOT_APK"'
 verify_write() { test "$(grep -Ec '^(backup|check)$' "$root/restic.trace")" -eq 2; }
 diagnostic() { # stage, reason, rc, required fragment
@@ -153,3 +164,35 @@ grep '^{' "$report" | jq -se 'any(.[]; .opid=="op-native-batch" and .op=="backup
   { grep 'WARN_SNAPSHOT_APK' "$report"; exit 1; }
 if grep -RE 'private-marker|private directory|0x1234' "$logs" "$report"; then exit 1; fi
 echo 'Snapshot APK identity, signal diagnostics, data-only fallback and batch retention passed'
+
+# A second repository may take the same app's snapshot while the first has
+# already written its metadata but has yet to pass that file to restic.
+cp "$secrets/creds/snap.pass" "$secrets/creds/other.pass"
+jq -nc --arg path "$root/other" '{type:"restic",repo:$path,id:"other"}' > "$state/dests/other.json"
+other() { RESTIC_PASSWORD_FILE="$secrets/creds/other.pass" "$REAL_RESTIC" -r "$root/other" "$@"; }
+other init >/dev/null
+other_id=$(other cat config | jq -er .id)
+TEST_CASE=concurrent "$scripts/worker.sh" backup op-concurrent "$(b64 "$args")" > "$logs/op-concurrent.out" 2>&1 &
+first=$!
+trap 'touch "$root/release"; wait "$first" || :; rm -rf "$root"' EXIT
+for i in $(seq 1 300); do
+  [ ! -f "$root/holding" ] || break
+  sleep 0.1
+done
+test -f "$root/holding"
+run status-other backup "$(printf '%s' "$data" | jq -c '.dest="other"')" "$warning"
+touch "$root/release"
+wait "$first"
+trap 'rm -rf "$root"' EXIT
+jq -e '.done and .ok and (.warn|not)' "$logs/progress-op-concurrent.json" >/dev/null
+snap=$(latest)
+repo dump "$snap" "$meta" | jq -e '(.backup_warning|not) and .package.apk.count==1' >/dev/null
+other dump latest "$state/snapmeta/$other_id/0/$pkg.json" | jq -e '.backup_warning=="WARN_SNAPSHOT_APK" and .package.apk.count==0' >/dev/null
+
+# Source repository metadata paths must still work after restic copies the
+# healthy snapshot to another repository with equivalent credentials.
+other copy --from-repo "$root/repo" --from-password-file "$secrets/creds/snap.pass" "$snap" >/dev/null
+copied=$(other snapshots --json | jq -er --arg snap "$snap" '.[] | select(.original==$snap) | .id')
+run copied restore "$(printf '%s' "$data" | jq -c --arg snap "$copied" '.snapshot=$snap | .dest="other" | .confirm=true | .test=true')" \
+  '.ok and .code=="ERR_NONE"'
+echo 'Concurrent snapshots isolated their metadata and copied snapshot restored in test mode'
