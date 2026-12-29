@@ -33,3 +33,21 @@ test ! -e "$snap" && test "$(cat "$b")" = null
 helper boot-sweep '' >/dev/null
 test "$(wc -l < "$state/mutations")" -eq 3
 echo "Worker isolation, legacy snapshot validation and retry passed"
+
+# Official v1.30 shares a recovery record with the other installer. Leave it
+# alone while that installer is active and respect later settings changes.
+shared="$root/data/adb/.vdverifier"
+mkdir -p "$shared/holders"
+printf '1\nnull\n' > "$shared/snap"
+echo 0 > "$a"; echo -1 > "$b"
+printf '%s\n%s\n' "$$" "$(cat /proc/sys/kernel/random/boot_id)" > "$shared/holders/active"
+helper boot-sweep '' >/dev/null
+test -s "$shared/snap" && test "$(cat "$a")" = 0 && test "$(cat "$b")" = -1
+rm "$shared/holders/active"
+echo 1 > "$b"
+helper boot-sweep '' >/dev/null
+test -s "$shared/snap" && test "$(cat "$b")" = 1
+echo -1 > "$b"
+helper boot-sweep '' >/dev/null
+test ! -e "$shared/snap" && test "$(cat "$a")" = 1 && test "$(cat "$b")" = null
+echo "Shared v1.30 recovery and active holder checks passed"

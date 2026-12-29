@@ -769,10 +769,23 @@ case "$verb" in
       legacy_verifier_value verifier_verify_adb_installs "$_vq" 0 &&
         legacy_verifier_value package_verifier_user_consent "$_vp" -1 && rm -f "$1"
     }
-    if [ -f "$STATE/verifier.snap" ]; then
-      legacy_verifier_recover "$STATE/verifier.snap" ||
-        audit_line '"op":"boot-sweep","detail":"legacy verifier recovery pending"'
-    fi
+    legacy_verifier_sweep() {
+      # v1.30 shares its recovery record with the other installer. Use the
+      # same mutex and leave both records alone while it has a live holder.
+      { [ -f "$VFDIR/snap" ] || [ -f "$STATE/verifier.snap" ]; } || return 0
+      _lock_take "$VFDIR.lock" 50 || return 1
+      _vfr=0
+      if ! _vf_held; then
+        if [ -f "$VFDIR/snap" ]; then
+          legacy_verifier_recover "$VFDIR/snap" || _vfr=1
+        elif [ -f "$STATE/verifier.snap" ]; then
+          legacy_verifier_recover "$STATE/verifier.snap" || _vfr=1
+        fi
+      fi
+      _lock_free "$VFDIR.lock"
+      return "$_vfr"
+    }
+    legacy_verifier_sweep || audit_line '"op":"boot-sweep","detail":"legacy verifier recovery pending"'
     ok '"reaped":0' ;;
 
   update-check)
