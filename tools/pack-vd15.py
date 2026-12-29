@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import subprocess
 import sys
@@ -86,11 +87,12 @@ def provenance(payload):
     print(f'Provenance OK for {len(rows)} arm64 files and {len(summary)} per-ABI verifiers')
 
 
-def pack(src, output):
+def pack(src, output, label='VD15'):
     require(sha(src.read_bytes()) == UPSTREAM, 'expected official v1.30 arm64-v8a-full release')
+    require(re.fullmatch(r'VD[0-9]+', label), 'expected a build label such as VD16')
     commit = git('rev-parse', 'HEAD').decode().strip()
     epoch = int(git('log', '-1', '--format=%ct', commit))
-    target = output / f'VD-Backup-v1.30-arm64-v8a-VD15-{commit[:7]}.zip'
+    target = output / f'VD-Backup-v1.30-arm64-v8a-{label}-{commit[:7]}.zip'
     with zipfile.ZipFile(src) as archive:
         original, old_paths = check_archive(archive)
         info = {e.filename: e for e in archive.infolist()}
@@ -108,7 +110,7 @@ def pack(src, output):
             z.compress_type = zipfile.ZIP_DEFLATED
             info[name] = z
     require(b'CredentialBridge' in files['etc/vdbackup_helper.dex'] and 'scripts/scheduler-service.sh' in files,
-            'missing VD15 payload')
+            'missing credential bridge or scheduler service')
     with tempfile.TemporaryDirectory(dir=output) as temp:
         tmp = Path(temp)
         root = tmp / 'module'
@@ -147,13 +149,19 @@ def pack(src, output):
         print(gate.strip())
         print('Preserved', sum(files[n] == data for n, data in original.items()), 'original files')
         print('Built from', commit)
-        print(sha(result.read_bytes()), target, result.stat().st_size)
+        checksum = sidecar(target.name, result.read_bytes())
+        print(checksum.decode().strip(), result.stat().st_size, 'bytes')
+        sum_name = target.name + '.sha256'
+        (tmp / sum_name).write_bytes(checksum)
+        subprocess.run(['sha256sum', '-c', sum_name], cwd=tmp, check=True)
         result.replace(target)
+        (tmp / sum_name).replace(output / sum_name)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('official_zip', type=Path)
     parser.add_argument('output_directory', type=Path)
+    parser.add_argument('--label', default='VD15', help='local build label for the output filename')
     args = parser.parse_args()
-    pack(args.official_zip, args.output_directory)
+    pack(args.official_zip, args.output_directory, args.label)
