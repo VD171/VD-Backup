@@ -36,7 +36,11 @@ def check(mode, result, path="my phone/", timeout=5, accessible=False):
             items = response["backups"]
             assert len(items) == count
             if count:
-                assert items == [dict(dest="cloud", package="my.app", tsvc="20261225T090102Z_42", rref="my.app/20261225T090102Z_42")]
+                versions = ["20261225T090102Z_42", "20261225T090103Z-012345678abc_43"][:count]
+                assert sorted(items, key=lambda item: item["tsvc"]) == [
+                    dict(dest="cloud", package="my.app", tsvc=version, rref="my.app/" + version)
+                    for version in versions
+                ]
     assert not list((root / "state/staging").glob("rclone.*"))
 
 
@@ -109,7 +113,11 @@ def loopback(rclone):
         assert (folder / "my.app/20261225T090102Z_42/manifest.json").read_text() == "{}"
         (folder / "my.app/20261225T090102Z_42/data").mkdir()
         (folder / "my.app/20261225T090102Z_42/data/manifest.json").write_text("{}")
-        check("populated", (True, 1))
+        for version in ("20261225T090103Z-012345678abc_43", "20261225T090104Ztmp_42",
+                        "20261225T090105Z_43bad"):
+            (folder / "my.app" / version).mkdir()
+            (folder / "my.app" / version / "manifest.json").write_text("{}")
+        check("populated", (True, 2))
     finally:
         server.terminate()
         server.wait(timeout=5)

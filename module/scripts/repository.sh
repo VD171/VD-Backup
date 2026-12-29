@@ -40,13 +40,14 @@ direct_root() {   # <root>
 }
 
 # Validate both timestamp-only legacy versions and newer versions with a nonce.
+REPO_STAMP_RE='[0-9]{8}T[0-9]{6}Z(-[a-f0-9]{12})?'
 repo_user() {
   case "$1" in ''|0?*|*[!0-9]*) return 1 ;; esac
   [ "$1" -le 21474 ] 2>/dev/null
 }
 repo_stamp() {
   case "$1" in *[!0-9a-fTZ-]*) return 1 ;; esac
-  printf '%s\n' "$1" | grep -Eq '^[0-9]{8}T[0-9]{6}Z(-[a-f0-9]{12})?$'
+  printf '%s\n' "$1" | grep -Eq "^$REPO_STAMP_RE\$"
 }
 repo_app_ref() {
   valid_pkg "${1%%/*}" || return 1

@@ -97,6 +97,9 @@ backup delta 移动云盘 differential ERR_NONE
 # the archive picker or be read as manifests during a dependency check.
 mkdir -p "$remote/$pkg/data"
 echo unrelated > "$remote/$pkg/data/manifest.json"
+# A version-looking folder must meet the same naming rules as pull/delete.
+mkdir -p "$remote/$pkg/20261225T090102Ztmp_42"
+echo unrelated > "$remote/$pkg/20261225T090102Ztmp_42/manifest.json"
 listing=$(helper rclone-list '{"dest":"移动云盘"}' | jq -ce 'select(.ok and .count==2) | [.backups[] | {dest,rref,user:0}]')
 full=$(echo "$listing" | jq -ce --arg b "$pkg/$ver" '.[] | select(.rref==$b)')
 delta=$(echo "$listing" | jq -ce --arg b "$pkg/$ver" '.[] | select(.rref!=$b)')
@@ -121,6 +124,7 @@ helper rclone-delete "$full" | jq -e .ok >/dev/null
 test ! -e "$base"
 test ! -e "$remote/$ref"
 grep -Fxq unrelated "$remote/$pkg/data/manifest.json"
+grep -Fxq unrelated "$remote/$pkg/20261225T090102Ztmp_42/manifest.json"
 
 echo '{"local_copy":true}' > "$state/config.json"
 backup local-full other full ERR_NONE
