@@ -170,7 +170,9 @@ config_export() {
   # shellcheck disable=SC2034 # media_own uses the selected Android user
   U=0
   version_timestamp || { finish false ERR_TRANSFER; return; }
-  out="$(backups_dir 0)/.export/vdbackup-config-$TS.tar.zst.age"
+  folder="$(local_store "$(jget "$ARGS" '.dest // empty')" "$(backups_dir 0)")" && dest_ready "$folder" ||
+    { finish false ERR_DEST_AUTH; return; }
+  out="$folder/.export/vdbackup-config-$TS.tar.zst.age"
   locked_operation config config_transfer || { finish false ERR_TRANSFER; return; }
   media_own "${out%/*}"; media_own "$out"
   printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":true,"code":"ERR_NONE","path":"%s"}\n' \
@@ -179,7 +181,7 @@ config_export() {
 config_import() {
   config_start || return
   IREF="$(jget "$ARGS" .ref)"
-  regular_input "$IREF" || { finish false ERR_NO_REF; return; }
+  safe_local_dest "$IREF" && regular_input "$IREF" || { finish false ERR_NO_REF; return; }
   prog 30 importing ""
   locked_operation config config_transfer
   case "$?" in

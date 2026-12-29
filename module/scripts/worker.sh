@@ -26,55 +26,111 @@
 #  pipeline as an independent root process and reports progress to
 #  logs/progress-<opid>.json. Closing the WebUI does NOT stop it.
 #
-#  Modes: Full (tar.zst), Snapshot (restic), Mirror (rclone/rsync). Items:
+#  Modes: Full, Differential (tar), Snapshot (restic), Mirror (rclone/rsync). Items:
 #  apk + data + data_de + obb + external + media, with SELinux/uid-gid/xattr/
 #  mode preservation. Encryption via age. Destinations: local, rclone, restic,
-#  Google Drive companion. Runtime permissions, AppOps and (opt-in) SSAID are
-#  restored; verify, dry-run and restore-test are supported.
+#  Google Drive companion. Runtime permissions and AppOps are recorded only.
+#  SSAID restore is opt-in; verify, dry-run and restore-test are supported.
 
+umask 077
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd || echo "${d%/*}")"
 . "$MODDIR/scripts/common.sh"   # shared backend SSOT (STATE/BIN/PATH/JQ, jstr/ok/err/jget/cfg/valid_pkg, wrappers, sysmount + staging + ABX + audit_line)
+. "$MODDIR/scripts/restore.sh"
+. "$MODDIR/scripts/apk.sh"
+. "$MODDIR/scripts/snapshot-lock.sh"
+. "$MODDIR/scripts/snapshot.sh"
+. "$MODDIR/scripts/operations.sh"
+. "$MODDIR/scripts/versions.sh"
+. "$MODDIR/scripts/repository.sh"
+. "$MODDIR/scripts/network.sh"
+. "$MODDIR/scripts/vault.sh"
+. "$MODDIR/scripts/payload.sh"
+
+VERB="$1"; OPID="$2"
+# Helper launches use a private pipe. Direct non-WebUI calls retain the
+# legacy CLI syntax for local scripts.
+if [ "$3" = --stdin ]; then ARGS_B64="$(cat)" || exit 1
+else ARGS_B64="$3"; fi
+case "$OPID" in ''|scheduler.loop|*[!A-Za-z0-9._-]*) exit 1 ;; esac
+PROG="$LOGS/progress-$OPID.json"
+EXIT_CODE=ERR_WORKER_DIED
+BK_FAIL=""
+# A cloud upload cut short (cancelled, killed, no server) leaves files that no list shows but that take up space.
+# Each upload is noted here before it starts and the note goes away once it is settled, so only folders that this
+# device began are ever removed, never an upload of another operation or another device.
+RCLEFT="$STATE/rcleft"
+rclone_left_add()  { mkdir -p "$RCLEFT" && printf '%s\n%s\n' "$OPID" "$1" > "$RCLEFT/$OPID.${PKG##*/}"; }
+rclone_left_done() { rm -f "$RCLEFT/$OPID.${PKG##*/}"; }
+# Detached: a cancel must not wait for the network. What cannot be reached stays noted for the end of the next operation.
+rclone_left_sweep() {
+  ls "$RCLEFT"/* >/dev/null 2>&1 || return 0
+  ( trap - EXIT TERM INT HUP
+    sleep 2   # the upload just stopped: let the server settle its last file
+    # rclone keeps its own low-level retries here: Google Drive often answers "rate limit, try again"
+    for _ln in "$RCLEFT"/*; do
+      { read -r _lo; read -r _ld; } < "$_ln" || continue
+      case "$_ld" in *..*) rm -f "$_ln"; continue ;; *:*vdbackup/?*/?*) : ;; *) rm -f "$_ln"; continue ;; esac
+      [ "$_lo" != "$OPID" ] && op_live "$_lo" && continue
+      _ll="$(exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout 30s --retries 2 lsf "$_ld" 2>/dev/null)"
+      case "$?" in
+        0) if printf '%s\n' "$_ll" | grep -qx manifest.json; then rm -f "$_ln"   # whole: it is a backup
+           elif exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout 30s --retries 2 purge "$_ld" >/dev/null 2>&1; then
+             rm -f "$_ln"; audit "removed an unfinished cloud upload: $_ld"; fi ;;
+        3) rm -f "$_ln" ;;   # nothing there
+        *) [ -n "$(find "$_ln" -mtime +30 2>/dev/null)" ] && rm -f "$_ln" ;;   # the remote may be gone for good
+      esac
+    done ) </dev/null >/dev/null 2>&1 &
+}
+cleanup() {
+  trap '' TERM INT HUP
+  # Preserve any explicit finish, including rich results (batch, dry run,
+  # restore test). An early return or signal must also leave a terminal state.
+  op_ended "$OPID" "$EXIT_CODE" >/dev/null
+  if [ -n "$BK_FAIL" ]; then rm -rf "$BK_FAIL" 2>/dev/null; fi
+  echo "vdbackup_$OPID" > /sys/power/wake_unlock 2>/dev/null || true
+  relaunch_thawed
+  # A shorter opid can prefix a sibling's (e.g. scheduled items -1 and -10).
+  [ "${STAGING_READY:-}" = 1 ] && rm -rf "$STAGING/"*."$OPID" "$STAGING/"*."$OPID".* "$STAGING/.frz.$OPID".* 2>/dev/null
+  _stage_free_all
+  snapshot_lock_release
+  op_forget "$OPID"
+  [ -z "${RCLONE:-}" ] || rclone_left_sweep
+}
+# Bring back a quiesced app only for single operations, never each batch item.
+relaunch_thawed() {
+  [ -n "${_THAW:-}" ] || return 0
+  [ "$(cfg .relaunch_apps)" = true ] && fw monkey -p "$_THAW" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  _THAW=""
+}
+trap cleanup EXIT
+trap 'EXIT_CODE=ERR_CANCELLED; exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
+op_register "$OPID" || exit 1
+# A delayed launch can outlive its starting marker. Never start work after
+# the helper has already reported that launch as failed.
+op_terminal "$PROG" && exit 1
+private_staging || { EXIT_CODE=ERR_BACKUP; exit 1; }
+STAGING_READY=1
+# Best-effort protection from the low-memory killer and sleep while detached.
+echo -1000 > /proc/$$/oom_score_adj 2>/dev/null || true
+echo "vdbackup_$OPID" > /sys/power/wake_lock 2>/dev/null || true
+
 # Secrets (remote credentials, the age keypair, the rclone config) live on CREDENTIAL-
 # ENCRYPTED storage, locked until first unlock (BFU), NOT in /data/adb (device-encrypted,
 # readable before first unlock). secrets_init MOVES any legacy secrets out of the DE tree
 # permanently (historical installs kept them in /data/adb). See docs/SECURITY.md.
 SECRETS=/data/misc_ce/0/vdbackup
-ce_ready() { [ "$(getprop sys.user.0.ce_available)" = true ]; }
-secrets_init() {
-  [ -f "$SECRETS/.init" ] && return 0
-  ce_ready || return 1
-  mkdir -p "$SECRETS/creds" "$SECRETS/keys" 2>/dev/null || return 1
-  for _s in creds keys; do
-    _o="/data/adb/vdbackup/$_s"; [ -d "$_o" ] || continue
-    if [ -n "$(ls -A "$_o" 2>/dev/null)" ]; then
-      cp -a "$_o/." "$SECRETS/$_s/" 2>/dev/null || continue        # copy failed: keep the source
-      _ok=1; for _g in "$_o"/*; do [ -e "$_g" ] && { [ -e "$SECRETS/$_s/$(basename "$_g")" ] || _ok=0; }; done
-      [ "$_ok" = 1 ] && rm -rf "$_o"                               # only drop the source once every file landed
-    else rm -rf "$_o"; fi
-  done
-  if [ -f /data/adb/vdbackup/rclone.conf ]; then
-    cp -a /data/adb/vdbackup/rclone.conf "$SECRETS/rclone.conf" 2>/dev/null && [ -f "$SECRETS/rclone.conf" ] && rm -f /data/adb/vdbackup/rclone.conf
-  fi
-  chmod 700 "$SECRETS" "$SECRETS/creds" "$SECRETS/keys" 2>/dev/null
-  for _f in "$SECRETS/creds"/* "$SECRETS/keys"/* "$SECRETS/rclone.conf"; do [ -f "$_f" ] && chmod 600 "$_f" 2>/dev/null; done
-  restorecon -R "$SECRETS" 2>/dev/null
-  : > "$SECRETS/.init"
-}
-secrets_init 2>/dev/null
+. "$MODDIR/scripts/secrets.sh"
+SECRETS_READY=0
+secrets_init 2>/dev/null && SECRETS_READY=1
 # restic shells out to rclone for rclone: repos; point it at the module config.
 export RCLONE_CONFIG="$SECRETS/rclone.conf"
-APPLY_BUSY="$STATE/apply.busy"   # VDLU apply-busy marker: present while any op runs (detach creates, cleanup drops)
 # Backups live on credential-encrypted, user-visible storage (/sdcard/VDBackup,
 # per Android user), NOT in /data/adb (device-encrypted, readable before first
 # unlock). BACKUPS is resolved per operation from the target user $U (see backup()).
 backups_dir() { printf '/data/media/%s/VDBackup' "${1:-0}"; }
-# The remote-only build staging root: one random dir per op (cached, so every call in the op returns
-# the same path); cleanup() frees it, boot-sweep reaps it after a -9. The staging primitives
-# (_stage_new/_stage_free/STAGEREG) come from common.sh; _stage_new sets STAGE_NEW (never echoes).
-staging_root() {   # sets _STAGEROOT; call in the CURRENT shell (never via $(...)), or cleanup() cannot free it
-  [ -n "${_STAGEROOT:-}" ] || { _stage_new && _STAGEROOT="$STAGE_NEW"; }
-  [ -n "${_STAGEROOT:-}" ]
-}
+# version_begin allocates private work for both local and remote versions.
 # Whether this backup keeps NO local copy (its data lives only at the destination). The user's
 # .local_copy toggle governs it: true keeps a local copy always; otherwise a backup is remote-only on
 # destinations that can be listed and restored on their own, Telegram (the channel is the index), an
@@ -183,7 +239,7 @@ netpolicy_restore() {   # <pkg> <user> <policy-int>
 
 # prefer bundled binaries, fall back to whatever the ROM provides
 bin_or() { if [ -x "$BIN/$1" ]; then echo "$BIN/$1"; elif [ -x "$CLOUD/$1" ]; then echo "$CLOUD/$1"; else echo "$1"; fi; }
-TAR="$(bin_or tar)"; ZSTD="$(bin_or zstd)"; AGE="$(bin_or age)"; JQ="$(bin_or jq)"
+TAR="$(bin_or tar)"; ZSTD="$(bin_or zstd)"; JQ="$(bin_or jq)"
 GZIP="$(bin_or gzip)"; RCLONE="$(bin_or rclone)"; RSYNC="$(bin_or rsync)"; RESTIC="$(bin_or restic)"
 SQLITE="$(bin_or sqlite3)"; CURL="$(bin_or curl)"
 
@@ -227,126 +283,14 @@ TARHELP="$("$TAR" --help 2>&1)"
 if   echo "$TARHELP" | grep -q -- '--xattrs';  then TARC="--acls --xattrs --selinux -p"   # GNU tar (captures user.*/security.* + selinux)
 elif echo "$TARHELP" | grep -q -- '--selinux'; then TARC="-p --selinux"; TOYTAR=1                            # toybox tar: without -p the umask would cut the restored modes
 else TARC="-p"; fi
-# Extraction hardening (restore runs as root). The real guard is archive_safe/
-# scan_members (a tar -t pre-scan that refuses absolute or '..' members before any
-# write); GNU tar also strips leading '/' by default. --no-absolute-names is only an
-# extra belt-and-suspenders and is NOT accepted by every build (GNU tar 1.35 rejects
-# it), so use it only when this tar actually lists it; empty otherwise. TARX =
-# preserve + (optional) hardening; NAN = just the optional hardening for staging.
-if echo "$TARHELP" | grep -q -- '--no-absolute-names'; then NAN="--no-absolute-names"; else NAN=""; fi
-# incremental snapshots (differential + the full-local .snar) need GNU tar; toybox tar lacks it, so
-# probe once and never pass --listed-incremental when unsupported (it would fail every full-local backup).
+NAN=""
+# GNU tar supports the incremental indices used by local and rclone full
+# backups. Keep ordinary full backups working on tar builds without them.
 SNAR_OK=0; echo "$TARHELP" | grep -q -- '--listed-incremental' && SNAR_OK=1
 TARX="$TARC $NAN"
 
-VERB="$1"; OPID="$2"; ARGS_B64="$3"
-PROG="$LOGS/progress-$OPID.json"
-ARGS="$(printf '%s' "$ARGS_B64" | base64 -d 2>/dev/null)"
-
-# Survive Android's low-memory killer. A bulk backup backgrounds the root manager and the
-# user opens other apps (camera, etc.); without this the LMK kills this detached worker
-# mid-op (seen on MIUI: op frozen at "preparing", pid alive, no output). Root can lower its
-# own oom score; children inherit it. Best-effort wakelock keeps the CPU alive with the
-# screen off. Both are released/harmless on exit.
-echo -1000 > /proc/$$/oom_score_adj 2>/dev/null || true
-echo "vdbackup_$OPID" > /sys/power/wake_lock 2>/dev/null || true
-_release_wakelock() { echo "vdbackup_$OPID" > /sys/power/wake_unlock 2>/dev/null || true; }
-# Release the wakelock + restore state on EVERY exit path. The clean-exit path and the
-# termination signals all run through the single EXIT trap (cleanup). SIGKILL cannot be
-# trapped, but the oom_score_adj above makes the LMK pick something else first.
-# A second trap on a signal REPLACES the first, so a standalone `trap _release_wakelock EXIT`
-# here would be silently overridden by the `trap cleanup EXIT` that follows, leaving a
-# cleanly-finished worker's wakelock held and the device awake. The release is folded into
-# cleanup, and the signals are routed into the same trap.
-# also reap this op's staging transients (dump/xe/ic/batch/restore/...): a kill anywhere,
-# even during preparing (before the per-op DEST trap in do_backup arms), leaves no scratch.
-# optionally bring back an app that freeze() quiesced for a consistent snapshot (it was running
-# when the op started). Best-effort launcher nudge, only when the user turned on "relaunch after
-# backup". Runs from cleanup(), which a batch skips per item (the parent cleans up), so batch runs
-# do not flip each app to the foreground; it is the single manual/one-app op that gets its app back.
-relaunch_thawed() {
-  [ -n "${_THAW:-}" ] || return 0
-  [ "$(cfg .relaunch_apps)" = true ] && fw monkey -p "$_THAW" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  _THAW=""
-}
-# Every op must end in a terminal state: the WebUI polls the progress file, so a worker that exits
-# without finish() (cancelled, or an unexpected path) would leave the card frozen at its last percent.
-ensure_terminal() {
-  [ -f "$PROG" ] || return 0
-  grep -q '"done": *true' "$PROG" 2>/dev/null && return 0
-  _tc=ERR_WORKER_DIED; [ -n "${_SIG:-}" ] && _tc=ERR_CANCELLED
-  printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":false,"code":"%s"}\n' "$OPID" "$_tc" > "$PROG.tmp" 2>/dev/null && mv -f "$PROG.tmp" "$PROG"
-  audit "ended without a result: $_tc"
-}
-# A cloud upload cut short (cancelled, killed, no server) leaves files that no list shows but that take up space.
-# Each upload is noted here before it starts and the note goes away once it is settled, so only folders that this
-# device began are ever removed, never an upload of another operation or another device.
-RCLEFT="$STATE/rcleft"
-rclone_left_add()  { mkdir -p "$RCLEFT" && printf '%s\n%s\n' "$OPID" "$1" > "$RCLEFT/$OPID.${PKG##*/}"; }
-rclone_left_done() { rm -f "$RCLEFT/$OPID.${PKG##*/}"; }
-# Detached: a cancel must not wait for the network. What cannot be reached stays noted for the end of the next operation.
-rclone_left_sweep() {
-  ls "$RCLEFT"/* >/dev/null 2>&1 || return 0
-  ( trap - EXIT TERM INT HUP
-    sleep 2   # the upload just stopped: let the server settle its last file
-    # rclone keeps its own low-level retries here: Google Drive often answers "rate limit, try again"
-    for _ln in "$RCLEFT"/*; do
-      { read -r _lo; read -r _ld; } < "$_ln" || continue
-      case "$_ld" in *..*) rm -f "$_ln"; continue ;; *:*vdbackup/?*/?*) : ;; *) rm -f "$_ln"; continue ;; esac
-      [ "$_lo" != "$OPID" ] && op_alive "$_lo" && continue
-      _ll="$(exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout 30s --retries 2 lsf "$_ld" 2>/dev/null)"
-      case "$?" in
-        0) if printf '%s\n' "$_ll" | grep -qx manifest.json; then rm -f "$_ln"   # whole: it is a backup
-           elif exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" --contimeout 10s --timeout 30s --retries 2 purge "$_ld" >/dev/null 2>&1; then
-             rm -f "$_ln"; audit "removed an unfinished cloud upload: $_ld"; fi ;;
-        3) rm -f "$_ln" ;;   # nothing there
-        *) [ -n "$(find "$_ln" -mtime +30 2>/dev/null)" ] && rm -f "$_ln" ;;   # the remote may be gone for good
-      esac
-    done ) </dev/null >/dev/null 2>&1 &
-}
-cleanup() {
-  trap '' TERM INT HUP   # a second signal must not cut this short: it puts the verifier back and writes the result
-  ensure_terminal   # before the pid file goes: no pid and no result reads as a dead worker
-  _release_wakelock; verifier_restore; relaunch_thawed
-  rm -f "$LOGS/$OPID.pid" "$LOGS/$OPID.start"; [ -n "$OPID" ] && rm -rf "$STATE/staging/"*"$OPID"* 2>/dev/null
-  # a swap cut in the middle: the local copy goes back before the leftover goes away
-  [ -n "${BK_PART:-}" ] && { [ -d "$BK_PART.old" ] && [ ! -e "${_ddir:-/}" ] && mv "$BK_PART.old" "$_ddir"; rm -rf "$BK_PART"; }
-  _xml_unlock; _lock_free "$VFDIR.lock"
-  rclone_left_sweep
-  _stage_free_all   # free every staging root registered this op (remote-only build + per-item APK staging)
-  # VDLU apply-busy: our pid file is gone now; drop the marker only if no OTHER op is still live, so a
-  # concurrent/auto backup keeps the updater deferred until the last one ends (a dead op's pid self-heals).
-  _ab=0
-  for _pf in "$LOGS"/*.pid; do
-    [ -e "$_pf" ] || continue
-    case "$_pf" in */scheduler.loop.pid) continue ;; esac
-    _pp=$(cat "$_pf" 2>/dev/null); [ -n "$_pp" ] || continue
-    kill -0 "$_pp" 2>/dev/null || continue
-    # guard against PID reuse: only treat the op as live if the live pid is really its worker
-    # (launched with the opid in argv), not an unrelated process that recycled the pid.
-    _oid="$(basename "$_pf" .pid)"
-    # a sibling wedged in D-state makes reading its /proc/cmdline block forever (same hang
-    # class the freeze() running-check guards); read it detached and give up after ~3s. On
-    # give-up, treat the sibling as live (keep apply.busy deferred), never hang cleanup().
-    _abf="$STATE/.abchk.$OPID.$_pp"; rm -f "$_abf" "$_abf.t"
-    ( { if tr '\0' ' ' < "/proc/$_pp/cmdline" 2>/dev/null | grep -qF "$_oid"; then echo 1; else echo 0; fi; } > "$_abf.t" && mv -f "$_abf.t" "$_abf" 2>/dev/null ) & _abp=$!
-    _abw=0; while [ ! -f "$_abf" ] && kill -0 "$_abp" 2>/dev/null; do sleep 0.2; _abw=$((_abw + 1)); [ "$_abw" -ge 15 ] && break; done
-    if [ ! -f "$_abf" ]; then kill -9 "$_abp" 2>/dev/null; rm -f "$_abf" "$_abf.t"; _ab=1; break; fi
-    _abr="$(cat "$_abf" 2>/dev/null)"; rm -f "$_abf"
-    [ "$_abr" = 1 ] && { _ab=1; break; }
-  done
-  [ "$_ab" = 0 ] && rm -f "$APPLY_BUSY"
-}
-trap cleanup EXIT
-trap '_SIG=1; exit 143' TERM
-trap '_SIG=1; exit 130' INT
-trap '_SIG=1; exit 129' HUP
-# who this operation is, for progress, cancel and the other operations (see op_alive). The birth goes first and
-# whole: a pid with a wrong or missing birth would read as somebody else's.
-if [ -n "$OPID" ]; then
-  _pid_start "$$" > "$LOGS/$OPID.start.tmp" 2>/dev/null && mv -f "$LOGS/$OPID.start.tmp" "$LOGS/$OPID.start" || rm -f "$LOGS/$OPID.start.tmp"
-  echo "$$" > "$LOGS/$OPID.pid"
-fi
+ARGS="$(secret_out "$ARGS_B64" | base64 -d 2>/dev/null)" || { EXIT_CODE=ERR_INVALID_ARGS; exit 1; }
+unset ARGS_B64
 
 # jstr/jget/cfg/valid_pkg come from common.sh (shared backend SSOT)
 # progx: progress with optional rich fields (speed/ETA/N-of-M/current item) for the
@@ -356,7 +300,21 @@ fi
 progx() {
   # in a batch the n/of/cur fields carry the app position (app i of N), overriding the
   # per-op extras, so the UI shows overall progress while one worker drives the whole list.
-  if [ "${IN_BATCH:-0}" = 1 ]; then set -- "$1" "$2" "$3" "$4" "${BATCH_ETA:-}" "${BATCH_I:-0}" "${BATCH_N:-0}" "${BATCH_CUR:-}"; fi
+  if [ "${IN_BATCH:-0}" = 1 ]; then
+    _pct="$1"
+    if [ -n "${CLOUD_STEP:-}" ]; then
+      # A pull and its restore share one slot. Snapshot restores use the
+      # entire slot. Reserve 100% for the terminal result of the whole job.
+      case "$CLOUD_STEP" in
+        pull) _pct=$((_pct / 2)) ;;
+        restore) [ "$_pct" -ge 5 ] || _pct=5; _pct=$((50 + _pct / 2)) ;;
+      esac
+      _pct=$(((100 * (BATCH_I - 1) + _pct) / BATCH_N))
+      [ "$_pct" -ge 2 ] || _pct=2
+      [ "$_pct" -lt 100 ] || _pct=99
+    fi
+    set -- "$_pct" "$2" "$3" "$4" "${BATCH_ETA:-}" "${BATCH_I:-0}" "${BATCH_N:-0}" "${BATCH_CUR:-}"
+  fi
   _pxn="$6"; case "$_pxn" in ''|*[!0-9]*) _pxn=0 ;; esac
   _pxo="$7"; case "$_pxo" in ''|*[!0-9]*) _pxo=0 ;; esac
   printf '{"opid":"%s","percent":%s,"phase":"%s","item":"%s","done":false,"rate":"%s","eta":"%s","n":%s,"of":%s,"cur":"%s"}\n' \
@@ -376,23 +334,18 @@ _batch_eta() { _d="${1:-0}"; case "$_d" in ''|*[!0-9]*) _d=0 ;; esac
   BATCH_ETA="$(_fmt_dur "$_es")"; }
 finish() { # finish <ok> <code>; inside a batch it records the per-app result instead of
   # writing the terminal state, so one app's end does not end the whole batch op.
-  if [ "${IN_BATCH:-0}" = 1 ]; then LAST_OK="$1"; LAST_CODE="$2"; return 0; fi
+  if [ "${IN_BATCH:-0}" = 1 ]; then LAST_OK="$1"; LAST_CODE="$2"; LAST_WARN="${3:-}"; return 0; fi
   # optional $3 = a non-fatal warning code the UI shows alongside a successful finish.
-  [ "$1" = true ] && [ -z "${3:-}" ] && [ "${ACCESS_WARN:-0}" = 1 ] && set -- "$1" "$2" WARN_ACCESS_NOT_RESTORED
-  if [ -n "${3:-}" ]; then
+  if [ "$2" = ERR_BACKUP_APK ] && [ -n "$APK_ERROR" ]; then
+    printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":false,"code":"%s",%s}\n' \
+      "$OPID" "$2" "$APK_ERROR" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
+  elif [ -n "${3:-}" ]; then
     printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":%s,"code":"%s","warn":"%s"}\n' \
       "$OPID" "$1" "$2" "$3" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
   else
     printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":%s,"code":"%s"}\n' \
       "$OPID" "$1" "$2" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
   fi; }
-# A result is written aside and renamed: the WebUI reads this file while it is being written.
-put_prog() { cat > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"; }
-# A backup folder that is dropped when the operation ends before it is whole (cleared with BK_FAIL="" on success).
-# The folder of a new backup, created by this operation alone. Two operations in the same second get the same name:
-# the second one must not write into, nor later drop, the backup of the first.
-new_dest() { mkdir -p "${1%/*}" 2>/dev/null; mkdir "$1" 2>/dev/null && return 0; audit "backup folder already there: $1"; finish false ERR_BACKUP; return 1; }
-fail_drops() { BK_FAIL="$1"; trap 'trap "" TERM INT HUP; [ -n "$BK_FAIL" ] && rm -rf "$BK_FAIL" 2>/dev/null; cleanup' EXIT; }
 audit() { audit_line "$(printf '"op":"%s","opid":"%s","detail":"%s"' "$VERB" "$OPID" "$(jstr "$1")")"; }   # VB wrapper over common.sh audit_line (stamps ts + appends)
 
 # localized notification strings (21 languages); English is the fallback.
@@ -412,42 +365,23 @@ notify_label() {
 }
 
 # Android notification from root (no companion). notify <key> <name>; key is one of
-# backup_start|backup_done|restore_start|restore_done. Language from cfg .language, the system one when it is "auto".
+# backup_start|backup_done|verify_failed|restore_start|restore_done. Language from cfg .language.
 # A package-like name (special/path/adb have no dot) is shown as its real app label.
 notify() {
   _nl="$(cfg .language)"
   # "auto" follows the system language, like the WebUI
   case "$_nl" in ""|null|auto) _nl="$(getprop persist.sys.locale)"; [ -n "$_nl" ] || _nl="$(getprop ro.product.locale)"; _nl="${_nl%%[-_]*}" ;; esac
   _nn="$2"; case "$_nn" in *.*) _lbl="$(notify_label "$_nn")"; [ -n "$_lbl" ] && _nn="$_lbl" ;; esac
-  if command -v vdb_notify_msg >/dev/null 2>&1; then _nm="$(vdb_notify_msg "$_nl" "$1" "$_nn")"; else _nm="$_nn"; fi
+  if [ "$1" = verify_failed ]; then
+    case "$_nl" in [a-z][a-z]) ;; *) _nl=en ;; esac
+    _nm="$("$JQ" -r '.msg_err_verify // empty' "$MODDIR/webroot/lang/$_nl.json" 2>/dev/null)"
+    _nm="${_nm:-Verification failed} (restic check, $_nn)"
+  elif command -v vdb_notify_msg >/dev/null 2>&1; then _nm="$(vdb_notify_msg "$_nl" "$1" "$_nn")"; else _nm="$_nn"; fi
   fw cmd notification post -t "VDBackup" "vdbackup_$OPID" "$_nm" >/dev/null 2>&1 && return 0
   [ -f "$MODDIR/etc/vdbackup_helper.dex" ] && LD_LIBRARY_PATH= app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" \
       /system/bin ru.vd171.vdbackup.Helper notify "VDBackup" "$_nm" >/dev/null 2>&1; }
 
 
-# active network transport: wifi | mobile | other | unknown. Layered detection so
-# it works across ROMs: dumpsys active default network, legacy NetworkInfo, then
-# the default route interface.
-net_transport() {
-  _d="$(fw dumpsys connectivity 2>/dev/null)"
-  _id="$(printf '%s' "$_d" | sed -n 's/.*[Aa]ctive default network[^0-9]*\([0-9][0-9]*\).*/\1/p' | head -1)"
-  if [ -n "$_id" ]; then
-    case "$(printf '%s' "$_d" | grep -m1 "network{$_id}")" in
-      *TRANSPORT_WIFI*)     echo wifi;   return ;;
-      *TRANSPORT_CELLULAR*) echo mobile; return ;;
-    esac
-  fi
-  case "$(printf '%s' "$_d" | grep -iE 'type: (WIFI|MOBILE).*CONNECTED' | head -1)" in
-    *WIFI*)   echo wifi;   return ;;
-    *MOBILE*) echo mobile; return ;;
-  esac
-  case "$(exec_ns ip route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)" in
-    wlan*)                       echo wifi ;;
-    rmnet*|ccmni*|v4-rmnet*|pdp*) echo mobile ;;
-    "")                          echo unknown ;;
-    *)                           echo other ;;
-  esac
-}
 # net_guard: enforce the user's network_policy before a cloud transfer. On a
 # violation it finishes the op with ERR_NET_POLICY and returns 1 (caller: || return).
 net_guard() {
@@ -466,13 +400,6 @@ net_guard() {
   return 1
 }
 
-# pm install-create flags: -r replace, -t allow test, -d allow downgrade,
-# --bypass-low-target-sdk-block where the platform supports it (so an older or old-targetSdk
-# build restores), and -g to grant the requested runtime permissions at install. Without -g a
-# FRESH install (restore after uninstall) comes up with perms revoked and restricted ones (SMS,
-# CALL_LOG, CONTACTS) not whitelisted, so fwstate_apply's plain `pm grant` silently fails on
-# them; -g gives the same baseline an over-install keeps, then fwstate_apply refines grant/revoke
-# to match the backup exactly.
 # force-stop the target app for a consistent snapshot, but NEVER the Drive
 # companion (could be mid-upload) or the framework itself.
 freeze() {
@@ -524,7 +451,7 @@ freeze() {
 PM_FLAGS=""
 pm_install_flags() {
   if [ -z "$PM_FLAGS" ]; then
-    PM_FLAGS="-r -t -d -g"
+    PM_FLAGS="-r -t -d"
     fw pm install-create --help 2>&1 | grep -q 'bypass-low-target-sdk-block' \
       && PM_FLAGS="$PM_FLAGS --bypass-low-target-sdk-block"
   fi
@@ -548,9 +475,9 @@ installer_flag() {   # <captured-installer>; echoes "-i <pkg>" or nothing
   case "$_sp" in true|false) ;; *) _sp="$(cfg .spoof_installer)"; case "$_sp" in true|false) ;; *) _sp=true ;; esac ;; esac
   if [ "$_sp" = true ]; then
     _ip="$(cfg .spoof_installer_pkg)"; { [ -z "$_ip" ] || [ "$_ip" = null ]; } && _ip=com.android.vending
-    printf '%s' "-i $_ip"; return   # never a format starting with a dash: toybox 0.8.3 (Android 11) prints only "--"
+    valid_pkg "$_ip" && printf '%s' "-i $_ip"; return
   fi
-  case "$1" in ''|null) ;; *) printf '%s' "-i $1" ;; esac
+  valid_pkg "$1" && printf '%s' "-i $1"
 }
 # After install (+ any spoof) read the LIVE install source back and record it, so the
 # activity log shows what actually stuck, and warn if the spoof did not take (Swift
@@ -622,18 +549,7 @@ install_source_set() {   # <pkg> <clear|store> [installer-pkg]
 deep_spoof_installer() {   # <pkg> <installer-pkg>
   install_source_set "$1" store "$2"
 }
-# the APK install verifier can hang or prompt on pm install-commit; disable it for
-# the restore and put the previous value back afterwards (both upstreams do this).
-# The state lives in common.sh and is shared with the other tools that install apps. cleanup() calls
-# verifier_restore for every op, including ones that never touched the verifier: no snapshot, nothing to do.
-# Framework calls here discard stdout: a detached worker's stdout is a log file under /data/adb, and
-# system_server may not use that descriptor under SELinux, so the whole call would fail.
-verifier_off() { verifier_hold "vdb-${OPID:-$$}" || audit "app verification left as it is: its settings could not be saved first"; }
-verifier_restore() {   # most ops never held it, or are not the last one: only a value that failed to go back is worth a line
-  verifier_release "vdb-${OPID:-$$}" && return 0
-  [ -s "$VFDIR/snap" ] && ! _vf_held && audit "app verification not put back yet, the next operation or boot tries again"
-  return 0
-}
+# Leave global installer verification policy under Android control.
 # wait for the freshly installed app's data dir to exist before chown (it may lag
 # a moment after install-commit; without this the chown is silently skipped).
 # Wait for the package manager to (re)create an app's data dir after install, so the live uid and
@@ -641,19 +557,6 @@ verifier_restore() {   # most ops never held it, or are not the last one: only a
 # device can take well over 5s; 15s avoids a race that left LIVEU=0 and the data root-owned and
 # unreadable by the app. Returns 1 if the dir never appears, so callers can tell.
 wait_datadir() { _w=0; while [ "$_w" -lt 75 ]; do [ -d "$1" ] && return 0; exec_ns sleep 0.2 2>/dev/null; _w=$((_w+1)); done; return 1; }
-# install_ok <op>: after a restore's APK-install step, the package must actually be installed for
-# $U, otherwise we would chown/restore data into a package that is not there. Fail ERR_INSTALL
-# instead (restore() already does this inline; snapshot/mirror/import did not).
-# What pm said about the last install. Read through cat: Android itself holds the other end while it works, and if it
-# hangs there a shell reading directly cannot be cancelled, while cat ends with the signal and lets the shell clean up.
-CMT=""
-apk_refused() { case "$CMT" in *Success*|'') return 1 ;; *Failure*|*[Ee]rror*|*xception*|*"no session"*) return 0 ;; esac; return 1; }
-install_ok() {
-  if apk_refused; then audit "$1: APK refused for $PKG: $(printf '%s' "$CMT" | tr '\n' ' ' | cut -c1-200)"; finish false ERR_INSTALL; return 1; fi
-  fw pm path --user "$U" "$PKG" >/dev/null 2>&1 && return 0
-  audit "$1: APK install failed for $PKG"; finish false ERR_INSTALL; return 1
-}
-
 # Re-map ownership + SELinux label of a restored tree onto the freshly installed app.
 # Uses LIVEU/LIVEG/LIVECTX captured from the fresh install by the caller.
 #  - internal data (data/data_de): chown to the live uid/gid, then chcon the live context
@@ -668,15 +571,14 @@ install_ok() {
 remap_restored() {   # <type> <target>
   case "$1" in
     data|data_de)
-      if [ "${LIVEU:-0}" != 0 ]; then exec_ns chown -hR "$LIVEU:$LIVEG" "$2" 2>/dev/null
-      else audit "remap: live uid unresolved for $PKG ($1); data left root-owned, app may not read it"; fi
+      [ "${LIVEU:-0}" != 0 ] && exec_ns chown -hR "$LIVEU:$LIVEG" "$2" 2>/dev/null || return 1
       case "$LIVECTX" in
         *:object_r:*:c[0-9]*) exec_ns chcon -R "$LIVECTX" "$2" 2>/dev/null || exec_ns restorecon -R "$2" 2>/dev/null ;;
         *) exec_ns restorecon -R "$2" 2>/dev/null ;;
       esac ;;
     external|obb|media)
       case "$1" in external) _eg=1078 ;; obb) _eg=1079 ;; *) _eg=1023 ;; esac
-      [ "${LIVEU:-0}" != 0 ] && exec_ns chown -hR "$LIVEU:$_eg" "$2" 2>/dev/null
+      [ "${LIVEU:-0}" != 0 ] && exec_ns chown -hR "$LIVEU:$_eg" "$2" 2>/dev/null || return 1
       exec_ns restorecon -R "$2" 2>/dev/null ;;
     *) exec_ns restorecon -R "$2" 2>/dev/null ;;
   esac
@@ -685,9 +587,8 @@ remap_restored() {   # <type> <target>
 # Capture the framework state a reinstall resets (runtime permissions, AppOps, Doze
 # exemption, notification-listener + accessibility grants, disabled flag, installer) as
 # a JSON object shaped like the manifest's .permissions + .package. The Full backup
-# embeds the same fields inline in its manifest; Snapshot and Mirror write this to a
-# meta.json so restore has permission/appops parity regardless of mode. Keep
-# the shape in sync with the manifest block and with fwstate_apply.
+# embeds the same fields inline in its manifest. Snapshot and Mirror write this to
+# meta.json. Keep their informational fields in sync across the three formats.
 fwstate_capture() {   # echoes JSON on stdout; uses $PKG $U
   _df="$STATE/staging/fwdump.$OPID"; fw dumpsys package "$PKG" > "$_df" 2>/dev/null
   _fperms="$(sed -n '/^Packages:/,/^[^ ]/p' "$_df" | sed -n "/^ *User $U:/,/^ *User [0-9]/p" | sed -n '/runtime permissions:/,/^$/p' | grep 'granted=' | while IFS= read -r ln; do
@@ -701,8 +602,7 @@ fwstate_capture() {   # echoes JSON on stdout; uses $PKG $U
         |{op:(.|sub("^ +";"")|split(":")[0]|sub("^MIUIOP\\((?<n>[0-9]+)\\)$";.n)), mode:(.|split(": ")[1]|split(";")[0])}
         |select(.op|test("^([A-Z][A-Z0-9_]*|[0-9]{5})$")))')"; [ -n "$_faoj" ] || _faoj='[]'
   # uid-mode AppOps (LineageOS and similar store a revoked permission as a UID-scoped
-  # "ignore" here, which the package-scoped get above misreports; capture it cleanly and
-  # restore it at uid scope so those revocations survive a restore.
+  # "ignore" here, which the package-scoped get above misreports).
   _fauid="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null)"; _fauoj='[]'
   case "$_fauid" in ''|*[!0-9]*) : ;; *)
     _fauoj="$(fw cmd appops get --uid "$_fauid" 2>/dev/null | "$JQ" -R -s '
@@ -722,125 +622,23 @@ fwstate_capture() {   # echoes JSON on stdout; uses $PKG $U
     '{permissions:{runtime:$perms, appops:$appops, appops_uid:$appops_uid, doze_whitelisted:$doze, notification_listeners:$nl, accessibility_services:$acc}, package:{enabled:$enabled, installer:$installer}}'
 }
 
-# MIUI keeps its own switches (autostart, background pop-ups) as app-ops with a five-digit number, and a reset
-# clears them too. When the backup has none, the ones the app has now are put back.
-appops_reset() {   # <json-file>; uses $PKG $U
-  _miui=""; "$JQ" -e '[.. | objects | select(.op? != null) | .op | tostring] | any(test("^[0-9]{5}$"))' "$1" >/dev/null 2>&1 || \
-    _miui="$(fw cmd appops get --user "$U" "$PKG" 2>/dev/null | sed -n 's/^ *MIUIOP(\([0-9]*\)): \([a-z]*\).*/\1 \2/p')"
-  fw cmd appops reset --user "$U" "$PKG" >/dev/null 2>&1
-  [ -n "$_miui" ] || return 0
-  printf '%s\n' "$_miui" | while read -r op mode; do
-    fw cmd appops set --user "$U" "$PKG" "$op" "$mode" </dev/null >/dev/null 2>&1
-  done
-}
-
-# Apply the framework state a reinstall resets, from a manifest or a snapshot/mirror
-# meta.json (same shape): runtime permissions, AppOps, Doze exemption, notification-
-# listener + accessibility grants, and the disabled flag. Shared by all three restore
-# engines so permission/appops fidelity does not depend on the backup mode.
-fwstate_apply() {   # <json-file>; uses $PKG $U
-  _mf="$1"; [ -f "$_mf" ] || return 0
-  "$JQ" -c '.permissions.runtime[]?' "$_mf" 2>/dev/null | while IFS= read -r row; do
-    name="$(printf '%s' "$row" | "$JQ" -r '.name')"; g="$(printf '%s' "$row" | "$JQ" -r '.granted')"
-    [ -n "$name" ] && [ "$name" != null ] || continue
-    if [ "$g" = "true" ]; then fw pm grant  --user "$U" "$PKG" "$name" >/dev/null 2>&1
-    else                        fw pm revoke --user "$U" "$PKG" "$name" >/dev/null 2>&1; fi
-  done
-  appops_reset "$_mf"
-  "$JQ" -c '.permissions.appops[]?' "$_mf" 2>/dev/null | while IFS= read -r row; do
-    op="$(printf '%s' "$row" | "$JQ" -r '.op')"; mode="$(printf '%s' "$row" | "$JQ" -r '.mode')"
-    [ -n "$op" ] && [ "$op" != null ] && [ -n "$mode" ] || continue
-    fw cmd appops set --user "$U" "$PKG" "$op" "$mode" >/dev/null 2>&1
-  done
-  # uid-mode AppOps restored at the freshly installed uid (differs per device/reinstall);
-  # this is where LineageOS-style permission revocations live, so they survive.
-  _nuid="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null)"
-  case "$_nuid" in ''|*[!0-9]*) : ;; *)
-    "$JQ" -c '.permissions.appops_uid[]?' "$_mf" 2>/dev/null | while IFS= read -r row; do
-      op="$(printf '%s' "$row" | "$JQ" -r '.op')"; mode="$(printf '%s' "$row" | "$JQ" -r '.mode')"
-      [ -n "$op" ] && [ "$op" != null ] && [ -n "$mode" ] || continue
-      fw cmd appops set --uid "$_nuid" "$op" "$mode" >/dev/null 2>&1
-    done ;;
-  esac
-  [ "$("$JQ" -r '.permissions.doze_whitelisted // false' "$_mf" 2>/dev/null)" = true ] && \
-    fw dumpsys deviceidle whitelist "+$PKG" >/dev/null 2>&1
-  # Notification and accessibility access. Each grant is read back: one that did not take is audited and
-  # reported with the result, because the app would otherwise look restored and quietly not work.
-  _fw_has() {   # <secure-key> <component>
-    case ":$(fw /system/bin/settings --user "$U" get secure "$1" 2>/dev/null):" in *":$2:"*) return 0 ;; esac; return 1; }
-  _fw_took() {   # same arguments: the system reflects a grant a moment later, so give it up to 5 s
-    _ft=0; until _fw_has "$1" "$2"; do _ft=$((_ft + 1)); [ "$_ft" -ge 25 ] && return 1; sleep 0.2; done; return 0; }
-  _fw_secure_append() {   # <secure-key> <component>
-    _cur="$(fw /system/bin/settings --user "$U" get secure "$1" 2>/dev/null)"
-    case "$_cur" in null|"") _cur="" ;; esac
-    fw /system/bin/settings --user "$U" put secure "$1" "${_cur:+$_cur:}$2" >/dev/null 2>&1
-  }
-  _accf="$STATE/staging/accfail.$OPID"; rm -f "$_accf"
-  "$JQ" -r '.permissions.notification_listeners[]?' "$_mf" 2>/dev/null | while IFS= read -r _c; do
-    [ -n "$_c" ] || continue
-    _fw_has enabled_notification_listeners "$_c" && continue
-    # The notification service owns this list. On current Android the setting is only its mirror: writing it
-    # looks granted and grants nothing, so ask the service and keep the write for the releases without it.
-    if [ "$(getprop ro.build.version.sdk)" -ge 27 ] 2>/dev/null; then fw cmd notification allow_listener "$_c" "$U" >/dev/null 2>&1
-    else _fw_secure_append enabled_notification_listeners "$_c"; fi
-    _fw_took enabled_notification_listeners "$_c" || { audit "notification access not restored: $_c"; : > "$_accf"; }
-  done
-  "$JQ" -r '.permissions.accessibility_services[]?' "$_mf" 2>/dev/null | while IFS= read -r _c; do
-    [ -n "$_c" ] || continue
-    _fw_has enabled_accessibility_services "$_c" || _fw_secure_append enabled_accessibility_services "$_c"
-    fw /system/bin/settings --user "$U" put secure accessibility_enabled 1 >/dev/null 2>&1
-    _fw_took enabled_accessibility_services "$_c" || { audit "accessibility access not restored: $_c"; : > "$_accf"; }
-  done
-  [ -f "$_accf" ] && { rm -f "$_accf"; ACCESS_WARN=1; }
-  _fren="$("$JQ" -r '.package.enabled // 0' "$_mf" 2>/dev/null)"
-  case "$_fren" in 2|3) fw pm disable-user --user "$U" "$PKG" >/dev/null 2>&1 ;; esac
-}
-
 # Encryption: age with a scrypt passphrase ($PW), so a backup decrypts on any PC
 # with just the passphrase (`age -d`), no device keyfile needed. age reads the
 # passphrase from a controlling terminal, which a detached root process lacks, so it
 # runs under a pty (util-linux `script`). The data goes via a staged file, never
 # through the pty (a pty would corrupt binary). Produces standard scrypt-stanza files.
-SCRIPT="$(bin_or script)"
-# script(1) runs its command through $SHELL and otherwise falls back to a path compiled in for another
-# environment, absent on most devices. Root shells started by a manager or a boot script often have no
-# SHELL, so pin the system one: without it every passphrase encrypt/decrypt fails.
-export SHELL=/system/bin/sh
-# A pipe only reports its last command, so a compressor that dies would leave a short stream that still
-# encrypts cleanly and passes for a good backup. It leaves this mark before its end of the pipe closes, and
-# enc_age, which always reads to the end first, refuses the stream.
-PIPE_FAIL="$STATE/staging/pipefail.$OPID"
-pipe_failed() { : > "$PIPE_FAIL"; }
-enc_age() { # <outfile> ; reads plaintext on stdin, writes an age scrypt file
-  # transient plaintext buffer (age -p reads a file, not a pipe): root-only under /data/adb, rm'd below, boot-swept
-  _ep="$STATE/staging/enc.$OPID.$$"; cat > "$_ep" || { rm -f "$_ep"; return 1; }
-  [ -f "$PIPE_FAIL" ] && { rm -f "$_ep" "$PIPE_FAIL"; return 1; }
-  # paths go through the environment, never spliced into the -c string: a path with a
-  # double-quote would otherwise break out and run as root inside `script`.
-  printf '%s\n%s\n' "$PW" "$PW" | AGE_BIN="$AGE" AGE_IN="$_ep" AGE_OUT="$1" "$SCRIPT" -qec 'exec "$AGE_BIN" -p -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  _er=$?; rm -f "$_ep"; return $_er
-}
-dec_age() { # <infile> ; writes the decrypted plaintext of an age scrypt file to stdout
-  _dp="$STATE/staging/dec.$OPID.$$"
-  printf '%s\n' "$PW" | AGE_BIN="$AGE" AGE_IN="$1" AGE_OUT="$_dp" "$SCRIPT" -qec 'exec "$AGE_BIN" -d -o "$AGE_OUT" "$AGE_IN"' /dev/null >/dev/null 2>&1
-  _dr=$?; cat "$_dp" 2>/dev/null; rm -f "$_dp"; return $_dr
-}
-# Passphrase encryption needs the bundled `age` AND a pty provider (`script`): age reads
-# the passphrase from a controlling terminal, so enc_age/dec_age run it under `script`. An
-# install whose bundled binaries are incomplete (e.g. a stale/partial module missing
-# `script`) would otherwise fail every encrypt/decrypt with a generic ERR_TRANSFER; this
-# smoke-tests both so callers report ERR_CRYPTO_UNAVAIL up front, with an actionable message.
-crypto_available() {
-  # record WHICH half failed: the user-facing message covers both
-  { [ -x "$AGE" ] || command -v age >/dev/null 2>&1; } || { audit "crypto unavailable: age binary not found or not executable"; return 1; }
-  timeout 20 "$SCRIPT" -qec true /dev/null </dev/null >/dev/null 2>&1; _cr=$?
-  [ "$_cr" -eq 0 ] || { audit "crypto unavailable: script could not run a command on a pty (rc $_cr)"; return 1; }
-}
+. "$MODDIR/scripts/crypto.sh"
 # stored default passphrase for a backup, the app's own if set, else the global one; empty if
 # neither. Root-only under SECRETS/creds (0600, CE), set write-only from the UI and never read back.
 default_pass() {
-  [ -f "$SECRETS/creds/pass.app.$1" ] && { cat "$SECRETS/creds/pass.app.$1"; return; }
-  [ -f "$SECRETS/creds/pass.global" ] && cat "$SECRETS/creds/pass.global"
+  [ "$SECRETS_READY" = 1 ] && valid_pkg "$1" || return 1
+  for _pwfile in "$SECRETS/creds/pass.app.$1" "$SECRETS/creds/pass.global"; do
+    [ ! -L "$_pwfile" ] || return 1
+    [ -e "$_pwfile" ] || continue
+    [ -f "$_pwfile" ] && _value="$(cat "$_pwfile")" && secret_out "$_value"
+    return $?
+  done
+  return 1
 }
 
 # --- metadata privacy: encrypt the metadata sidecars, keep the backup PORTABLE ---------------
@@ -865,7 +663,7 @@ default_pass() {
 # the passphrase). Graceful: if the device key is wiped, listing falls back to the passphrase stub.
 AGEKEYGEN="$(bin_or age-keygen)"
 device_keys() {   # ensure the device age keypair exists (reuses the keygen keypair); return 1 on failure
-  mkdir -p "$SECRETS/keys" 2>/dev/null; chmod 700 "$SECRETS/keys" 2>/dev/null
+  [ "$SECRETS_READY" = 1 ] || return 1
   if [ ! -f "$SECRETS/keys/age.pub" ] || [ ! -f "$SECRETS/keys/age.key" ]; then
     "$AGEKEYGEN" -o "$SECRETS/keys/age.key" 2>/dev/null \
       && sed -n 's/^# public key: //p' "$SECRETS/keys/age.key" | head -1 > "$SECRETS/keys/age.pub" || return 1
@@ -873,44 +671,17 @@ device_keys() {   # ensure the device age keypair exists (reuses the keygen keyp
   chmod 600 "$SECRETS/keys/age.key" "$SECRETS/keys/age.pub" 2>/dev/null
   [ -s "$SECRETS/keys/age.pub" ]
 }
-enc_stub_dev() {   # <outfile> ; reads stub JSON on stdin, encrypts to the device PUBLIC key (X25519, fast)
-  _sp="$STATE/staging/stub.$OPID.$$"; cat > "$_sp"
-  AGE_BIN="$AGE" AGE_PUB="$SECRETS/keys/age.pub" AGE_IN="$_sp" AGE_OUT="$1" sh -c 'exec "$AGE_BIN" -R "$AGE_PUB" -o "$AGE_OUT" "$AGE_IN"' >/dev/null 2>&1
-  _sr=$?; rm -f "$_sp"; return $_sr
-}
-dec_stub_dev() {   # <infile> ; decrypts a device-key stub with the local PRIVATE key to stdout (no passphrase)
-  AGE_BIN="$AGE" AGE_KEY="$SECRETS/keys/age.key" AGE_IN="$1" sh -c 'exec "$AGE_BIN" -d -i "$AGE_KEY" "$AGE_IN"' 2>/dev/null
-}
-# the same metadata-privacy treatment for the Full app backup AND the special / path / adb backups.
-# seal_meta turns a plaintext manifest.json into manifest.full.age (passphrase) + a thin non-sensitive
-# marker + a dual listing stub (device-key for fast local listing, passphrase for a portable one).
-# The marker is kind-aware, so the app marker (which has `mode`, no `kind`) stays byte-identical while
-# a special/path/adb marker carries `kind`. The caller passes the jq filter for ITS listing stub and
-# gates on its own use_*_age. seal_index encrypts a generated plaintext file index (the biggest leak
-# for path/adb). All reuse the app's enc_age/enc_stub_dev/device_keys.
-seal_meta() {   # <dest> <jq-stub-filter> ; 0 on success, 1 on failure (caller does finish false ERR_META_ENC)
-  _sm="$1"; _smm="$_sm/manifest.json"
-  "$JQ" -c "$2" "$_smm" > "$_sm/.stub.$OPID" 2>/dev/null
-  [ -s "$_sm/.stub.$OPID" ] || { rm -f "$_sm/.stub.$OPID"; return 1; }
-  enc_age "$_sm/stub.pass.age" < "$_sm/.stub.$OPID" || { rm -f "$_sm/.stub.$OPID"; return 1; }
-  device_keys && enc_stub_dev "$_sm/stub.dev.age" < "$_sm/.stub.$OPID"
-  rm -f "$_sm/.stub.$OPID"
-  enc_age "$_sm/manifest.full.age" < "$_smm" || return 1
-  sha256sum "$_smm" | cut -d' ' -f1 > "$_sm/manifest.full.age.sha256"
-  "$JQ" -c '{format_version, created_at, created_epoch, mode, encrypted:true} + (if .kind then {kind:.kind} else {} end)' "$_smm" > "$_sm/.m.$OPID" \
-    && [ -s "$_sm/.m.$OPID" ] && mv -f "$_sm/.m.$OPID" "$_smm" \
-    || { rm -f "$_sm/.m.$OPID"; return 1; }   # the full manifest must never stay in the clear beside its sealed copy
-  sha256sum "$_smm" | cut -d' ' -f1 > "$_smm.sha256"
-  return 0
-}
 seal_index() {   # <dest> <index-filename> ; encrypt a generated file index in place (<f> -> <f>.age), 0/1
-  [ -f "$1/$2" ] || return 0
-  enc_age "$1/$2.age" < "$1/$2" && rm -f "$1/$2" || { rm -f "$1/$2.age"; return 1; }
+  seal_file "$1/$2" "$1/$2.age" && rm -f "$1/$2"
 }
 reveal_mani() {   # <ref> <out> ; decrypt manifest.full.age with $PW to <out> + verify sha. 0=ok 1=wrong-pass 2=sha
-  dec_age "$1/manifest.full.age" > "$2" 2>/dev/null
-  [ -s "$2" ] || { rm -f "$2"; return 1; }
-  if [ -f "$1/manifest.full.age.sha256" ] && [ "$(sha256sum "$2" | cut -d' ' -f1)" != "$(cat "$1/manifest.full.age.sha256")" ]; then rm -f "$2"; return 2; fi
+  regular_input "$1/manifest.full.age" && dec_age "$1/manifest.full.age" > "$2" 2>/dev/null &&
+    "$JQ" -se 'length==1 and (.[0]|type=="object")' "$2" >/dev/null ||
+    { rm -f "$2"; return 1; }
+  if [ -e "$1/manifest.full.age.sha256" ]; then
+    regular_input "$1/manifest.full.age.sha256" &&
+      [ "$(file_hash "$2")" = "$(cat "$1/manifest.full.age.sha256")" ] || { rm -f "$2"; return 2; }
+  fi
   return 0
 }
 
@@ -918,7 +689,7 @@ reveal_mani() {   # <ref> <out> ; decrypt manifest.full.age with $PW to <out> + 
 # "compatibility mode"; lz4 (via zstd) is offered too. reads stdin, writes stdout.
 comp() { case "$1" in
   none) cat ;; gzip) "$GZIP" -c ;; lz4) "$ZSTD" -q -T0 --format=lz4 ;;
-  zstd:*) "$ZSTD" -q -T0 "-${1#zstd:}" ;; *) "$ZSTD" -q -T0 -10 ;; esac || { pipe_failed; return 1; }; }   # -T0: compress the big data dirs on all cores
+  zstd:*) "$ZSTD" -q -T0 "-${1#zstd:}" ;; *) "$ZSTD" -q -T0 -10 ;; esac; }   # -T0: compress the big data dirs on all cores
 comp_ext() { case "$1" in none) echo tar ;; gzip) echo tar.gz ;; lz4) echo tar.lz4 ;; *) echo tar.zst ;; esac; }
 # decompress by filename (lz4 via zstd, so DataBackup imports also work).
 # package names are [A-Za-z0-9._] and never start with a dot, so "." / ".." or a
@@ -928,48 +699,13 @@ decomp() { case "$1" in
   *.tar.gz*) "$GZIP" -dc "$1" ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c "$1" ;;
   *.tar.zst*) "$ZSTD" -dqc "$1" ;; *.tar*) cat "$1" ;; *) "$ZSTD" -dqc "$1" ;; esac; }
 
-# Anti-path-traversal guard. Restore extracts tar archives AS ROOT, so a tampered
-# backup/import/special archive must never escape its target dir. scan_members reads
-# a tar listing on stdin and returns non-zero if any member is an absolute path or
-# holds a ".." component; archive_safe lists an archive (decrypting/decompressing by
-# encryption flag + filename) and returns 0 only when every member is contained.
-# Callers run this BEFORE the destructive wipe + extraction and abort on failure.
-scan_members() {
-  # an EMPTY listing is NOT safe: a wrong age passphrase (or a corrupt/truncated archive)
-  # decrypts to nothing and tar -t lists nothing; returning 0 here would let the caller wipe
-  # the live target before an extract that restores nothing (data loss). Require >=1 member.
-  _seen=0
-  while IFS= read -r _m; do
-    _seen=1
-    case "$_m" in /*|..|../*|*/../*|*/..) _seen=2; break ;; esac
-  done
-  cat >/dev/null   # read to the end: a listing cut here would look like a broken archive
-  [ "$_seen" = 1 ]
-}
-# A listing that stops early (truncated download, bad sector) is not safe either: the members read so far look fine,
-# and the extraction would fail only after the wipe. ARC_ERR holds the code to report.
-ARC_ERR=ERR_UNSAFE_ARCHIVE
-archive_safe() {   # <archive> <enc:none|age|age-scrypt>; 0 = whole and contained, 1 = refuse with $ARC_ERR
-  _asf="$STATE/staging/arcbad.$OPID"; mkdir -p "$STATE/staging"; rm -f "$_asf"
-  { { case "$2" in
-        age|age-scrypt) { dec_age "$1" || : > "$_asf"; } | case "$1" in
-            *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
-            *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac ;;
-        *) decomp "$1" ;;
-      esac || : > "$_asf"; } 2>/dev/null \
-    | { exec_ns "$TAR" -t 2>/dev/null || : > "$_asf"; cat >/dev/null; }; } | scan_members
-  _asr=$?
-  if [ -f "$_asf" ]; then rm -f "$_asf"; ARC_ERR=ERR_VERIFY; return 1; fi
-  ARC_ERR=ERR_UNSAFE_ARCHIVE; return $_asr
-}
-
 # media_own [-R] <path>: create <path> and give it the ownership + SELinux context
 # of /sdcard content, so backups written as root are visible to the user and the
 # file managers under /storage/emulated/0/VDBackup.
 media_own() {
   _r=""; [ "$1" = "-R" ] && { _r="-R"; shift; }
   _mo="$(exec_ns stat -c '%u:%g' "/data/media/${U:-0}" 2>/dev/null)"
-  exec_ns mkdir -p "$1" 2>/dev/null
+  if [ ! -e "$1" ]; then exec_ns mkdir -p "$1" 2>/dev/null || return 1; fi
   case "$_mo" in *[0-9]:*[0-9]) exec_ns chown $_r "$_mo" "$1" 2>/dev/null ;; esac
   exec_ns restorecon $_r "$1" 2>/dev/null
   # a raw root copy can leave 0700 dirs that a file manager cannot open under
@@ -994,7 +730,10 @@ companion_ensure() {
   [ -f "$MODDIR/etc/companion.apk" ] || return 1
   # system_server cannot read /data/adb (adb_data_file); stage the APK in a
   # location the installer can read, then install from there.
-  _stage_new || return 1; _cs="$STAGE_NEW"; _capk="$_cs/a.apk"; cp "$MODDIR/etc/companion.apk" "$_capk"; chmod 644 "$_capk"
+  _stage_new || return 1
+  _cs="$STAGE_NEW"; _capk="$_cs/a.apk"
+  cp "$MODDIR/etc/companion.apk" "$_capk" && chmod 644 "$_capk" && chmod 711 "$_cs" ||
+    { _stage_free "$_cs"; return 1; }
   fw pm install -r "$_capk" >/dev/null 2>&1
   _stage_free "$_cs"
   companion_installed
@@ -1050,63 +789,19 @@ tg_ok() { printf '%s' "$1" | "$JQ" -e '.ok==true' >/dev/null 2>&1; }
 # v1.0.0 binary on arm64; its CONTRACT.md's user/null shape does not match the shipped build.)
 tg_authed() { tg_cmd check-auth | "$JQ" -e '.ok==true and .is_auth==true' >/dev/null 2>&1; }
 
-# restic REST repo: http(s)://[user:pass@]host/path, rest: prefix optional. The login moves to
-# RESTIC_REST_USERNAME/PASSWORD (restic >= 0.17): special chars work as typed, never in argv.
-restic_repo() {   # <repo> ; sets RREPO, exports/unsets the REST credentials
-  RREPO="$(printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  unset RESTIC_REST_USERNAME RESTIC_REST_PASSWORD
-  case "$RREPO" in http://*|https://*) RREPO="rest:$RREPO" ;; esac
-  case "$RREPO" in rest:http://*@*|rest:https://*@*) : ;; *) return 0 ;; esac
-  _rr="${RREPO#rest:}"; _rs="${_rr%%://*}"; _rr="${_rr#*://}"
-  _ru="${_rr%@*}"; _rr="${_rr##*@}"   # last @: the password may contain @ or /
-  RREPO="rest:$_rs://$_rr"
-  case "$_ru" in *:*) _rp="${_ru#*:}"; _ru="${_ru%%:*}" ;; *) _rp="" ;; esac
-  RESTIC_REST_USERNAME="$(pct_dec "$_ru")"; RESTIC_REST_PASSWORD="$(pct_dec "$_rp")"
-  export RESTIC_REST_USERNAME RESTIC_REST_PASSWORD
-}
-pct_dec() {   # <s> ; decodes %HH escapes, the rest is kept as typed
-  _pi="$1"; _po=""
-  while :; do
-    case "$_pi" in *%[0-9A-Fa-f][0-9A-Fa-f]*) : ;; *) break ;; esac
-    _pp="${_pi%%%[0-9A-Fa-f][0-9A-Fa-f]*}"; _pi="${_pi#"$_pp"%}"
-    _ph="${_pi%"${_pi#??}"}"; _pi="${_pi#??}"
-    _po="$_po$_pp$(printf '%b' "\\0$(printf '%03o' "$((0x$_ph))")")"
-  done
-  printf '%s' "$_po$_pi"
-}
-
 # resolve the destination (from dests/<id>.json) into DTYPE/DREMOTE/DPATH/DREPO
 resolve_dest() {
   DESTID="$(jget "$ARGS" '.dest')"; { [ -z "$DESTID" ] || [ "$DESTID" = null ]; } && DESTID=local
   DJSON="$STATE/dests/$DESTID.json"
   DTYPE=local; DREMOTE=""; DPATH=""; DREPO=""
   if [ -f "$DJSON" ]; then
-    DTYPE="$("$JQ" -r '.type // "local"' "$DJSON")"
-    DREMOTE="$("$JQ" -r '.remote // empty' "$DJSON")"
-    DPATH="$("$JQ" -r '.path // empty'   "$DJSON")"
-    DREPO="$("$JQ" -r '.repo // empty'   "$DJSON")"
+    # An edit can replace the descriptor while a backup starts. Resolve the
+    # remote and folder from the same version of the file.
+    _dest_json="$(cat "$DJSON")"
+    DTYPE="$(jget "$_dest_json" '.type // "local"')"
+    DREMOTE="$(jget "$_dest_json" '.remote // empty')"
+    DPATH="$(jget "$_dest_json" '.path // empty')"
   fi
-  if [ -n "$DREPO" ]; then restic_repo "$DREPO"; DREPO="$RREPO"; fi
-}
-
-# A local backup destination MUST live in user storage. Backups must never be written to
-# /data/adb, /data/system and the like: those are device-encrypted / system paths, readable
-# before first unlock (BFU), so a backup there leaks app data at rest. Allow only internal
-# (/data/media = /sdcard) and external removable storage (/storage, /mnt/media_rw).
-# A backup must land where it stays encrypted at rest before first unlock (BFU). Android FBE
-# keeps credential-encrypted (CE) user storage locked until the user unlocks once; everything
-# else, the device-encrypted (DE) and system trees (/data/adb, /data/system, /data/misc,
-# /data/user_de, /data/local, /metadata, /cache, /persist, ...), is readable in the BFU state
-# and would leak app data at rest. So this is an allowlist (deny by default): only CE internal
-# storage (/sdcard, /data/media) and removable media (/storage, /mnt/media_rw) are permitted;
-# every other path is refused, no blocklist to keep in sync. `..` is rejected first so a
-# traversal like /data/media/../adb can never escape the allowlist into a pre-BFU tree.
-safe_local_dest() {  # <path>; 0 = allowed, 1 = refuse
-  case "$1" in *..*) return 1 ;; esac
-  case "$1" in
-    /data/media/*|/storage/*|/mnt/media_rw/*|/sdcard/*|/sdcard) return 0 ;;
-    *) return 1 ;;
-  esac
 }
 # A removable-storage destination must actually be mounted (an unplugged card would leave root writing
 # into the empty mount point, lost at reboot) and writable. Creates <dir>.
@@ -1156,11 +851,99 @@ need_cloud_bin() { # <tool>...; if any is missing: ERR_CLOUD_FETCHABLE when the 
 # gate an operation by the transport its resolved destination needs (uses DTYPE/DREPO)
 transport_guard() { # <mode>
   case "$1" in
-    snapshot) need_cloud_bin restic || return 1 ;;
+    snapshot)
+      need_cloud_bin restic || return 1
+      restic_repo "$DJSON" "$DESTID" || { finish false ERR_NO_REPO; return 1; }
+      DREPO="$RREPO"
+      case "$DREPO" in rclone:*) need_cloud_bin rclone || return 1 ;; esac ;;
     mirror)   case "$DTYPE" in rclone) need_cloud_bin rclone || return 1 ;; local) need_cloud_bin rsync || return 1 ;; esac ;;
     *)        case "$DTYPE" in rclone) need_cloud_bin rclone || return 1 ;; esac ;;
   esac
   return 0
+}
+
+backup_destination() {
+  resolve_dest
+  if [ "$DESTID" != local ] && { ! dest_id_ok "$DESTID" || ! regular_input "$DJSON"; }; then
+    finish false ERR_NO_DEST; return 1
+  fi
+  if [ "$DTYPE" = rclone ] && ! rclone_location_ok "$DREMOTE" "$DPATH"; then
+    finish false ERR_DEST_CONFIG; return 1
+  fi
+  transport_guard "$1"
+}
+
+snapshot_net_guard() {
+  case "$DREPO" in /*|./*|../*|local:*) return 0 ;; *) net_guard ;; esac
+}
+
+snapshot_wait_lock() { # repository key, wait override, optional retry limit
+  _sw_waiting=0
+  _sw_retries=0
+  while :; do
+    if snapshot_lock_acquire "$1"; then
+      [ "$_sw_waiting" = 0 ] || snapshot_net_guard
+      return "$?"
+    else _sw_rc=$?; fi
+    if [ "$_sw_rc" != 1 ]; then
+      audit "snapshot repository mutex could not be acquired"
+      finish false ERR_SNAPSHOT_MUTEX; return 1
+    fi
+    if [ "${2:-${SNAP_QUEUE:-0}}" != 1 ] ||
+       { [ -n "${3:-}" ] && [ "$_sw_retries" -ge "$3" ]; }; then
+      audit "snapshot repository is busy on this device"
+      finish false ERR_SNAPSHOT_BUSY; return 1
+    fi
+    if [ "$_sw_waiting" = 0 ]; then
+      audit "snapshot queued for repository on this device"
+      prog 2 snapshot-wait "${PKG:-}"
+      _sw_waiting=1
+    fi
+    sleep 2
+    _sw_retries=$((_sw_retries + 1))
+  done
+}
+
+snapshot_start() {
+  backup_destination snapshot || return 1
+  snapshot_net_guard || return 1
+  prog 3 snapshot-init "${PKG:-}"
+  snapshot_wait_lock "$DREPO" || return 1
+  snapshot_prepare || { finish false ERR_BACKUP; return 1; }
+  snapshot_identify || { finish false "$SNAP_OPEN_ERROR"; return 1; }
+  _ss_existing="$SNAP_REPO_ID"
+  if [ -z "$_ss_existing" ]; then
+    # Different locators can point at the same empty repository. Serialize
+    # the missing-config path until init has published an ID. Release the
+    # initialization mutex before waiting on any existing repository's ID.
+    # Bound this shared wait so an unavailable backend cannot stall other
+    # first-time repository setups indefinitely.
+    snapshot_wait_lock init:repositories 1 15 || return 1
+    snapshot_identify || { finish false "$SNAP_OPEN_ERROR"; return 1; }
+    _ss_existing="$SNAP_REPO_ID"
+    if [ -z "$_ss_existing" ]; then
+      prog 3 snapshot-init "${PKG:-}"
+      snapshot_init || { finish false "$SNAP_OPEN_ERROR"; return 1; }
+      _ss_existing="$SNAP_REPO_ID"
+    fi
+    [ -n "$_ss_existing" ] || { finish false ERR_RESTIC; return 1; }
+    snapshot_lock_release_second
+  fi
+  snapshot_wait_lock "id:$_ss_existing" || return 1
+  prog 3 snapshot-init "${PKG:-}"
+  snapshot_open || { finish false "$SNAP_OPEN_ERROR"; return 1; }
+  if [ "$_ss_existing" != "$SNAP_REPO_ID" ]; then
+    audit "snapshot repository changed during preparation"
+    finish false ERR_RESTIC; return 1
+  fi
+  SNAP_READY=1
+}
+
+snapshot_command_failed() {
+  _sf_code="$3"
+  if snapshot_is_lock_error "$1" "$2"; then _sf_code=ERR_RESTIC_LOCKED; fi
+  restic_failure "$1" "$2" "$_sf_code"
+  finish false "$_sf_code"
 }
 
 # live paths of the selected items (for snapshot/mirror which work on live data)
@@ -1176,7 +959,7 @@ item_paths() {
 
 # every backend namespaces its data under <path>/vdbackup so our files never
 # collide with the user's other files at the chosen destination path.
-remote_pfx() { printf '%s' "${DPATH:+$DPATH/}vdbackup"; }
+remote_pfx() { repo_prefix "$DPATH"; }
 # A local Mirror needs an absolute, allowed root: the default local destination has no path,
 # which would make remote_pfx relative to the worker's cwd. Default it to a hidden dir in the
 # user's backups dir, then apply the same storage allowlist as a full backup's local copy.
@@ -1243,6 +1026,69 @@ rclone_drop() {
   exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" --contimeout 10s --retries 1 --low-level-retries 5 purge "$1" >/dev/null 2>&1 && rclone_left_done
   return 0
 }
+# Locate the full on the selected remote, even with local copies disabled.
+# Download only its manifest and tar indices. Check the remote inventory
+# against the manifest and bind each index to its digest before using it.
+rclone_diff_base() {
+  net_guard || return 1
+  prog 3 fetching "$PKG"
+  _db_remote="$DREMOTE:$(remote_pfx)/$PKG"
+  _db_list="$BK_FAIL/remote.json"
+  exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" lsjson -R --max-depth 2 \
+    --files-only --no-modtime --no-mimetype "$_db_remote" > "$_db_list" 2>/dev/null
+  case "$?" in
+    0) ;;
+    3) finish false ERR_NO_BASE; return 1 ;;
+    *) finish false ERR_DEST_LIST; return 1 ;;
+  esac
+  "$JQ" -r 'map(.Path|split("/")|select(length==2)) | group_by(.[0]) | reverse[] |
+    select(any(.[]; .[1]=="manifest.json") and any(.[]; .[1]|endswith(".snar"))) | .[0][0]' \
+    "$_db_list" > "$BK_FAIL/candidates" || { finish false ERR_DEST_LIST; return 1; }
+  _bm="$BK_FAIL/base.json"
+  while IFS= read -r _db_ver; do
+    repo_app_ref "$PKG/$_db_ver" || continue
+    DIFF_BASE="$BK_FAIL/full/$_db_ver"
+    rclone_live fetching 4 copy --max-depth 1 --include '/manifest.json' --include '/manifest.json.sha256' \
+      --include '/*.snar' "$_db_remote/$_db_ver" "$DIFF_BASE" </dev/null ||
+      { finish false ERR_DOWNLOAD; return 1; }
+    regular_input "$DIFF_BASE/manifest.json.sha256" && copy_manifest "$DIFF_BASE" "$_bm" || break
+    "$JQ" -e --arg u "$U" '(.user_id|tostring)==$u' "$_bm" >/dev/null || continue
+    app_manifest_ok "$_bm" && app_version_ok "$_bm" "$_db_ver" &&
+      "$JQ" -e --slurpfile files "$_db_list" --arg prefix "$_db_ver/" '
+        ($files[0] | map(select(.Path|startswith($prefix)) |
+          {key:(.Path|ltrimstr($prefix)), value:.Size}) | from_entries) as $sizes |
+        ([.items[].archive, .package.apk.files[]?,
+          (.items[] | select(.snapshot_sha256!=null) | .type+".snar"),
+          "manifest.json", "manifest.json.sha256", "RECOVERY.md", ".pinned"]) as $allowed |
+        .mode=="full" and .encrypted!=true and
+        (($sizes|keys) - $allowed == []) and
+        all(.items[]; (.type=="profiles" or .snapshot_sha256!=null) and
+          .stored_bytes>0 and $sizes[.archive]==.stored_bytes) and
+        all(.package.apk.payloads[]?; $sizes[.file]==.bytes)' "$_bm" >/dev/null &&
+      verify_tar_indices "$DIFF_BASE" "$_bm" &&
+      BASE_SHA="$(file_hash "$_bm")" || break
+    if ! remote_only; then
+      rclone_ensure_base "$_db_ver" "$BASE_SHA" || { finish false "$BASE_ERROR"; return 1; }
+    fi
+    return 0
+  done < "$BK_FAIL/candidates"
+  finish false ERR_NO_BASE; return 1
+}
+
+# Recheck the base under the same lock as rclone-delete. It could have
+# disappeared while tar was packing the changes. Publish the manifest last.
+rclone_upload() {
+  if [ "$MODE" = differential ]; then
+    exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" cat \
+      "${_tdst%/*}/${DIFF_BASE##*/}/manifest.json" > "$BK_FAIL/base.check" 2>/dev/null &&
+      [ "$(file_hash "$BK_FAIL/base.check")" = "$BASE_SHA" ] || return 2
+  fi
+  rclone_left_add "$_tdst" || return 1
+  rclone_live transfer 95 copy --immutable --exclude /manifest.json "$DEST" "$_tdst" &&
+    rclone_live transfer 98 copyto --immutable "$DEST/manifest.json" "$_tdst/manifest.json" || return 1
+}
+
+# Full and differential archives share the same manifest-last publication.
 transfer_full() {
   case "$DTYPE" in rclone|gdrive|telegram) net_guard || return 1 ;; esac
   case "$DTYPE" in
@@ -1250,11 +1096,14 @@ transfer_full() {
             _tneed="$(du_bytes "$DEST")"
             rclone_quota_guard "$DREMOTE:" "$_tneed" || return 1
             _tdst="$DREMOTE:$(remote_pfx)/$PKG/${TS}_${VC}"
-            rclone_left_add "$_tdst"
-            # the manifest goes last: it is what makes a backup exist, so a transfer cut short is never listed
-            { rclone_live transfer 95 copy --exclude /manifest.json "$DEST" "$_tdst" \
-              && exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" copyto "$DEST/manifest.json" "$_tdst/manifest.json" >/dev/null 2>&1; } \
-              || { rclone_drop "$_tdst"; audit "rclone transfer failed $PKG"; finish false ERR_TRANSFER; return 1; }
+            if [ "$MODE" = differential ]; then
+              locked_operation "rclone.$PKG" rclone_upload
+            else rclone_upload; fi
+            case "$?" in
+              0) ;;
+              2) finish false ERR_NO_BASE; return 1 ;;
+              *) audit "rclone transfer failed $PKG"; finish false ERR_TRANSFER; return 1 ;;
+            esac
             if [ "$VERIFY" != false ]; then
               progx 99 verified "$PKG" "" "" 0 0 ""
               rclone_check_seal "$DEST" "$_tdst" \
@@ -1267,7 +1116,8 @@ transfer_full() {
             # the companion runs as its own app uid and cannot read /data/adb; stage
             # each archive into its sandbox (app-readable), upload, then remove it.
             _stg="$(companion_resdir)/up.$OPID"; exec_ns mkdir -p "$_stg"; companion_own "$_stg" 0700
-            for _f in $(ls "$DEST" | grep -vx manifest.json) manifest.json; do _f="$DEST/$_f"; [ -f "$_f" ] || continue   # manifest last, as above
+            for _f in "$DEST"/* "$DEST/manifest.json"; do [ -f "$_f" ] || continue
+              [ "$_f" != "$DEST/manifest.json" ] || { [ "${_marker_seen:-}" = "$DEST" ] || { _marker_seen="$DEST"; continue; }; }
               _b="$(basename "$_f")"; _sf="$_stg/$_b"
               exec_ns cp "$_f" "$_sf" || { exec_ns rm -rf "$_stg"; audit "gdrive stage failed $_b"; finish false ERR_DRIVE_UPLOAD; return 1; }
               companion_own "$_sf" 0644
@@ -1288,7 +1138,8 @@ transfer_full() {
             # archive (name encodes pkg/timestamp/versioncode) so list-remote alone identifies it. The tar
             # is piped straight into the uploader (which chunks it), so no full second copy is staged on
             # /data; the uploader buffers only one chunk at a time in its own state dir.
-            TG_LABEL=""; [ -n "${LABEL:-}" ] && [ "$LABEL" != "$PKG" ] && TG_LABEL="$LABEL"
+            TG_LABEL=""
+            if ! use_data_age && [ -n "${LABEL:-}" ] && [ "$LABEL" != "$PKG" ]; then TG_LABEL="$LABEL"; fi
             _tgname="${PKG}__${TS}_${VC}.vdb.tar"
             # pipefail is NOT assumed here: a sentinel catches a tar failure (the command substitution
             # otherwise only sees the uploader's exit), so a short stream never passes as a good upload.
@@ -1308,61 +1159,77 @@ transfer_full() {
               ngt "$_lfree" 0 && ngt "${_lsz:-0}" 0 && ngt "$(nsum "${_lsz:-0}" 10485760)" "$_lfree" \
                 && { audit "no space at dest $DPATH $PKG"; finish false ERR_NO_SPACE; return 1; }
               dest_ready "$DPATH" || { audit "destination not available $DPATH $PKG"; finish false ERR_DEST_AUTH; return 1; }
-              # Copied under a hidden name and renamed when whole, so a copy cut short is never listed as a backup
-              # nor counted by retention. BK_PART is dropped by the exit traps, leftovers of a killed op here.
-              _ldir="$(remote_pfx)/$PKG"; mkdir -p "$_ldir"
-              for _op in "$_ldir"/.part.*; do
-                [ -d "$_op" ] && ! op_alive "${_op##*/.part.}" && rm -rf "$_op"; done
-              BK_PART="$_ldir/.part.$OPID"
-              { cp -a "$DEST" "$BK_PART" && mv "$BK_PART" "$_ldir/$(basename "$DEST")"; } \
-                || { rm -rf "$BK_PART"; BK_PART=""; audit "local transfer failed $PKG"; finish false ERR_TRANSFER; return 1; }
-              BK_PART=""
-              # in shared storage the user must be able to open and delete it from a file manager
-              media_own "$(remote_pfx)"; media_own "$_ldir"; media_own -R "$_ldir/$(basename "$DEST")"; fi ;;
+              _vdst="$(remote_pfx)/$PKG"
+              case "$_vdst" in /sdcard/*) _vdst="/data/media/0/${_vdst#/sdcard/}" ;; esac
+              version_mkdir "$_vdst" && version_copy "$DEST" "$_vdst" \
+                || { audit "local transfer failed $PKG"; finish false ERR_TRANSFER; return 1; }
+              media_own "${_vdst%/*}"; media_own "$_vdst"; media_own -R "$_vdst/${DEST##*/}"
+            fi ;;
     *)      audit "destination type '$DTYPE' is not valid for a full backup $PKG (needs snapshot mode)"; finish false ERR_DEST_INCOMPAT; return 1 ;;
   esac
 }
 
+backup_verify_setting() {
+  VERIFY="$(jget "$ARGS" '.verify')"; { [ -z "$VERIFY" ] || [ "$VERIFY" = null ]; } && VERIFY="$("$JQ" -r '.verify' "$CONFIG" 2>/dev/null)"
+  case "$VERIFY" in true|false) ;; *) VERIFY=true ;; esac
+}
+
+snapshot_check() {
+  restic_run check --read-data-subset=5% || {
+    snapshot_command_failed check "$?" ERR_VERIFY
+    return 1
+  }
+}
+
+snapshot_batch_check() {
+  # This watchdog child checks the repository, never the last app.
+  BATCH_I=0; PKG=""
+  snapshot_net_guard || return
+  snapshot_check || return
+  finish true ERR_NONE
+}
+
 # Snapshot mode: restic repo (incremental + dedup + encrypted; restore via restic)
 do_snapshot() {
-  [ -n "$DREPO" ] || { finish false ERR_NO_REPO; return; }
-  case "$DREPO" in /*) : ;; *) net_guard || return ;; esac   # remote restic repo
+  snapshot_net_guard || return
   prog 5 freezing "$PKG"; notify backup_start "$PKG"
   freeze "$PKG"
-  PATHS="$(item_paths)"
-  for a in $(fw pm path --user "$U" "$PKG" 2>/dev/null | sed 's/^package://'); do PATHS="$PATHS $a"; done
-  # framework state (perms/appops/grants/enabled) so Snapshot restore matches Full's
-  # permission fidelity. Stable path, backed up with the data; restore reads
-  # it back from the restored tree.
-  SNAPMETA="$STATE/snapmeta/$PKG.json"; mkdir -p "$STATE/snapmeta"; fwstate_capture > "$SNAPMETA" 2>/dev/null
-  PATHS="$PATHS $SNAPMETA"
-  # restic exits 3 ("incomplete snapshot") when a listed source path does not exist, even though the
-  # snapshot is still saved. Apps without an Android/data, obb or media dir hit this on every run and
-  # were wrongly reported as ERR_RESTIC. Back up only the paths that actually exist (SNAPMETA and the
-  # apk paths always exist, so PATHS is never emptied).
-  _EP=""; for _p in $PATHS; do exec_ns test -e "$_p" && _EP="$_EP $_p"; done; PATHS="$_EP"
-  prog 20 snapshot-init "$PKG"
-  export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
-  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"   # restic cache: / is read-only
-  # initialize the repo on first use
-  exec_ns "$RESTIC" -r "$DREPO" snapshots >/dev/null 2>&1 || exec_ns "$RESTIC" -r "$DREPO" init >/dev/null 2>&1
-  prog 45 snapshot "$PKG"
-  exec_ns "$RESTIC" -r "$DREPO" backup --tag "vdbackup,$PKG" $PATHS >/dev/null 2>&1
-  rc=$?
-  prog 98 verify "$PKG"
-  # integrity check of the repo (structure + a sample of the data), unless turned off
-  VERIFY="$(jget "$ARGS" '.verify')"; { [ -z "$VERIFY" ] || [ "$VERIFY" = null ]; } && VERIFY="$(cfg .verify)"
-  # restic rc 3 = incomplete snapshot: a valid snapshot WAS created, some files just could not be read
-  # (the pre-filter above drops MISSING paths; this covers UNREADABLE ones too, a locked/denied subfile).
-  # Data read is saved + restorable, so rc 3 is success-with-warning, not ERR_RESTIC (which would wrongly
-  # tell the user nothing was backed up).
-  if { [ $rc -eq 0 ] || [ $rc -eq 3 ]; } && [ "$VERIFY" != false ]; then
-    exec_ns "$RESTIC" -r "$DREPO" check --read-data-subset=5% >/dev/null 2>&1 || { finish false ERR_VERIFY; return; }
+  transport_inventory snapshot || { finish false "$INVENTORY_ERROR"; return; }
+  # Scheduled profiles can back up the same package at the same time.
+  SNAPMETA="$STATE/snapmeta/$U/$PKG.json"
+  mkdir -p "$STATE/snapmeta/$U" &&
+    transport_metadata > "$STAGING/meta.$OPID" && mv -f "$STAGING/meta.$OPID" "$SNAPMETA" ||
+    { finish false ERR_BACKUP; return; }
+  set -- "$SNAPMETA"
+  for _p in $TRANSPORT_PATHS; do set -- "$@" "$_p"; done
+  if [ "$APK_COUNT" -gt 0 ]; then
+    while IFS= read -r _ap; do set -- "$@" "$_ap"; done < "$APK_LIST"
   fi
-  if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
-    _w=""; [ $rc -eq 3 ] && _w=" (rc3: some files unreadable, snapshot still saved)"
-    audit "snapshot $PKG -> $DREPO$_w"; notify backup_done "$PKG"; finish true ERR_NONE
-  else finish false ERR_RESTIC; fi
+  [ "$#" -gt 1 ] || { finish false ERR_BACKUP_INCOMPLETE; return; }
+  # Only exclude Android's cache roots. Nested files/cache and directories
+  # under Android/media or obb may contain persistent user data.
+  set -- -- "$@"
+  if [ "$(cfg .include_cache)" != true ]; then
+    for _tree in "/data/user/$U/$PKG" "/data/user_de/$U/$PKG"; do
+      set -- --exclude "$_tree/cache" --exclude "$_tree/code_cache" "$@"
+    done
+    set -- --exclude "/data/media/$U/Android/data/$PKG/cache" "$@"
+  fi
+  prog 45 snapshot "$PKG"
+  # Even a saved snapshot (rc 3) is incomplete when a selected source was
+  # unreadable. A successful repository check cannot establish completeness.
+  restic_run backup --tag "vdbackup,$PKG" "$@" ||
+    { snapshot_command_failed backup "$?" ERR_RESTIC; return; }
+  if [ "${IN_BATCH:-0}" = 1 ] && [ "$_bdefer" = true ]; then
+    audit "snapshot written $PKG -> $DESTID, pending batch verification"
+    finish true ERR_NONE "$SNAPSHOT_APK_WARN"
+    return
+  fi
+  if [ "$VERIFY" != false ]; then
+    prog 98 verify "$PKG"
+    snapshot_check || return 0  # finish already published the single-app failure
+  fi
+  audit "snapshot $PKG -> $DESTID"; notify backup_done "$PKG"; finish true ERR_NONE "$SNAPSHOT_APK_WARN"
 }
 
 # Mirror mode: 1:1 live sync to the destination (rclone sync / rsync --delete)
@@ -1380,18 +1247,16 @@ do_mirror() {
   # each file it does transfer, so correctness never regresses, only drift detection).
   _mv="$(jget "$ARGS" '.verify')"; { [ -z "$_mv" ] || [ "$_mv" = null ]; } && _mv="$(cfg .verify)"
   case "$_mv" in false) _rck=""; _rsk="-a" ;; *) _rck="--checksum"; _rsk="-ac" ;; esac
-  # APK: always compressed, never raw (even in a mirror)
-  if echo " $ITEMS " | grep -q ' apk '; then
+  transport_inventory mirror || { finish false "$INVENTORY_ERROR"; return; }
+  if [ "$APK_COUNT" -gt 0 ]; then
     prog 18 mirror apk
-    apkdir="$STATE/staging/mapk.$OPID"; rm -rf "$apkdir"; mkdir -p "$apkdir"
-    for p in $(fw pm path --user "$U" "$PKG" 2>/dev/null | sed 's/^package://'); do
-      "$ZSTD" -q -T0 -10 -c "$p" > "$apkdir/$(basename "$p").zst" || { rm -rf "$apkdir"; break; }; done
-    # never sync an empty or partial set: that would delete the good APK the mirror already holds
-    if ! ls "$apkdir"/*.zst >/dev/null 2>&1; then _bfail=1; audit "mirror: apk not available $PKG"
-    else case "$DTYPE" in
-      local)  mkdir -p "$(mirror_dir)/apk" && exec_ns "$RSYNC" $_rsk --delete "$apkdir/" "$(mirror_dir)/apk/" >/dev/null 2>&1 ;;
-      rclone) rclone_live "mirror apk" 18 sync $_rck "$apkdir" "$DREMOTE:$(mirror_dir)/apk" ;;
-    esac || { _bfail=1; audit "mirror sync failed $PKG (apk)"; }; fi
+    apkdir="$(mktemp -d "$STAGING/mapk.$OPID.XXXXXXXX" 2>/dev/null)" ||
+      { apk_fail apk_staging mkdir_failed "$?"; finish false ERR_BACKUP_APK; return; }
+    save_apks "$apkdir" || { finish false ERR_BACKUP_APK; return; }
+    case "$DTYPE" in
+      local)  mkdir -p "$(remote_pfx)/$PKG/apk" && exec_ns "$RSYNC" $_rsk --delete "$apkdir/" "$(remote_pfx)/$PKG/apk/" >/dev/null 2>&1 ;;
+      rclone) rclone_live "mirror apk" 18 sync $_rck "$apkdir" "$DREMOTE:$(remote_pfx)/$PKG/apk" ;;
+    esac || { _bfail=1; audit "mirror sync failed $PKG (apk)"; }
     rm -rf "$apkdir"
   fi
   sync_one() { # <label> <src> <basepct>
@@ -1406,9 +1271,8 @@ do_mirror() {
   prog 65 mirror external; echo " $ITEMS " | grep -q ' external ' && sync_one external "/data/media/$U/Android/data/$PKG" 65
   prog 78 mirror obb;      echo " $ITEMS " | grep -q ' obb '      && sync_one obb      "/data/media/$U/Android/obb/$PKG" 78
   prog 88 mirror media;    echo " $ITEMS " | grep -q ' media '    && sync_one media    "/data/media/$U/Android/media/$PKG" 88
-  # framework state (perms/appops/grants/enabled) so Mirror restore matches Full's
-  # permission fidelity; a small meta.json beside the mirrored trees.
-  # plus the app name and icon, so the Backups list can show them (a mirror has no manifest)
+  # Metadata is the inventory for this sync. Never publish it on partial failure.
+  [ "$_bfail" = 0 ] || { finish false ERR_TRANSFER; return; }
   _mlb=""; _mic=""
   if [ -f "$MODDIR/etc/vdbackup_helper.dex" ]; then
     _mlb="$(LD_LIBRARY_PATH='' app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" \
@@ -1420,26 +1284,38 @@ do_mirror() {
     rm -f "$_mip"
   fi
   _mmeta="$STATE/staging/mmeta.$OPID.json"
-  fwstate_capture 2>/dev/null | "$JQ" --arg n "$PKG" --arg l "${_mlb:-$PKG}" --arg i "$_mic" --argjson u "$U" \
-    '.user = $u | .package += {name:$n, label:$l, icon:$i}' > "$_mmeta" 2>/dev/null
+  transport_metadata "$_mlb" "$_mic" > "$_mmeta" || { finish false ERR_BACKUP; return; }
   case "$DTYPE" in
-    local)  mkdir -p "$(mirror_dir)" && cp "$_mmeta" "$(mirror_dir)/meta.json" 2>/dev/null
+    local)  mkdir -p "$(mirror_dir)" && cp "$_mmeta" "$(mirror_dir)/meta.json" 2>/dev/null || { finish false ERR_TRANSFER; return; }
             # the folders only: the files below keep the app's own owner and modes, a restore needs them
             media_own "$(remote_pfx)"; media_own "$(dirname "$(mirror_dir)")"; media_own "$(mirror_dir)" ;;
     rclone) exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" copyto "$_mmeta" "$DREMOTE:$(mirror_dir)/meta.json" >/dev/null 2>&1 ;;
-  esac
+  esac || { finish false ERR_TRANSFER; return; }
   rm -f "$_mmeta"
   prog 98 verify "$PKG"
-  [ "$_bfail" = 0 ] || { audit "mirror $PKG completed with sync errors"; finish false ERR_TRANSFER; return; }
   audit "mirror $PKG -> ${DREMOTE:-$DPATH}"; notify backup_done "$PKG"; finish true ERR_NONE
 }
 
 # ----------------------------------------------------------------------
+backup_mode_ok() {
+  # A mirror syncs the live tree and meta.json in plaintext. Check config as
+  # well as explicit arguments so a stale queued job cannot override an opt-in.
+  [ "$(jget "$ARGS" '.mode')" = mirror ] || return 0
+  secret_out "$ARGS" | "$JQ" -e --slurpfile cfg "$CONFIG" '
+    def clear: (.encrypt_data == null or .encrypt_data == false)
+      and (.encrypt_apk == null or .encrypt_apk == false);
+    ($cfg | length == 1) and ($cfg[0] | type == "object" and clear)
+    and clear and ((.password // "") == "")' >/dev/null 2>&1
+}
+
 backup() {
+  APK_ERROR=""
+  backup_mode_ok || { finish false ERR_MIRROR_ENC; return; }
   PKG="$(jget "$ARGS" '.package')"
   valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
   is_root_manager "$PKG" && { audit "refused root manager backup: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
+  U="$(jget "$ARGS" '.user // 0')"
+  repo_user "$U" || { finish false ERR_BAD_REF; return; }
   BACKUPS="$(backups_dir "$U")"
   if ! fw pm path --user "$U" "$PKG" >/dev/null 2>&1 \
      && [ ! -d "/data/user/$U/$PKG" ] && [ ! -d "/data/user_de/$U/$PKG" ]; then
@@ -1448,9 +1324,16 @@ backup() {
   COMP="$(jget "$ARGS" '.compression')"; { [ -z "$COMP" ] || [ "$COMP" = "null" ]; } && COMP="$(cfg .compression)"; [ -n "$COMP" ] || COMP="zstd:10"
   ENCDATA="$(jget "$ARGS" '.encrypt_data')"; [ "$ENCDATA" = "null" ] && ENCDATA="$(cfg .encrypt_data)"
   ENCAPK="$(jget "$ARGS" '.encrypt_apk')";  [ "$ENCAPK"  = "null" ] && ENCAPK="$(cfg .encrypt_apk)"
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
+  MODE="$(jget "$ARGS" '.mode')"; { [ -z "$MODE" ] || [ "$MODE" = null ]; } && MODE=full
+  # Snapshots are always encrypted by restic with the repository password.
+  # The per-app/global age passphrase is only for tar and APK archives.
+  if [ "$MODE" = snapshot ]; then ENCDATA=false; ENCAPK=false; fi
+  PW="$(jget "$ARGS" '.password // empty')"
   # no per-backup passphrase + encryption on -> fall back to the app's stored passphrase, else
   # the global default, so a master password need not be retyped every backup.
+  if [ "$MODE" = mirror ] && { [ "$ENCDATA" = true ] || [ "$ENCAPK" = true ]; }; then
+    finish false ERR_MIRROR_ENC; return
+  fi
   if [ -z "$PW" ] && { [ "$ENCDATA" = true ] || [ "$ENCAPK" = true ]; }; then PW="$(default_pass "$PKG")"; fi
   # encryption requested but no passphrase would silently yield a PLAINTEXT backup;
   # refuse instead so the user never thinks data is encrypted when it is not.
@@ -1458,7 +1341,7 @@ backup() {
     finish false ERR_CRYPTO_PASS; return; fi
   # refuse clearly if encryption was asked for but this install cannot run it
   if { [ "$ENCDATA" = true ] || [ "$ENCAPK" = true ]; } && ! crypto_available; then
-    finish false ERR_CRYPTO_UNAVAIL; return; fi
+    finish false "$CRYPTO_CODE"; return; fi
   ITEMS="$(jget "$ARGS" '.items | join(" ")')"; { [ -z "$ITEMS" ] || [ "$ITEMS" = "null" ]; } && ITEMS="apk data data_de obb external media"
   # Per-app item-set override (action-mark): a marked app backs up its chosen set of
   # items in bulk, auto and scheduled runs, so those paths honor the app's intent without
@@ -1471,8 +1354,8 @@ backup() {
   APKLEVEL=10
   use_data_age() { [ "$ENCDATA" = "true" ] && [ -n "$PW" ]; }
   use_apk_age()  { [ "$ENCAPK"  = "true" ] && [ -n "$PW" ]; }
-  VERIFY="$(jget "$ARGS" '.verify')"; { [ -z "$VERIFY" ] || [ "$VERIFY" = null ]; } && VERIFY="$(cfg .verify)"
-  case "$VERIFY" in true|false) ;; *) VERIFY=true ;; esac
+  # A snapshot batch resolves its verification setting once before the loop.
+  if [ "$MODE" != snapshot ] || [ "${IN_BATCH:-0}" != 1 ]; then backup_verify_setting; fi
 
   # dry-run: compute the plan (item types + on-disk sizes) and report it. Writes and
   # modifies nothing (no force-stop, no archives), returns ok with a plan object.
@@ -1487,8 +1370,8 @@ backup() {
       sz="$(du_bytes "$2")"
       PLAN="$(printf '%s' "$PLAN" | "$JQ" --arg t "$1" --arg p "$2" --argjson b "$sz" '. + [{type:$t,path:$p,bytes:$b}]')"; }
     if echo " $ITEMS " | grep -q ' apk '; then
-      asz=0; for p in $(fw pm path --user "$U" "$PKG" 2>/dev/null | sed 's/^package://'); do
-        s="$(stat -c %s "$p" 2>/dev/null || echo 0)"; asz="$(nsum "$asz" "$s")"; done
+      apk_sources || { finish false ERR_BACKUP_APK; return; }
+      asz="$APK_SIZE"
       PLAN="$(printf '%s' "$PLAN" | "$JQ" --argjson b "$asz" '. + [{type:"apk",path:"(installed base + splits)",bytes:$b}]')"
     fi
     echo " $ITEMS " | grep -q ' data '     && add_plan data     "/data/user/$U/$PKG"
@@ -1499,33 +1382,42 @@ backup() {
     TOTAL="$(printf '%s' "$PLAN" | "$JQ" '[.[].bytes] | add // 0')"
     "$JQ" -n --arg opid "$OPID" --arg pkg "$PKG" --argjson plan "$PLAN" --argjson total "$TOTAL" \
       '{opid:$opid,percent:100,phase:"finished",done:true,ok:true,code:"ERR_NONE",dry_run:true,
-        plan:{package:$pkg,items:$plan,total_bytes:$total}}' | put_prog
+        plan:{package:$pkg,items:$plan,total_bytes:$total}}' > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
     return
   fi
 
-  MODE="$(jget "$ARGS" '.mode')"; { [ -z "$MODE" ] || [ "$MODE" = null ]; } && MODE=full
-  resolve_dest
-  transport_guard "$MODE" || return
-  # every installed app has a data folder: missing means not installed for this user, or storage still locked
   case " $ITEMS " in *" data "*) [ -d "/data/user/$U/$PKG" ] || { audit "backup: no data folder for $PKG (user $U)"; finish false ERR_BACKUP; return; } ;; esac
-  [ "$MODE" = snapshot ] && { do_snapshot; return; }
+  if [ "$MODE" = snapshot ]; then
+    [ "${SNAP_READY:-0}" = 1 ] || snapshot_start || return
+    do_snapshot
+    return
+  fi
+  backup_destination "$MODE" || return
   [ "$MODE" = mirror ]   && { do_mirror;   return; }
-  # Full/Differential share this tar engine. A Full to the local store (unencrypted) leaves a per-item
-  # GNU-tar snapshot (.snar) so a later Differential can record only what changed since it; the archive
-  # stays a plain tar so a Full always restores the same way. A Differential needs that base present
-  # locally and reads the snapshot in the clear, so it is limited to the internal store, unencrypted.
-  MK_SNAR=0; DIFF_BASE=""
+  # Full and differential use per-item GNU tar indices. A cloud-only full
+  # keeps its indices with the archives on the same rclone destination.
+  MK_SNAR=0; DIFF_BASE=""; BASE_SHA=""
   if [ "$MODE" = differential ]; then
-    { [ "$DTYPE" = local ] && [ -z "$DPATH" ] && ! remote_only; } || { finish false ERR_DIFF_LOCAL; return; }
+    { [ "$DTYPE" = rclone ] || { [ "$DTYPE" = local ] && [ -z "$DPATH" ]; }; } ||
+      { finish false ERR_DIFF_LOCAL; return; }
     use_data_age && { finish false ERR_DIFF_ENC; return; }
-    for _bd in $(ls -1 "$BACKUPS/$PKG" 2>/dev/null | sort -r); do
-      _bm="$BACKUPS/$PKG/$_bd/manifest.json"; [ -f "$_bm" ] || continue
+    [ "${SNAR_OK:-0}" = 1 ] || { finish false ERR_DIFF_UNSUPPORTED; return; }
+  fi
+  if [ "$MODE" = differential ] && [ "$DTYPE" = local ]; then
+    for _bd in "$BACKUPS/$PKG"/*; do
+      repo_app_ref "$PKG/${_bd##*/}" || continue
+      _bm="$_bd/manifest.json"; regular_input "$_bm" || continue
       [ "$("$JQ" -r '.mode // "full"' "$_bm" 2>/dev/null)" = full ] || continue
-      ls "$BACKUPS/$PKG/$_bd"/*.snar >/dev/null 2>&1 || continue
-      DIFF_BASE="$BACKUPS/$PKG/$_bd"; break
+      ls "$_bd"/*.snar >/dev/null 2>&1 || continue
+      DIFF_BASE="$_bd"
     done
-    [ -n "$DIFF_BASE" ] || { finish false ERR_NO_BASE; return; }
-  elif [ "$MODE" = full ] && [ "$DTYPE" = local ] && [ -z "$DPATH" ] && ! remote_only && ! use_data_age && [ "${SNAR_OK:-0}" = 1 ]; then
+    _bm="$STAGING/base.$OPID.json"
+    [ -n "$DIFF_BASE" ] && copy_manifest "$DIFF_BASE" "$_bm" &&
+      app_version_ok "$_bm" "${DIFF_BASE##*/}" &&
+      verify_payloads "$DIFF_BASE" "$_bm" && BASE_SHA="$(file_hash "$_bm")" ||
+      { finish false ERR_NO_BASE; return; }
+  elif [ "$MODE" = full ] && ! use_data_age && [ "${SNAR_OK:-0}" = 1 ] &&
+       { [ "$DTYPE" = rclone ] || { [ "$DTYPE" = local ] && [ -z "$DPATH" ]; }; }; then
     MK_SNAR=1
   fi
 
@@ -1538,7 +1430,7 @@ backup() {
   VN="$(sed -n 's/.*versionName=\([^ ]*\).*/\1/p' "$DUMPF" | head -1)"
   VC="$(sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' "$DUMPF" | head -1)"; VC="${VC:-0}"
   ISSYS=false; grep -q 'pkgFlags=\[.*SYSTEM' "$DUMPF" && ISSYS=true
-  # privileged (priv-app): restore-as-system mounts it under /system/priv-app, not /system/app
+  # Record the original privileged status for display only.
   ISPRIV=false; grep -qE 'privateFlags=\[[^]]*PRIVILEGED|pkgFlags=\[[^]]*PRIVILEGED|codePath=/[^ ]*priv-app' "$DUMPF" && ISPRIV=true
   # install-source and enabled-state fidelity (both Neo-Backup and DataBackup keep these):
   # installerPackageName so a restored app keeps its store attribution; the per-user
@@ -1576,37 +1468,41 @@ backup() {
   _spneed=0
   for _sp in $(item_paths); do [ -e "$_sp" ] && { _spneed="$(nsum "$_spneed" "$(du_bytes "$_sp")")"; }; done
   if echo " $ITEMS " | grep -q ' apk '; then
-    for _sp in $(fw pm path --user "$U" "$PKG" 2>/dev/null | sed 's/^package://'); do _spz="$(stat -c %s "$_sp" 2>/dev/null || echo 0)"; _spneed="$(nsum "$_spneed" "$_spz")"; done
+    apk_sources || { finish false ERR_BACKUP_APK; return; }
+    _spneed="$(nsum "$_spneed" "$APK_SIZE")"
+  else
+    SIGNERS=""
+    if [ -f "$MODDIR/etc/vdbackup_helper.dex" ]; then
+      apk_read_info installed "$PKG" || { finish false ERR_BACKUP_APK; return; }
+      APK_INFO="$APK_RESULT"
+      SIGNERS="$(jget "$APK_INFO" .signers)"
+      VC="$(jget "$APK_INFO" .versionCode)"
+    fi
   fi
   _spfree="$(fs_free "$BACKUPS")"
   if ngt "$_spfree" 0 && ngt "$_spneed" 0 && ngt "$(nsum "$_spneed" 10485760)" "$_spfree"; then
     audit "insufficient space need=$_spneed free=$_spfree $PKG"; finish false ERR_NO_SPACE; return
   fi
 
-  TS="$(date -u +%Y%m%dT%H%M%SZ)"
-  # Build root: a remote-only backup (no local copy kept, see remote_only) is assembled in a
-  # root-only staging dir and cleaned on exit (stealth); otherwise it builds in BACKUPS, where it
-  # lives and is listed.
-  if remote_only; then
-    staging_root || { finish false ERR_BACKUP; return; }
-    DEST="$_STAGEROOT/$PKG/${TS}_${VC}"
-  else
-    DEST="$BACKUPS/$PKG/${TS}_${VC}"; media_own "$BACKUPS"; media_own "$BACKUPS/$PKG"
+  version_timestamp || { finish false ERR_BACKUP; return; }
+  version_begin "$BACKUPS" "$PKG" "${TS}_${VC}" || { finish false ERR_BACKUP; return; }
+  # The worker's EXIT trap removes an unfinished backup. A batch item runs
+  # in its own subshell and must clean up without ending the whole batch.
+  if [ "${IN_BATCH:-0}" = 1 ]; then
+    trap 'rm -rf "$BK_FAIL" "$STATE/staging/dump.$OPID" 2>/dev/null; _stage_free_all' EXIT
   fi
-  mkdir -p "$DEST"
-  # a failed/cancelled backup left a partial DEST (and dump scratch) piling up under
-  # /data, keep-local had no cleanup, remote_only cleaned only its staging. One EXIT trap drops
-  # both and still runs cleanup (a batch subshell leaves cleanup to the parent); cleared on success.
-  BK_FAIL="$DEST"; rm -f "$PIPE_FAIL"
-  trap 'trap "" TERM INT HUP; rm -rf "$BK_FAIL" "$BK_PART" "$STATE/staging/dump.$OPID" 2>/dev/null; _stage_free_all; _xml_unlock; [ "${IN_BATCH:-0}" = 1 ] || cleanup' EXIT
-  IFILE="$DEST/.items.jsonl"; : > "$IFILE"
+  if [ "$MODE" = differential ] && [ "$DTYPE" = rclone ]; then
+    rclone_diff_base || return
+  fi
+  IFILE="$DEST/.items.jsonl"; printf '' > "$IFILE" || { finish false ERR_BACKUP; return; }
   _KS_SECRETS=0   # set when the app keeps KeyStore-wrapped secrets (see archive_dir)
 
   emit_item() { # type archive comp enc orig stored sha ctx uid gid
     "$JQ" -n --arg type "$1" --arg archive "$2" --arg compression "$3" --arg encryption "$4" \
       --argjson orig "${5:-0}" --argjson stored "${6:-0}" --arg sha "$7" --arg ctx "$8" \
-      --argjson uid "${9:-0}" --argjson gid "${10:-0}" \
-      '{type:$type,archive:$archive,compression:$compression,encryption:$encryption,orig_bytes:$orig,stored_bytes:$stored,sha256:$sha,root_context:$ctx,owner_uid:$uid,owner_gid:$gid}' >> "$IFILE"; }
+      --argjson uid "${9:-0}" --argjson gid "${10:-0}" --arg snapshot "${11:-}" \
+      '{type:$type,archive:$archive,compression:$compression,encryption:$encryption,orig_bytes:$orig,stored_bytes:$stored,sha256:$sha,root_context:$ctx,owner_uid:$uid,owner_gid:$gid}
+       + (if $snapshot!="" then {snapshot_sha256:$snapshot} else {} end)' >> "$IFILE"; }
 
   archive_dir() { # type srcpath
     typ="$1"; src="$2"; [ -e "$src" ] || return 0
@@ -1642,11 +1538,7 @@ backup() {
         EXCL="--exclude=$base/lib --exclude=$base/no_backup"
         [ "$(cfg .include_cache)" = true ] || EXCL="$EXCL --exclude=$base/cache --exclude=$base/code_cache" ;;
     esac
-    # A FATAL tar exit (>1, e.g. an unreadable node) yields a valid-but-short archive that the
-    # readback below would pass. A sentinel captures it; a benign exit 1 (live file changed) is
-    # ignored. Pairs with the readback, which catches a truncated write.
-    rm -f "$DEST/.trc"
-    # Full to the local store leaves a GNU-tar snapshot per item so a later Differential can diff
+    # Full leaves a GNU-tar snapshot per item so a later Differential can diff
     # against it. The archive stays a normal tar (plain extract restores it fully; the snapshot only
     # matters when a differential is later applied), so this never changes how a Full restores.
     # The snapshot is written by tar under exec_ns (init's mount namespace); the backup dir lives on
@@ -1654,60 +1546,54 @@ backup() {
     # straight to $DEST fails. Write it to the ns-stable staging path (/data/adb) instead and let the
     # shell move it into the backup dir afterwards.
     _snaropt=""; _snarw=""
-    if [ "$MODE" = differential ] && [ -n "$DIFF_BASE" ] && [ -f "$DIFF_BASE/${typ}.snar" ]; then
-      _snarw="$STATE/staging/snar.$OPID.$typ"; cp "$DIFF_BASE/${typ}.snar" "$_snarw" 2>/dev/null && _snaropt="--listed-incremental=$_snarw"
+    if [ "$MODE" = differential ]; then
+      _snarw="$STATE/staging/snar.$OPID.$typ"
+      regular_input "$DIFF_BASE/${typ}.snar" &&
+        "$JQ" -e --arg t "$typ" 'any(.items[]; .type==$t)' "$_bm" >/dev/null ||
+        { finish false ERR_NO_BASE; return 1; }
+      cp "$DIFF_BASE/${typ}.snar" "$_snarw" || { finish false ERR_BACKUP; return 1; }
+      # Old full backups have no snapshot digest. For new ones, bind tar's
+      # incremental state to the same manifest as the full archive.
+      _snarhash="$("$JQ" -r --arg t "$typ" '.items[]|select(.type==$t)|.snapshot_sha256 // empty' "$_bm")" &&
+        { [ -z "$_snarhash" ] || [ "$_snarhash" = "$(file_hash "$_snarw")" ]; } ||
+        { finish false ERR_NO_BASE; return 1; }
+      _snaropt="--listed-incremental=$_snarw"
     elif [ "${MK_SNAR:-0}" = 1 ]; then
       _snarw="$STATE/staging/snar.$OPID.$typ"; _snaropt="--listed-incremental=$_snarw"
     fi
     # toybox tar crashes at random when it gets exclusions and --selinux together. App data does without the
     # stored labels: a restore takes them from the installed app.
     _tarc="$TARC"; [ "${TOYTAR:-0}" = 1 ] && [ -n "$EXCL" ] && _tarc="-p"
-    if use_data_age; then out="$out.age"; enc=age
-      { exec_ns "$TAR" $_tarc $EXCL -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" | enc_age "$out"
-    else
-      { exec_ns "$TAR" $_tarc $EXCL $_snaropt -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" > "$out"
-    fi
-    [ -f "$DEST/.trc" ] && { audit "backup tar aborted (exit $(cat "$DEST/.trc" 2>/dev/null)) $typ $PKG"; rm -f "$DEST/.trc"; finish false ERR_BACKUP_TAR; return 1; }
-    # completeness check: GNU tar may exit 1 on live data (file changed) which is
-    # fine, so we cannot trust the pipeline rc; instead confirm the written archive
-    # reads back as a complete tar (catches a truncated write: disk full, interrupt).
-    if [ "$enc" = age ]; then
-      dec_age "$out" 2>/dev/null | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -t >/dev/null 2>&1 \
-        || { audit "backup archive incomplete $typ $PKG"; finish false ERR_BACKUP_INCOMPLETE; return 1; }
-    else
-      decomp "$out" | exec_ns "$TAR" -t >/dev/null 2>&1 \
-        || { audit "backup archive incomplete $typ $PKG"; finish false ERR_BACKUP_INCOMPLETE; return 1; }
-    fi
+    if use_data_age; then out="$out.age"; enc=age; fi
+    pack_checked "$out" "$COMP" - $_tarc $EXCL $_snaropt -C "$parent" -c -- "$base" ||
+      { audit "backup archive failed $typ $PKG"; finish false ERR_BACKUP_TAR; return 1; }
     stored="$(stat -c %s "$out" 2>/dev/null || echo 0)"
     sha="$(sha256sum "$out" 2>/dev/null | cut -d' ' -f1)"
-    emit_item "$typ" "$(basename "$out")" "$COMP" "$enc" "$orig" "$stored" "$sha" "${ctx:-}" "$uid" "$gid"
     # a Full keeps its snapshot in the backup dir (future differentials base on it); the shell moves it
     # off the ns-stable staging path. A Differential's working copy was seeded from the base and is not
     # a base itself, so it is just dropped (the diff is always taken against the Full).
-    if [ "$MODE" = full ] && [ "${MK_SNAR:-0}" = 1 ] && [ -f "$_snarw" ]; then cp "$_snarw" "$DEST/${typ}.snar" 2>/dev/null; fi
-    [ -n "$_snarw" ] && rm -f "$_snarw"
-    return 0   # explicit: with no snapshot (encrypted, or a non-default destination) the test above is false, and callers do "|| return"
+    _snarhash=""
+    if [ "$MODE" = full ] && [ "${MK_SNAR:-0}" = 1 ]; then
+      [ -s "$_snarw" ] && cp "$_snarw" "$DEST/${typ}.snar" &&
+        _snarhash="$(file_hash "$DEST/${typ}.snar")" || { finish false ERR_BACKUP; return 1; }
+    fi
+    [ -n "$sha" ] && emit_item "$typ" "$(basename "$out")" "$COMP" "$enc" "$orig" "$stored" "$sha" "${ctx:-}" "$uid" "$gid" "$_snarhash" \
+      || { finish false ERR_BACKUP; return 1; }
+    if [ -n "$_snarw" ]; then rm -f "$_snarw"; fi
+    return 0
   }
 
   # ART dexopt profiles: the app's compilation profiles (ref/<pkg> + cur/<u>/<pkg>) so a
   # restored app keeps its warm/optimized state instead of recompiling cold. Optional and
-  # best-effort: a failure here never fails the backup (ART regenerates profiles anyway).
+  # omitted when absent, checked like data when present.
   archive_profiles() {
     _pr="/data/misc/profiles"; _mem=""
     [ -e "$_pr/ref/$PKG" ]     && _mem="$_mem ref/$PKG"
     [ -e "$_pr/cur/$U/$PKG" ]  && _mem="$_mem cur/$U/$PKG"
     [ -n "$_mem" ] || return 0
     ext="$(comp_ext "$COMP")"; out="$DEST/profiles.${ext}"; enc=none
-    if use_data_age; then out="$out.age"; enc=age
-      exec_ns "$TAR" $TARC -C "$_pr" -c $_mem 2>/dev/null | comp "$COMP" | enc_age "$out"
-    else
-      exec_ns "$TAR" $TARC -C "$_pr" -c $_mem 2>/dev/null | comp "$COMP" > "$out"
-    fi
-    if [ "$enc" = age ]; then
-      dec_age "$out" 2>/dev/null | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -t >/dev/null 2>&1 || { rm -f "$out"; return 0; }
-    else
-      decomp "$out" | exec_ns "$TAR" -t >/dev/null 2>&1 || { rm -f "$out"; return 0; }
-    fi
+    if use_data_age; then out="$out.age"; enc=age; fi
+    pack_checked "$out" "$COMP" - $TARC -C "$_pr" -c -- $_mem || return 1
     stored="$(stat -c %s "$out" 2>/dev/null || echo 0)"; sha="$(sha256sum "$out" 2>/dev/null | cut -d' ' -f1)"
     emit_item profiles "$(basename "$out")" "$COMP" "$enc" 0 "$stored" "$sha" "" 0 0
   }
@@ -1719,24 +1605,10 @@ backup() {
   done
 
   # APK: always compressed, never raw; crypto only if encrypt_apk
-  APKS='[]'
+  APKS='[]'; PAYLOADS='[]'
   if echo " $ITEMS " | grep -q ' apk '; then
     ITEMN=$(( ITEMN + 1 )); progx 15 apk "$PKG" "" "" "$ITEMN" "$ITEMOF" apk
-    for p in $(fw pm path --user "$U" "$PKG" 2>/dev/null | sed 's/^package://'); do
-      name="$(basename "$p")"
-      if use_apk_age; then
-        { "$ZSTD" -q -T0 "-$APKLEVEL" -c "$p" || pipe_failed; } | enc_age "$DEST/${name}.zst.age" \
-          || { audit "backup apk write failed $PKG ($name)"; finish false ERR_BACKUP_APK; return; }
-        an="${name}.zst.age"
-      else
-        "$ZSTD" -q -T0 "-$APKLEVEL" -c "$p" > "$DEST/${name}.zst" \
-          || { audit "backup apk write failed $PKG ($name)"; finish false ERR_BACKUP_APK; return; }
-        an="${name}.zst"
-      fi
-      APKS="$(printf '%s' "$APKS" | "$JQ" --arg a "$an" '. + [$a]')"
-    done
-    # the package manager gave no path: the APK was asked for, so a backup without it is not a success
-    [ "$APKS" != '[]' ] || { audit "backup: no apk path for $PKG"; finish false ERR_BACKUP_APK; return; }
+    save_apks "$DEST" || { finish false ERR_BACKUP_APK; return; }
   fi
 
   # freeze app, then archive each data item
@@ -1746,7 +1618,7 @@ backup() {
   echo " $ITEMS " | grep -q ' external ' && { ITEMN=$(( ITEMN + 1 )); progx 65 external "$PKG" "" "" "$ITEMN" "$ITEMOF" external; archive_dir external "/data/media/$U/Android/data/$PKG" || return; }
   echo " $ITEMS " | grep -q ' obb '      && { ITEMN=$(( ITEMN + 1 )); progx 72 obb      "$PKG" "" "" "$ITEMN" "$ITEMOF" obb;      archive_dir obb      "/data/media/$U/Android/obb/$PKG" || return; }
   echo " $ITEMS " | grep -q ' media '    && { ITEMN=$(( ITEMN + 1 )); progx 80 media    "$PKG" "" "" "$ITEMN" "$ITEMOF" media;    archive_dir media    "/data/media/$U/Android/media/$PKG" || return; }
-  echo " $ITEMS " | grep -q ' data '     && archive_profiles   # ART profiles ride along with app data (best-effort)
+  if echo " $ITEMS " | grep -q ' data '; then archive_profiles || { finish false ERR_BACKUP_TAR; return; }; fi
 
   # framework state (shell)
   prog 86 framework "$PKG"
@@ -1767,8 +1639,7 @@ backup() {
         |{op:(.|sub("^ +";"")|split(":")[0]|sub("^MIUIOP\\((?<n>[0-9]+)\\)$";.n)), mode:(.|split(": ")[1]|split(";")[0])}
         |select(.op|test("^([A-Z][A-Z0-9_]*|[0-9]{5})$")))')"
   [ -n "$APPOPS_JSON" ] || APPOPS_JSON='[]'
-  # uid-mode AppOps (where LineageOS-style permission revocations live); captured cleanly
-  # per uid and restored at uid scope. See fwstate_capture for the shared shape.
+  # Record uid-mode AppOps separately. See fwstate_capture for the shared shape.
   AUID="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null)"; APPOPS_UID_JSON='[]'
   case "$AUID" in ''|*[!0-9]*) : ;; *)
     APPOPS_UID_JSON="$(fw cmd appops get --uid "$AUID" 2>/dev/null | "$JQ" -R -s '
@@ -1776,8 +1647,7 @@ backup() {
         |{op:(.|split(": ")[0]), mode:(.|split(": ")[1]|split(";")[0]|sub(" .*";""))}
         |select(.mode|test("^(ignore|deny|foreground)$")))')"; [ -n "$APPOPS_UID_JSON" ] || APPOPS_UID_JSON='[]' ;;
   esac
-  # Extra grants that reset on reinstall (captured as state, restored like appops so an
-  # automation/accessibility app works again right after restore; Swift Backup does this):
+  # Record these grants for reference. Only the user can re-enable them.
   #   - Doze battery-exemption (deviceidle whitelist)
   #   - notification-listener components this app has enabled
   #   - accessibility-service components this app has enabled
@@ -1837,21 +1707,21 @@ backup() {
     --arg root "$ROOTSOL" \
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson epoch "$(date +%s)" \
     --arg fp "$FP" --argjson sdk "${SDK:-0}" --arg abi "$abi" --arg sel "${SEL:-unknown}" \
-    --argjson user "$U" --arg pkg "$PKG" --arg label "$LABEL" --arg icon "$ICON_B64" --arg vn "${VN:-}" --argjson vc "${VC:-0}" \
-    --argjson issys "$ISSYS" --argjson ispriv "$ISPRIV" --argjson apks "$APKS" --slurpfile items "$IFILE" \
+    --argjson user "$U" --arg pkg "$PKG" --arg app_label "$LABEL" --arg icon "$ICON_B64" --arg vn "${VN:-}" --argjson vc "${VC:-0}" \
+    --argjson issys "$ISSYS" --argjson ispriv "$ISPRIV" --argjson apks "$APKS" --argjson payloads "$PAYLOADS" --arg signers "$SIGNERS" --slurpfile items "$IFILE" \
     --argjson perms "$PERMS_JSON" --argjson appops "$APPOPS_JSON" --argjson appops_uid "$APPOPS_UID_JSON" --arg ssaid "$SSAID" --arg netpolicy "$NETPOL" \
     --argjson doze "$DOZE" --argjson nl "$NLJSON" --argjson acc "$ACCJSON" \
     --arg installer "$INSTALLER" --argjson enabled "$ENABLED" \
     --argjson cache "$([ "$(cfg .include_cache)" = true ] && echo true || echo false)" \
     --argjson kssec "$([ "${_KS_SECRETS:-0}" = 1 ] && echo true || echo false)" \
     --arg ksbk "$([ "${_KS_SECRETS:-0}" = 1 ] && keystore_backend || true)" \
-    --arg mode "$MODE" --arg base "$([ "$MODE" = differential ] && basename "$DIFF_BASE" || true)" \
-    '{format_version:1, producer:$producer, created_at:$created, created_epoch:$epoch, mode:$mode,
-      base:(if $base=="" then null else $base end),
+    --arg mode "$MODE" --arg version "${DEST##*/}" --arg base "${DIFF_BASE##*/}" --arg base_sha "$BASE_SHA" \
+    '{format_version:1, producer:$producer, created_at:$created, created_epoch:$epoch, mode:$mode, version:$version,
+      base:(if $base=="" then null else $base end), base_sha256:(if $base=="" then null else $base_sha end),
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel, root:$root},
       user_id:$user,
-      package:{name:$pkg, label:$label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys, isPriv:$ispriv,
-               installer:$installer, enabled:$enabled, apk:{files:$apks}},
+      package:{name:$pkg, label:$app_label, icon:$icon, versionName:$vn, versionCode:$vc, isSystem:$issys, isPriv:$ispriv,
+               installer:$installer, enabled:$enabled, signers:$signers, apk:{files:$apks,payloads:$payloads}},
       preserve:{selinux:true, uid_gid:true, xattr:true, caps:true, modes:true},
       permissions:{runtime:$perms, appops:$appops, appops_uid:$appops_uid, ssaid:$ssaid, netpolicy:$netpolicy,
                    doze_whitelisted:$doze, notification_listeners:$nl, accessibility_services:$acc},
@@ -1864,11 +1734,8 @@ backup() {
                keystore_secrets:$kssec,
                keystore_backend:(if $ksbk=="" then null else $ksbk end),
                types:[$items[].type]},
-      items:$items}' > "$DEST/manifest.json"
-  rm -f "$IFILE"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
-  media_own -R "$DEST"   # make the finished backup visible under /sdcard/VDBackup
-
+      items:$items}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
+  rm -f "$IFILE" && manifest_ready "$DEST/manifest.json" && app_manifest_ok "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
   rm -f "$DUMPF"
 
   # real verify: re-read each written archive from disk and re-hash it, comparing to
@@ -1876,19 +1743,7 @@ backup() {
   # silent corruption). Gated by .verify arg or cfg .verify, default on for Full.
   if [ "$VERIFY" = true ]; then
     prog 92 verify "$PKG"
-    vn="$("$JQ" '.items | length' "$DEST/manifest.json")"; vi=0; VERR=""
-    while [ "$vi" -lt "${vn:-0}" ]; do
-      varc="$("$JQ" -r ".items[$vi].archive // empty" "$DEST/manifest.json")"
-      vwant="$("$JQ" -r ".items[$vi].sha256 // empty" "$DEST/manifest.json")"
-      vi=$((vi+1))
-      { [ -z "$varc" ] || [ -z "$vwant" ]; } && continue
-      vgot="$(sha256sum "$DEST/$varc" 2>/dev/null | cut -d' ' -f1)"
-      # a killed/short sha read yields an empty hash; re-read once from disk before calling it a
-      # mismatch, so transient resource pressure never fakes a corruption.
-      [ -n "$vgot" ] || vgot="$(sha256sum "$DEST/$varc" 2>/dev/null | cut -d' ' -f1)"
-      [ "$vgot" = "$vwant" ] || VERR="$VERR $varc"
-    done
-    if [ -n "$VERR" ]; then audit "verify FAILED $PKG:$VERR"; finish false ERR_VERIFY; return; fi
+    verify_payloads "$DEST" "$DEST/manifest.json" || { audit "verify FAILED $PKG"; finish false ERR_VERIFY; return; }
     audit "verify ok $PKG"
   fi
 
@@ -1911,25 +1766,19 @@ backup() {
                         versionName:.package.versionName, versionCode:.package.versionCode},
                keystore_secrets:(.summary.keystore_secrets // false),
                keystore_backend:(.summary.keystore_backend // null),
-               types:(.summary.types // [])}' || { finish false ERR_META_ENC; return; }
-    media_own -R "$DEST"
+               has_apk:((.package.apk.files|length)>0), types:(.summary.types // [])}' || { finish false ERR_META_ENC; return; }
   fi
 
   # transfer the built backup to a remote destination when configured.
   # transfer_full already calls finish false + returns non-zero on failure;
   # do not overwrite that with success.
-  remote_only || BK_FAIL=""   # the local copy is whole and is meant to stay: an upload that fails keeps it
+  # Publish before transfer when a local copy was requested. BK_FAIL only
+  # owns private staging, including the differential base recheck files.
+  if ! remote_only; then
+    version_publish || { finish false ERR_BACKUP; return; }
+  fi
   prog 95 transfer "$PKG"; transfer_full || return
-  # destination-authoritative: an APP backup lives at the dest only, so drop the internal copy.
-  # local: list/restore/delete/info are dest-aware
-  # via backup_roots. telegram: the channel is the index (list-remote), restore pulls by message-id,
-  # delete removes the message, so the internal copy is pure duplication (and double-lists). rclone
-  # and gdrive have no remote list/pull yet, so remote_only() excludes them (they keep the internal
-  # copy). Done HERE, not in transfer_full: path/special backups share transfer_full but their
-  # list/restore are internal-only.
-  if remote_only; then rm -rf "$DEST"; fi
   audit "backup done $PKG -> $DEST"; notify backup_done "$PKG"
-  BK_FAIL=""   # success: keep the completed backup (the EXIT trap's rm -rf "" is a no-op)
   # opt-in: apply "keep last N" to a manual (non-batch) backup too, so repeated manual backups of one
   # app do not pile up (the batch/auto path already prunes via its own .keep). Uses the tested prune
   # verb: keeps the newest N real backups, never a pinned one, so it can never leave a stale backup.
@@ -1940,324 +1789,124 @@ backup() {
   finish true ERR_NONE
 }
 
-# Restore from a restic snapshot: restic restore -> staging, pm install the APKs,
-# move the data dirs into place and remap ownership/context.
+# Decode and validate every selected tree and APK before stopping the app.
 do_restore_snapshot() {
-  DESTID="$(jget "$ARGS" '.dest')"; SNAP="$(jget "$ARGS" '.snapshot')"
-  PKG="$(jget "$ARGS" '.package')"; U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }   # same guard as backup()/restore(): a package with a slash feeds rm -rf "/data/user/$U/$PKG"
-  is_root_manager "$PKG" && { audit "refused root manager restore: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  { [ -z "$SNAP" ] || [ "$SNAP" = null ]; } && SNAP=latest
-  resolve_dest
+  transport_start snapshot || return
+  SNAP="$(jget "$ARGS" '.snapshot // "latest"')"
+  case "$SNAP" in latest) ;; ''|*[!a-f0-9]*) finish false ERR_BAD_REF; return ;; esac
   [ -n "$DREPO" ] || { finish false ERR_NO_REPO; return; }
-  transport_guard snapshot || return
-  case "$DREPO" in /*) : ;; *) net_guard || return ;; esac   # remote restic repo
-  export RESTIC_PASSWORD_FILE="$SECRETS/creds/$DESTID.pass"
-  mkdir -p "$STATE/cache"; export XDG_CACHE_HOME="$STATE/cache"   # restic cache: / is read-only
+  case "$DREPO" in /*) : ;; *) net_guard || return ;; esac
+  snapshot_prepare || { finish false ERR_RESTORE; return; }
   prog 5 fetching "$PKG"; audit "restore-snapshot start $PKG"; notify restore_start "$PKG"
-  freeze "$PKG"
-  ST="$STATE/staging/restore.$OPID"; rm -rf "$ST"; mkdir -p "$ST"
-  prog 30 restoring "$PKG"
-  # --tag pins `latest` to THIS package's snapshots: a shared restic repo dedups across
-  # apps, so a bare `latest` is whatever app was backed up last, not this one.
-  exec_ns "$RESTIC" -r "$DREPO" restore "$SNAP" --tag "vdbackup,$PKG" --target "$ST" \
-    --include "/data/user/$U/$PKG" --include "/data/user_de/$U/$PKG" \
-    --include "/data/media/$U/Android/data/$PKG" --include "/data/media/$U/Android/obb/$PKG" \
-    --include "/data/media/$U/Android/media/$PKG" --include "/data/app" \
-    --include "$STATE/snapmeta/$PKG.json" >/dev/null 2>&1 \
-    || { audit "restore-snapshot restic failed $PKG"; finish false ERR_RESTORE; return; }
-  _snd=0; for rel in "data/user/$U/$PKG" "data/user_de/$U/$PKG" "data/media/$U/Android/data/$PKG" "data/media/$U/Android/obb/$PKG" "data/media/$U/Android/media/$PKG"; do
-    [ -d "$ST/$rel" ] && _snd=1; done
-  [ "$_snd" = 1 ] || { rm -rf "$ST"; audit "restore-snapshot: no data of $PKG for user $U in this snapshot"; finish false ERR_NO_BACKUP; return; }
-  # install APKs found in the restored tree
-  prog 55 installing "$PKG"
-  # A system app without an update has its APK in the ROM, so the snapshot holds none: open no session (an empty one is
-  # refused) and let install_ok check that the app is there.
-  SESSION=""; _snapk="$(find "$ST/data/app" -name '*.apk' 2>/dev/null | head -1)"
-  if [ -n "$_snapk" ]; then
-    verifier_off
-    SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
+  ST="$RESTORE_TMP/snapshot"
+  mkdir -m 700 "$ST" || { finish false ERR_RESTORE; return; }
+  restic_run restore "$SNAP" --tag "vdbackup,$PKG" --target "$ST" \
+      --include "/data/user/$U/$PKG" --include "/data/user_de/$U/$PKG" \
+      --include "/data/media/$U/Android/data/$PKG" --include "/data/media/$U/Android/obb/$PKG" \
+      --include "/data/media/$U/Android/media/$PKG" --include "/data/app" --include "/system" \
+      --include "/product" --include "/vendor" --include "/system_ext" --include "/odm" \
+      --include "$STATE/snapmeta/$U/$PKG.json" --include "$STATE/snapmeta/$PKG.json" ||
+    { restic_failure restore "$?" ERR_RESTORE; finish false ERR_RESTORE; return; }
+  SNAPMETA="$ST$STATE/snapmeta/$U/$PKG.json"
+  [ -e "$SNAPMETA" ] || SNAPMETA="$ST$STATE/snapmeta/$PKG.json"  # legacy snapshots
+  transport_info "$SNAPMETA" || { finish false ERR_BAD_REF; return; }
+  # A degraded snapshot has no backup-time signer to match to a live app.
+  # The data remains available for manual extraction with restic.
+  if [ "$("$JQ" -r '.backup_warning // empty' "$RESTORE_TMP/meta.json")" = WARN_SNAPSHOT_APK ]; then
+    finish false ERR_SNAPSHOT_IDENTITY; return
   fi
-  if [ -n "$SESSION" ]; then
-    # pm (system_server) cannot read the restic staging under /data/adb (adb_data_file) under
-    # strict SELinux; copy each APK to /data/local/tmp (shell_data_file), install-write, clean up.
-    _stage_new || { finish false ERR_RESTORE; return; }; _atmp="$STAGE_NEW"
-    find "$ST/data/app" -name '*.apk' 2>/dev/null | while IFS= read -r apk; do
-      _a="$_atmp/$(basename "$apk")"; cp "$apk" "$_a" 2>/dev/null \
-        && fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$_a" >/dev/null 2>&1
-    done
-    exec_ns restorecon -R "$_atmp" 2>/dev/null
-    CMT="$(fw pm install-commit "$SESSION" 2>&1 | cat)"
-    _stage_free "$_atmp"
-  elif [ -n "$_snapk" ]; then CMT="no session"; fi
-  install_ok restore-snapshot || { rm -rf "$ST"; return; }
-  wait_datadir "/data/user/$U/$PKG"
-  [ -n "$SESSION" ] && freeze "$PKG"   # the install may have started it again
-  LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"; LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  LIVECTX="$(exec_ns ls -Zd "/data/user/$U/$PKG" 2>/dev/null | cut -d' ' -f1)"
-  prog 75 extracting "$PKG"
-  for rel in "data/user/$U/$PKG" "data/user_de/$U/$PKG" "data/media/$U/Android/data/$PKG" \
-             "data/media/$U/Android/obb/$PKG" "data/media/$U/Android/media/$PKG"; do
-    src="$ST/$rel"; dst="/$rel"; [ -d "$src" ] || continue
-    rm -rf "$dst"; mkdir -p "$(dirname "$dst")"
-    cp -a "$src" "$dst" || { audit "restore-snapshot copy failed $PKG ($rel)"; finish false ERR_RESTORE; return; }
-    case "$rel" in
-      data/user/*)       _rt=data ;;
-      data/user_de/*)    _rt=data_de ;;
-      */Android/data/*)  _rt=external ;;
-      */Android/obb/*)   _rt=obb ;;
-      */Android/media/*) _rt=media ;;
-      *)                 _rt=other ;;
-    esac
-    remap_restored "$_rt" "$dst"
-  done
-  prog 90 framework "$PKG"; fwstate_apply "$ST$STATE/snapmeta/$PKG.json"
-  rm -rf "$ST"
-  prog 97 framework "$PKG"; audit "restore-snapshot done $PKG"; notify restore_done "$PKG"
-  finish true ERR_NONE
+  if want_item apk; then snapshot_apks "$ST" || { finish false ERR_INSTALL; return; }; fi
+  stage_transport_trees snapshot "$ST" || { finish false ERR_UNSAFE_ARCHIVE; return; }
+  restore_staged_app "$TRANSPORT_VC"
 }
 
-# Restore from a Mirror: pm install the mirrored APKs, rsync the data dirs back, remap.
 do_restore_mirror() {
-  DESTID="$(jget "$ARGS" '.dest')"; PKG="$(jget "$ARGS" '.package')"; U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }   # same guard as backup()/restore(): a package with a slash feeds rm -rf / rsync --delete on "/data/user/$U/$PKG"
-  is_root_manager "$PKG" && { audit "refused root manager restore: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  restore_items || return
-  resolve_dest
-  transport_guard mirror || return
+  transport_start mirror || return
   [ "$DTYPE" = local ] || net_guard || return
   mirror_local_dest || return
   prog 5 fetching "$PKG"; audit "restore-mirror start $PKG"; notify restore_start "$PKG"
-  # a Mirror made before users were kept apart sits at the root
-  if [ "$DTYPE" = local ]; then SRC="$(mirror_dir)"; [ -d "$SRC" ] || SRC="$(remote_pfx)/$PKG"
-  else SRC="$STATE/staging/mrestore.$OPID"; rm -rf "$SRC"; mkdir -p "$SRC"
-       # a partial/failed download must abort BEFORE the rsync --delete below, or --delete
-       # against an incomplete source wipes live files that the full backup still holds.
-       exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" copy "$DREMOTE:$(mirror_dir)" "$SRC" >/dev/null 2>&1; _mfr=$?
-       [ "$_mfr" = 3 ] && [ "$U" != 0 ] && { exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" copy "$DREMOTE:$(remote_pfx)/$PKG" "$SRC" >/dev/null 2>&1; _mfr=$?; }
-       [ "$_mfr" = 0 ] || { audit "restore-mirror fetch failed $PKG"; finish false ERR_TRANSFER; return; }; fi
-  [ -d "$SRC" ] || { finish false ERR_NO_BACKUP; return; }
-  _mus="$("$JQ" -r '.user // empty' "$SRC/meta.json" 2>/dev/null)"
-  if [ -n "$_mus" ] && [ "$_mus" != "$U" ]; then
-    audit "restore-mirror: this Mirror of $PKG belongs to user $_mus, not $U"; [ "$DTYPE" = local ] || rm -rf "$SRC"; finish false ERR_NO_BACKUP; return; fi
-  freeze "$PKG"
-  prog 35 installing "$PKG"
-  SESSION=""
-  _mapk=0; want_item apk && ls "$SRC"/apk/*.zst >/dev/null 2>&1 && _mapk=1
-  if [ "$_mapk" = 1 ]; then
-    verifier_off
-    SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
+  if [ "$DTYPE" = local ]; then
+    SRC="$(mirror_dir)"
+    case "$SRC" in /sdcard/*) SRC="/data/media/0/${SRC#/sdcard/}" ;; esac
+  else
+    SRC="$RESTORE_TMP/mirror"
+    mkdir -m 700 "$SRC" &&
+      exec_ns "$RCLONE" --config "$SECRETS/rclone.conf" copy "$DREMOTE:$(mirror_dir)" "$SRC" >/dev/null 2>&1 ||
+      { finish false ERR_TRANSFER; return; }
   fi
-  if [ -n "$SESSION" ]; then
-    _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"   # /data/local/tmp (shell_data_file): pm (system_server) cannot read /data/adb (adb_data_file) under strict SELinux
-    for af in "$SRC"/apk/*.zst; do [ -e "$af" ] || continue
-      bn="$(basename "$af" .zst)"; "$ZSTD" -dqc "$af" > "$TMP/$bn"
-      fw pm install-write "$SESSION" "${bn%.apk}" "$TMP/$bn" >/dev/null 2>&1; done
-    exec_ns restorecon -R "$TMP" 2>/dev/null
-    CMT="$(fw pm install-commit "$SESSION" 2>&1 | cat)"; _stage_free "$TMP"
-  elif [ "$_mapk" = 1 ]; then CMT="no session"; fi
-  install_ok restore-mirror || { [ "$DTYPE" = local ] || rm -rf "$SRC"; return; }
-  wait_datadir "/data/user/$U/$PKG"
-  [ -n "$SESSION" ] && freeze "$PKG"   # the install may have started it again
-  LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"; LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  LIVECTX="$(exec_ns ls -Zd "/data/user/$U/$PKG" 2>/dev/null | cut -d' ' -f1)"
-  prog 70 extracting "$PKG"
-  _mfail=0
-  restore_one() { # <label> <dst>
-    # Gate ONLY on the component dir's presence, never on it being non-empty. A present-but-empty
-    # component is legitimate (the live source was empty at backup time, and a failed mirror backup
-    # finishes false instead of being kept), so Mirror must still run rsync --delete to empty the
-    # live dir and keep its 1:1 contract. An ABSENT component (source did not exist at backup) is
-    # skipped. Do NOT add a non-empty guard here: it silently retains stale live data.
-    [ -d "$SRC/$1" ] || return 0
-    want_item "$1" || return 0
-    mkdir -p "$2"
-    exec_ns "$RSYNC" -a --delete "$SRC/$1/" "$2/" >/dev/null 2>&1 || { _mfail=1; audit "restore-mirror rsync failed $PKG ($1)"; }
-    remap_restored "$1" "$2"
-  }
-  restore_one data     "/data/user/$U/$PKG"
-  restore_one data_de  "/data/user_de/$U/$PKG"
-  restore_one external "/data/media/$U/Android/data/$PKG"
-  restore_one obb      "/data/media/$U/Android/obb/$PKG"
-  restore_one media    "/data/media/$U/Android/media/$PKG"
-  prog 90 framework "$PKG"; [ -f "$SRC/meta.json" ] && fwstate_apply "$SRC/meta.json"
-  [ "$DTYPE" = local ] || rm -rf "$SRC"
-  prog 97 framework "$PKG"
-  [ "$_mfail" = 0 ] || { audit "restore-mirror completed with rsync errors $PKG"; finish false ERR_RESTORE; return; }
-  audit "restore-mirror done $PKG"; notify restore_done "$PKG"
-  finish true ERR_NONE
+  transport_info "$SRC/meta.json" || { finish false ERR_BAD_REF; return; }
+  if want_item apk; then mirror_apks "$SRC" || { finish false ERR_INSTALL; return; }; fi
+  stage_transport_trees mirror "$SRC" || { finish false ERR_UNSAFE_ARCHIVE; return; }
+  restore_staged_app "$TRANSPORT_VC"
 }
 
 # ----------------------------------------------------------------------
-# Selective restore: .items limits what is restored. Absent = everything. An explicitly empty list means
-# nothing was picked, so it is refused: reading it as "everything" would overwrite the app.
-restore_items() {
-  [ "$(jget "$ARGS" '(.items | type) == "array" and (.items | length) == 0')" = true ] && {
-    audit "restore refused: empty item list"; finish false ERR_RESTORE; return 1; }
-  RITEMS="$(jget "$ARGS" '.items // [] | join(" ")')"; [ "$RITEMS" = null ] && RITEMS=""
-  return 0
-}
-want_item() { [ -z "$RITEMS" ] && return 0; case " $RITEMS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-# Everything a restore is about to read is checked BEFORE the first change (install, wipe), so a missing, damaged or
-# unsafe archive never costs the live data. Uses REF, M, PW; sets RMODE and RBASE. A Differential stores only what
-# changed since its Full base, so the base is checked too.
-restore_preflight() {
-  RMODE="$("$JQ" -r '.mode // "full"' "$M")"; RBASE=""
-  if [ "$RMODE" = differential ]; then
-    _bn="$("$JQ" -r '.base // empty' "$M")"
-    [ -n "$_bn" ] && [ -z "$(printf '%s' "$_bn" | tr -d 'A-Za-z0-9._-')" ] && RBASE="$(dirname "$REF")/$_bn"
-    { [ -n "$RBASE" ] && [ -f "$RBASE/manifest.json" ]; } || { audit "restore: differential base missing for $PKG"; finish false ERR_NO_BASE; return 1; }
-  fi
-  n="$("$JQ" '.items | length' "$M")"; i=0
-  while [ "$i" -lt "${n:-0}" ]; do
-    typ="$("$JQ" -r ".items[$i].type" "$M")"; arc="$("$JQ" -r ".items[$i].archive // empty" "$M")"; want="$("$JQ" -r ".items[$i].sha256 // empty" "$M")"
-    i=$((i+1))
-    case "$typ" in data|data_de|external|obb|media|profiles) : ;; *) continue ;; esac
-    want_item "$typ" && [ -n "$arc" ] || continue
-    af="$REF/$arc"
-    if [ ! -s "$af" ]; then
-      [ "$typ" = profiles ] && continue   # optional: the system rebuilds them
-      audit "restore: archive missing $arc $PKG"; finish false ERR_VERIFY; return 1
-    fi
-    if [ -n "$want" ] && [ "$want" != "$(sha256sum "$af" 2>/dev/null | cut -d' ' -f1)" ]; then
-      audit "restore sha mismatch $arc"; finish false ERR_VERIFY; return 1; fi
-    _renc=none; case "$arc" in *.age) _renc=age; [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return 1; } ;; esac
-    archive_safe "$af" "$_renc" || { audit "restore refused archive $arc ($ARC_ERR)"; finish false "$ARC_ERR"; return 1; }
-    { [ -n "$RBASE" ] && [ "$typ" != profiles ]; } || continue
-    _bw="$("$JQ" -r --arg t "$typ" '.items[]|select(.type==$t)|.sha256 // empty' "$RBASE/manifest.json" 2>/dev/null | head -1)"
-    _ba="$(ls "$RBASE/${typ}".tar* 2>/dev/null | grep -v '\.age$' | head -1)"
-    if [ -z "$_ba" ] || [ ! -s "$_ba" ]; then
-      [ -n "$_bw" ] || continue   # the base never had this item
-      audit "restore: base archive missing $typ $PKG"; finish false ERR_VERIFY; return 1
-    fi
-    if [ -n "$_bw" ] && [ "$_bw" != "$(sha256sum "$_ba" 2>/dev/null | cut -d' ' -f1)" ]; then
-      audit "restore base sha mismatch $typ $PKG"; finish false ERR_VERIFY; return 1; fi
-    archive_safe "$_ba" none || { audit "restore refused base archive $typ $PKG ($ARC_ERR)"; finish false "$ARC_ERR"; return 1; }
-  done
-  return 0
-}
 restore() {
   [ "$(jget "$ARGS" '.mode')" = snapshot ] && { do_restore_snapshot; return; }
   [ "$(jget "$ARGS" '.mode')" = mirror ]   && { do_restore_mirror;   return; }
   REF="$(jget "$ARGS" '.ref')"
   ASSYS="$(jget "$ARGS" '.as_system')"; DATAONLY="$(jget "$ARGS" '.data_only')"
-  [ -n "$REF" ] && [ -d "$REF" ] || { finish false ERR_NO_BACKUP; return; }
-  M="$REF/manifest.json"
-  [ -f "$M" ] || { finish false ERR_NO_MANIFEST; return; }
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  _enc=0; ls "$REF"/*.age >/dev/null 2>&1 && _enc=1
-  # an encrypted-data backup keeps its real manifest in manifest.full.age; manifest.json is a
-  # non-sensitive marker (no package/perms/items). Resolve the package from the path, decrypt the
-  # full manifest with the passphrase, then read everything from the plaintext exactly as before.
-  _encmani=0; [ -f "$REF/manifest.full.age" ] && _encmani=1
-  restore_items || return
-  # integrity: verify the marker before trusting it.
-  if [ -f "$M.sha256" ]; then
-    want="$(cat "$M.sha256")"; got="$(sha256sum "$M" | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { finish false ERR_MANIFEST_SHA; return; }
-  fi
-  if [ "$_encmani" = 1 ]; then
-    # package from the path (<backups_dir>/<pkg>/<TS_VC>); needed to find the stored passphrase
-    PKG="$(basename "$(dirname "$REF")")"
-    [ -z "$PW" ] && PW="$(default_pass "$PKG")"
-    [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-    _pm="$STATE/staging/manifest.$OPID"
-    dec_age "$REF/manifest.full.age" > "$_pm" 2>/dev/null
-    if [ ! -s "$_pm" ]; then
-      # wrong default -> a batch may supply one shared passphrase; try it before giving up
-      _bpw="$(jget "$ARGS" '.batch_password')"
-      if [ -n "$_bpw" ]; then PW="$_bpw"; dec_age "$REF/manifest.full.age" > "$_pm" 2>/dev/null; fi
-      [ -s "$_pm" ] || { rm -f "$_pm"; finish false ERR_CRYPTO_PASS; return; }
-    fi
-    # integrity of the decrypted manifest (sha of the plaintext, recorded at backup time)
-    if [ -f "$REF/manifest.full.age.sha256" ]; then
-      [ "$(cat "$REF/manifest.full.age.sha256")" = "$(sha256sum "$_pm" | cut -d' ' -f1)" ] \
-        || { rm -f "$_pm"; finish false ERR_MANIFEST_SHA; return; }
-    fi
-    M="$_pm"   # read the real manifest from here on; the passphrase is already proven
-  fi
-  PKG="$("$JQ" -r '.package.name' "$M")"; U="$("$JQ" -r '.user_id // 0' "$M")"
+  app_reference && repo_user "$U" && restore_tmp || { finish false ERR_BAD_REF; return; }
+  M="$RESTORE_TMP/manifest.json"
+  copy_manifest "$REF" "$M" || { finish false ERR_MANIFEST_SHA; return; }
+  PW="$(jget "$ARGS" '.password // empty')"
+  restore_selection || { finish false ERR_BAD_REF; return; }
   is_root_manager "$PKG" && { audit "refused root manager restore: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  # encrypted DATA archives need the passphrase. For an encrypted-manifest backup it is
-  # already proven (the manifest decrypted above), so skip the re-check. For an older encrypted
-  # backup with a plaintext manifest, resolve the stored default (the app's OWN pass.app.<pkg> if
-  # set, else the global) and verify it up front so a wrong one prompts cleanly instead of failing
-  # partway through. A wrong age scrypt passphrase decrypts to nothing.
-  [ "$_enc" = 1 ] && [ -z "$PW" ] && PW="$(default_pass "$PKG")"
-  if [ "$_enc" = 1 ] && [ "$_encmani" = 0 ]; then
-    [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }           # nothing stored to try
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-    _vt="$(ls -S "$REF"/*.age 2>/dev/null | tail -n1)"
-    if [ -n "$_vt" ] && [ -z "$(dec_age "$_vt" 2>/dev/null | head -c1)" ]; then
-      # a batch restore may supply one shared password (for older backups made with a different
-      # passphrase); try it before giving up, so a mixed batch completes with it entered once.
-      _bpw="$(jget "$ARGS" '.batch_password')"
-      if [ -n "$_bpw" ]; then _opw="$PW"; PW="$_bpw"
-        [ -n "$(dec_age "$_vt" 2>/dev/null | head -c1)" ] || { PW="$_opw"; finish false ERR_CRYPTO_PASS; return; }
-      else finish false ERR_CRYPTO_PASS; return; fi
+  # Check the entire decrypted manifest, including the decryption status,
+  # before opening any archive named in it. A batch may supply a fallback.
+  _bpw="$(jget "$ARGS" '.batch_password // empty')"
+  if [ -f "$REF/manifest.full.age" ]; then
+    [ -n "$PW" ] || PW="$(default_pass "$PKG")"
+    [ -n "$PW" ] || PW="$_bpw"
+    [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
+    M="$RESTORE_TMP/full.json"
+    reveal_mani "$REF" "$M"; _rc=$?
+    if [ "$_rc" = 1 ] && [ -n "$_bpw" ] && [ "$PW" != "$_bpw" ]; then
+      PW="$_bpw"; reveal_mani "$REF" "$M"; _rc=$?
+    fi
+    [ "$_rc" != 2 ] || { finish false ERR_MANIFEST_SHA; return; }
+    [ "$_rc" = 0 ] || { finish false ERR_CRYPTO_PASS; return; }
+  fi
+  app_manifest_ok "$M" && app_version_ok "$M" "${REF##*/}" ||
+    { finish false ERR_BAD_REF; return; }
+  if [ ! -f "$REF/manifest.full.age" ]; then
+    restore_password "$_bpw" || return
+  fi
+  # A boot-time data restore must still refer to the manifest selected
+  # before reboot, including all archive hashes and the differential base.
+  _approved="$(jget "$ARGS" '.approved_sha256 // empty')"
+  [ -z "$_approved" ] || [ "$(file_hash "$M")" = "$_approved" ] ||
+    { finish false ERR_MANIFEST_SHA; return; }
+
+  # Perform the same preflight for test and live restore, before install or freeze.
+  prog 5 testing "$PKG"
+  stage_items || { finish false ERR_UNSAFE_ARCHIVE; return; }
+  stage_apks || { finish false ERR_INSTALL; return; }
+  if [ "$DATAONLY" = true ] && [ -n "$_approved" ]; then
+    EXPECTED_SIGNERS="$(jget "$ARGS" '.signers // empty')"
+    [ -n "$EXPECTED_SIGNERS" ] || { finish false ERR_INSTALL; return; }
+  fi
+  [ "$TTOTAL" -gt 0 ] || { finish false ERR_NO_BACKUP; return; }
+  plan_fits || { finish false ERR_NO_SPACE; return; }
+  _testing="$(jget "$ARGS" '.test')"
+  if [ -z "$APK_DIR" ]; then
+    [ "$ASSYS" != true ] || { finish false ERR_INSTALL; return; }
+    # A legacy integrity test has no signer to compare. Modern data-only
+    # tests must enforce the same live identity check as an actual restore.
+    if [ "$_testing" != true ] || [ -n "$EXPECTED_SIGNERS" ]; then
+      live_app || { finish false ERR_INSTALL; return; }
     fi
   fi
-
-  # restore-test: extract every archive into a temp dir under the state dir and report
-  # whether each extracts cleanly and its sha256 matches the manifest. Touches no live
-  # app dir (/data/data, /data/user_de, ...), no install, no force-stop. Temp removed.
-  if [ "$(jget "$ARGS" '.test')" = true ]; then
-    prog 5 testing "$PKG"; audit "restore-test start $PKG"
-    TDIR="$STATE/staging/rtest.$OPID"; rm -rf "$TDIR"; mkdir -p "$TDIR"
-    TERR=""; TTOTAL=0; TFAIL=0
-    n="$("$JQ" '.items | length' "$M")"; i=0
-    while [ "$i" -lt "${n:-0}" ]; do
-      arc="$("$JQ" -r ".items[$i].archive // empty" "$M")"
-      want="$("$JQ" -r ".items[$i].sha256 // empty" "$M")"
-      i=$((i+1))
-      [ -n "$arc" ] || continue
-      TTOTAL=$((TTOTAL+1)); af="$REF/$arc"
-      [ -s "$af" ] || { TFAIL=$((TFAIL+1)); TERR="$TERR missing:$arc"; continue; }
-      if [ -n "$want" ]; then
-        got="$(sha256sum "$af" 2>/dev/null | cut -d' ' -f1)"
-        [ "$got" = "$want" ] || { TFAIL=$((TFAIL+1)); TERR="$TERR sha:$arc"; continue; }
-      fi
-      sub="$TDIR/item$i"; mkdir -p "$sub"
-      _tenc=none; echo "$arc" | grep -q '\.age$' && _tenc=age
-      archive_safe "$af" "$_tenc" || { TFAIL=$((TFAIL+1)); TERR="$TERR unsafe:$arc"; continue; }
-      if echo "$arc" | grep -q '\.age$'; then
-        if [ -z "$PW" ]; then TFAIL=$((TFAIL+1)); TERR="$TERR nopass:$arc"; continue; fi
-        dec_age "$af" | { case "$arc" in
-            *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
-            *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; } | exec_ns "$TAR" $NAN -x -C "$sub" 2>/dev/null \
-          || { TFAIL=$((TFAIL+1)); TERR="$TERR extract:$arc"; }
-      else
-        decomp "$af" | exec_ns "$TAR" $NAN -x -C "$sub" 2>/dev/null || { TFAIL=$((TFAIL+1)); TERR="$TERR extract:$arc"; }
-      fi
-    done
-    rm -rf "$TDIR"
-    TERR="$(printf '%s' "$TERR" | sed 's/^ *//')"
-    audit "restore-test done $PKG ok=$([ "$TFAIL" = 0 ] && echo true || echo false) failed=$TFAIL"
-    # in a batch, record the per-app result instead of writing the op's terminal state.
-    if [ "${IN_BATCH:-0}" = 1 ]; then if [ "$TFAIL" -eq 0 ]; then LAST_OK=true; else LAST_OK=false; fi; return; fi
-    "$JQ" -n --arg opid "$OPID" --arg pkg "$PKG" --argjson total "$TTOTAL" --argjson failed "$TFAIL" --arg errs "$TERR" \
-      '{opid:$opid,percent:100,phase:"finished",done:true, ok:($failed==0),
-        code:(if $failed==0 then "ERR_NONE" else "ERR_RESTORE_TEST" end),
-        restore_test:true, package:$pkg, archives:$total, failed:$failed,
-        errors:($errs|split(" ")|map(select(length>0)))}' | put_prog
+  if [ "$_testing" = true ]; then
+    if [ "${IN_BATCH:-0}" = 1 ]; then finish true ERR_NONE; return; fi
+    "$JQ" -n --arg opid "$OPID" --arg pkg "$PKG" --argjson total "$TTOTAL" \
+      '{opid:$opid,percent:100,phase:"finished",done:true,ok:true,code:"ERR_NONE",
+        restore_test:true,package:$pkg,archives:$total,failed:0,errors:[]}' > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
     return
   fi
 
-  # an uninstalled target can only be restored by (re)installing its APK first: the data
-  # dirs do not exist yet, so data/obb/media have nowhere to land. Force the APK in even
-  # if the selection omitted it; with no APK in the backup the app cannot be restored.
-  APK_PRESENT=false; ls "$REF"/base*.apk.zst* >/dev/null 2>&1 && APK_PRESENT=true
-  INSTALLED=false; fw pm path --user "$U" "$PKG" >/dev/null 2>&1 && INSTALLED=true
-  if [ "$INSTALLED" = false ]; then
-    [ "$APK_PRESENT" = true ] || { audit "restore: $PKG not installed and backup has no APK"; finish false ERR_INSTALL; return; }
-    [ -n "$RITEMS" ] && case " $RITEMS " in *" apk "*) : ;; *) RITEMS="apk $RITEMS" ;; esac
-  fi
-
   prog 3 fetching "$PKG"; audit "restore start $PKG"; notify restore_start "$PKG"
-  restore_preflight || return
 
   freeze "$PKG"
 
@@ -2267,167 +1916,61 @@ restore() {
   # passphrase is not persisted): mount only, the user restores that data after the reboot.
   if [ "$ASSYS" = true ]; then
     prog 25 installing "$PKG"
-    [ "$APK_PRESENT" = true ] || { finish false ERR_INSTALL; return; }
-    _stage_new || { finish false ERR_INSTALL; return; }; _as="$STAGE_NEW"; _asbase=""; _assplits=""
-    for af in "$REF"/base*.apk.zst* "$REF"/split_*.apk.zst*; do
-      [ -e "$af" ] || continue
-      outname="$(basename "$af" | sed 's/\.zst\(\.age\)\{0,1\}$//')"
-      if echo "$af" | grep -q '\.age$'; then
-        [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; _stage_free "$_as"; return; }
-        dec_age "$af" | "$ZSTD" -dqc > "$_as/$outname" || { finish false ERR_INSTALL; _stage_free "$_as"; return; }
-      else "$ZSTD" -dqc "$af" > "$_as/$outname" || { finish false ERR_INSTALL; _stage_free "$_as"; return; }; fi
-      case "$outname" in base*) _asbase="$_as/$outname" ;; *) _assplits="$_assplits $_as/$outname" ;; esac
+    _as="$APK_DIR"; _asbase="$_as/base.apk"; _assplits=""
+    [ -f "$_asbase" ] || { finish false ERR_INSTALL; return; }
+    for af in "$_as"/*.apk; do
+      [ "$af" = "$_asbase" ] || _assplits="$_assplits $af"
     done
-    [ -n "$_asbase" ] || { finish false ERR_INSTALL; _stage_free "$_as"; return; }
     _spj="$(for s in $_assplits; do printf '%s\n' "$s"; done | "$JQ" -R -s 'split("\n")|map(select(length>0))')"
-    _ispriv="$("$JQ" -r '.package.isPriv // false' "$M" 2>/dev/null)"
-    _margs="$(printf '{"apk":"%s","splits":%s,"priv":%s,"package":"%s"}' "$_asbase" "$_spj" "$_ispriv" "$PKG" | base64 | tr -d '\n')"
+    # The user approved a system app. Privileged mounting requires its own
+    # explicit sysmount action and must never be selected by the manifest.
+    _margs="$(printf '{"apk":"%s","splits":%s,"priv":false,"package":"%s"}' "$_asbase" "$_spj" "$PKG" | base64 | tr -d '\n')"
     _mres="$("$MODDIR/scripts/helper.sh" sysmount-apk "$_margs" 2>/dev/null)"
-    _stage_free "$_as"
     if ! printf '%s' "$_mres" | grep -q '"ok":true'; then
       _mc="$(printf '%s' "$_mres" | "$JQ" -r '.code // "ERR_SYSMOUNT"' 2>/dev/null)"
       audit "restore-as-system mount failed $PKG: ${_mc:-ERR_SYSMOUNT}"; finish false "${_mc:-ERR_SYSMOUNT}"; return
     fi
-    _enc="$("$JQ" -r '[.items[].encryption//"none"]|any(.!="none")' "$M" 2>/dev/null)"; _pd=false
-    if [ "$_enc" != true ]; then
-      mkdir -p "$STATE/pending_sysrestore"
-      "$JQ" -nc --arg ref "$REF" --argjson user "$U" --arg pkg "$PKG" '{ref:$ref,user:$user,package:$pkg}' > "$STATE/pending_sysrestore/$PKG.json"
+    _pd=false
+    if [ "$TTOTAL" -gt "$(jget "$EXPECTED" .count)" ] &&
+       [ "$M" = "$RESTORE_TMP/manifest.json" ] &&
+       "$JQ" -e 'all(.items[]; .archive | endswith(".age") | not)' "$M" >/dev/null; then
+      _pending="$STATE/pending_sysrestore/$PKG.json"
+      mkdir -p "$STATE/pending_sysrestore" && _approved="$(file_hash "$M")" &&
+        "$JQ" -ce --arg ref "$REF" --argjson user "$U" --arg pkg "$PKG" --arg selected "$RITEMS" \
+          --arg approval "$_approved" --arg signers "$EXPECTED_SIGNERS" '
+          [.items[] | select($selected=="" or (.type as $t | $selected|split(" ")|index($t)!=null)) | .type] as $types |
+          select(($types|length)>0) |
+          {ref:$ref,user:$user,package:$pkg,items:$types,approved_sha256:$approval,signers:$signers}' "$M" > "$_pending.$OPID" &&
+        mv -f "$_pending.$OPID" "$_pending" ||
+        { rm -f "$_pending.$OPID"; finish false ERR_RESTORE; return; }
       _pd=true
     fi
     audit "restore-as-system mounted $PKG pending_data=$_pd"
     "$JQ" -nc --arg opid "$OPID" --arg pkg "$PKG" --argjson pd "$_pd" \
-      '{opid:$opid,percent:100,phase:"finished",done:true,ok:true,code:"ERR_NONE",as_system:true,reboot_needed:true,pending_data:$pd,package:$pkg}' | put_prog
+      '{opid:$opid,percent:100,phase:"finished",done:true,ok:true,code:"ERR_NONE",as_system:true,reboot_needed:true,pending_data:$pd,package:$pkg}' > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
     return
   fi
 
-  if [ "$DATAONLY" != true ]; then
-  # install APKs (decompress to /data/local/tmp, never leave raw behind)
-  prog 25 installing "$PKG"
-  _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"
-  [ "${IN_BATCH:-0}" = 1 ] || verifier_off   # a batch turns it off once in the parent (see restore_batch)
-  RINST="$("$JQ" -r '.package.installer // empty' "$M" 2>/dev/null)"
-  SESSION=""; want_item apk && SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "$RINST") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
-  if [ -n "$SESSION" ]; then
-    for af in "$REF"/base*.apk.zst* "$REF"/split_*.apk.zst*; do
-      [ -e "$af" ] || continue
-      outname="$(basename "$af" | sed 's/\.zst\(\.age\)\{0,1\}$//')"
-      if echo "$af" | grep -q '\.age$'; then
-        [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; _stage_free "$TMP"; return; }
-        dec_age "$af" | "$ZSTD" -dqc > "$TMP/$outname"
-      else
-        "$ZSTD" -dqc "$af" > "$TMP/$outname"
-      fi
-      fw pm install-write "$SESSION" "${outname%.apk}" "$TMP/$outname" >/dev/null 2>&1
-    done
-    exec_ns restorecon -R "$TMP" 2>/dev/null
-    CMT="$(fw pm install-commit "$SESSION" 2>&1 | cat)"
+  if [ -n "$APK_DIR" ]; then
+    prog 25 installing "$PKG"
+    install_apks "$("$JQ" -r '.package.installer // empty' "$M")" && live_app \
+      || { finish false ERR_INSTALL; return; }
   fi
-  _stage_free "$TMP"
-
-  # verify the APK actually installed when it was part of this restore: a silent pm
-  # failure (broken binder call, rejected session) must never be reported as success,
-  # or data is restored into a package that is not there.
-  if want_item apk && [ "$APK_PRESENT" = true ]; then
-    if [ -z "$SESSION" ] || apk_refused || ! fw pm path --user "$U" "$PKG" >/dev/null 2>&1; then
-      audit "restore: APK install failed for $PKG: $(printf '%s' "${CMT:-no session}" | tr '\n' ' ' | cut -c1-200)"
-      finish false ERR_INSTALL; return
-    fi
-  fi
-  fi   # end of the APK-install phase (skipped on a data-only boot-apply)
-
-  # live owner of the freshly installed data dir (uid differs per device)
-  wait_datadir "/data/user/$U/$PKG"
-  [ -n "$SESSION" ] && freeze "$PKG"   # the install may have started it again
-  LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  # live SELinux context of the freshly installed dir: it carries THIS install's per-app
-  # MCS categories (c<n>,...). restorecon only applies the base file_contexts label and
-  # does not recompute the seapp_contexts categories on some ROMs, so the backup's stale
-  # categories would persist and the app gets EACCES on its own data. Captured
-  # BEFORE the wipe; /data/user and /data/user_de share the same per-app categories.
-  LIVECTX="$(exec_ns ls -Zd "/data/user/$U/$PKG" 2>/dev/null | cut -d' ' -f1)"
 
   # restore each data item + remap ownership/context
   prog 55 extracting "$PKG"
-  n="$("$JQ" '.items | length' "$M")"; i=0
-  while [ "$i" -lt "${n:-0}" ]; do
-    typ="$("$JQ" -r ".items[$i].type" "$M")"
-    want_item "$typ" || { i=$((i+1)); continue; }   # selective restore
-    arc="$("$JQ" -r ".items[$i].archive" "$M")"
-    ctx="$("$JQ" -r ".items[$i].root_context // empty" "$M")"
-    case "$typ" in
-      data)     parent="/data/user/$U";                 target="/data/user/$U/$PKG" ;;
-      data_de)  parent="/data/user_de/$U";            target="/data/user_de/$U/$PKG" ;;
-      external) parent="/data/media/$U/Android/data"; target="/data/media/$U/Android/data/$PKG" ;;
-      obb)      parent="/data/media/$U/Android/obb";  target="/data/media/$U/Android/obb/$PKG" ;;
-      media)    parent="/data/media/$U/Android/media";target="/data/media/$U/Android/media/$PKG" ;;
-      profiles) parent="/data/misc/profiles"; target="/data/misc/profiles" ;;   # 2 members (ref+cur); never wiped as a whole
-      *) i=$((i+1)); continue ;;
-    esac
-    mkdir -p "$parent"
-    af="$REF/$arc"
-    [ -s "$af" ] || { i=$((i+1)); continue; }   # only optional profiles get here without a file (restore_preflight)
-    # faithful restore: reproduce the backed-up state exactly (wipe then extract),
-    # so files created after the backup do not linger. Extraction is checked; a
-    # failure after the wipe is reported (never a silent success).
-    # gate the passphrase BEFORE the destructive wipe, so a missing PW never loses live data
-    _rage=no; echo "$arc" | grep -q '\.age$' && _rage=yes
-    [ "$_rage" = yes ] && [ -z "$PW" ] && { finish false ERR_CRYPTO_PASS; return; }
-    [ "$typ" = profiles ] || exec_ns rm -rf "$target" 2>/dev/null   # profiles target is the shared dir; extract overwrites just its members
-    if [ "$RMODE" = differential ] && [ -n "$RBASE" ] && [ "$typ" != profiles ]; then
-      # Differential: extract the Full base's archive for this item first, then this diff on top.
-      # GNU --listed-incremental=/dev/null = restore mode, so the diff's recorded deletions are applied
-      # (files removed since the base disappear). Differential is plaintext, so no age branch here.
-      _ba="$(ls "$RBASE/${typ}".tar* 2>/dev/null | grep -v '\.age$' | head -1)"
-      if [ -n "$_ba" ] && [ -s "$_ba" ]; then
-        decomp "$_ba" | exec_ns "$TAR" $TARX --listed-incremental=/dev/null -x -C "$parent" 2>/dev/null \
-          || { audit "restore base extract failed $typ $PKG"; finish false ERR_RESTORE; return; }
-      fi
-      decomp "$af" | exec_ns "$TAR" $TARX --listed-incremental=/dev/null -x -C "$parent" 2>/dev/null
-    elif [ "$_rage" = yes ]; then
-      dec_age "$af" | { case "$arc" in
-          *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
-          *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; } | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
-    else
-      decomp "$af" | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
-    fi
-    [ $? -eq 0 ] || { audit "restore extract failed $arc"; finish false ERR_RESTORE; return; }
-    # Portability (universal restore): app-data ownership and SELinux context are
-    # re-derived from the TARGET, never copied from the source. chown to the freshly
-    # installed app's LIVE uid/gid (differs per device/user), and restorecon to re-derive
-    # the context from this device's policy; the stored context carries the source's
-    # per-install seinfo categories, which are wrong on another device/user and would stop
-    # the app reading its own data. (The stored root context $ctx is kept in the manifest
-    # for reference/audit only, not applied.)
-    case "$typ" in
-      profiles)
-        # ref/<pkg> is system(1000):<app shared gid>; cur/<u>/<pkg> is the app uid. The
-        # context (user_profile_data_file) carries no per-install category, so restorecon
-        # re-derives it portably. ART ignores a profile it cannot trust, so this is safe.
-        if [ "$LIVEU" != 0 ]; then
-          _sgid=$(( LIVEU - U * 100000 + 40000 ))   # app shared gid = appId + 40000 (AID_SHARED_GID_START 50000 - AID_APP_START 10000)
-          exec_ns chown -R "1000:$_sgid" "/data/misc/profiles/ref/$PKG" 2>/dev/null
-          exec_ns chown -R "$LIVEU:$LIVEU" "/data/misc/profiles/cur/$U/$PKG" 2>/dev/null
-        fi
-        exec_ns restorecon -R "/data/misc/profiles/ref/$PKG" "/data/misc/profiles/cur/$U/$PKG" 2>/dev/null ;;
-      *) remap_restored "$typ" "$target" ;;
-    esac
-    i=$((i+1))
-  done
+  apply_items || { finish false ERR_RESTORE; return; }
 
-  # restore runtime permissions / appops / Doze / listener+accessibility grants / enabled
-  # flag: shared helper so Full, Snapshot and Mirror restore identically.
-  # install-source attribution is applied at install time via install-create -i (see
-  # installer_flag); pm set-installer is rejected for uid 0, so nothing to do here.
+  # Never grant permissions, change AppOps, or enable services from a
+  # backup. Only explicit per-operation requests below may alter settings.
   prog 90 framework "$PKG"
-  fwstate_apply "$M"
   # deep install-source spoof (OPT-IN per-op): also forge initiatingPackageName +
   # packageSource in packages.xml so the app looks fully Play-installed. Reboot required.
-  if want_item apk && [ "$(jget "$ARGS" '.deep_spoof')" = true ]; then
+  if [ -n "$APK_DIR" ] && [ "$(jget "$ARGS" '.deep_spoof')" = true ]; then
     DSP="$(cfg .spoof_installer_pkg)"; { [ -z "$DSP" ] || [ "$DSP" = null ]; } && DSP=com.android.vending
     deep_spoof_installer "$PKG" "$DSP" || true
   fi
-  want_item apk && verify_install_source   # record/verify the live install source post-install
+  [ -n "$APK_DIR" ] && verify_install_source   # record/verify the live install source post-install
   # ssaid: OPT-IN only (.ssaid arg). Rewrites the device ANDROID_ID file; applies
   # after the next reboot (the settings provider caches it). Edit is validated by a
   # decode round-trip before the live file is overwritten; any failure leaves it untouched.
@@ -2468,175 +2011,7 @@ restore() {
   finish true ERR_NONE "$_rwarn"
 }
 
-# Import a backup from another app (Neo-Backup / DataBackup) and restore it through our pipeline.
-do_import() {
-  FROM="$(jget "$ARGS" '.from')"; REF="$(jget "$ARGS" '.ref')"; U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  case "$FROM" in neo) do_import_neo ;; databackup) do_import_databackup ;; *) finish false ERR_IMPORT_FROM ;; esac
-}
-
-# DataBackup (XayahSuSuSu) layout: <ref=apps/<pkg>/user_N>/ with apk.tar.zst (./base.apk,
-# ./split_*.apk), user.tar.zst (data, entries <pkg>/...), user_de.tar.zst, data.tar.zst
-# (external), obb/media.tar.zst, and package_restore_config.json. No encryption.
-do_import_databackup() {
-  PKG="$(basename "$(dirname "$REF")")"
-  [ -d "$REF" ] || { finish false ERR_NO_BACKUP; return; }
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  is_root_manager "$PKG" && { audit "refused root manager import: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  prog 5 fetching "$PKG"; audit "import-db start $PKG"; notify restore_start "$PKG"
-  for _a in apk user user_de data obb media; do   # all of them before the first change
-    [ -f "$REF/$_a.tar.zst" ] || continue
-    archive_safe "$REF/$_a.tar.zst" none || { audit "import-db refused archive $_a $PKG ($ARC_ERR)"; finish false "$ARC_ERR"; return; }
-  done
-  freeze "$PKG"
-  prog 30 installing "$PKG"
-  if [ -f "$REF/apk.tar.zst" ]; then
-    _stage_new || { finish false ERR_RESTORE; return; }; TMP="$STAGE_NEW"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
-    "$ZSTD" -dqc "$REF/apk.tar.zst" | exec_ns "$TAR" $NAN -x -C "$TMP" 2>/dev/null
-    verifier_off
-    SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
-    if [ -n "$SESSION" ]; then
-      for apk in "$TMP"/*.apk; do [ -e "$apk" ] || continue
-        fw pm install-write "$SESSION" "$(basename "$apk" .apk)" "$apk" >/dev/null 2>&1; done
-      exec_ns restorecon -R "$TMP" 2>/dev/null
-      CMT="$(fw pm install-commit "$SESSION" 2>&1 | cat)"
-    else CMT="no session"; fi
-    _stage_free "$TMP"
-  fi
-  install_ok import-db || return
-  wait_datadir "/data/user/$U/$PKG"
-  [ -n "$SESSION" ] && freeze "$PKG"   # the install may have started it again
-  LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"; LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  LIVECTX="$(exec_ns ls -Zd "/data/user/$U/$PKG" 2>/dev/null | cut -d' ' -f1)"
-  prog 60 extracting "$PKG"
-  db_item() { # <archive> <parent> <target> <type>
-    f="$REF/$1"; [ -f "$f" ] || return 0
-    exec_ns rm -rf "$3" 2>/dev/null                   # faithful: wipe then extract (migration)
-    mkdir -p "$2"; decomp "$f" | exec_ns "$TAR" $TARX -x -C "$2" 2>/dev/null
-    [ $? -eq 0 ] || { audit "import-db extract failed $1 $PKG"; finish false ERR_RESTORE; return 1; }
-    remap_restored "$4" "$3"
-  }
-  db_item user.tar.zst    "/data/user/$U"                 "/data/user/$U/$PKG"              data     || return
-  db_item user_de.tar.zst "/data/user_de/$U"            "/data/user_de/$U/$PKG"        data_de  || return
-  db_item data.tar.zst    "/data/media/$U/Android/data" "/data/media/$U/Android/data/$PKG" external || return
-  db_item obb.tar.zst     "/data/media/$U/Android/obb"  "/data/media/$U/Android/obb/$PKG"  obb      || return
-  db_item media.tar.zst   "/data/media/$U/Android/media" "/data/media/$U/Android/media/$PKG" media    || return
-  # runtime permissions + appops from package_restore_config.json
-  prog 90 framework "$PKG"
-  CFG="$REF/package_restore_config.json"
-  if [ -f "$CFG" ]; then
-    # recursive descent so it works regardless of where DataBackup nests the array
-    "$JQ" -r '[.. | objects | select(.isGranted==true and (.name!=null))] | .[].name' "$CFG" 2>/dev/null | while IFS= read -r perm; do
-      [ -n "$perm" ] && fw pm grant --user "$U" "$PKG" "$perm" >/dev/null 2>&1
-    done
-    # appops: mode int (0 allow,1 ignore,2 deny,3 default) -> name; op may be a name or code
-    appops_reset "$CFG"
-    "$JQ" -r '[.. | objects | select(.op!=null and .mode!=null)] | .[] | "\(.op)\t\(.mode)"' "$CFG" 2>/dev/null | while IFS="$(printf '\t')" read -r op mode; do
-      case "$mode" in 0) m=allow ;; 1) m=ignore ;; 2) m=deny ;; 3) m=default ;; *) continue ;; esac
-      [ -n "$op" ] && fw cmd appops set --user "$U" "$PKG" "$op" "$m" >/dev/null 2>&1
-    done
-  fi
-  prog 97 framework "$PKG"; audit "import-db done $PKG"; notify restore_done "$PKG"
-  finish true ERR_NONE
-}
-
-# Neo-Backup layout: <ref>.properties (JSON) + <ref>/ (data folder with base.apk/split_*.apk
-# and <item>.tar.<zst|gz> where item = data|device_protected_files|external_files|obb_files|media_files).
-do_import_neo() {
-  PROP="$REF.properties"; [ -f "$PROP" ] || { finish false ERR_NO_MANIFEST; return; }
-  PKG="$("$JQ" -r '.packageName' "$PROP")"
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  is_root_manager "$PKG" && { audit "refused root manager import: $PKG"; finish false ERR_ROOT_MANAGER; return; }
-  # The real encryption signal is the per-file .enc suffix, NOT metadata cipherType/iv:
-  # recent Neo writes cipherType/iv even when a given backup's archives are left plain.
-  ENC=no; ls "$REF"/*.enc >/dev/null 2>&1 && ENC=yes
-  COMP="$("$JQ" -r '.compressionType // "zst"' "$PROP")"
-  prog 5 fetching "$PKG"; audit "import-neo start $PKG"; notify restore_start "$PKG"
-  # Neo AES-256-GCM (PBKDF2-HmacSHA256 iter 2020). Decryption is a real Java Cipher,
-  # done by the dex helper (openssl enc has no proper GCM). Password via env (not argv).
-  if [ "$ENC" = yes ]; then
-    PASS="$(jget "$ARGS" '.password')"; [ "$PASS" = null ] && PASS=""
-    SALT="$(jget "$ARGS" '.salt')"; { [ -z "$SALT" ] || [ "$SALT" = null ]; } && SALT="oandbackupx"
-    IV="$("$JQ" -c '.iv' "$PROP" 2>/dev/null)"
-    { [ -n "$PASS" ] && [ -f "$MODDIR/etc/vdbackup_helper.dex" ] && [ -n "$IV" ]; } \
-      || { finish false ERR_IMPORT_ENCRYPTED; return; }
-  fi
-  # decrypt a Neo .enc archive to stdout-equivalent temp (plaintext = compressed tar)
-  neo_decrypt_to() { # <enc-file> <out-file>  -> 0 on success
-    VDB_NEO_PASS="$PASS" LD_LIBRARY_PATH= app_process -Djava.class.path="$MODDIR/etc/vdbackup_helper.dex" \
-      /system/bin ru.vd171.vdbackup.Helper neo-decrypt "$1" "$2" - "$SALT" "$IV" 2>/dev/null \
-      | grep -q '"ok":true'
-  }
-  neo_item() { # <neo-archive-base> <dest-data-dir> <type> <check|apply>
-    for ext in "tar.$COMP" tar.zst tar.gz tar; do
-      f="$REF/$1.$ext"; src="$f"
-      if [ -f "$f.enc" ]; then                       # encrypted archive: decrypt via dex (keeps the suffix, decomp reads it)
-        src="$STATE/staging/neo.$OPID.$1.$ext"
-        neo_decrypt_to "$f.enc" "$src" || { rm -f "$src"; audit "import-neo could not decrypt $1 $PKG"; finish false ERR_CRYPTO_PASS; return 1; }
-      elif [ -f "$f" ]; then :                        # plain archive
-      else continue; fi
-      if [ "$4" = check ]; then
-        archive_safe "$src" none; _erc=$?; [ "$src" != "$f" ] && rm -f "$src"
-        [ "$_erc" -eq 0 ] || { audit "import-neo refused archive $1 $PKG ($ARC_ERR)"; finish false "$ARC_ERR"; return 1; }
-        return 0
-      fi
-      exec_ns rm -rf "$2" 2>/dev/null                 # faithful: wipe then extract (migration)
-      mkdir -p "$2"                                    # Neo archives are ./-relative (dir contents)
-      decomp "$src" | exec_ns "$TAR" $TARX -x -C "$2" 2>/dev/null
-      _erc=$?
-      [ "$src" != "$f" ] && rm -f "$src"
-      [ "$_erc" -eq 0 ] || { audit "import-neo extract failed $1 $PKG"; finish false ERR_RESTORE; return 1; }
-      remap_restored "$3" "$2"
-      return 0
-    done
-    return 0
-  }
-  neo_items() {
-    neo_item data                   "/data/user/$U/$PKG"                 data     "$1" || return 1
-    neo_item device_protected_files "/data/user_de/$U/$PKG"              data_de  "$1" || return 1
-    neo_item external_files         "/data/media/$U/Android/data/$PKG"   external "$1" || return 1
-    neo_item obb_files              "/data/media/$U/Android/obb/$PKG"    obb      "$1" || return 1
-    neo_item media_files            "/data/media/$U/Android/media/$PKG"  media    "$1" || return 1
-  }
-  neo_items check || return   # all of them before the first change
-  freeze "$PKG"
-  # install APKs if the backup carries them (data-only Neo backups have none)
-  prog 30 installing "$PKG"
-  _stage_new || { finish false ERR_RESTORE; return; }; APKTMP="$STAGE_NEW"   # /data/local/tmp: pm (system_server) cannot read /data/adb under strict SELinux
-  if ls "$REF"/base*.apk "$REF"/base*.apk.enc >/dev/null 2>&1; then
-    verifier_off
-    SESSION="$(fw pm install-create $(pm_install_flags) $(installer_flag "") --user "$U" 2>/dev/null | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')"
-    if [ -n "$SESSION" ]; then
-      mkdir -p "$APKTMP"
-      for apk in "$REF"/base*.apk "$REF"/split_*.apk "$REF"/base*.apk.enc "$REF"/split_*.apk.enc; do
-        [ -e "$apk" ] || continue
-        src="$apk"
-        case "$apk" in
-          *.enc) [ "$ENC" = yes ] || continue
-                 src="$APKTMP/$(basename "${apk%.enc}")"; neo_decrypt_to "$apk" "$src" || { rm -f "$src"; continue; } ;;
-        esac
-        fw pm install-write "$SESSION" "$(basename "${src%.apk}")" "$src" >/dev/null 2>&1
-      done
-      exec_ns restorecon -R "$APKTMP" 2>/dev/null
-      CMT="$(fw pm install-commit "$SESSION" 2>&1 | cat)"
-    else CMT="no session"; fi
-  fi
-  _stage_free "$APKTMP"
-  install_ok import-neo || return
-  wait_datadir "/data/user/$U/$PKG"
-  [ -n "$SESSION" ] && freeze "$PKG"   # the install may have started it again
-  LIVEU="$(stat -c %u "/data/user/$U/$PKG" 2>/dev/null || echo 0)"; LIVEG="$(stat -c %g "/data/user/$U/$PKG" 2>/dev/null || echo 0)"
-  LIVECTX="$(exec_ns ls -Zd "/data/user/$U/$PKG" 2>/dev/null | cut -d' ' -f1)"
-  prog 60 extracting "$PKG"
-  neo_items apply || return
-  # runtime permissions from Neo's properties (array of permission name strings)
-  prog 90 framework "$PKG"
-  "$JQ" -r '(.permissions // [])[]' "$PROP" 2>/dev/null | while IFS= read -r perm; do
-    perm="$(printf '%s' "$perm" | tr -d ' ')"
-    case "$perm" in android.permission.*|*.permission.*) fw pm grant --user "$U" "$PKG" "$perm" >/dev/null 2>&1 ;; esac
-  done
-  prog 97 framework "$PKG"; audit "import-neo done $PKG"; notify restore_done "$PKG"
-  finish true ERR_NONE
-}
+. "$MODDIR/scripts/import.sh"
 
 # ----------------------------------------------------------------------
 # Special (system-wide) backups: messages (SMS/MMS), contacts + call log, Wi-Fi,
@@ -2669,24 +2044,23 @@ special_paths() {   # <category>; echoes each existing owned path, one per line
 special_export() {   # <category> <dest-dir>
   _cat="$1"; _ed="$2"
   command -v "$SQLITE" >/dev/null 2>&1 || { audit "portable export: no sqlite3"; return 0; }
-  _stg="$STATE/staging/sqx.$OPID"; mkdir -p "$_stg"
-  # the -wal/-shm too: in WAL mode the newest rows live there
-  _copy() { for _cs in '' -wal -shm; do exec_ns cp "$1$_cs" "$_stg/" 2>/dev/null; done; }
+  _stg="$(mktemp -d "$STAGING/sqx.$OPID.XXXXXXXX")" || { finish false ERR_BACKUP; exit 1; }
+  _copy() { exec_ns cp "$1" "$_stg/" 2>/dev/null; }   # copy db (rollback-journal mode: .db alone is consistent)
   _jexport() {  # <db> <sql> <outfile>
     [ -f "$1" ] || return 0
-    "$SQLITE" -readonly -json "$1" "$2" > "$3" 2>/dev/null || { "$SQLITE" -json "$1" "$2" > "$3" 2>/dev/null; }
+    "$SQLITE" -readonly -json "$1" "$2" > "$3" 2>/dev/null ||
+      "$SQLITE" -json "$1" "$2" > "$3" 2>/dev/null || { rm -f "$3"; return 0; }
     [ -s "$3" ] || { rm -f "$3"; return 0; }
     # sidecars hold plaintext message bodies/contacts: encrypt them too when the
     # backup is encrypted, so the portable copy never leaks what the archive protects.
     # If encryption fails, DROP the plaintext (never leak) rather than leave it behind.
     if use_special_age; then
-      if enc_age "$3.age" < "$3"; then rm -f "$3"
-      else rm -f "$3" "$3.age"; audit "portable sidecar encryption failed, dropped ${3##*/}"; fi
+      seal_file "$3" "$3.age" && rm -f "$3" || { finish false ERR_META_ENC; exit 1; }
     fi
   }
   case "$_cat" in
     messages)
-      _db="/data/user/${U:-0}/com.android.providers.telephony/databases/mmssms.db"
+      _db="/data/user/$U/com.android.providers.telephony/databases/mmssms.db"
       exec_ns test -f "$_db" && { _copy "$_db"; _jexport "$_stg/mmssms.db" \
         "SELECT _id,thread_id,address,person,date,date_sent,protocol,read,status,type,subject,body,service_center FROM sms ORDER BY date;" \
         "$_ed/sms.json"; } ;;
@@ -2694,21 +2068,21 @@ special_export() {   # <category> <dest-dir>
       # Google Messages (Bugle): bugle_db holds RCS + the app's SMS/MMS, told apart by message_protocol.
       # WAL mode -> copy the -wal/-shm too so recent messages are included. Timestamps are Bugle epoch
       # (microseconds). Body text lives in `parts`, sender in `participants`.
-      _db="/data/user/${U:-0}/com.google.android.apps.messaging/databases/bugle_db"
-      exec_ns test -f "$_db" && { _copy "$_db"; _jexport "$_stg/bugle_db" \
+      _db="/data/user/$U/com.google.android.apps.messaging/databases/bugle_db"
+      exec_ns test -f "$_db" && { _copy "$_db"; _copy "$_db-wal"; _copy "$_db-shm"; _jexport "$_stg/bugle_db" \
         "SELECT m._id,m.conversation_id,m.message_protocol,CASE m.message_protocol WHEN 3 THEN 'RCS' WHEN 0 THEN 'SMS/MMS' ELSE 'other('||m.message_protocol||')' END AS kind,m.sent_timestamp,m.received_timestamp,m.read,(SELECT send_destination FROM participants WHERE _id=m.sender_id) AS sender,(SELECT group_concat(text,char(10)) FROM parts WHERE message_id=m._id AND text IS NOT NULL AND text<>'') AS text FROM messages m ORDER BY COALESCE(NULLIF(m.received_timestamp,0),m.sent_timestamp);" \
         "$_ed/rcs.json"; } ;;
     contacts)
-      _cl="/data/user/${U:-0}/com.android.providers.contacts/databases/calllog.db"
+      _cl="/data/user/$U/com.android.providers.contacts/databases/calllog.db"
       exec_ns test -f "$_cl" && { _copy "$_cl"; _jexport "$_stg/calllog.db" \
         "SELECT _id,number,date,duration,type,name,countryiso,geocoded_location FROM calls ORDER BY date;" \
         "$_ed/calls.json"; }
-      _cc="/data/user/${U:-0}/com.android.providers.contacts/databases/contacts2.db"
+      _cc="/data/user/$U/com.android.providers.contacts/databases/contacts2.db"
       exec_ns test -f "$_cc" && { _copy "$_cc"; _jexport "$_stg/contacts2.db" \
         "SELECT rc._id AS contact_id, (SELECT d1.data1 FROM data d1 WHERE d1.raw_contact_id=rc._id AND d1.mimetype_id=(SELECT _id FROM mimetypes WHERE mimetype='vnd.android.cursor.item/name') LIMIT 1) AS name, (SELECT group_concat(d2.data1,';') FROM data d2 WHERE d2.raw_contact_id=rc._id AND d2.mimetype_id=(SELECT _id FROM mimetypes WHERE mimetype='vnd.android.cursor.item/phone_v2')) AS phones, (SELECT group_concat(d3.data1,';') FROM data d3 WHERE d3.raw_contact_id=rc._id AND d3.mimetype_id=(SELECT _id FROM mimetypes WHERE mimetype='vnd.android.cursor.item/email_v2')) AS emails FROM raw_contacts rc WHERE rc.deleted=0;" \
         "$_ed/contacts.json"; } ;;
     calendar)
-      _cdb="/data/user/${U:-0}/com.android.providers.calendar/databases/calendar.db"
+      _cdb="/data/user/$U/com.android.providers.calendar/databases/calendar.db"
       exec_ns test -f "$_cdb" && { _copy "$_cdb"; _jexport "$_stg/calendar.db" \
         "SELECT _id,calendar_id,title,eventLocation,description,dtstart,dtend,eventTimezone,allDay,rrule,duration FROM Events ORDER BY dtstart;" \
         "$_ed/calendar.json"; } ;;
@@ -2727,65 +2101,74 @@ sget() { fw /system/bin/settings "$@"; }
 # plaintext (never leak) if encryption fails. Mirrors special_export's _jexport.
 enc_sidecar() {   # <plaintext-file>
   use_special_age || return 0
-  if enc_age "$1.age" < "$1"; then rm -f "$1"
-  else rm -f "$1" "$1.age"; audit "settings sidecar encryption failed ${1##*/}"; fi
+  seal_file "$1" "$1.age" && rm -f "$1"
 }
 special_dns_export() {   # private DNS (mode + specifier) -> dns.json, no raw archive
-  _m="$(sget get global private_dns_mode 2>/dev/null)"; case "$_m" in null) _m="" ;; esac
-  _s="$(sget get global private_dns_specifier 2>/dev/null)"; case "$_s" in null) _s="" ;; esac
-  "$JQ" -n --arg mode "$_m" --arg specifier "$_s" '{mode:$mode,specifier:$specifier}' > "$DEST/dns.json" || return 0
-  enc_sidecar "$DEST/dns.json"
+  _m="$(sget get global private_dns_mode 2>/dev/null)" || return 1; case "$_m" in null) _m="" ;; esac
+  _s="$(sget get global private_dns_specifier 2>/dev/null)" || return 1; case "$_s" in null) _s="" ;; esac
+  "$JQ" -n --arg mode "$_m" --arg specifier "$_s" '{mode:$mode,specifier:$specifier}' > "$DEST/dns.json" || return 1
+  enc_sidecar "$DEST/dns.json" || return 1
   emit_special_settings dns '["dns.json"]'
 }
 special_sys_export() {   # full system/global/secure settings dump (opt-in, sensitive)
   _files='[]'
   for _ns in system global secure; do
-    sget list "$_ns" > "$DEST/settings_$_ns.txt" 2>/dev/null
+    sget list "$_ns" > "$DEST/settings_$_ns.txt" 2>/dev/null || return 1
     if [ -s "$DEST/settings_$_ns.txt" ]; then
-      enc_sidecar "$DEST/settings_$_ns.txt"
-      _files="$(printf '%s' "$_files" | "$JQ" --arg f "settings_$_ns.txt" '. + [$f]')"
+      enc_sidecar "$DEST/settings_$_ns.txt" || return 1
+      _files="$(printf '%s' "$_files" | "$JQ" --arg f "settings_$_ns.txt" '. + [$f]')" || return 1
     else rm -f "$DEST/settings_$_ns.txt"; fi
   done
-  emit_special_settings system_settings "$_files"
+  [ "$_files" != "[]" ] && emit_special_settings system_settings "$_files"
 }
-# read a settings sidecar (decrypting when the item is encrypted) to stdout
-special_sidecar_cat() {   # <basename-without-age> <enc>
-  if [ "$2" = age-scrypt ]; then dec_age "$REF/$1.age"
-  else cat "$REF/$1" 2>/dev/null; fi
-}
-special_dns_restore() {   # <enc>; put mode+specifier back (idempotent), audit old->new
-  _tmp="$STATE/staging/dns.$OPID.json"
-  special_sidecar_cat dns.json "$1" > "$_tmp" 2>/dev/null
-  [ -s "$_tmp" ] || { rm -f "$_tmp"; return 0; }
-  _m="$("$JQ" -r '.mode // empty' "$_tmp" 2>/dev/null)"
-  _s="$("$JQ" -r '.specifier // empty' "$_tmp" 2>/dev/null)"
-  _om="$(sget get global private_dns_mode 2>/dev/null)"; _os="$(sget get global private_dns_specifier 2>/dev/null)"
-  { [ -n "$_m" ] && [ "$_m" != null ]; } && sget put global private_dns_mode "$_m" >/dev/null 2>&1
-  { [ -n "$_s" ] && [ "$_s" != null ]; } && sget put global private_dns_specifier "$_s" >/dev/null 2>&1
-  audit "dns-restore mode=${_om}->${_m} specifier=${_os}->${_s}"
-  rm -f "$_tmp"
-}
-special_sys_restore() {   # <enc>; re-apply each namespace line by line (idempotent put)
-  for _ns in system global secure; do
-    _tmp="$STATE/staging/set.$OPID.$_ns"
-    special_sidecar_cat "settings_$_ns.txt" "$1" > "$_tmp" 2>/dev/null
-    [ -s "$_tmp" ] || { rm -f "$_tmp"; continue; }
-    while IFS= read -r _ln; do
-      case "$_ln" in *=*) : ;; *) continue ;; esac
-      _k="${_ln%%=*}"; _v="${_ln#*=}"; [ -n "$_k" ] || continue
-      _ov="$(sget get "$_ns" "$_k" 2>/dev/null)"
-      sget put "$_ns" "$_k" "$_v" >/dev/null 2>&1
-      audit "system_settings put $_ns $_k ${_ov}->${_v}"
-    done < "$_tmp"
-    rm -f "$_tmp"
-  done
-}
+# Decode all requested settings before any live change. Keep the list of
+# names fixed, never interpret a path supplied by a manifest as a command.
+stage_settings() (
+  item="$1"; dir="$2"
+  mkdir -m 700 "$dir" &&
+    "$JQ" -er --argjson i "$item" '.items[$i] | .category as $c |
+      .files | select(type=="array" and length>0 and (unique|length)==length) |
+      select(if $c=="dns" then .==["dns.json"]
+        elif $c=="system_settings" then all(.[]; IN("settings_system.txt","settings_global.txt","settings_secure.txt"))
+        else false end) | .[]' "$M" > "$dir/list" || exit 1
+  while IFS= read -r name; do
+    case "$3" in
+      age-scrypt) regular_input "$REF/$name.age" && dec_age "$REF/$name.age" > "$dir/$name" || exit 1 ;;
+      none) regular_input "$REF/$name" && cp "$REF/$name" "$dir/$name" || exit 1 ;;
+      *) exit 1 ;;
+    esac
+    [ -s "$dir/$name" ] || exit 1
+    if [ "$name" = dns.json ]; then
+      "$JQ" -se 'length==1 and (.[0]|(.mode|type=="string") and (.specifier|type=="string"))' "$dir/$name" >/dev/null || exit 1
+    fi
+  done < "$dir/list"
+)
+
+apply_settings() (
+  while IFS= read -r name; do
+    if [ "$name" = dns.json ]; then
+      for key in mode specifier; do
+        value="$("$JQ" -r ".$key" "$1/$name")" || exit 1
+        case "$value" in ""|null) continue ;; esac
+        sget put global "private_dns_$key" "$value" >/dev/null 2>&1 || exit 1
+      done
+    else
+      ns="${name#settings_}"; ns="${ns%.txt}"
+      while IFS= read -r line; do
+        case "$line" in =*) continue ;; *=*) ;; *) continue ;; esac
+        sget put "$ns" "${line%%=*}" "${line#*=}" >/dev/null 2>&1 || exit 1
+      done < "$1/$name"
+    fi
+  done < "$1/list"
+  audit "settings restored"
+)
 
 do_special_backup() {
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac   # per-user providers (SMS/contacts/calendar/wallpaper); wifi/bluetooth are device-level
+  U="$(jget "$ARGS" '.user // 0')"
+  repo_user "$U" || { finish false ERR_BAD_REF; return; }
   CATS="$(jget "$ARGS" '.categories | join(" ")')"; { [ -z "$CATS" ] || [ "$CATS" = null ]; } && { finish false ERR_NO_CATEGORY; return; }
   COMP="$(jget "$ARGS" '.compression')"; { [ -z "$COMP" ] || [ "$COMP" = null ]; } && COMP="$(cfg .compression)"; [ -n "$COMP" ] || COMP="zstd:10"
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
+  PW="$(jget "$ARGS" '.password // empty')"
   PORTABLE="$(jget "$ARGS" '.portable')"   # also emit openable JSON sidecars (default on)
   # system_settings is opt-in + sensitive (it overwrites device settings on restore),
   # gated by an explicit .system_settings flag exactly like ssaid; default OFF.
@@ -2794,26 +2177,12 @@ do_special_backup() {
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then PW="$(default_pass special)"; fi
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi   # never fall back to plaintext
   use_special_age() { [ -n "$PW" ]; }
-  if use_special_age && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if use_special_age && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   prog 2 preparing "special"; audit "special-backup start $CATS"; notify backup_start "special"
-  # Destination: a configured local-dir destination (e.g. an SD card) writes the special backups
-  # THERE, directly, so they do not fill internal storage; the default local destination keeps the
-  # internal path (unchanged). Cloud destinations are not supported for special backups yet. Same
-  # storage allowlist as a full backup's local dest (safe_local_dest: CE/removable only, rejects ..).
-  resolve_dest; TS="$(date -u +%Y%m%dT%H%M%SZ)"
-  if [ "$DTYPE" = local ] && [ -n "$DPATH" ] && [ "$DPATH" != "$(backups_dir "$U")" ]; then
-    safe_local_dest "$DPATH" || { finish false ERR_DEST_UNSAFE; return; }
-    BK="$DPATH/vdbackup/.special"; DEST="$BK/$TS"
-  elif [ "$DTYPE" = local ]; then
-    BK="$(backups_dir "$U")/.special"; DEST="$BK/$TS"; media_own "$(backups_dir "$U")"; media_own "$BK"
-  else
-    finish false ERR_DEST_INCOMPAT; return
-  fi
-  [ -e "$DEST" ] && { audit "backup folder already there: $DEST"; finish false ERR_BACKUP; return; }
-  dest_ready "$DEST" || { audit "special-backup: destination not available $BK"; finish false ERR_DEST_AUTH; return; }
-  media_own "${BK%/*}"; media_own "$BK"
-  fail_drops "$DEST"
-  IFILE="$DEST/.items.jsonl"; : > "$IFILE"
+  BACKUPS="$(local_store "$(jget "$ARGS" '.dest // empty')" "$(backups_dir "$U")")" && dest_ready "$BACKUPS" ||
+    { finish false ERR_DEST_AUTH; return; }
+  version_timestamp && version_begin "$BACKUPS" ".special" "$TS" || { finish false ERR_BACKUP; return; }
+  IFILE="$DEST/.items.jsonl"; : > "$IFILE" || { finish false ERR_BACKUP; return; }
   emit_special() {  # <cat> <archive> <srcpath> <ctx> <sha>
     "$JQ" -n --arg category "$1" --arg archive "$2" --arg path "$3" --arg ctx "$4" --arg sha "$5" \
       --arg enc "$(use_special_age && echo age-scrypt || echo none)" --arg comp "$COMP" \
@@ -2826,8 +2195,8 @@ do_special_backup() {
   done_c=0
   for cat in $CATS; do
     case "$cat" in
-      dns)             special_dns_export ;;
-      system_settings) if [ "$SYSSET" = true ]; then special_sys_export
+      dns)             special_dns_export || { finish false ERR_META_ENC; return; } ;;
+      system_settings) if [ "$SYSSET" = true ]; then special_sys_export || { finish false ERR_META_ENC; return; }
                        else audit "special-backup skip system_settings (not opted in)"; fi ;;
       *)
         idx=0
@@ -2837,89 +2206,63 @@ do_special_backup() {
           parent="$(dirname "$src")"; base="$(basename "$src")"
           ctx="$(ls -Zd "$src" 2>/dev/null | cut -d' ' -f1)"
           ext="$(comp_ext "$COMP")"; arc="$cat.$idx.$ext"; use_special_age && arc="$arc.age"
-          # same completeness checks as archive_dir: a fatal tar exit (>1) via the .trc sentinel,
-          # then the written archive must read back as a complete tar. A failure marks the whole
-          # backup failed (.sfail; this loop is a subshell) instead of silently dropping the path.
-          rm -f "$DEST/.trc"; _sok=true
-          if use_special_age; then
-            { exec_ns "$TAR" $TARC -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" | enc_age "$DEST/$arc" \
-              && dec_age "$DEST/$arc" 2>/dev/null | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -t >/dev/null 2>&1 || _sok=false
-          else
-            { exec_ns "$TAR" $TARC -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" > "$DEST/$arc" \
-              && decomp "$DEST/$arc" | exec_ns "$TAR" -t >/dev/null 2>&1 || _sok=false
-          fi
-          if [ "$_sok" != true ] || [ -f "$DEST/.trc" ]; then
-            audit "special archive failed $cat:$src"; rm -f "$DEST/$arc" "$DEST/.trc"; : > "$DEST/.sfail"; continue
-          fi
-          sha="$(sha256sum "$DEST/$arc" 2>/dev/null | cut -d' ' -f1)"
-          emit_special "$cat" "$arc" "$src" "$ctx" "$sha"
-        done
+          pack_checked "$DEST/$arc" "$COMP" - $TARC -C "$parent" -c -- "$base" &&
+            sha="$(file_hash "$DEST/$arc")" &&
+            emit_special "$cat" "$arc" "$src" "$ctx" "$sha" || exit 1
+        done || { finish false ERR_BACKUP_TAR; return; }
         [ "$PORTABLE" != false ] && special_export "$cat" "$DEST" ;;
     esac
     # a selected category that produced nothing (no provider path on this device, or every
     # archive failed) is a failed backup, not an empty success.
     if [ "$cat" != system_settings ] || [ "$SYSSET" = true ]; then
-      "$JQ" -e --arg c "$cat" 'select(.category == $c)' "$IFILE" >/dev/null 2>&1 \
-        || { audit "special-backup: nothing backed up for $cat"; : > "$DEST/.sfail"; }
+      "$JQ" -se --arg c "$cat" 'any(.[]; .category == $c)' "$IFILE" >/dev/null 2>&1 || { finish false ERR_BACKUP; return; }
     fi
     done_c=$((done_c+1)); prog $(( 10 + done_c * 80 / nc )) archiving "$cat"
   done
-  if [ -f "$DEST/.sfail" ]; then
-    case "$DEST" in "$BK"/?*) rm -rf "$DEST" ;; esac
-    finish false ERR_BACKUP; return
-  fi
   prog 92 manifest "special"
   FP="$(getprop ro.build.fingerprint)"; SDK="$(getprop ro.build.version.sdk)"; SEL="$(getenforce 2>/dev/null | tr 'A-Z' 'a-z')"
   "$JQ" -n --arg producer "VDBackup $(sed -n 's/^version=//p' "$MODDIR/module.prop")" \
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson epoch "$(date +%s)" \
     --arg fp "$FP" --argjson sdk "${SDK:-0}" --arg abi "$abi" --arg sel "${SEL:-unknown}" \
-    --arg cats "$CATS" --argjson user "$U" --slurpfile items "$IFILE" \
-    '{format_version:1, kind:"special", user:$user, producer:$producer, created_at:$created, created_epoch:$epoch,
+    --argjson user "$U" --arg cats "$CATS" --slurpfile items "$IFILE" \
+    '{format_version:1, kind:"special", user_id:$user, producer:$producer, created_at:$created, created_epoch:$epoch,
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel},
-      categories:($cats|split(" ")), items:$items}' > "$DEST/manifest.json"
-  rm -f "$IFILE"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
-  media_own -R "$DEST"
-  [ -s "$DEST/manifest.json" ] || { finish false ERR_BACKUP_INCOMPLETE; return; }
+      categories:($cats|split(" ")), items:$items}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
+  rm -f "$IFILE" || { finish false ERR_BACKUP; return; }
+  manifest_ready "$DEST/manifest.json" || { finish false ERR_BACKUP_INCOMPLETE; return; }
   # seal the metadata when encrypted, like the Full app backup, the list shows the categories
   # from the device-key stub; an attacker with the files reads neither manifest nor stub.
   if use_special_age; then
     seal_meta "$DEST" '{format_version, created_at, encrypted:true, kind, categories:(.categories // [])}' || { finish false ERR_META_ENC; return; }
-    cp "$MODDIR/etc/RECOVERY.md" "$DEST/RECOVERY.md" 2>/dev/null; media_own -R "$DEST"
+    cp "$MODDIR/etc/RECOVERY.md" "$DEST/RECOVERY.md" 2>/dev/null
   fi
-  BK_FAIL=""
+  version_publish || { finish false ERR_BACKUP; return; }
   audit "special-backup done $CATS -> $DEST"; notify backup_done "special"
   finish true ERR_NONE
 }
 
-# A special backup lives at <root>/.special/<TS>, internal or on a local-dir destination: same storage
-# allowlist as a full backup's local dest. What a restore may overwrite is decided separately, by
-# special_candidates (only paths the category owns), never by the ref or the manifest.
-special_ref_ok() {   # <ref>
-  case "$1" in *"/.special/"*) safe_local_dest "$1" ;; *) return 1 ;; esac; }
-# The user a special backup belongs to: recorded in the manifest, else encoded in an internal path, else
-# (an older backup on a card) the one the caller names.
-special_user() {   # <ref> <manifest>
-  _su="$("$JQ" -r '.user // empty' "$2" 2>/dev/null)"
-  [ -n "$_su" ] || _su="$(printf '%s' "$1" | sed -n 's#^/data/media/\([0-9][0-9]*\)/VDBackup/.*#\1#p')"
-  [ -n "$_su" ] || _su="$(jget "$ARGS" '.user // 0')"
-  case "$_su" in ''|*[!0-9]*) _su=0 ;; esac; printf '%s' "$_su"; }
-do_special_restore() {
+special_selection() {
   REF="$(jget "$ARGS" '.ref')"
-  special_ref_ok "$REF" || { finish false ERR_BAD_REF; return; }
-  M="$REF/manifest.json"; [ -f "$M" ] || { finish false ERR_NO_BACKUP; return; }
-  if [ -f "$M.sha256" ]; then   # manifest lives on user-writable /sdcard: reject a tampered one before trusting source_path for rm -rf (same check main/path restore do)
-    want="$(cat "$M.sha256")"; got="$(sha256sum "$M" | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { finish false ERR_MANIFEST_SHA; return; }
-  fi
+  U="$(jget "$ARGS" '.user')"
+  typed_ref .special && restore_tmp || { finish false ERR_BAD_REF; return 1; }
+  WANTC="$(jget "$ARGS" '.categories |
+    if type=="array" and length>0 and all(.[]; IN("messages","rcs","contacts","calls","wifi","bluetooth","calendar","wallpaper","dns","system_settings"))
+    then unique | join(" ") else error("invalid selection") end')" ||
+    { finish false ERR_NO_CATEGORY; return 1; }
+}
+
+do_special_restore() {
+  special_selection || return
+  M="$RESTORE_TMP/manifest.json"
+  copy_manifest "$REF" "$M" || { finish false ERR_MANIFEST_SHA; return; }
   [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }   # heavy-friction gate
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
+  PW="$(jget "$ARGS" '.password // empty')"
   # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
   if [ -f "$REF/manifest.full.age" ]; then
     [ -n "$PW" ] || PW="$(default_pass special)"
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-    _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
+    _pm="$RESTORE_TMP/full"; reveal_mani "$REF" "$_pm"; _rr=$?
     [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
     [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
     M="$_pm"
@@ -2927,18 +2270,21 @@ do_special_restore() {
   if "$JQ" -e '[.items[]?|select(.encryption=="age-scrypt")]|length>0' "$M" >/dev/null 2>&1 && [ -z "$PW" ]; then
     finish false ERR_CRYPTO_PASS; return; fi
   if "$JQ" -e '[.items[]?|select(.encryption=="age-scrypt")]|length>0' "$M" >/dev/null 2>&1 && ! crypto_available; then
-    finish false ERR_CRYPTO_UNAVAIL; return; fi
-  U="$(special_user "$REF" "$M")"
-  [ -n "$PW" ] || PW="$(default_pass special)"
-  [ "$(jget "$ARGS" '(.categories | type) == "array" and (.categories | length) == 0')" = true ] && { finish false ERR_NO_CATEGORY; return; }   # nothing picked is not "all"
-  WANTC="$(jget "$ARGS" '.categories | join(" ")')"; [ "$WANTC" = null ] && WANTC=""
-  want_cat() { [ -z "$WANTC" ] && return 0; case " $WANTC " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+    finish false "$CRYPTO_CODE"; return; fi
+  want_cat() { case " $WANTC " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
   SYSSET="$(jget "$ARGS" '.system_settings')"
   prog 5 preparing "special"; audit "special-restore start $REF"; notify restore_start "special"
-  # Raw (path-based) categories restore with REPLACE semantics: the provider dir is
-  # wiped then re-extracted, so a re-restore never merges or duplicates rows. The
-  # settings categories (dns/system_settings) re-apply with idempotent `settings put`.
-  n="$("$JQ" '.items | length' "$M")"; i=0; _appl=0
+  "$JQ" -e --arg u "$U" --arg want "$WANTC" --arg sys "$SYSSET" '
+    .kind=="special" and ((.user_id // .user // $u)|tostring)==$u and (.items|type=="array" and length>0) and
+    ((($want|split(" ")) - [.items[].category])|length)==0 and
+    ($sys=="true" or ($want|split(" ")|index("system_settings"))==null) and
+    all(.items[]; (.category|test("^[a-z_]+\\z")) and
+    (.kind=="settings" or ((.archive|test("^[a-z_]+[.][0-9]+[.]tar([.](gz|zst|lz4))?([.]age)?\\z")) and
+      (.sha256|test("^[a-f0-9]{64}\\z")) and
+      (.source_path|test("[[:cntrl:]]")|not))))' "$M" >/dev/null || { finish false ERR_BAD_REF; return; }
+  _appl=0
+  for _phase in check apply; do
+  n="$("$JQ" '.items | length' "$M")"; i=0
   while [ "$i" -lt "${n:-0}" ]; do
     cat="$("$JQ" -r ".items[$i].category // empty" "$M")"
     kind="$("$JQ" -r ".items[$i].kind // \"path\"" "$M")"
@@ -2946,42 +2292,35 @@ do_special_restore() {
     src="$("$JQ" -r ".items[$i].source_path // empty" "$M")"
     enc="$("$JQ" -r ".items[$i].encryption // \"none\"" "$M")"
     i=$((i+1))
+    want_cat "$cat" || continue
     if [ "$kind" = settings ]; then
-      want_cat "$cat" || continue
-      prog $(( 10 + i * 80 / (n>0?n:1) )) applying "$cat"
-      case "$cat" in
-        dns)             special_dns_restore "$enc"; _appl=$((_appl+1)) ;;
-        system_settings) if [ "$SYSSET" = true ]; then special_sys_restore "$enc"; _appl=$((_appl+1))
-                         else audit "special-restore skip system_settings (not opted in)"; fi ;;
-      esac
+      if [ "$cat" = system_settings ] && [ "$SYSSET" != true ]; then continue; fi
+      _out="$RESTORE_TMP/settings.$i"
+      if [ "$_phase" = check ]; then
+        stage_settings "$((i-1))" "$_out" "$enc" || { finish false ERR_VERIFY; return; }
+      else
+        prog $(( 10 + i * 80 / n )) applying "$cat"
+        apply_settings "$_out" || { finish false ERR_RESTORE; return; }
+        _appl=$((_appl+1))
+      fi
       continue
     fi
-    { [ -z "$arc" ] || [ -z "$src" ]; } && continue
-    want_cat "$cat" || continue
-    case "$src" in *..*) audit "special-restore skip traversal $src"; continue ;; /data/*) : ;; *) audit "special-restore skip unsafe path $src"; continue ;; esac
-    # the manifest sits on /sdcard: only restore into a path this category owns
-    special_candidates "$cat" | grep -qxF "$src" || { audit "special-restore skip foreign path $cat:$src"; continue; }
-    parent="$(dirname "$src")"; base="$(basename "$src")"
-    prog $(( 10 + i * 80 / (n>0?n:1) )) extracting "$cat"
-    # integrity + anti-traversal BEFORE the destructive wipe (same order as restore())
-    want="$("$JQ" -r ".items[$((i-1))].sha256 // empty" "$M")"
-    if [ -n "$want" ]; then
-      got="$(sha256sum "$REF/$arc" 2>/dev/null | cut -d' ' -f1)"
-      [ "$want" = "$got" ] || { audit "special-restore sha mismatch $cat:$arc"; finish false ERR_VERIFY; return; }
+    special_candidates "$cat" | grep -qxF -- "$src" || { finish false ERR_BAD_PATH; return; }
+    base="${src##*/}"; _out="$RESTORE_TMP/special.$i"
+    if [ "$_phase" = check ]; then
+      want="$("$JQ" -r ".items[$((i-1))].sha256 // empty" "$M")"
+      archive_decode "$REF/$arc" "$want" "$RESTORE_TMP/item.tar" "$enc" &&
+        unpack_checked "$RESTORE_TMP/item.tar" "$_out" "$base" &&
+        canonical_existing "$src" &&
+        _owner="$(exec_ns stat -c %u:%g "$src")" &&
+        exec_ns chown -R "$_owner" "$_out/$base" || { finish false ERR_UNSAFE_ARCHIVE; return; }
+    else
+      prog $(( 10 + i * 80 / n )) extracting "$cat"
+      replace_leaf "$_out/$base" "$src" || { finish false ERR_RESTORE; return; }
+      exec_ns restorecon -R "$src" 2>/dev/null
+      _appl=$((_appl+1))
     fi
-    _senc=none; [ "$enc" = age-scrypt ] && _senc=age
-    archive_safe "$REF/$arc" "$_senc" || { audit "special-restore unsafe archive $cat:$arc"; finish false "$ARC_ERR"; return; }
-    exec_ns rm -rf "$src" 2>/dev/null
-    mkdir -p "$parent"
-    # the encrypted archive must be decompressed from the dec_age STREAM (stdin): `decomp "$arc"`
-    # reads a bare relative name from cwd (nonexistent) and ignores the pipe, extracting nothing
-    # after the wipe. Decompress by $arc's suffix off stdin (same inline codec as path/adb restore).
-    if [ "$enc" = age-scrypt ]; then dec_age "$REF/$arc" | { case "$arc" in
-        *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
-        *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; } | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
-    else decomp "$REF/$arc" | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null; fi
-    [ $? -eq 0 ] || { audit "special-restore extract failed $cat:$arc"; finish false ERR_RESTORE; return; }
-    exec_ns restorecon -R "$src" 2>/dev/null; _appl=$((_appl+1))
+  done
   done
   [ "$_appl" -gt 0 ] || { audit "special-restore: nothing applied from $REF"; finish false ERR_RESTORE; return; }
   prog 97 framework "special"; audit "special-restore done $REF (reboot required)"; notify restore_done "special"
@@ -2997,18 +2336,12 @@ do_special_restore() {
 # data rows and content insert returns no id to chain them) and RCS (Google Messages exposes no insert
 # API) cannot be imported this way; they are reported back so the UI can say so.
 do_special_import() {
-  rm -f "$STATE/import_result.json"   # a failed run must not leave the previous tally behind
-  REF="$(jget "$ARGS" '.ref')"
-  special_ref_ok "$REF" || { finish false ERR_BAD_REF; return; }
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ''|*[!0-9]*) U=0 ;; esac   # merge into the user the UI is showing
-  # content prints provider errors instead of always failing: check both, so a refused row is counted as skipped
+  rm -f "$STATE/import_result.json"
   _ins() { _io="$(fw content insert --user "$U" "$@" 2>&1 </dev/null)" || return 1; case "$_io" in *[Ee]rror*|*Exception*) return 1 ;; esac; return 0; }
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  [ -n "$PW" ] || PW="$(default_pass special)"
-  [ "$(jget "$ARGS" '(.categories | type) == "array" and (.categories | length) == 0')" = true ] && { finish false ERR_NO_CATEGORY; return; }   # nothing picked is not "all"
-  WANTC="$(jget "$ARGS" '.categories | join(" ")')"; [ "$WANTC" = null ] && WANTC=""
-  _wic() { [ -z "$WANTC" ] && return 0; case " $WANTC " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-  _st="$STATE/staging/imp.$OPID"; rm -rf "$_st"; mkdir -p "$_st"
+  special_selection || return
+  PW="$(jget "$ARGS" '.password // empty')"
+  _wic() { case " $WANTC " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+  _st="$RESTORE_TMP"
   _impj=""; _ifirst=1
   _rec() { [ "$_ifirst" = 1 ] || _impj="$_impj,"; _ifirst=0
     _impj="$_impj{\"category\":\"$(jstr "$1")\",\"status\":\"$(jstr "$2")\",\"count\":${3:-0},\"skipped\":${4:-0}}"; }
@@ -3022,9 +2355,12 @@ do_special_import() {
   _d64() { case "$1" in -|'') : ;; *) printf %s "$1" | base64 -d 2>/dev/null ;; esac; }
   _cnt() { wc -l < "$1" 2>/dev/null | tr -d ' '; }   # the while-loop runs in a pipe subshell; count via disk
   _side() {   # <name> ; echoes a plaintext path (rc0), rc1 = present-but-locked, rc2 = absent
-    if [ -f "$REF/$1" ]; then printf '%s' "$REF/$1"; return 0; fi
-    if [ -f "$REF/$1.age" ]; then [ -n "$PW" ] || return 1
-      dec_age "$REF/$1.age" > "$_st/$1" 2>/dev/null; [ -s "$_st/$1" ] && { printf '%s' "$_st/$1"; return 0; }; return 1; fi
+    if [ ! -e "$REF/manifest.full.age" ] && [ -f "$REF/$1" ]; then
+      regular_input "$REF/$1" && cp "$REF/$1" "$_st/$1" && printf '%s' "$_st/$1" || return 1
+      return 0
+    fi
+    if [ -f "$REF/$1.age" ]; then [ -n "$PW" ] && crypto_available || return 1
+      regular_input "$REF/$1.age" && dec_age "$REF/$1.age" > "$_st/$1" 2>/dev/null && [ -s "$_st/$1" ] && { printf '%s' "$_st/$1"; return 0; }; return 1; fi
     return 2; }
   prog 5 preparing import; audit "special-import start $REF"
 
@@ -3145,39 +2481,27 @@ do_path_backup() {
   if [ "$ENCDATA" = null ]; then [ -n "$PW" ] && ENCDATA=true || ENCDATA="$(cfg .encrypt_data)"; fi   # a passphrase on its own asks for encryption
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then PW="$(default_pass path)"; fi
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   use_data_age() { [ "$ENCDATA" = true ] && [ -n "$PW" ]; }
   resolve_dest
   # Telegram stores one archive per app backup and telegram-pull restores only those, so a
   # folder backup there could never come back: refuse it up front, before any work.
   [ "$DTYPE" = telegram ] && { finish false ERR_TG_KIND; return; }
   transport_guard full || return
-  prog 2 preparing "path"; audit "path-backup start $SRCP"; notify backup_start "path"
+  prog 2 preparing "path"; audit "path-backup start"; notify backup_start "path"
   SAFE="$(printf '%s' "$SRCP" | sed -e 's#^/##' -e 's#[^A-Za-z0-9._-]#_#g')"; [ -n "$SAFE" ] || SAFE=path
-  BACKUPS="$(backups_dir "$U")"; BK="$BACKUPS/.paths"; TS="$(date -u +%Y%m%dT%H%M%SZ)"; DEST="$BK/${SAFE}_${TS}"
-  media_own "$BACKUPS"; media_own "$BK"; new_dest "$DEST" || return; fail_drops "$DEST"
+  BACKUPS="$(backups_dir "$U")"
+  if use_data_age; then SAFE=path; fi
+  version_timestamp && version_begin "$BACKUPS" ".paths" "${SAFE}_${TS}" || { finish false ERR_BACKUP; return; }
   parent="$(dirname "$SRCP")"; base="$(basename "$SRCP")"
   ctx="$(ls -Zd "$SRCP" 2>/dev/null | cut -d' ' -f1)"
   uid="$(stat -c %u "$SRCP" 2>/dev/null || echo 0)"; gid="$(stat -c %g "$SRCP" 2>/dev/null || echo 0)"
   ext="$(comp_ext "$COMP")"; enc=none; arc="data.$ext"
   prog 20 archiving "path"
-  if use_data_age; then enc=age; arc="$arc.age"
-    { exec_ns "$TAR" $TARC -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" | enc_age "$DEST/$arc" \
-      || { audit "path-backup archive failed $SRCP"; finish false ERR_BACKUP_TAR; return; }
-  else
-    { exec_ns "$TAR" $TARC -C "$parent" -c "$base" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$DEST/.trc"; }; } | comp "$COMP" > "$DEST/$arc" \
-      || { audit "path-backup archive failed $SRCP"; finish false ERR_BACKUP_TAR; return; }
-  fi
-  [ -f "$DEST/.trc" ] && { audit "path-backup tar aborted (exit $(cat "$DEST/.trc")) $SRCP"; rm -f "$DEST/.trc"; finish false ERR_BACKUP_TAR; return; }
-  # completeness check: the written archive reads back as a full tar (catches truncation)
-  if [ "$enc" = age ]; then
-    dec_age "$DEST/$arc" | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -t >/dev/null 2>&1 \
-      || { audit "path-backup incomplete $SRCP"; finish false ERR_BACKUP_INCOMPLETE; return; }
-  else
-    decomp "$DEST/$arc" | exec_ns "$TAR" -t >/dev/null 2>&1 \
-      || { audit "path-backup incomplete $SRCP"; finish false ERR_BACKUP_INCOMPLETE; return; }
-  fi
-  sha="$(sha256sum "$DEST/$arc" 2>/dev/null | cut -d' ' -f1)"
+  if use_data_age; then enc=age; arc="$arc.age"; fi
+  case "$base" in ''|.|..|-*|*[[:cntrl:]]*) finish false ERR_BAD_PATH; return ;; esac
+  pack_checked "$DEST/$arc" "$COMP" - $TARC -C "$parent" -c -- "$base" &&
+    sha="$(file_hash "$DEST/$arc")" || { finish false ERR_BACKUP_TAR; return; }
   prog 90 manifest "path"
   FP="$(getprop ro.build.fingerprint)"; SDK="$(getprop ro.build.version.sdk)"; SEL="$(getenforce 2>/dev/null | tr 'A-Z' 'a-z')"
   "$JQ" -n --arg producer "VDBackup $(sed -n 's/^version=//p' "$MODDIR/module.prop")" \
@@ -3188,110 +2512,57 @@ do_path_backup() {
     '{format_version:1, kind:"path", producer:$producer, created_at:$created, created_epoch:$epoch,
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel}, user_id:$user,
       source:$src, archive:$archive, compression:$comp, encryption:$enc,
-      root_context:$ctx, owner_uid:$uid, owner_gid:$gid, sha256:$sha}' > "$DEST/manifest.json"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
+      root_context:$ctx, owner_uid:$uid, owner_gid:$gid, sha256:$sha}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
+  manifest_ready "$DEST/manifest.json" || { finish false ERR_BACKUP_INCOMPLETE; return; }
   use_data_age && cp "$MODDIR/etc/RECOVERY.md" "$DEST/RECOVERY.md" 2>/dev/null
-  media_own -R "$DEST"
-  [ -s "$DEST/manifest.json" ] || { finish false ERR_BACKUP_INCOMPLETE; return; }
   # seal the metadata when encrypted. The listing shows the source from the device-key stub.
   if use_data_age; then
     seal_meta "$DEST" '{format_version, created_at, encrypted:true, kind, source:(.source // "")}' || { finish false ERR_META_ENC; return; }
-    media_own -R "$DEST"
   fi
   # reuse the full-backup transfer path (namespaced under .paths/<sanitized>)
   PKG=".paths/$SAFE"; VC="$TS"
-  BK_FAIL=""   # whole from here on: an upload that fails keeps the local copy
+  version_publish || { finish false ERR_BACKUP; return; }
   prog 95 transfer "path"; transfer_full || return
-  audit "path-backup done $SRCP -> $DEST"; notify backup_done "path"
+  audit "path-backup done -> $DEST"; notify backup_done "path"
   finish true ERR_NONE
 }
 
-# Restore a standalone path backup: verify, anti-traversal guard, wipe the original
-# path and extract the archive back into place, restoring ownership/context.
-# The restore target comes from a manifest on /sdcard and is wiped before extraction: refuse a
-# whole user/storage root (or /data/<dir> itself) and the root manager's /data/adb.
-path_restore_ok() {   # <abs path>; 0 = may be replaced
-  _p="${1%/}"
-  case "$_p" in
-    /data/adb|/data/adb/*) return 1 ;;
-    /data/user/*/*|/data/user_de/*/*|/data/media/*/*|/storage/emulated/*/*|/sdcard/?*) return 0 ;;
-    /data/user/*|/data/user_de/*|/data/media/*|/storage/emulated/*|/storage/self/*) return 1 ;;
-    /storage/*/?*|/mnt/media_rw/*/?*) dest_ready "$(dirname "$_p")"; return ;;   # a card that is present, never its root
-    /data/*/*) return 0 ;;
-  esac
-  return 1
-}
-# Rollback copy taken before a risky overwrite: 0 only when it is whole. A failed tar still leaves a tiny valid zstd
-# frame, so the size proves nothing. Encrypted with the backup's own passphrase when the backup is.
-rollback_write() {   # <root dir> <list file> <out file> <1 = encrypt>
-  _rwf="$STATE/staging/rbfail.$OPID"; rm -f "$_rwf"
-  { exec_ns "$TAR" $TARC -C "$1" -c -T "$2" 2>/dev/null || { [ $? -gt 1 ] && : > "$_rwf"; }; } \
-    | { "$ZSTD" -q -T0 -c || : > "$_rwf"; } \
-    | { if [ "$4" = 1 ]; then enc_age "$3"; else cat > "$3"; fi || : > "$_rwf"; }
-  [ ! -f "$_rwf" ] && [ -s "$3" ] && return 0
-  rm -f "$3" "$_rwf"; return 1
-}
 do_path_restore() {
-  REF="$(jget "$ARGS" '.ref')"
-  case "$REF" in /data/media/*/VDBackup/.paths/*) : ;; *) finish false ERR_BAD_REF; return ;; esac
-  case "$REF" in *..*) finish false ERR_BAD_REF; return ;; esac
-  M="$REF/manifest.json"; [ -f "$M" ] || { finish false ERR_NO_BACKUP; return; }
-  [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }   # heavy-friction gate
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  if [ -f "$M.sha256" ]; then
-    want="$(cat "$M.sha256")"; got="$(sha256sum "$M" | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { finish false ERR_MANIFEST_SHA; return; }
-  fi
-  # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
-  if [ -f "$REF/manifest.full.age" ]; then
-    [ -n "$PW" ] || PW="$(default_pass special)"
+  U="$(jget "$ARGS" '.user')"; REF="$(jget "$ARGS" '.ref')"
+  [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }
+  typed_ref .paths && path_manifest && restore_tmp || { finish false ERR_BAD_REF; return; }
+  _approved="$(jget "$ARGS" '.manifest_hash')"
+  _copy="$RESTORE_TMP/approved"
+  [ "$_approved" = "$PATH_HASH" ] && cp "$PATH_MANIFEST" "$_copy" &&
+    [ "$(file_hash "$_copy")" = "$_approved" ] || { finish false ERR_MANIFEST_SHA; return; }
+  M="$_copy"
+  PW="$(jget "$ARGS" '.password // empty')"
+  if [ "$PATH_MANIFEST" = "$REF/manifest.full.age" ]; then
     [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-    _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
-    [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
-    [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
-    M="$_pm"
+    crypto_available || { finish false "$CRYPTO_CODE"; return; }
+    M="$RESTORE_TMP/path.json"
+    dec_age "$_copy" > "$M" && [ -s "$M" ] || { finish false ERR_CRYPTO_PASS; return; }
   fi
-  SRCP="$("$JQ" -r '.source // empty' "$M")"
-  arc="$("$JQ" -r '.archive // empty' "$M")"
-  enc="$("$JQ" -r '.encryption // "none"' "$M")"
-  ctx="$("$JQ" -r '.root_context // empty' "$M")"
-  uid="$("$JQ" -r '.owner_uid // 0' "$M")"; gid="$("$JQ" -r '.owner_gid // 0' "$M")"
-  case "$SRCP" in /storage/*|/mnt/media_rw/*|/data/*|/sdcard/*) : ;; *) finish false ERR_BAD_PATH; return ;; esac
-  case "$SRCP" in *..*) finish false ERR_BAD_PATH; return ;; esac
-  path_restore_ok "$SRCP" || { audit "path-restore refused $SRCP"; finish false ERR_BAD_PATH; return; }
-  { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
-  if [ "$enc" = age ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$enc" = age ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
-  prog 5 preparing "path"; audit "path-restore start $REF -> $SRCP"; notify restore_start "path"
-  # anti-traversal: reject a tampered archive BEFORE the destructive wipe
-  _renc=none; [ "$enc" = age ] && _renc=age
-  archive_safe "$REF/$arc" "$_renc" || { audit "path-restore unsafe archive $arc"; finish false "$ARC_ERR"; return; }
-  # integrity before the destructive restore
-  want="$("$JQ" -r '.sha256 // empty' "$M")"
-  if [ -n "$want" ] && [ "$want" != null ]; then
-    got="$(sha256sum "$REF/$arc" 2>/dev/null | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { audit "path-restore sha mismatch $arc"; finish false ERR_VERIFY; return; }
-  fi
-  parent="$(dirname "$SRCP")"; mkdir -p "$parent"
-  prog 40 extracting "path"
-  exec_ns rm -rf "$SRCP" 2>/dev/null
-  if [ "$enc" = age ]; then
-    dec_age "$REF/$arc" | { case "$arc" in
-        *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;;
-        *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; } | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
-  else
-    decomp "$REF/$arc" | exec_ns "$TAR" $TARX -x -C "$parent" 2>/dev/null
-  fi
-  [ $? -eq 0 ] || { audit "path-restore extract failed $arc"; finish false ERR_RESTORE; return; }
-  case "$uid" in ''|*[!0-9]*) uid=0 ;; esac; case "$gid" in ''|*[!0-9]*) gid=0 ;; esac
-  # The archive carries each file's own owner and label. The single recorded ones are only for an archive whose
-  # extraction did not bring them back: applied over a good tree they would flatten it.
-  [ "$uid" != 0 ] && [ "$(exec_ns stat -c '%u:%g' "$SRCP" 2>/dev/null)" != "$uid:$gid" ] && exec_ns chown -hR "$uid:$gid" "$SRCP" 2>/dev/null
-  if [ -n "$ctx" ] && [ "$(exec_ns ls -Zd "$SRCP" 2>/dev/null | cut -d' ' -f1)" = "$ctx" ]; then :
-  elif [ -n "$ctx" ] && [ "$ctx" != null ]; then exec_ns chcon -hR "$ctx" "$SRCP" 2>/dev/null || exec_ns restorecon -R "$SRCP" 2>/dev/null
-  else exec_ns restorecon -R "$SRCP" 2>/dev/null; fi
-  prog 97 finalizing "path"; audit "path-restore done $SRCP"; notify restore_done "path"
+  SRCP="$(jget "$ARGS" '.source // empty')"
+  "$JQ" -se --arg src "$SRCP" --arg u "$U" 'length==1 and (.[0] |
+    .kind=="path" and .source==$src and (.user_id|tostring)==$u and
+    (.sha256|test("^[a-f0-9]{64}\\z")) and
+    (.archive|test("^data[.]tar([.](gz|zst|lz4))?([.]age)?\\z")))' "$M" >/dev/null &&
+    path_restore_ok "$SRCP" || { finish false ERR_BAD_PATH; return; }
+  arc="$("$JQ" -r .archive "$M")"; enc="$("$JQ" -r '.encryption // "none"' "$M")"
+  want="$("$JQ" -r .sha256 "$M")"
+  prog 40 extracting path
+  archive_decode "$REF/$arc" "$want" "$RESTORE_TMP/path.tar" "$enc" &&
+    unpack_checked "$RESTORE_TMP/path.tar" "$RESTORE_TMP/tree" "${PATH_TARGET##*/}" ||
+    { finish false ERR_UNSAFE_ARCHIVE; return; }
+  _leaf="$RESTORE_TMP/tree/${PATH_TARGET##*/}"
+  # Derive permissions from the live media root. Never apply owner or
+  # SELinux labels supplied by a shared manifest.
+  _owner="$(exec_ns stat -c %u:%g "/data/media/$U")" &&
+    exec_ns chown -R "$_owner" "$_leaf" && path_restore_ok "$SRCP" &&
+    replace_leaf "$_leaf" "$PATH_TARGET" || { finish false ERR_RESTORE; return; }
+  exec_ns restorecon -R "$PATH_TARGET" 2>/dev/null
+  prog 97 finalizing path; audit "path-restore done"; notify restore_done path
   finish true ERR_NONE
 }
 
@@ -3309,61 +2580,28 @@ do_adb_backup() {
   if [ "$ENCDATA" = null ]; then [ -n "$PW" ] && ENCDATA=true || ENCDATA="$(cfg .encrypt_data)"; fi   # a passphrase on its own asks for encryption
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then PW="$(default_pass path)"; fi
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
+  if [ "$ENCDATA" = true ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   use_data_age() { [ "$ENCDATA" = true ] && [ -n "$PW" ]; }
   U=0   # /data/adb is system-wide, not per-user
   resolve_dest
   [ "$DTYPE" = telegram ] && { finish false ERR_TG_KIND; return; }   # app backups only (see do_path_backup)
   transport_guard full || return
   prog 2 preparing "adb"; audit "adb-backup start"; notify backup_start "adb"
-  BACKUPS="$(backups_dir "$U")"; BK="$BACKUPS/.adb"; TS="$(date -u +%Y%m%dT%H%M%SZ)"; DEST="$BK/$TS"
-  media_own "$BACKUPS"; media_own "$BK"; new_dest "$DEST" || return; fail_drops "$DEST"
-  _st="$STATE/staging"; mkdir -p "$_st"; _lst="$_st/adb.$OPID.list"; _exl="$_st/adb.$OPID.excl"; : > "$_lst"; : > "$_exl"
-  # include list: validated chosen relpaths (no leading / and no traversal, must exist), or "." total
-  _hadpaths="$(printf '%s' "$ARGS" | "$JQ" -r '(.paths // []) | length' 2>/dev/null)"; case "$_hadpaths" in ''|*[!0-9]*) _hadpaths=0 ;; esac
-  printf '%s\n' "$(printf '%s' "$ARGS" | "$JQ" -r '.paths[]? // empty' 2>/dev/null)" | while IFS= read -r _p; do
-    [ -n "$_p" ] || continue; case "$_p" in /*|*..*|-*) continue ;; esac   # no abs/traversal, no leading - (tar -T option injection)
-    exec_ns test -e "/data/adb/$_p" || continue
-    printf '%s\n' "$_p" >> "$_lst"
-  done
-  # a NON-empty .paths that all got rejected must fail, not silently back up everything
+  BACKUPS="$(backups_dir "$U")"
+  version_timestamp && version_begin "$BACKUPS" ".adb" "$TS" || { finish false ERR_BACKUP; return; }
+  _lst="$STAGING/adb.$OPID.list"; _exl="$STAGING/adb.$OPID.excl"
+  adb_selection "$_lst" backup || { finish false ERR_BAD_PATH; return; }
   if [ -s "$_lst" ]; then _mode=selective
-  elif [ "$_hadpaths" -gt 0 ]; then rm -f "$_lst" "$_exl"; audit "adb-backup: all selected paths invalid"; finish false ERR_BAD_PATH; return
-  else printf '.\n' > "$_lst"; _mode=total; fi
-  # self-reference excludes + user excludes (all relative to /data/adb)
-  # self-reference + volatile module state: staging (in-progress archive), logs (stale pids/progress
-  # that would confuse list-ops on restore), and the regenerable icon cache.
-  printf 'vdbackup/staging\nvdbackup/logs\nvdbackup/iconcache\n' >> "$_exl"
-  case "$DEST" in /data/adb/*) printf '%s\n' "${DEST#/data/adb/}" >> "$_exl" ;; esac
-  printf '%s\n' "$(printf '%s' "$ARGS" | "$JQ" -r '.exclude[]? // empty' 2>/dev/null)" | while IFS= read -r _x; do
-    [ -n "$_x" ] || continue; case "$_x" in /*|*..*) continue ;; esac; printf '%s\n' "$_x" >> "$_exl"
-  done
+  else echo . > "$_lst" || { finish false ERR_BACKUP; return; }; _mode=total; fi
+  adb_excludes > "$_exl" || { finish false ERR_BACKUP; return; }
   ext="$(comp_ext "$COMP")"; enc=none; arc="data.$ext"
-  # pipefail is off + comp/enc is the pipe's last element, so tar's exit is masked. A sentinel file
-  # captures a FATAL tar-creation exit (>1, e.g. an unreadable node) so a valid-but-short archive is
-  # not reported as success (a benign exit 1 "file changed as we read it" is ignored). Pairs with the
-  # readback-exit check below, which catches truncation.
-  _trc="$_st/adb.$OPID.trc"; rm -f "$_trc"
+  if use_data_age; then enc=age; arc="$arc.age"; fi
   prog 20 archiving "adb"
-  if use_data_age; then enc=age; arc="$arc.age"
-    { exec_ns "$TAR" $TARC -C /data/adb --exclude-from="$_exl" -c -T "$_lst" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$_trc"; }; } | comp "$COMP" | enc_age "$DEST/$arc" \
-      || { audit "adb-backup archive failed"; rm -f "$_lst" "$_exl" "$_trc"; finish false ERR_BACKUP_TAR; return; }
-  else
-    { exec_ns "$TAR" $TARC -C /data/adb --exclude-from="$_exl" -c -T "$_lst" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$_trc"; }; } | comp "$COMP" > "$DEST/$arc" \
-      || { audit "adb-backup archive failed"; rm -f "$_lst" "$_exl" "$_trc"; finish false ERR_BACKUP_TAR; return; }
-  fi
-  [ -f "$_trc" ] && { audit "adb-backup: tar aborted (exit $(cat "$_trc" 2>/dev/null)), archive incomplete"; rm -f "$_lst" "$_exl" "$_trc"; finish false ERR_BACKUP_TAR; return; }
+  pack_checked "$DEST/$arc" "$COMP" "$DEST/index.txt" $TARC -C /data/adb --exclude-from="$_exl" -c --verbatim-files-from -T "$_lst" &&
+    [ -s "$DEST/index.txt" ] && "$GZIP" -f "$DEST/index.txt" &&
+    sha="$(file_hash "$DEST/$arc")" || { finish false ERR_BACKUP_TAR; return; }
   prog 80 manifest "adb"
-  # verbose index; this read-back doubles as the completeness check (a truncated archive fails tar)
-  if [ "$enc" = age ]; then
-    dec_age "$DEST/$arc" | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -tv > "$DEST/index.txt" 2>/dev/null; _irc=$?
-  else decomp "$DEST/$arc" | exec_ns "$TAR" -tv > "$DEST/index.txt" 2>/dev/null; _irc=$?; fi
-  # gate on the readback tar's exit (last in the pipe, so its status survives pipefail-off): a
-  # truncated archive makes tar -tv fail, which a non-empty-index check alone would pass as success.
-  { [ "$_irc" -eq 0 ] && [ -s "$DEST/index.txt" ]; } || { audit "adb-backup incomplete/index failed"; rm -f "$_lst" "$_exl"; finish false ERR_BACKUP_INCOMPLETE; return; }
-  "$GZIP" -f "$DEST/index.txt" 2>/dev/null
-  sha="$(sha256sum "$DEST/$arc" 2>/dev/null | cut -d' ' -f1)"
-  _paths="$("$JQ" -R -s -c 'split("\n")|map(select(length>0))' < "$_lst")"
+  _paths="$("$JQ" -R -s -c 'split("\n")|map(select(length>0))' < "$_lst")" || { finish false ERR_BACKUP; return; }
   FP="$(getprop ro.build.fingerprint)"; SDK="$(getprop ro.build.version.sdk)"; SEL="$(getenforce 2>/dev/null | tr 'A-Z' 'a-z')"
   "$JQ" -n --arg producer "VDBackup $(sed -n 's/^version=//p' "$MODDIR/module.prop")" \
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson epoch "$(date +%s)" \
@@ -3371,98 +2609,26 @@ do_adb_backup() {
     --argjson paths "$_paths" --arg mode "$_mode" --arg archive "$arc" --arg comp "$COMP" --arg enc "$enc" --arg sha "$sha" \
     '{format_version:1, kind:"adb", producer:$producer, created_at:$created, created_epoch:$epoch,
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel}, root:"/data/adb", mode:$mode,
-      paths:$paths, archive:$archive, index:"index.txt.gz", compression:$comp, encryption:$enc, sha256:$sha}' > "$DEST/manifest.json"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
+      paths:$paths, archive:$archive, index:"index.txt.gz", compression:$comp, encryption:$enc, sha256:$sha}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
+  manifest_ready "$DEST/manifest.json" || { finish false ERR_BACKUP_INCOMPLETE; return; }
   use_data_age && cp "$MODDIR/etc/RECOVERY.md" "$DEST/RECOVERY.md" 2>/dev/null
-  media_own -R "$DEST"; rm -f "$_lst" "$_exl" "$_trc"
-  [ -s "$DEST/manifest.json" ] || { finish false ERR_BACKUP_INCOMPLETE; return; }
+  rm -f "$_lst" "$_exl"
   # seal the metadata AND the file index, the listing of every /data/adb path (modules, configs)
   # is the biggest leak; it must not sit in clear beside an encrypted archive.
   if use_data_age; then
     seal_index "$DEST" index.txt.gz || { finish false ERR_META_ENC; return; }
     seal_meta "$DEST" '{format_version, created_at, encrypted:true, kind, mode:(.mode // ""), paths:(.paths // [])}' || { finish false ERR_META_ENC; return; }
-    media_own -R "$DEST"
   fi
   PKG=".adb/$TS"; VC="$TS"
-  BK_FAIL=""   # whole from here on: an upload that fails keeps the local copy
+  version_publish || { finish false ERR_BACKUP; return; }
   prog 95 transfer "adb"; transfer_full || return
   audit "adb-backup done -> $DEST ($_mode)"; notify backup_done "adb"
   finish true ERR_NONE
 }
 
-# Restore files from an /data/adb backup, total, or only chosen sub-paths. Extracts OVER the
-# live tree: it NEVER wipes /data/adb (a blanket rm would delete the running root environment),
-# relying on tar's per-file SELinux/xattr/owner restoration (TARX) instead of a blanket chcon.
-# The user picks total or a subset; we confirm + audit, never silently overwrite.
-do_adb_restore() {
-  REF="$(jget "$ARGS" '.ref')"
-  case "$REF" in /data/media/*/VDBackup/.adb/*) : ;; *) finish false ERR_BAD_REF; return ;; esac
-  case "$REF" in *..*) finish false ERR_BAD_REF; return ;; esac
-  M="$REF/manifest.json"; [ -f "$M" ] || { finish false ERR_NO_BACKUP; return; }
-  [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }   # heavy-friction gate
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  if [ -f "$M.sha256" ]; then
-    want="$(cat "$M.sha256")"; got="$(sha256sum "$M" | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { finish false ERR_MANIFEST_SHA; return; }
-  fi
-  # encrypted-manifest -> decrypt the real manifest with the passphrase before reading its fields
-  if [ -f "$REF/manifest.full.age" ]; then
-    [ -n "$PW" ] || PW="$(default_pass special)"
-    [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-    crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-    _pm="$STATE/staging/mani.$OPID"; reveal_mani "$REF" "$_pm"; _rr=$?
-    [ "$_rr" = 1 ] && { finish false ERR_CRYPTO_PASS; return; }
-    [ "$_rr" = 2 ] && { finish false ERR_MANIFEST_SHA; return; }
-    M="$_pm"
-  fi
-  arc="$("$JQ" -r '.archive // empty' "$M")"; enc="$("$JQ" -r '.encryption // "none"' "$M")"
-  { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
-  if [ "$enc" = age ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
-  if [ "$enc" = age ] && ! crypto_available; then finish false ERR_CRYPTO_UNAVAIL; return; fi
-  prog 5 preparing "adb"; audit "adb-restore start $REF"; notify restore_start "adb"
-  # a wrong passphrase otherwise surfaces late as ERR_RESTORE (empty decrypt -> empty extract); probe
-  # once here so the user gets a clear ERR_CRYPTO_PASS. One scrypt KDF, cheap next to a real restore.
-  if [ "$enc" = age ] && [ "$(dec_age "$REF/$arc" 2>/dev/null | head -c 1 | wc -c)" -lt 1 ]; then
-    audit "adb-restore: wrong passphrase"; finish false ERR_CRYPTO_PASS; return; fi
-  _renc=none; [ "$enc" = age ] && _renc=age
-  archive_safe "$REF/$arc" "$_renc" || { audit "adb-restore unsafe archive"; finish false "$ARC_ERR"; return; }   # anti-traversal BEFORE writing
-  want="$("$JQ" -r '.sha256 // empty' "$M")"
-  if [ -n "$want" ] && [ "$want" != null ]; then
-    got="$(sha256sum "$REF/$arc" 2>/dev/null | cut -d' ' -f1)"
-    [ "$want" = "$got" ] || { audit "adb-restore sha mismatch"; finish false ERR_VERIFY; return; }
-  fi
-  _st="$STATE/staging"; mkdir -p "$_st"; _sel="$_st/adbr.$OPID.list"; : > "$_sel"
-  _hadpaths="$(printf '%s' "$ARGS" | "$JQ" -r '(.paths // []) | length' 2>/dev/null)"; case "$_hadpaths" in ''|*[!0-9]*) _hadpaths=0 ;; esac
-  printf '%s\n' "$(printf '%s' "$ARGS" | "$JQ" -r '.paths[]? // empty' 2>/dev/null)" | while IFS= read -r _p; do
-    [ -n "$_p" ] || continue; case "$_p" in /*|*..*|-*) continue ;; esac; printf '%s\n' "$_p" >> "$_sel"
-  done
-  # a NON-empty .paths that all got rejected must NOT fall through to a FULL restore over the live tree
-  if [ ! -s "$_sel" ] && [ "$_hadpaths" -gt 0 ]; then rm -f "$_sel"; audit "adb-restore: all selected paths invalid"; finish false ERR_BAD_PATH; return; fi
-  _decode() { if [ "$enc" = age ]; then dec_age "$REF/$arc" | { case "$arc" in *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;; *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; }; else decomp "$REF/$arc"; fi; }
-  # SAFETY 2nd factor: /data/adb is the live root environment and this restore overwrites it in place,
-  # which can brick root if the backup is bad or old. Before writing a single file, snapshot the CURRENT
-  # state of exactly the paths this restore will overwrite (full SELinux/xattr fidelity via $TARC) to a
-  # rollback archive OUTSIDE /data/adb, so the op is reversible; if the snapshot cannot be taken, ABORT
-  # rather than overwrite unrecoverably. Rollback snapshots are never auto-removed (ssaid-backup doctrine).
-  _rbdir="${REF%/.adb/*}/.adb_rollback"; mkdir -p "$_rbdir" 2>/dev/null
-  _rbe=0; [ "$enc" = age ] && _rbe=1
-  _rb="$_rbdir/${OPID}.tar.zst"; [ "$_rbe" = 1 ] && _rb="$_rb.age"; _rbl="$_st/adbrb.$OPID"; _rbx="$_st/adbrbx.$OPID"; : > "$_rbl"; : > "$_rbx"
-  if [ -s "$_sel" ]; then cp "$_sel" "$_rbl"
-  else _decode | exec_ns "$TAR" -tf - 2>/dev/null | sed -e 's#^\./##' -e 's#/.*##' | sort -u | grep -v '^$' > "$_rbl"; fi
-  while IFS= read -r _rp; do case "$_rp" in ''|/*|*..*) continue ;; esac; [ -e "/data/adb/$_rp" ] && printf '%s\n' "$_rp" >> "$_rbx"; done < "$_rbl"
-  if [ -s "$_rbx" ]; then
-    rollback_write /data/adb "$_rbx" "$_rb" "$_rbe" || { rm -f "$_rbl" "$_rbx"; audit "adb-restore: rollback snapshot FAILED - aborting before any overwrite"; finish false ERR_RESTORE; return; }
-    audit "adb-restore: wrote rollback snapshot $_rb ($(grep -c . "$_rbx") live paths) before overwrite"
-  fi
-  rm -f "$_rbl" "$_rbx"
-  prog 40 extracting "adb"
-  if [ -s "$_sel" ]; then _decode | exec_ns "$TAR" $TARX -x -C /data/adb -T "$_sel" 2>/dev/null
-  else _decode | exec_ns "$TAR" $TARX -x -C /data/adb 2>/dev/null; fi
-  _rc=$?; rm -f "$_sel"
-  [ "$_rc" -eq 0 ] || { audit "adb-restore extract failed"; finish false ERR_RESTORE; return; }
-  prog 97 finalizing "adb"; audit "adb-restore done $REF"; notify restore_done "adb"
-  finish true ERR_NONE
-}
+. "$MODDIR/scripts/rollback.sh"
+
+. "$MODDIR/scripts/adb.sh"
 
 # --- KeyStore vault (advanced): device KeyStore key material + the active backend's crypto ----------
 # Apps keep secrets (logins) behind Android KeyStore keys whose wrapping root lives in the KeyMint
@@ -3476,62 +2642,43 @@ do_adb_restore() {
 # the boot swap touches only /data/misc/keystore.
 ksvault_srcs() {   # echo the source roots present (relative to /), newline-separated
   for _ksp in data/misc/keystore data/adb/teesim data/adb/tricky_store; do
-    exec_ns test -e "/$_ksp" && printf '%s\n' "$_ksp"
+    if exec_ns test -e "/$_ksp"; then printf '%s\n' "$_ksp" || return 1; fi
   done
 }
-# Shared by vault-restore and safeguard-restore: refuse a changed backend, snapshot the CURRENT
-# keystore for rollback (abort if it fails), extract the new tree via $1 (a function writing the
-# decoded tar to stdout) to same-fs staging, verify the staged db opens, and arm the post-fs-data
-# swap. Calls finish false + returns non-zero on any failure. $1=decoder fn, $2=source backend (may
-# be empty = skip gate), $3=rollback dir, $4=label.
+# Verify and arm a private, fully decoded tar. The live tree stays untouched.
 _ks_stage_arm() {
-  _ksdec="$1"; _kssrcbk="$2"; _ksrbdir="$3"; _kslbl="$4"
+  _ksdec="$1"; _kssrcbk="$2"; _kslbl="$3"
   _curbk="$(keystore_backend)"
   if [ -n "$_kssrcbk" ] && [ "$_kssrcbk" != "$_curbk" ]; then
     audit "$_kslbl: backend changed ($_kssrcbk -> $_curbk), refusing"; finish false ERR_KS_BACKEND_MISMATCH; return 1; fi
-  # raw key material: only a root-only folder may hold it in the clear, shared storage gets it encrypted
-  _rbe=1; case "$_ksrbdir" in "$STATE"/*) _rbe=0 ;; esac
-  mkdir -p "$_ksrbdir" 2>/dev/null; _rb="$_ksrbdir/${OPID}.tar.zst"; [ "$_rbe" = 1 ] && _rb="$_rb.age"; _st="$STATE/staging"; mkdir -p "$_st"; _rbl="$_st/ksrb.$OPID"; : > "$_rbl"; ksvault_srcs > "$_rbl"
-  if [ -s "$_rbl" ]; then
-    rollback_write / "$_rbl" "$_rb" "$_rbe" || { rm -f "$_rbl"; audit "$_kslbl: rollback snapshot FAILED, aborting before any change"; finish false ERR_RESTORE; return 1; }
-    audit "$_kslbl: rollback snapshot $_rb written before swap"
-  fi
+  _rbl="$STAGING/ksrb.$OPID"
+  ksvault_srcs > "$_rbl" && grep -Fxq data/misc/keystore "$_rbl" &&
+    rollback_snapshot keystore "$OPID" / "$_rbl" ||
+    { audit "$_kslbl: rollback verification failed"; finish false ERR_RESTORE; return 1; }
   rm -f "$_rbl"
-  _sdir="/data/misc/.vdks_staged.$OPID"; exec_ns rm -rf "$_sdir" 2>/dev/null; exec_ns mkdir -p "$_sdir"
+  audit "$_kslbl: encrypted rollback verified"
   prog 40 extracting "keystore"
-  "$_ksdec" | exec_ns "$TAR" $TARX -x -C "$_sdir" 2>/dev/null; _rc=$?
-  { [ "$_rc" -eq 0 ] && exec_ns test -d "$_sdir/data/misc/keystore"; } || { exec_ns rm -rf "$_sdir"; audit "$_kslbl extract failed"; finish false ERR_RESTORE; return 1; }
-  if exec_ns test -f "$_sdir/data/misc/keystore/persistent.sqlite" && [ -x "$SQLITE" ]; then
-    _ic="$("$SQLITE" "file:$_sdir/data/misc/keystore/persistent.sqlite?immutable=1" 'PRAGMA integrity_check;' 2>/dev/null | head -1)"
-    [ "$_ic" = ok ] || { exec_ns rm -rf "$_sdir"; audit "$_kslbl: staged db integrity_check=$_ic, aborting"; finish false ERR_RESTORE; return 1; }
-  fi
-  printf '%s\n' "$_sdir/data/misc/keystore" > "$STATE/ksvault.pending"
-  # Only now that this one is armed, reap the superseded staging (decrypted key material): a restore that
-  # fails above must not disarm an earlier one still waiting for its reboot.
-  for _od in /data/misc/.vdks_staged.*; do [ "$_od" = "$_sdir" ] || exec_ns rm -rf "$_od" 2>/dev/null; done
+  locked_operation vault vault_prepare "$_ksdec" ||
+    { audit "$_kslbl: staging failed, pending preserved"; finish false ERR_RESTORE; return 1; }
   return 0
 }
 do_keystore_backup() {
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
+  PW="$(jget "$ARGS" '.password // empty')"
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }      # raw key material: never plaintext
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }
   COMP="$(cfg .compression)"; { [ -n "$COMP" ] && [ "$COMP" != null ]; } || COMP="zstd:10"
   U=0   # the keystore is system-wide, not per-user
   prog 2 preparing "keystore"; audit "keystore-backup start"; notify backup_start "keystore"
-  BACKUPS="$(backups_dir "$U")"; BK="$BACKUPS/.keystore"; TS="$(date -u +%Y%m%dT%H%M%SZ)"; DEST="$BK/$TS"
-  media_own "$BACKUPS"; media_own "$BK"; new_dest "$DEST" || return; fail_drops "$DEST"
-  _st="$STATE/staging"; mkdir -p "$_st"; _lst="$_st/ksb.$OPID.list"; : > "$_lst"; ksvault_srcs > "$_lst"
-  [ -s "$_lst" ] || { rm -f "$_lst"; audit "keystore-backup: nothing to back up"; finish false ERR_NO_BACKUP; return; }
+  BACKUPS="$(backups_dir "$U")"
+  version_timestamp && version_begin "$BACKUPS" ".keystore" "$TS" || { finish false ERR_BACKUP; return; }
+  _lst="$STAGING/ksb.$OPID.list"
+  ksvault_srcs > "$_lst" && grep -Fxq data/misc/keystore "$_lst" || { rm -f "$_lst"; audit "keystore-backup: nothing to back up"; finish false ERR_NO_BACKUP; return; }
   _bk="$(keystore_backend)"
-  ext="$(comp_ext "$COMP")"; arc="data.$ext.age"; _trc="$_st/ksb.$OPID.trc"; rm -f "$_trc"
+  ext="$(comp_ext "$COMP")"; arc="data.$ext.age"
   prog 20 archiving "keystore"
-  { exec_ns "$TAR" $TARC -C / -c -T "$_lst" 2>/dev/null || { _tc=$?; [ "$_tc" -gt 1 ] && echo "$_tc" > "$_trc"; }; } | comp "$COMP" | enc_age "$DEST/$arc" \
-    || { audit "keystore-backup archive failed"; rm -f "$_lst" "$_trc"; finish false ERR_BACKUP_TAR; return; }
-  [ -f "$_trc" ] && { audit "keystore-backup: tar aborted (exit $(cat "$_trc" 2>/dev/null))"; rm -f "$_lst" "$_trc"; finish false ERR_BACKUP_TAR; return; }
+  pack_checked "$DEST/$arc" "$COMP" - $TARC -C / -c --verbatim-files-from -T "$_lst" &&
+    sha="$(file_hash "$DEST/$arc")" || { finish false ERR_BACKUP_TAR; return; }
   prog 80 manifest "keystore"
-  dec_age "$DEST/$arc" | { case "$COMP" in gzip) "$GZIP" -dc ;; lz4) "$ZSTD" -dq --format=lz4 -c ;; none) cat ;; *) "$ZSTD" -dqc ;; esac; } | exec_ns "$TAR" -t >/dev/null 2>&1 \
-    || { audit "keystore-backup archive incomplete"; rm -f "$_lst" "$_trc"; finish false ERR_BACKUP_INCOMPLETE; return; }
-  sha="$(sha256sum "$DEST/$arc" 2>/dev/null | cut -d' ' -f1)"
   _roots="$("$JQ" -R -s -c 'split("\n")|map(select(length>0))' < "$_lst")"
   FP="$(getprop ro.build.fingerprint)"; SDK="$(getprop ro.build.version.sdk)"; SEL="$(getenforce 2>/dev/null | tr 'A-Z' 'a-z')"
   "$JQ" -n --arg producer "VDBackup $(sed -n 's/^version=//p' "$MODDIR/module.prop")" \
@@ -3540,12 +2687,12 @@ do_keystore_backup() {
     --arg backend "$_bk" --argjson roots "$_roots" --arg archive "$arc" --arg comp "$COMP" --arg sha "$sha" \
     '{format_version:1, kind:"keystore", producer:$producer, created_at:$created, created_epoch:$epoch,
       device:{fingerprint:$fp, sdk:$sdk, abi:$abi, selinux:$sel}, keystore_backend:$backend,
-      roots:$roots, archive:$archive, index:null, compression:$comp, encryption:"age", sha256:$sha}' > "$DEST/manifest.json"
-  sha256sum "$DEST/manifest.json" | cut -d' ' -f1 > "$DEST/manifest.json.sha256"
+      roots:$roots, archive:$archive, index:null, compression:$comp, encryption:"age", sha256:$sha}' > "$DEST/manifest.json" || { finish false ERR_BACKUP; return; }
+  manifest_ready "$DEST/manifest.json" || { finish false ERR_BACKUP_INCOMPLETE; return; }
   cp "$MODDIR/etc/RECOVERY.md" "$DEST/RECOVERY.md" 2>/dev/null
-  media_own -R "$DEST"; rm -f "$_lst" "$_trc"
-  [ -s "$DEST/manifest.json" ] || { finish false ERR_BACKUP_INCOMPLETE; return; }
-  BK_FAIL=""; audit "keystore-backup done -> $DEST (backend $_bk)"; notify backup_done "keystore"
+  rm -f "$_lst"
+  version_publish || { finish false ERR_BACKUP; return; }
+  audit "keystore-backup done -> $DEST (backend $_bk)"; notify backup_done "keystore"
   finish true ERR_NONE
 }
 # Restore the KeyStore vault. Refuses a changed backend (the keys would not decrypt anyway), snapshots
@@ -3553,23 +2700,23 @@ do_keystore_backup() {
 # before keystore2 reads the db on the next boot). Reboot required; nothing is overwritten live.
 do_keystore_restore() {
   REF="$(jget "$ARGS" '.ref')"
-  case "$REF" in /data/media/*/VDBackup/.keystore/*) : ;; *) finish false ERR_BAD_REF; return ;; esac
-  case "$REF" in *..*) finish false ERR_BAD_REF; return ;; esac
-  M="$REF/manifest.json"; [ -f "$M" ] || { finish false ERR_NO_BACKUP; return; }
+  U=0
+  typed_ref .keystore && restore_tmp && copy_manifest "$REF" "$RESTORE_TMP/manifest.json" ||
+    { finish false ERR_BAD_REF; return; }
+  M="$RESTORE_TMP/manifest.json"
   [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
+  PW="$(jget "$ARGS" '.password // empty')"
   [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }
-  if [ -f "$M.sha256" ]; then [ "$(cat "$M.sha256")" = "$(sha256sum "$M" | cut -d' ' -f1)" ] || { finish false ERR_MANIFEST_SHA; return; }; fi
-  arc="$("$JQ" -r '.archive // empty' "$M")"; _bbk="$("$JQ" -r '.keystore_backend // empty' "$M")"
-  { [ -n "$arc" ] && [ "$arc" != null ]; } || { finish false ERR_NO_BACKUP; return; }
-  prog 5 preparing "keystore"; audit "keystore-restore start $REF"; notify restore_start "keystore"
-  [ "$(dec_age "$REF/$arc" 2>/dev/null | head -c1 | wc -c)" -ge 1 ] || { audit "keystore-restore wrong passphrase"; finish false ERR_CRYPTO_PASS; return; }
-  archive_safe "$REF/$arc" age || { audit "keystore-restore unsafe archive"; finish false "$ARC_ERR"; return; }
+  crypto_available || { finish false "$CRYPTO_CODE"; return; }
+  "$JQ" -e '.kind=="keystore" and .encryption=="age" and
+    (.archive|test("^data[.]tar([.](gz|zst|lz4))?[.]age\\z"))' "$M" >/dev/null ||
+    { finish false ERR_BAD_REF; return; }
+  arc="$("$JQ" -r .archive "$M")"; _bbk="$("$JQ" -r '.keystore_backend // empty' "$M")"
   want="$("$JQ" -r '.sha256 // empty' "$M")"
-  if [ -n "$want" ] && [ "$want" != null ]; then [ "$want" = "$(sha256sum "$REF/$arc" 2>/dev/null | cut -d' ' -f1)" ] || { audit "keystore-restore sha mismatch"; finish false ERR_VERIFY; return; }; fi
-  _ksdecode() { dec_age "$REF/$arc" | { case "$arc" in *.tar.gz*) "$GZIP" -dc ;; *.tar.lz4*) "$ZSTD" -dq --format=lz4 -c ;; *.tar.zst*) "$ZSTD" -dqc ;; *) cat ;; esac; }; }
-  _ks_stage_arm _ksdecode "$_bbk" "${REF%/.keystore/*}/.keystore_rollback" "keystore-restore" || return
+  prog 5 preparing "keystore"; notify restore_start "keystore"
+  archive_decode "$REF/$arc" "$want" "$RESTORE_TMP/vault.tar" age ||
+    { finish false ERR_VERIFY; return; }
+  _ks_stage_arm "$RESTORE_TMP/vault.tar" "$_bbk" "keystore-restore" || return
   prog 97 finalizing "keystore"; audit "keystore-restore staged; applies on next boot"; notify restore_done "keystore"
   finish true ERR_NONE WARN_KS_REBOOT
 }
@@ -3583,8 +2730,9 @@ do_keystore_safeguard_restore() {
   [ "$(jget "$ARGS" '.confirm')" = true ] || { finish false ERR_CONFIRM; return; }
   _sgbk="$(cat "${REF%.tar.zst}.backend" 2>/dev/null)"
   prog 5 preparing "keystore"; audit "keystore-safeguard-restore start $REF"; notify restore_start "keystore"
-  _sgdecode() { "$ZSTD" -dqc "$REF"; }
-  _ks_stage_arm _sgdecode "$_sgbk" "$STATE/keystore_safeguards/.rollback" "keystore-safeguard-restore" || return
+  restore_tmp && archive_decode "$REF" - "$RESTORE_TMP/vault.tar" none external ||
+    { finish false ERR_VERIFY; return; }
+  _ks_stage_arm "$RESTORE_TMP/vault.tar" "$_sgbk" "keystore-safeguard-restore" || return
   prog 97 finalizing "keystore"; audit "keystore-safeguard-restore staged; applies on next boot"; notify restore_done "keystore"
   finish true ERR_NONE WARN_KS_REBOOT
 }
@@ -3609,15 +2757,16 @@ _killtree() {   # <pid>: kill a pid and every descendant, children first (/proc-
   done
   kill -9 "$1" 2>/dev/null
 }
-_run_item() {   # <fn> <rcf> <label>: run fn (backup|restore) in a background subshell; result -> rcf
+_run_item() {   # <fn> <rcf> <label>: run an item or batch check under the watchdog
   : > "$2"
-  ( LAST_OK=false; LAST_CODE=ERR_UNKNOWN; "$1"; printf '%s %s' "$LAST_OK" "$LAST_CODE" > "$2" ) &
+  ( LAST_OK=false; LAST_CODE=ERR_UNKNOWN; LAST_WARN=""; "$1"; printf '%s %s %s\n' "$LAST_OK" "$LAST_CODE" "$LAST_WARN" > "$2" ) &
   _rip=$!; _rit=0
   while kill -0 "$_rip" 2>/dev/null; do
     [ "${_BTO:-0}" -gt 0 ] && [ "$_rit" -ge "$_BTO" ] && {
       audit "batch: $3 exceeded ${_BTO}s, killing its process tree and skipping"
       _killtree "$_rip"; printf 'false ERR_TIMEOUT' > "$2"; break; }
-    sleep 5; _rit=$((_rit + 5))
+    # Avoid a five-second minimum per selection for short transfers and tests.
+    sleep 1; _rit=$((_rit + 1))
   done
   wait "$_rip" 2>/dev/null
 }
@@ -3682,34 +2831,70 @@ _transient_code() {
 _skip_code() {
   case "$1" in ERR_ROOT_MANAGER|ERR_PKG_NOT_FOUND) return 0 ;; *) return 1 ;; esac
 }
-# Read an item's result into _lok/_lcode. An EMPTY rc file means the subshell was killed before it
+# Read an item's result into _lok/_lcode/_lwarn. An EMPTY rc file means the subshell was killed before it
 # could report (LMK / signal); that is ERR_WORKER_DIED, distinct from a non-empty "false
 # ERR_UNKNOWN" (a real in-app gap), so no outcome is ever a blind ERR_UNKNOWN again.
 _read_rc() {
-  _lok=false; _lcode=""; read -r _lok _lcode < "$1" 2>/dev/null
+  _lok=false; _lcode=""; _lwarn=""; read -r _lok _lcode _lwarn < "$1" 2>/dev/null
   [ "$_lok" = true ] || _lok=false
   [ -n "$_lcode" ] || { [ -s "$1" ] && _lcode=ERR_UNKNOWN || _lcode=ERR_WORKER_DIED; }
 }
-batch_finish() {  # <ok_count> <total> <fail_count> <fails_json> <free_bytes> <failed_json>
-  # `fails` names WHY apps failed (a {code:count} tally) so a partial result is never a blind
-  # "something went wrong", e.g. {"ERR_NO_SPACE":24} says the destination filled.
-  # `failed` names WHICH apps failed ([{pkg,code}]) so the UI can list them by name.
-  # `free` is the bytes left on the backups filesystem, so the UI can say how much space remains.
-  printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":%s,"code":"%s","n":%s,"of":%s,"skipped":%s,"fails":%s,"failed":%s,"free":%s}\n' \
-    "$OPID" "$([ "$3" -eq 0 ] && echo true || echo false)" \
-    "$([ "$3" -eq 0 ] && echo ERR_NONE || echo ERR_BATCH_PARTIAL)" "$1" "$2" "${7:-0}" "$4" "${6:-[]}" "$5" | put_prog; }
+batch_finish() {  # successes, total, failures, counts, free, failed, skipped, stop code, unprocessed, stop stage, degraded
+  # The 1-based failure index links each app to the operation diagnostics.
+  # A repository failure before app 1 leaves all apps unprocessed.
+  _batch_code="${8:-}"
+  if [ -z "$_batch_code" ]; then
+    if [ "$3" -eq 0 ]; then _batch_code=ERR_NONE; else _batch_code=ERR_BATCH_PARTIAL; fi
+  fi
+  _batch_ok=false; [ "$_batch_code" = ERR_NONE ] && _batch_ok=true
+  _batch_stage=""
+  [ "${10:-}" != check ] || _batch_stage=',"stage":"check"'
+  if [ "${11:-0}" -gt 0 ]; then
+    _batch_stage="$_batch_stage,\"degraded\":${11},\"warn\":\"WARN_SNAPSHOT_APK\""
+  fi
+  printf '{"opid":"%s","operation":"%s","percent":100,"phase":"finished","done":true,"ok":%s,"code":"%s","n":%s,"of":%s,"skipped":%s,"fails":%s,"failed":%s,"free":%s,"unprocessed":%s%s}\n' \
+    "$OPID" "$VERB" "$_batch_ok" "$_batch_code" "$1" "$2" "${7:-0}" "$4" "${6:-[]}" "$5" "${9:-0}" "$_batch_stage" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
+}
+batch_prune() {
+  "$MODDIR/scripts/helper.sh" prune \
+    "$("$JQ" -nc --arg p "$1" --argjson u "$_bu" --argjson k "$_bkeep" '{package:$p,user:$u,keep:$k}' | base64 | tr -d '\n')" >/dev/null 2>&1
+}
 backup_batch() {
+  backup_mode_ok || { finish false ERR_MIRROR_ENC; return; }
   _lst="$STATE/staging/batch.$OPID"; _rcf="$STATE/staging/batchrc.$OPID"; mkdir -p "$STATE/staging"
   jget "$ARGS" '.packages[]?' > "$_lst"
   BATCH_N="$(grep -c . "$_lst" 2>/dev/null)"; case "$BATCH_N" in ''|*[!0-9]*) BATCH_N=0 ;; esac
   [ "$BATCH_N" -gt 0 ] || { rm -f "$_lst"; finish false ERR_NO_PACKAGE; return; }
   audit "batch backup start: $BATCH_N apps"
   _base="$ARGS"; IN_BATCH=1; BATCH_I=0; _bok=0; _bfail=0; _bskip=0; _bcodes=""; _bff="$STATE/staging/batchfail.$OPID"; rm -f "$_bff"
-  _bu="$(jget "$_base" '.user // 0')"; case "$_bu" in ''|*[!0-9]*) _bu=0 ;; esac
+  _bu="$(jget "$_base" '.user // 0')"
+  _bmode="$(jget "$_base" .mode)"; _bstop=""; _bstage=""; _bdefer=false; _bprune=""; _bdegraded=0
+  if [ "$_bmode" = snapshot ]; then
+    U="$_bu"
+    if ! repo_user "$U"; then
+      _bstop=ERR_BAD_REF
+    elif [ "$(jget "$_base" .dry_run)" != true ]; then
+      backup_verify_setting
+      _bdefer="$VERIFY"
+      if [ "$(jget "$_base" '.sched == true or .auto == true')" = true ]; then SNAP_QUEUE=1; fi
+      LAST_CODE=ERR_BACKUP
+      snapshot_start || _bstop="$LAST_CODE"
+    fi
+    if [ -n "$_bstop" ]; then
+      rm -f "$_lst" "$_rcf"
+      audit "batch backup stopped before apps: $_bstop ($BATCH_N unprocessed)"
+      batch_finish 0 "$BATCH_N" 0 '{}' 0 '[]' 0 "$_bstop" "$BATCH_N"
+      return
+    fi
+  else
+    case "$_bu" in ''|*[!0-9]*) _bu=0 ;; esac
+  fi
   _BTO="$(cfg .batch_app_timeout)"; case "$_BTO" in ''|null|*[!0-9]*) _BTO=1800 ;; esac
   # scheduled/auto batches carry .keep: prune each app to <keep> finished backups (helper.sh
   # prune) only after ITS backup succeeded, so a failed run never costs an older good backup.
   _bkeep="$(jget "$_base" '.keep // empty')"; case "$_bkeep" in *[!0-9]*) _bkeep="" ;; esac
+  # A snapshot dry run has no repository or new backup to retain.
+  if [ "$_bmode" = snapshot ] && [ "${SNAP_READY:-0}" != 1 ]; then _bkeep=""; fi
   # Pre-run space check: a batch to LOCAL storage keeps every app's archive, so a big
   # run can fill the disk partway and end with a bare partial deep in. For a local destination,
   # sum the uncompressed app data (data + data_de, the always-present core footprint) up front;
@@ -3718,8 +2903,8 @@ backup_batch() {
   # points at streaming destinations and the toggle, since compression may still fit a borderline
   # case (the per-app guard still refuses apps that truly do not fit). Toggle .space_preflight
   # (default on). Skipped for streaming remotes (each app is sent out, one app's temp space only).
-  resolve_dest
-  if [ "$DTYPE" = local ] && [ "$(cfg .space_preflight)" != false ]; then
+  [ "$_bmode" = snapshot ] || resolve_dest
+  if [ "$_bmode" != snapshot ] && [ "$DTYPE" = local ] && [ "$(cfg .space_preflight)" != false ]; then
     _pfneed=0
     while IFS= read -r _pfp; do
       [ -n "$_pfp" ] || continue
@@ -3733,7 +2918,7 @@ backup_batch() {
       rm -f "$_lst" "$_rcf"
       audit "space preflight abort: estimate=$_pfneed free=$_pffree at $_pfdir (batch of $BATCH_N)"
       printf '{"opid":"%s","percent":0,"phase":"finished","done":true,"ok":false,"code":"ERR_NO_SPACE","n":0,"of":%s,"fails":{},"failed":[],"free":%s,"need":%s}\n' \
-        "$OPID" "$BATCH_N" "$_pffree" "$_pfneed" | put_prog
+        "$OPID" "$BATCH_N" "$_pffree" "$_pfneed" > "$PROG.tmp" && mv -f "$PROG.tmp" "$PROG"
       return
     fi
   fi
@@ -3747,7 +2932,7 @@ backup_batch() {
   while IFS= read -r _p <&3; do
     [ -n "$_p" ] || continue
     BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_p"; _t0="$(date +%s)"
-    ARGS="$("$JQ" -nc --argjson b "$_base" --arg p "$_p" '$b + {package:$p} | del(.packages)')"
+    ARGS="$(secret_out "$_base" | "$JQ" -c --arg p "$_p" '. + {package:$p} | del(.packages)')"
     thermal_pace
     _run_item backup "$_rcf" "$_p"; _read_rc "$_rcf"
     if [ "$_lok" != true ] && _transient_code "$_lcode"; then
@@ -3757,123 +2942,106 @@ backup_batch() {
     _batch_eta "$(( $(date +%s) - _t0 ))"
     if [ "$_lok" = true ]; then _bok=$((_bok + 1))
     elif _skip_code "$_lcode"; then _bskip=$((_bskip + 1))
-    else _bfail=$((_bfail + 1)); _bcodes="$_bcodes $_lcode"; printf '%s %s\n' "$_p" "$_lcode" >> "$_bff"; fi
-    [ "$_lok" = true ] && [ -n "$_bkeep" ] && "$MODDIR/scripts/helper.sh" prune \
-      "$("$JQ" -nc --arg p "$_p" --argjson u "$_bu" --argjson k "$_bkeep" '{package:$p,user:$u,keep:$k}' | base64 | tr -d '\n')" >/dev/null 2>&1
+    else
+      _bfail=$((_bfail + 1)); _bcodes="$_bcodes $_lcode"
+      printf '%s %s %s\n' "$BATCH_I" "$_lcode" "$_p" >> "$_bff"
+      if [ "$_lcode" = ERR_RESTIC_LOCKED ]; then _bstop="$_lcode"; break; fi
+    fi
+    if [ "$_lok" = true ] && [ "$_lwarn" = WARN_SNAPSHOT_APK ]; then
+      _bdegraded=$((_bdegraded + 1))
+    elif [ "$_lok" = true ] && [ -n "$_bkeep" ]; then
+      # Successful package names passed valid_pkg, so they contain no spaces or globs.
+      if [ "$_bdefer" = true ]; then _bprune="$_bprune $_p"; else batch_prune "$_p"; fi
+    fi
   done 3< "$_lst"
-  rm -f "$_lst" "$_rcf"; ARGS="$_base"; IN_BATCH=0
+  ARGS="$_base"
+  # Keep both repository mutexes through the check. Never retry an entire
+  # backup for a repository-wide failure or check again after a lock stop.
+  if [ "$_bdefer" = true ] && [ "$_bok" -gt 0 ] && [ -z "$_bstop" ]; then
+    BATCH_CUR=""; BATCH_ETA=""
+    prog 98 verify ""
+    _run_item snapshot_batch_check "$_rcf" 'restic check'; _read_rc "$_rcf"
+    if [ "$_lok" = true ]; then
+      for _p in $_bprune; do batch_prune "$_p"; done
+      notify backup_done "$_bok/$BATCH_N"
+    else
+      _bstop="$_lcode"; _bstage=check
+      notify verify_failed "$_bstop"
+    fi
+  fi
+  rm -f "$_lst" "$_rcf"; IN_BATCH=0
   _bfails="$(printf '%s\n' $_bcodes | "$JQ" -R -s -c 'split("\n")|map(select(length>0))|group_by(.)|map({key:.[0],value:length})|from_entries' 2>/dev/null)"
   case "$_bfails" in ''|null) _bfails='{}' ;; esac
-  _bfailed="$("$JQ" -R -s -c 'split("\n")|map(select(length>0)|split(" ")|{pkg:.[0],code:.[1]})' "$_bff" 2>/dev/null)"
+  _bfailed="$("$JQ" -R -s -c 'split("\n")|map(select(length>0)|split(" ")|{index:(.[0]|tonumber),code:.[1],pkg:(.[2:]|join(" "))})' "$_bff" 2>/dev/null)"
   case "$_bfailed" in ''|null) _bfailed='[]' ;; esac
   rm -f "$_bff"
   _bfree="$(fs_free "$(backups_dir "$_bu")" 2>/dev/null)"; case "$_bfree" in ''|*[!0-9]*) _bfree=0 ;; esac
-  audit "batch backup done: $_bok ok, $_bfail failed, fails=$_bfails failed=$_bfailed free=$_bfree"
-  batch_finish "$_bok" "$BATCH_N" "$_bfail" "$_bfails" "$_bfree" "$_bfailed" "$_bskip"; }
+  if [ -n "$_bstop" ]; then
+    audit "batch backup stopped: $_bstop stage=${_bstage:-backup} ($_bok written, $_bfail failed, $((BATCH_N - BATCH_I)) unprocessed)"
+  else
+    audit "batch backup done: $_bok ok, $_bdegraded degraded, $_bfail failed, fails=$_bfails failed=$_bfailed free=$_bfree"
+  fi
+  batch_finish "$_bok" "$BATCH_N" "$_bfail" "$_bfails" "$_bfree" "$_bfailed" "$_bskip" "$_bstop" "$((BATCH_N - BATCH_I))" "$_bstage" "$_bdegraded"; }
 restore_batch() {
-  _lst="$STATE/staging/batch.$OPID"; _rcf="$STATE/staging/batchrc.$OPID"; mkdir -p "$STATE/staging"
-  jget "$ARGS" '.refs[]?' > "$_lst"
-  BATCH_N="$(grep -c . "$_lst" 2>/dev/null)"; case "$BATCH_N" in ''|*[!0-9]*) BATCH_N=0 ;; esac
-  [ "$BATCH_N" -gt 0 ] || { rm -f "$_lst"; finish false ERR_NO_REF; return; }
+  _lst="$STAGING/batch.$OPID"; _rcf="$STAGING/batchrc.$OPID"; _bff="$STAGING/batchfail.$OPID"
+  _bu="$(jget "$ARGS" '.user // 0')"
+  _fn=restore
+  if [ "$(jget "$ARGS" 'has("cloud")')" = true ]; then
+    [ "$(jget "$ARGS" '.confirm == true')" = true ] || { finish false ERR_CONFIRM; return; }
+    _bu="$(jget "$ARGS" .user)"
+    repo_user "$_bu" && cloud_selection > "$_lst" || { finish false ERR_INVALID_REF; return; }
+    _fn=cloud_restore_item
+  else
+    repo_user "$_bu" && secret_out "$ARGS" | "$JQ" -c '
+      .refs[] | if type=="string" and length>0 and (test("[[:cntrl:]]")|not)
+      then {ref:.} else error("invalid reference") end' > "$_lst" || { finish false ERR_BAD_REF; return; }
+  fi
+  BATCH_N="$(wc -l < "$_lst" | tr -d '[:space:]')"
+  [ "$BATCH_N" -gt 0 ] || { finish false ERR_NO_REF; return; }
+  # Never copy the password into the on-disk queue. Only shared options from
+  # the top-level request may be applied to all the selected versions.
+  _base="$(secret_out "$ARGS" | "$JQ" -ce '
+    {user:(.user//0),items,test,ssaid_pkgs,ssaid,netpolicy,spoof_installer,deep_spoof,batch_password,password}')" &&
+    : > "$_bff" || { finish false ERR_RESTORE; return; }
   audit "batch restore start: $BATCH_N backups"
-  _base="$ARGS"; IN_BATCH=1; BATCH_I=0; _bok=0; _bfail=0; _bskip=0; _bcodes=""; _bff="$STATE/staging/batchfail.$OPID"; rm -f "$_bff"
-  _bu="$(jget "$_base" '.user // 0')"; case "$_bu" in ''|*[!0-9]*) _bu=0 ;; esac
+  IN_BATCH=1; BATCH_I=0; _bok=0; _bfail=0; _bskip=0
   _BTO="$(cfg .batch_app_timeout)"; case "$_BTO" in ''|null|*[!0-9]*) _BTO=1800 ;; esac
-  # the verifier is switched off here, once, and put back by the parent: a subshell runs no
-  # EXIT trap, so per-item verifier_off would save "0" as the old value and never restore it.
-  verifier_off
-  # each restore runs in a SUBSHELL (fds / shell state reclaimed per item) and reports back
-  # through a status file; failure codes are tallied so a partial names why, as in backup.
   _ema=0; BATCH_ETA=""
-  while IFS= read -r _r <&3; do
-    [ -n "$_r" ] || continue
-    BATCH_I=$((BATCH_I + 1)); BATCH_CUR="$_r"; _t0="$(date +%s)"
-    ARGS="$("$JQ" -nc --argjson b "$_base" --arg r "$_r" '$b + {ref:$r} | del(.refs)')"
-    thermal_pace
-    _run_item restore "$_rcf" "$_r"; _read_rc "$_rcf"
-    if [ "$_lok" != true ] && _transient_code "$_lcode"; then
-      audit "batch: $_r failed $_lcode, retrying once"
-      _run_item restore "$_rcf" "$_r"; _read_rc "$_rcf"
-    fi
+  while IFS= read -r _row <&3; do
+    BATCH_I=$((BATCH_I + 1)); _t0="$(date +%s)"
+    BATCH_CUR="$(jget "$_row" '.package // (.ref|split("/")|.[-2])')"
+    if ARGS="$(secret_out "$_base" | "$JQ" -ce --argjson row "$_row" '. + $row')"; then
+      thermal_pace
+      _run_item "$_fn" "$_rcf" "$BATCH_CUR"; _read_rc "$_rcf"
+      if [ "$_lok" != true ] && _transient_code "$_lcode"; then
+        audit "batch: $BATCH_CUR failed $_lcode, retrying once"
+        _run_item "$_fn" "$_rcf" "$BATCH_CUR"; _read_rc "$_rcf"
+      fi
+    else _lok=false; _lcode=ERR_BAD_REF; fi
     _batch_eta "$(( $(date +%s) - _t0 ))"
     if [ "$_lok" = true ]; then _bok=$((_bok + 1))
     elif _skip_code "$_lcode"; then _bskip=$((_bskip + 1))
-    else _bfail=$((_bfail + 1)); _bcodes="$_bcodes $_lcode"; printf '%s %s\n' "$(basename "$(dirname "$_r")")" "$_lcode" >> "$_bff"; fi
+    else
+      _bfail=$((_bfail + 1))
+      "$JQ" -nc --arg pkg "$BATCH_CUR" --arg code "$_lcode" --argjson index "$BATCH_I" \
+        '{pkg:$pkg,code:$code,index:$index}' >> "$_bff" || break
+    fi
   done 3< "$_lst"
-  rm -f "$_lst" "$_rcf"; ARGS="$_base"; IN_BATCH=0; verifier_restore
-  _bfails="$(printf '%s\n' $_bcodes | "$JQ" -R -s -c 'split("\n")|map(select(length>0))|group_by(.)|map({key:.[0],value:length})|from_entries' 2>/dev/null)"
-  case "$_bfails" in ''|null) _bfails='{}' ;; esac
+  IN_BATCH=0
+  [ "$BATCH_I" = "$BATCH_N" ] &&
+    _bfailed="$("$JQ" -ecs --argjson n "$_bfail" 'select(length==$n)' "$_bff")" &&
+    _bfails="$("$JQ" -cs 'group_by(.code)|map({key:.[0].code,value:length})|from_entries' "$_bff")" ||
+    { finish false ERR_RESTORE; return; }
   _bfree="$(fs_free "$(backups_dir "$_bu")" 2>/dev/null)"; case "$_bfree" in ''|*[!0-9]*) _bfree=0 ;; esac
-  _bfailed="$("$JQ" -R -s -c 'split("\n")|map(select(length>0)|split(" ")|{pkg:.[0],code:.[1]})' "$_bff" 2>/dev/null)"
-  case "$_bfailed" in ''|null) _bfailed='[]' ;; esac
-  rm -f "$_bff"
-  audit "batch restore done: $_bok ok, $_bfail failed, fails=$_bfails failed=$_bfailed"
-  batch_finish "$_bok" "$BATCH_N" "$_bfail" "$_bfails" "$_bfree" "$_bfailed" "$_bskip"; }
+  audit "batch restore done: $_bok ok, $_bfail failed, fails=$_bfails"
+  batch_finish "$_bok" "$BATCH_N" "$_bfail" "$_bfails" "$_bfree" "$_bfailed" "$_bskip"
+}
 
 # --- portable config export / import ----------------------------------------------------
 # Carry the module's own state (config + jobs + destinations + credentials + keys) to a new
 # device. Encrypted with a passphrase because it holds credentials; the same portable age
 # format as backups, so it also opens on a PC.
-config_export() {
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }   # carries credentials
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }  # the export is always encrypted
-  secrets_init || { finish false ERR_LOCKED; return; }        # creds/keys live on CE storage
-  prog 20 exporting ""
-  # Honor a configured local-dir destination (e.g. an SD card), same as app/special backups; the
-  # default local destination keeps the internal path. Cloud destinations are not supported here.
-  resolve_dest
-  if [ "$DTYPE" = local ] && [ -n "$DPATH" ] && [ "$DPATH" != "/data/media/0/VDBackup" ]; then
-    safe_local_dest "$DPATH" || { finish false ERR_DEST_UNSAFE; return; }
-    _xdir="$DPATH/vdbackup/.export"
-    dest_ready "$_xdir" || { finish false ERR_DEST_AUTH; return; }
-    media_own "${_xdir%/*}"; media_own "$_xdir"
-  elif [ "$DTYPE" = local ]; then
-    _xdir="/data/media/0/VDBackup/.export"; exec_ns mkdir -p "$_xdir"; media_own "/data/media/0/VDBackup"; media_own "$_xdir"
-  else
-    finish false ERR_DEST_INCOMPAT; return
-  fi
-  _xout="$_xdir/vdbackup-config-$(date -u +%Y%m%dT%H%M%SZ).tar.zst.age"
-  prog 50 exporting ""
-  # config/jobs/dests come from the DE state tree; creds/keys/rclone.conf from CE secrets.
-  _rc=""; [ -f "$SECRETS/rclone.conf" ] && _rc="rclone.conf"
-  "$TAR" -c -C "$STATE" config.json jobs dests -C "$SECRETS" creds keys $_rc 2>/dev/null \
-    | comp "zstd:19" | enc_age "$_xout" \
-    || { audit "config export failed"; finish false ERR_TRANSFER; return; }
-  exec_ns restorecon "$_xout" 2>/dev/null; media_own "$_xout"
-  audit "config exported -> $_xout"
-  printf '{"opid":"%s","percent":100,"phase":"finished","done":true,"ok":true,"code":"ERR_NONE","path":"%s"}\n' \
-    "$OPID" "$(jstr "$_xout")" | put_prog
-}
-config_import() {
-  PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
-  IREF="$(jget "$ARGS" '.ref')"
-  { [ -n "$IREF" ] && [ -f "$IREF" ]; } || { finish false ERR_NO_REF; return; }
-  safe_local_dest "$IREF" || { finish false ERR_BAD_REF; return; }   # import only from allowlisted storage (internal or a local-dir dest like SD); rejects .. and system trees
-  [ -n "$PW" ] || { finish false ERR_CRYPTO_PASS; return; }
-  crypto_available || { finish false ERR_CRYPTO_UNAVAIL; return; }  # decrypt needs the same pty helper
-  secrets_init || { finish false ERR_LOCKED; return; }        # creds/keys land on CE storage
-  prog 30 importing ""
-  _itmp="$STATE/staging/import.$OPID"; rm -rf "$_itmp"; mkdir -p "$_itmp"
-  dec_age "$IREF" | "$ZSTD" -dc 2>/dev/null | "$TAR" -C "$_itmp" -x 2>/dev/null
-  if [ ! -f "$_itmp/config.json" ]; then rm -rf "$_itmp"; audit "config import: bad archive or passphrase"; finish false ERR_CRYPTO_PASS; return; fi
-  prog 70 importing ""
-  # merge config (never blind-overwrite); jobs/dests go to the DE tree, creds/keys/rclone.conf
-  # to CE secrets (an older export may still carry them under the archive root).
-  "$JQ" -e 'type=="object"' "$STATE/config.json" >/dev/null 2>&1 || echo '{}' > "$STATE/config.json"
-  "$JQ" -s '.[0] * .[1] | .format_version = (.format_version // 1)' "$STATE/config.json" "$_itmp/config.json" > "$STATE/config.json.new" 2>/dev/null \
-    && mv "$STATE/config.json.new" "$STATE/config.json" \
-    || { rm -rf "$_itmp" "$STATE/config.json.new"; audit "config import: merge failed"; finish false ERR_CONFIG_WRITE; return; }
-  for _id in jobs dests; do [ -d "$_itmp/$_id" ] && { mkdir -p "$STATE/$_id"; cp -a "$_itmp/$_id/." "$STATE/$_id/" 2>/dev/null; }; done
-  for _id in creds keys; do [ -d "$_itmp/$_id" ] && { mkdir -p "$SECRETS/$_id"; cp -a "$_itmp/$_id/." "$SECRETS/$_id/" 2>/dev/null; }; done
-  [ -f "$_itmp/rclone.conf" ] && cp -a "$_itmp/rclone.conf" "$SECRETS/rclone.conf" 2>/dev/null
-  chmod 700 "$STATE/jobs" "$STATE/dests" "$SECRETS/creds" "$SECRETS/keys" 2>/dev/null
-  chmod 600 "$STATE/config.json" 2>/dev/null
-  for _f in "$SECRETS/creds"/* "$SECRETS/keys"/* "$SECRETS/rclone.conf"; do [ -f "$_f" ] && chmod 600 "$_f" 2>/dev/null; done
-  rm -rf "$_itmp"
-  audit "config imported from $IREF"
-  finish true ERR_NONE
-}
+. "$MODDIR/scripts/config-transfer.sh"
 
 # Detached-engine survival: move this worker, and so every child it forks,
 # out of the manager app's cgroup into the root cgroup, where root daemons run. Android's
@@ -3886,117 +3054,8 @@ echo $$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true
 
 # mark the operation live immediately, before any (possibly slow) validation, so the
 # UI never sits on a stale "starting" while the first guard/dumpsys runs.
-# A pull is written beside the final folder under a hidden name and swapped in when whole, so a failed or cancelled
-# download never costs the local copy and is never listed as a backup. BK_PART is dropped by the exit trap.
-pull_part() {   # <pkg dir>; sets BK_PART
-  for _op in "$1"/.part.*; do [ -d "$_op" ] && ! op_alive "${_op##*/.part.}" && rm -rf "$_op"; done
-  BK_PART="$1/.part.$OPID"; rm -rf "$BK_PART"; mkdir -p "$BK_PART"
-}
-pull_commit() {   # <final dir>; 1 = finished with an error
-  if [ ! -f "$BK_PART/manifest.json" ]; then audit "pull: no manifest $PKG"; finish false ERR_NO_BACKUP; return 1; fi
-  if [ -f "$BK_PART/manifest.json.sha256" ] && [ "$(cat "$BK_PART/manifest.json.sha256")" != "$(sha256sum "$BK_PART/manifest.json" | cut -d' ' -f1)" ]; then
-    audit "pull: manifest damaged $PKG"; finish false ERR_MANIFEST_SHA; return 1; fi
-  _pold=""
-  if [ -d "$1" ]; then
-    [ -e "$1/.pinned" ] && cp -a "$1/.pinned" "$BK_PART/" 2>/dev/null
-    _pold="$BK_PART.old"; mv "$1" "$_pold" || { audit "pull: could not set the local copy aside $PKG"; finish false ERR_RESTORE; return 1; }
-  fi
-  if ! mv "$BK_PART" "$1"; then
-    [ -n "$_pold" ] && mv "$_pold" "$1"
-    audit "pull: swap failed $PKG"; finish false ERR_RESTORE; return 1; fi
-  BK_PART=""; [ -n "$_pold" ] && rm -rf "$_pold"
-  media_own -R "$1"
-}
-do_telegram_pull() {   # download a backup from Telegram into local storage; it then restores via the normal flow
-  MID="$(jget "$ARGS" '.message_id')"; case "$MID" in ''|*[!0-9-]*) finish false ERR_INVALID_REF; return ;; esac
-  NAME="$(jget "$ARGS" '.name')"
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  case "$NAME" in *__*.vdb.tar) : ;; *) finish false ERR_INVALID_REF; return ;; esac
-  _rest="${NAME%.vdb.tar}"; PKG="${_rest%%__*}"; _tsvc="${_rest#*__}"
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  case "$_tsvc" in ''|*/*|*..*|*' '*) finish false ERR_INVALID_REF; return ;; esac   # feeds a backups path
-  net_guard || return
-  [ -x "$TGBIN" ] || { finish false ERR_TG_BIN; return; }
-  tg_authed || { finish false ERR_TG_AUTH; return; }
-  BACKUPS="$(backups_dir "$U")"; _ddir="$BACKUPS/$PKG/$_tsvc"
-  prog 10 fetching "$PKG"; audit "telegram-pull start $PKG msg $MID"
-  media_own "$BACKUPS"; media_own "$BACKUPS/$PKG"
-  pull_part "$BACKUPS/$PKG"
-  prog 30 extracting "$PKG"
-  # stream the reassembled object straight into tar: no full copy staged. pipefail is NOT assumed here,
-  # so a sentinel catches a download failure (the pipeline otherwise only sees tar's exit). A short or
-  # failed stream (sentinel set, or tar error) stays in the hidden folder and is dropped.
-  _dlsent="$STATE/staging/dlsent.$OPID"; rm -f "$_dlsent"; mkdir -p "$STATE/staging"
-  { tg_cmd download --ref "$MID" --stdout --opid "$OPID" || : > "$_dlsent"; } | exec_ns "$TAR" -C "$BK_PART" -x
-  _tarrc=$?
-  if [ -f "$_dlsent" ] || [ "$_tarrc" != 0 ]; then
-    rm -f "$_dlsent"; audit "telegram-pull download/extract failed $PKG"; finish false ERR_DOWNLOAD; return; fi
-  rm -f "$_dlsent"
-  pull_commit "$_ddir" || return
-  prog 97 done "$PKG"; audit "telegram-pull done $PKG -> $_ddir"
-  finish true ERR_NONE
-}
-do_rclone_pull() {   # download an rclone remote-only backup into local storage; it then restores via the normal flow
-  _rref="$(jget "$ARGS" '.rref')"
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  case "$_rref" in ''|/*|*..*) finish false ERR_INVALID_REF; return ;; esac
-  PKG="${_rref%%/*}"; _tsvc="${_rref#*/}"
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  case "$_tsvc" in ''|*/*|*' '*) finish false ERR_INVALID_REF; return ;; esac
-  resolve_dest
-  { [ "$DTYPE" = rclone ] && [ -n "$DREMOTE" ]; } || { finish false ERR_INVALID_REF; return; }
-  net_guard || return
-  need_cloud_bin rclone || return
-  BACKUPS="$(backups_dir "$U")"; _ddir="$BACKUPS/$PKG/$_tsvc"
-  prog 10 fetching "$PKG"; audit "rclone-pull start $PKG from $DESTID:$_rref"
-  media_own "$BACKUPS"; media_own "$BACKUPS/$PKG"; pull_part "$BACKUPS/$PKG"
-  rclone_live fetching 90 copy "$DREMOTE:$(remote_pfx)/$PKG/$_tsvc" "$BK_PART" \
-    || { audit "rclone-pull download failed $PKG"; finish false ERR_DOWNLOAD; return; }
-  pull_commit "$_ddir" || return
-  prog 97 done "$PKG"; audit "rclone-pull done $PKG -> $_ddir"
-  finish true ERR_NONE
-}
-do_gdrive_pull() {   # download a gdrive remote-only backup (its Drive folder) into local storage; then restores via the normal flow
-  _rref="$(jget "$ARGS" '.rref')"; _gfolder="$(jget "$ARGS" '.folder')"
-  U="$(jget "$ARGS" '.user // 0')"; case "$U" in ""|*[!0-9]*) U=0 ;; esac
-  case "$_rref" in ''|/*|*..*) finish false ERR_INVALID_REF; return ;; esac
-  PKG="${_rref%%/*}"; _tsvc="${_rref#*/}"
-  valid_pkg "$PKG" || { finish false ERR_NO_PACKAGE; return; }
-  case "$_tsvc" in ''|*/*|*' '*) finish false ERR_INVALID_REF; return ;; esac
-  case "$_gfolder" in ''|*[!A-Za-z0-9_-]*) finish false ERR_INVALID_REF; return ;; esac   # Drive file-id charset
-  resolve_dest
-  [ "$DTYPE" = gdrive ] || { finish false ERR_INVALID_REF; return; }
-  net_guard || return
-  companion_ensure || { finish false ERR_COMPANION; return; }
-  drive_ok "$(drive_cmd check)" || { finish false ERR_DRIVE_CONSENT; return; }
-  prog 10 fetching "$PKG"; audit "gdrive-pull start $PKG from $DESTID:$_rref"
-  _lf="$(drive_cmd list-folder -e id "$_gfolder")"
-  drive_ok "$_lf" || { audit "gdrive-pull list failed $PKG: $(drive_err "$_lf")"; finish false ERR_DOWNLOAD; return; }
-  _n="$(printf '%s' "$_lf" | "$JQ" -r '.data.files | length' 2>/dev/null)"; case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
-  [ "$_n" -gt 0 ] || { audit "gdrive-pull empty folder $PKG"; finish false ERR_NO_BACKUP; return; }
-  BACKUPS="$(backups_dir "$U")"; _ddir="$BACKUPS/$PKG/$_tsvc"
-  media_own "$BACKUPS"; media_own "$BACKUPS/$PKG"; pull_part "$BACKUPS/$PKG"
-  _dl="$(companion_resdir)/dl.$OPID"; exec_ns rm -rf "$_dl"; exec_ns mkdir -p "$_dl"; companion_own "$_dl" 0700
-  _k=0
-  while [ "$_k" -lt "$_n" ]; do
-    _fid="$(printf '%s' "$_lf" | "$JQ" -r ".data.files[$_k].id // empty" 2>/dev/null)"
-    _fnm="$(printf '%s' "$_lf" | "$JQ" -r ".data.files[$_k].name // empty" 2>/dev/null)"
-    _k=$((_k+1))
-    case "$_fnm" in ''|*/*|*..*|.) continue ;; esac   # the file name feeds the local backup path
-    case "$_fid" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
-    exec_ns rm -f "$_dl/$_fnm"
-    _dd="$(drive_cmd download -e id "$_fid" -e dst "$_dl/$_fnm")"
-    drive_ok "$_dd" \
-      || { exec_ns rm -rf "$_dl"; audit "gdrive-pull download failed $_fnm: $(drive_err "$_dd")"; finish false ERR_DOWNLOAD; return; }
-    exec_ns cp "$_dl/$_fnm" "$BK_PART/$_fnm" \
-      || { exec_ns rm -rf "$_dl"; audit "gdrive-pull stage failed $_fnm"; finish false ERR_DOWNLOAD; return; }
-    exec_ns rm -f "$_dl/$_fnm"
-  done
-  exec_ns rm -rf "$_dl"
-  pull_commit "$_ddir" || return
-  prog 97 done "$PKG"; audit "gdrive-pull done $PKG -> $_ddir"
-  finish true ERR_NONE
-}
+. "$MODDIR/scripts/pull.sh"
+
 # Set or clear an app's install source (packages.xml). Standalone, applies after reboot.
 do_install_source() {
   _isp="$(jget "$ARGS" '.package')"
@@ -4006,12 +3065,6 @@ do_install_source() {
   if install_source_set "$_isp" "$_ismd" "$_isin"; then finish true ERR_NONE; else finish false ERR_INSTALL_SOURCE; fi
 }
 
-# Integrity sweep: re-check every local Full backup against the checksums it recorded at write time,
-# so silent corruption or truncation of a stored backup (bit rot, a full disk mid-copy) is surfaced
-# before the user ever needs to restore it. Read-only. A plaintext backup gets a full per-archive
-# re-hash; an encrypted backup cannot be hashed without its passphrase, so it is checked for presence
-# and non-empty archives plus its own manifest.full.age. The op always finishes ok (the sweep ran);
-# the pass/fail tally lands in sweep_result.json for the WebUI to show.
 # Check one backup folder; sets _bad to the first problem found, empty when it is sound.
 sweep_check() {   # <backup dir>
   _bad=""; _m="$1/manifest.json"
@@ -4024,7 +3077,7 @@ sweep_check() {   # <backup dir>
   done
   if [ -f "$1/manifest.full.age" ]; then
     # sealed: contents cannot be hashed without the passphrase, but the device stub names what must be there
-    for _t in $(dec_stub_dev "$1/stub.dev.age" 2>/dev/null | "$JQ" -r '.types[]? // empty' 2>/dev/null); do
+    for _t in $("$AGE" -d -i "$SECRETS/keys/age.key" "$1/stub.dev.age" 2>/dev/null | "$JQ" -r '.types[]? // empty' 2>/dev/null); do
       ls "$1/$_t".* >/dev/null 2>&1 || { _bad="missing:$_t"; return; }
     done
     return
@@ -4033,47 +3086,88 @@ sweep_check() {   # <backup dir>
   _swi="$STATE/staging/sweepi.$OPID"
   "$JQ" -r '((.items // [])[], (if .archive then . else empty end)) | select((.archive // "") != "" and (.sha256 // "") != "") | "\(.sha256) \(.archive)"' "$_m" > "$_swi" 2>/dev/null
   while read -r _vw _va <&4; do
+    case "$_va" in */*|.*|'') _bad=archive; break ;; esac
     _vg="$(sha256sum "$1/$_va" 2>/dev/null | cut -d' ' -f1)"; [ -n "$_vg" ] || _vg="$(sha256sum "$1/$_va" 2>/dev/null | cut -d' ' -f1)"
     [ "$_vg" = "$_vw" ] || { _bad="$_va"; break; }
   done 4< "$_swi"
   rm -f "$_swi"; [ -z "$_bad" ] || return
   # the APKs have no recorded hash: zstd carries its own content checksum
   for _va in $("$JQ" -r '.package.apk.files[]? // empty' "$_m" 2>/dev/null); do
+    case "$_va" in */*|.*) _bad=apk; return ;; esac
     case "$_va" in *.age) [ -s "$1/$_va" ] ;; *) "$ZSTD" -tq "$1/$_va" >/dev/null 2>&1 ;; esac || { _bad="$_va"; return; }
   done
 }
+# Use the backup verifier for both archives and APKs. A ciphertext
+# inventory can attest to stored bytes only. Report legacy payloads
+# without digests and password-less checks separately in the UI.
 do_integrity_sweep() {
   U="$(jget "$ARGS" '.user // 0')"; case "$U" in ''|*[!0-9]*) U=0 ;; esac
-  _res="$STATE/sweep_result.json"; rm -f "$_res"   # a cancelled run must not leave the previous verdict behind
-  _roots="$(backups_dir "$U")"
-  for _dj in "$STATE"/dests/*.json; do
-    [ -f "$_dj" ] || continue
-    [ "$("$JQ" -r '.type // "local"' "$_dj" 2>/dev/null)" = local ] || continue
-    _dp="$("$JQ" -r '.path // empty' "$_dj" 2>/dev/null)"; case "$_dp" in ''|null|*..*) continue ;; esac
-    _roots="$_roots
-$_dp/vdbackup"
+  _res="$STATE/sweep_result.json"; rm -f "$_res"
+  # Keep each path as one argument across both passes. Resolve public
+  # storage aliases exactly as the backup listing does.
+  set -- "$(backups_dir "$U")"
+  while IFS= read -r _root; do
+    [ -n "$_root" ] || continue
+    _raw="$(direct_root "$_root")" || continue
+    for _known do [ "$_known" != "$_raw" ] || continue 2; done
+    set -- "$@" "$_raw"
+  done <<EOF
+$(local_dest_roots)
+EOF
+  _tot=0
+  for _r do [ -d "$_r" ] || continue
+    for _pd in "$_r"/* "$_r"/.special "$_r"/.paths "$_r"/.adb "$_r"/.keystore; do [ -d "$_pd" ] || continue
+      for _bd in "$_pd"/*; do [ -f "$_bd/manifest.json" ] && _tot=$((_tot+1)); done
+    done
   done
-  # app backups sit at <root>/<pkg>/<ts>, special / folder / system-file / KeyStore ones at <root>/.<kind>/<name>
-  _swl="$STATE/staging/sweep.$OPID"; mkdir -p "$STATE/staging"
-  printf '%s\n' "$_roots" | while IFS= read -r _r; do
-    [ -d "$_r" ] || continue
-    for _m in "$_r"/*/*/manifest.json "$_r"/.special/*/manifest.json "$_r"/.paths/*/manifest.json "$_r"/.adb/*/manifest.json "$_r"/.keystore/*/manifest.json; do
-      [ -f "$_m" ] && printf '%s\n' "${_m%/manifest.json}"; done
-  done > "$_swl"
-  _tot="$(grep -c . "$_swl")"; case "$_tot" in ''|*[!0-9]*) _tot=0 ;; esac
-  _chk=0; _okc=0; _failj=""; _ffirst=1
-  while IFS= read -r _bd <&3; do
-    _pkg="$(basename "$(dirname "$_bd")")"; _chk=$((_chk+1))
-    prog "$(( 5 + _chk * 90 / _tot ))" verify "$_pkg"
-    sweep_check "$_bd"
-    if [ -n "$_bad" ]; then
-      [ "$_ffirst" = 1 ] || _failj="$_failj,"; _ffirst=0
-      _failj="$_failj{\"package\":\"$(jstr "$_pkg")\",\"backup\":\"$(jstr "$(basename "$_bd")")\",\"problem\":\"$(jstr "$_bad")\"}"
-      audit "integrity FAIL $_pkg/$(basename "$_bd"): $_bad"
-    else _okc=$((_okc+1)); fi
-  done 3< "$_swl"
-  rm -f "$_swl"
-  printf '{"checked":%s,"ok":%s,"failed":[%s]}\n' "$_chk" "$_okc" "$_failj" > "$_res.tmp" && mv -f "$_res.tmp" "$_res"
+  _chk=0; _okc=0; _limited=0; _failj=""; _ffirst=1
+  restore_tmp || { finish false ERR_VERIFY; return; }
+  for _r do [ -d "$_r" ] || continue
+    for _pd in "$_r"/* "$_r"/.special "$_r"/.paths "$_r"/.adb "$_r"/.keystore; do [ -d "$_pd" ] || continue
+      _pkg="$(basename "$_pd")"
+      for _bd in "$_pd"/*; do
+        _m="$_bd/manifest.json"; [ -f "$_m" ] || continue
+        _chk=$((_chk+1))
+        [ "${_tot:-0}" -gt 0 ] && prog "$(( 5 + _chk * 90 / _tot ))" verify "$_pkg"
+        _bad=""; PKG="$_pkg"
+        _m="$RESTORE_TMP/manifest.json"
+        if [ "${PKG#.}" != "$PKG" ]; then
+          if ! copy_manifest "$_bd" "$_m"; then _bad=manifest
+          elif "$JQ" -e 'has("payloads") and .encrypted==true' "$_m" >/dev/null; then
+            _limited=$((_limited+1)); verify_sealed "$_bd" || _bad=ciphertext
+          else sweep_check "$_bd"; fi
+        elif ! valid_pkg "$PKG" || ! copy_manifest "$_bd" "$_m"; then
+          _bad=manifest
+        elif "$JQ" -e '.encrypted==true' "$_m" >/dev/null; then
+          _limited=$((_limited+1))
+          if "$JQ" -e 'has("payloads")' "$_m" >/dev/null; then
+            verify_sealed "$_bd" || _bad=ciphertext
+          else
+            regular_input "$_bd/manifest.full.age" || _bad=manifest.full.age
+            _found=0
+            for _a in "$_bd"/*.tar*.age "$_bd"/*.apk.zst*; do
+              [ -e "$_a" ] || continue
+              regular_input "$_a" || _bad=payload
+              _found=1
+            done
+            [ "$_found" = 1 ] || _bad=payload
+          fi
+        elif ! app_version_ok "$_m" "${_bd##*/}" || ! verify_payloads "$_bd" "$_m"; then
+          _bad=payload
+        elif "$JQ" -e '(.package.apk.files|length)>0 and
+          (.package.apk.payloads==null or any(.package.apk.files[];endswith(".age")))' "$_m" >/dev/null; then
+          _limited=$((_limited+1))
+        fi
+        if [ -n "$_bad" ]; then
+          [ "$_ffirst" = 1 ] || _failj="$_failj,"; _ffirst=0
+          _failj="$_failj{\"package\":\"$(jstr "$_pkg")\",\"backup\":\"$(jstr "$(basename "$_bd")")\",\"problem\":\"$(jstr "$_bad")\"}"
+          audit "integrity FAIL $_pkg/$(basename "$_bd"): $_bad"
+        else _okc=$((_okc+1)); fi
+      done
+    done
+  done
+  printf '{"checked":%s,"ok":%s,"limited":%s,"failed":[%s]}\n' "$_chk" "$_okc" "$_limited" "$_failj" > "$_res.$OPID.tmp" &&
+    mv -f "$_res.$OPID.tmp" "$_res" || { finish false ERR_VERIFY; return; }
   audit "integrity sweep: checked=$_chk ok=$_okc"
   finish true ERR_NONE
 }

@@ -147,7 +147,18 @@ path_restore_ok() {
 # displayed source and a digest of the exact (possibly encrypted) manifest.
 typed_ref() {
   repo_user "$U" || return 1
-  [ "${REF%/*}" = "/data/media/$U/VDBackup/$1" ] && canonical_existing "$REF" &&
+  if [ "$1" = .special ] && [ "${REF%/*}" != "/data/media/$U/VDBackup/$1" ]; then
+    _known=0
+    while IFS= read -r _path; do
+      [ "${REF%/*}" != "$(direct_root "$_path")/$1" ] || { _known=1; break; }
+    done <<EOF
+$(local_dest_roots)
+EOF
+    [ "$_known" = 1 ] && repo_stamp "${REF##*/}" || return 1
+  else
+    [ "${REF%/*}" = "/data/media/$U/VDBackup/$1" ] || return 1
+  fi
+  canonical_existing "$REF" &&
     regular_input "$REF/manifest.json"
 }
 path_manifest() {
