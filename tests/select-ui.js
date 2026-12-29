@@ -244,16 +244,22 @@ function fixture(languages) {
       selected("backup-dest", cloud.id);
       check(get("backup-diff-hint").hidden === (mode !== "differential"), "incorrect base notice");
     }
+    await Promise.resolve();
     password.value = "repo password";
+    const repeat = get("backup-repo-pass2");
+    repeat.value = "typo"; ok.click();
+    check(!calls.length && document.activeElement === repeat, "mismatched repository password accepted");
+    repeat.value = password.value;
     ok.click(); await Promise.resolve(); await Promise.resolve();
     check(!get("backup-modal").hidden && !get("msg-modal").hidden && !cloud.snapshot_ready, "ignored failed credential save");
     get("msg-ok").click();
     saveOK = true;
+    repeat.value = password.value;
     ok.click();
     const args = backupArgs("test.app", await result, true);
     check(calls.length === 2 && calls[1].id === cloud.id && calls[1].snapshot_only && calls[1].path === cloud.path &&
       calls[1].remote === cloud.remote && calls[1].password === "repo password", "wrong repository update");
-    check(args.mode === "snapshot" && args.dest === cloud.id && !args.password && !password.value, "wrong snapshot request");
+    check(args.mode === "snapshot" && args.dest === cloud.id && !args.password && !password.value && !repeat.value, "wrong snapshot request");
     CFG.default_dest = cloud.id;
     CFG.encrypt_data = true;
     const stored = openBackupModal("test.app");

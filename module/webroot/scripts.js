@@ -2471,6 +2471,8 @@ function openBackupModal(pkg, label) {
     refreshBackupMode();
     function done(res) {
       m.hidden = true; pass.value = repoPass.value = "";
+      if (pass._two) pass._two.value = "";
+      if (repoPass._two) repoPass._two.value = "";
       modeSel.onchange = destSel.onchange = destSel._refreshDests = dry.onchange = null;
       $("#backup-ok").onclick = null; $("#backup-cancel").onclick = null;
       resolve(res);
@@ -2501,6 +2503,7 @@ function openBackupModal(pkg, label) {
         if (!repoPass.hidden) {
           var d = destById(result.dest);
           if (!repoPass.value) { repoPass.focus(); return; }
+          if (!passMatches(repoPass)) return;
           // The sealed credential bridge saves the repository password in
           // CE once. It never enters the backup arguments or retry closure.
           saving = m.inert = true;
@@ -4814,6 +4817,7 @@ function boot() {
   if ($("#set-theme")) $("#set-theme").onchange = function () { applyTheme(this.value); };
   passTwice($("#pw-input"), function () { return _pwNew; });
   passTwice($("#backup-pass"), function () { return true; });
+  passTwice($("#backup-repo-pass"), function () { return true; });
   passTwice($("#pb-pass"), function () { return true; });
   passTwice($("#adb-pass"), function () { return !!(ADB && ADB.mode === "backup"); });
   document.querySelectorAll("select[data-segmented]").forEach(segmentize);
