@@ -48,3 +48,16 @@ tar -tzf "$total/data.tar.gz" > "$root/list"
 grep -q 'demo folder/item' "$root/list"
 if grep -E 'vdbackup/(keystore_safeguards|staging|logs)' "$root/list"; then exit 1; fi
 echo 'ADB selection, literal paths, overlay and encrypted rollback passed'
+
+# Corrupt legacy plaintext must stay private for manual recovery. It must
+# not prevent normal backups from regaining shared-media permissions.
+legacy="$backups/.adb_rollback"
+mkdir -m 700 "$legacy"
+printf 'unreadable archive\n' > "$legacy/op-bad.tar.zst"
+chmod 700 "$total"
+sed -i 's/chown 0:0 /true /g' "$scripts/rollback.sh"
+helper sanitize '' | jq -e '.ok and .sanitized==1 and .rollback_migration_pending==1' >/dev/null
+test "$(stat -c %a "$total")" = 770
+test "$(stat -c %a "$legacy")" = 700
+test "$(cat "$legacy/op-bad.tar.zst")" = 'unreadable archive'
+echo 'Pending rollback migration keeps its source private and still heals normal backup permissions'

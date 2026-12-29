@@ -686,13 +686,14 @@ case "$verb" in
       if ! rollback_migrate "$_bd" "$_u" 2>/dev/null; then
         audit_line '"op":"sanitize","code":"ERR_ROLLBACK_MIGRATION"'
         _legacy_pending=$((_legacy_pending + 1))
-        continue
       fi
       _mo="$(stat -c '%u:%g' "/data/media/$_u" 2>/dev/null)"
       # A Mirror is the app's files as they are: their owners and modes belong to the app and a restore puts them
       # back, so below .mirror only the folders leading to each app are touched.
       for _se in "$_bd" "$_bd"/* "$_bd"/.[!.]* "$_bd"/.mirror/* "$_bd"/.mirror/vdbackup/*; do
         [ -e "$_se" ] && [ ! -L "$_se" ] || continue
+        # A pending migration must not expose a legacy plaintext rollback.
+        case "$_se" in "$_bd"/.adb_rollback|"$_bd"/.keystore_rollback) continue ;; esac
         _sr=-R; case "$_se" in "$_bd"|"$_bd"/.mirror|"$_bd"/.mirror/vdbackup|"$_bd"/.mirror/vdbackup/*) _sr="" ;; esac
         # a Mirror sent to a folder in here (its mark is meta.json): walk around each app's copy, never into it
         if [ -n "$_sr" ] && [ -d "$_se" ] && [ -n "$(find "$_se" -maxdepth 6 -name meta.json 2>/dev/null | head -n 1)" ]; then
