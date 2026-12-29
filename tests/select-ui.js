@@ -77,6 +77,9 @@ function fixture(languages) {
       const on = group.querySelectorAll(".segment.on");
       check(on.length === 1 && on[0].dataset.val === expected && on[0].textContent === option.textContent &&
         on[0].getAttribute("aria-checked") === "true", id + " incorrect active segment");
+      const active = getComputedStyle(on[0]), idle = getComputedStyle(group.querySelector(".segment:not(.on)"));
+      check(active.backgroundColor !== idle.backgroundColor && active.backgroundColor !== "rgba(0, 0, 0, 0)" && active.color !== idle.color &&
+        active.backgroundColor !== active.color, id + " selected segment looks unselected or unreadable");
     }
   }
   function choose(id, value) {
@@ -90,6 +93,11 @@ function fixture(languages) {
     selected(id, value);
   }
   async function settings() {
+    choose("app-filter", "system");
+    choose("app-filter", "all");
+    choose("app-filter", "user");
+    choose("app-sort", "package");
+    choose("app-sort", "name");
     navTab("settings");
     get("set-save").click();
     releaseConfig();
@@ -109,6 +117,12 @@ function fixture(languages) {
     selected("set-theme", "light");
     await afterAutoSave();
     check(!saves.length, "programmatic updates triggered auto-save");
+    choose("set-theme", "auto");
+    applyAccent("#000000");
+    choose("set-theme", "dark");
+    applyAccent("#ffffff");
+    choose("set-theme", "light");
+    applyAccent("");
     choose("set-netpolicy", "mobile");
     await afterAutoSave();
     check(saves.length === 1 && saves[0].network_policy === "mobile", "selection did not auto-save");
@@ -344,7 +358,7 @@ try {
   const html = fs.readFileSync(file, "utf8").replace("</body>", '<script src="fixture.js"></script></body>');
   fs.writeFileSync(file, html);
   const result = spawnSync(process.env.CHROME_BIN || "chromium-headless-shell", [
-    "--headless", "--dump-dom", "--virtual-time-budget=4000", "--user-data-dir=" + tmp,
+    "--headless", "--window-size=360,720", "--dump-dom", "--virtual-time-budget=4000", "--user-data-dir=" + tmp,
     ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), pathToFileURL(file).href
   ], { encoding: "utf8", timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
   if (result.error) throw result.error;

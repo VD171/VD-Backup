@@ -36,7 +36,7 @@
 /* Controls behave like app controls: a long press on a tab, button or tappable row no longer
    starts a text selection or the link/callout menu, and taps skip the double-tap-zoom wait.
    Text in rows, notices and dialogs stays selectable. */
-.tabs, .tab, .btn, .icon-btn, .row.tappable .name, .row.tappable .pkg, summary.section-head {
+.tabs, .tab, .btn, .icon-btn, .segment, .row.tappable .name, .row.tappable .pkg, summary.section-head {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 button, .tab, .row.tappable, summary, input[type="checkbox"] { touch-action: manipulation; }
@@ -174,15 +174,31 @@ button { cursor: pointer; font-family: inherit; }
 .links + .btn { margin-top: 10px; }
 .row .btn.small { flex: none; }
 
+/* Inline choices share the native select's value. Keep the selected fill
+   close to the theme's text colour, even with a custom accent. */
+.segmented {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px;
+  background: var(--line); border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden;
+}
+.segment {
+  min-width: 0; min-height: var(--tap); padding: 6px; overflow-wrap: anywhere;
+  border: 0; background: var(--surface); color: var(--muted); font-size: 15px; font-weight: 500;
+}
+.segment.on { background: var(--text); color: var(--surface); font-weight: 700; }
+@supports (background: color-mix(in srgb, red, blue)) {
+  .segment.on { background: color-mix(in srgb, var(--accent) 35%, var(--text)); }
+}
+.segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.seg-toolbar .segmented { flex: 1 1 15rem; }
+#app-sort + .segmented { flex-basis: 9rem; }
+#job-mode + .segmented, #set-netpolicy + .segmented { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#d-type + .segmented { grid-auto-flow: row; }
+
 /* Keep the full schedule visible above its actions on phone screens. */
 #job-form { scroll-margin-top: calc(78px + env(safe-area-inset-top)); }
 #joblist .row { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 #joblist .grow { flex: 1 1 265px; }
 #joblist .name, #joblist .sub { white-space: normal; overflow-wrap: anywhere; }
-#job-mode + .segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#job-mode + .segmented .segment:nth-child(odd) { border-left: 0; }
-#job-mode + .segmented .segment:nth-child(n+3) { border-top: 1px solid var(--line); }
-#job-form .segment { overflow-wrap: anywhere; }
 #job-days:lang(zh), #job-days:lang(ja), #job-days:lang(ko) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 #job-days:lang(zh) .daytoggle, #job-days:lang(ja) .daytoggle, #job-days:lang(ko) .daytoggle { min-width: 0; padding: 0; }
 #job-status:not(:empty) { padding: 10px 2px; }
@@ -681,11 +697,10 @@ input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); 
 #remotelist .grow { flex: 1 1 135px; overflow-wrap: anywhere; }
 #destlist .name, #destlist .pkg { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
 #d-type:disabled + .segmented .segment:not(.on) { display: none; }
-#d-type:disabled + .segmented .segment.on { cursor: default; border: 0; }
+#d-type:disabled + .segmented .segment.on { cursor: default; }
 #d-remote-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 #d-remote-field .cs-trigger { flex: 1 1 135px; min-width: 0; }
 #d-form .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-#d-form .segment { overflow-wrap: anywhere; }
 #d-rclone-hint[hidden] { display: none; }
 #d-rclone-hint .btn { align-self: flex-start; }
 #remote-box.flash-target { animation: remoteflash 1.6s var(--ease) both; border-radius: var(--r); }
