@@ -22,6 +22,7 @@ async function check() {
   for (const file of ["lang/en.js", "i18n.js"]) vm.runInContext(read(file), ui);
   const en = lang("en");
   assert.deepEqual(JSON.parse(JSON.stringify(ui.window.__I18N_EN)), en);
+  assert(read("index.html").includes('data-i18n="ui_rc_backups_msg">' + en.ui_rc_backups_msg + "</div>"));
   const zh = lang("zh");
   const keys = ["msg_warn_snapshot_apk", "msg_batch_snapshot_degraded", "msg_err_snapshot_identity",
     "msg_err_meta_enc", "msg_err_dest_path", "ui_rc_backups_msg"];
