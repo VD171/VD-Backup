@@ -1143,7 +1143,11 @@ case "$verb" in
     # remove stored remote credentials and the device encryption key. Destinations and
     # jobs stay, but they will need their passwords re-entered; backups are untouched.
     require_credentials
-    locked_operation config rm -f "$SECRETS/creds"/* "$SECRETS/keys"/* 2>/dev/null &&
+    wipe_logins() {
+      rm -f "$SECRETS/creds"/* "$SECRETS/keys"/* "$SECRETS/rclone.conf" &&
+        rm -rf "$SECRETS/telegram"
+    }
+    locked_operation config wipe_logins 2>/dev/null &&
       ok '"wiped":true' || err ERR_CREDENTIAL_WRITE "cannot clear credentials" ;;
 
   reset-data)

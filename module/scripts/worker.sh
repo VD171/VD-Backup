@@ -2583,7 +2583,7 @@ do_adb_backup() {
   PW="$(jget "$ARGS" '.password')"; [ "$PW" = null ] && PW=""
   ENCDATA="$(jget "$ARGS" '.encrypt_data')"
   if [ "$ENCDATA" = null ]; then [ -n "$PW" ] && ENCDATA=true || ENCDATA="$(cfg .encrypt_data)"; fi   # a passphrase on its own asks for encryption
-  if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then PW="$(default_pass path)"; fi
+  if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then PW="$(default_pass adb)"; fi
   if [ "$ENCDATA" = true ] && [ -z "$PW" ]; then finish false ERR_CRYPTO_PASS; return; fi
   if [ "$ENCDATA" = true ] && ! crypto_available; then finish false "$CRYPTO_CODE"; return; fi
   use_data_age() { [ "$ENCDATA" = true ] && [ -n "$PW" ]; }
