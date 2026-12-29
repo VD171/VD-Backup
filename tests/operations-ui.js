@@ -125,7 +125,8 @@ async function check() {
   await lost.tick(finished("ERR_WORKER_DIED"));
   assert.deepEqual(lost.results, ["ERR_WORKER_DIED"]);
   assert.equal(lost.ui.poll, null);
-  lost.timers.get(4000)();
+  assert(!lost.timers.has(4000));
+  lost.button.onclick();
   assert.equal(lost.ops.children.length, 0);
 
   for (const code of ["ERR_WORKER_DIED", "ERR_NONE"]) {

@@ -35,14 +35,14 @@ module.exports = function runEditor(fixture, message) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vd-editor-"));
   try {
     const file = path.join(tmp, "index.html");
-    const html = fs.readFileSync(path.join(root, "index.html"), "utf8")
-      .replace("<head>", '<head><base href="' + pathToFileURL(root + "/") + '">')
-      .replace("</body>", () => "<script>(" + fixture + ")()</script></body>");
-    fs.writeFileSync(file, html);
+    fs.cpSync(root, tmp, { recursive: true });
+  fs.writeFileSync(path.join(tmp, "fixture.js"), "(" + fixture + ")(" + "" + ");");
+  const html = fs.readFileSync(file, "utf8").replace("</body>", '<script src="fixture.js"></script></body>');
+  fs.writeFileSync(file, html);
     const result = spawnSync(process.env.CHROME_BIN || "chromium-headless-shell", [
       "--headless", "--window-size=360,720", "--dump-dom", "--virtual-time-budget=4000", "--user-data-dir=" + tmp,
       ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), pathToFileURL(file).href
-    ], { encoding: "utf8", timeout: 15000 });
+    ], { encoding: "utf8", timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
     if (result.error) throw result.error;
     assert.equal(result.status, 0, result.stderr);
     const report = result.stdout.match(/<pre>(.*?)<\/pre>/s)?.[1];

@@ -13,7 +13,7 @@ async function check(language) {
       addEventListener() {}, querySelectorAll: () => [], documentElement: { setAttribute() {} },
       createElement: node, querySelector: sel => sel === "#rc-backups-list" ? box : node()
     },
-    fetch: async name => ({ json: () => JSON.parse(read(name)) })
+    fetch: async name => ({ ok: true, json: () => JSON.parse(read(name)) })
   };
   page.window = page;
   vm.createContext(page);

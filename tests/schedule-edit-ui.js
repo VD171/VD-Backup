@@ -146,7 +146,7 @@ function fixture() {
     edit(1); choose("job-action", "backup"); choose("job-mode", "differential"); choose("job-dest", "cloud"); save.click(); await tick();
     check(writes[3].id === "imported" && writes[3].packages.join() === "a.app,b.missing" && writes[3].users.join() === "10,11" &&
       writes[3].mode === "differential" && writes[3].dest === "cloud" && writes[3].action === "backup" && !deletes.length, "changed target or identity");
-    edit(1); card(1).querySelector("button.danger").click(); get("msg-ok").click(); await tick(); reset();
+    edit(1); card(1).querySelector("button.danger").click(); await tick(); get("msg-ok").click(); await tick(); reset();
     check(deletes.length === 1 && deletes[0].id === "imported", "delete no longer works");
     navTab("log"); await tick();
     const log = get("log-list");

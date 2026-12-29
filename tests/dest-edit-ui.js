@@ -88,14 +88,14 @@ function fixture() {
     edit(3); check(path.value === "channel" && !repo.value, "channel missing");
     edit(4); check(path.value === "Google", "drive folder missing");
     edit(1); path.value = "2026"; name.value = "Phone cloud";
-    save.click(); get("msg-cancel").click(); await tick();
+    save.click(); await tick(); get("msg-cancel").click(); await tick();
     check(!writes.length && form.open && !save.disabled, "cancel changed snapshot settings");
     remote._csTrig.click(); document.querySelector(".cs-opt").click();
     pass.value = "test"; save.click(); save.click(); await tick();
     check(writes.length === 1 && writes[0].edit && writes[0].remote === "one" && writes[0].password === "test" &&
       writes[0].id === "cloud" && writes[0].name === "Phone cloud" && writes[0].path === "2026", "wrong write");
     check(get("msg-body").textContent === I18N.t("msg_err_dest_exists") && form.open && !save.disabled && pass.value === "test", "failed save lost draft");
-    get("msg-ok").click(); fail = false; pass.value = ""; save.click(); get("msg-ok").click(); await tick(); reset();
+    get("msg-ok").click(); fail = false; pass.value = ""; save.click(); await tick(); get("msg-ok").click(); await tick(); reset();
     check(!("password" in writes[1]) && targets.length === 5 && card(1).textContent.includes("Phone cloud") && !deletes.length, "did not update in place");
     check(get("set-dest").value === "cloud" && get("set-dest")._csTrig.textContent.includes("Phone cloud"), "wrong default destination");
     navTab("schedule"); await tick();
@@ -105,7 +105,7 @@ function fixture() {
     check(writes[2].id === "disk" && writes[2].path === "/sdcard/New" && !("remote" in writes[2]), "local request");
     form.open = true; name.value = "added"; save.click(); await tick();
     check(writes[3].edit === false && writes[3].id === "added" && targets.length === 6, "add modified original");
-    edit(1); card(1).querySelector(".danger").click();
+    edit(1); card(1).querySelector(".danger").click(); await tick();
     check(get("msg-body").textContent.includes("Phone cloud"), "delete confirmation uses wrong name");
     get("msg-ok").click(); await tick(); reset();
     check(deletes.join() === "cloud", "deleted wrong destination");

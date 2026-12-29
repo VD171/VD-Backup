@@ -42,6 +42,7 @@ function fixture(languages) {
       network_policy: "wifi", compression: "zstd:19", blocklist: ["test.app"], app_items: { "test.app": ["data"] },
       presets: [{ id: "both", name: "Both", items: ["apk", "data"] }] },
     "list-users": { users: [{ id: 0, name: "Owner" }, { id: 10, name: "Work" }] },
+    "installed-packages": { packages: ["test.app"] },
     "list-apps": { apps: [{ package: "test.app" }] },
     "list-backups": { backups: [
       { ref: "one", package: "match.one" }, { ref: "two", package: "other.app" },
@@ -51,7 +52,7 @@ function fixture(languages) {
     "dests-list": { dests: [{ id: "repo", type: "restic" }, { id: "cloud", type: "rclone" }] },
     "remote-list": { remotes: [{ name: "one", type: "smb" }, { name: "two", type: "webdav" }] }
   };
-  window.fetch = async path => ({ json: async () => languages[path] });
+  window.fetch = async path => ({ ok: true, json: async () => languages[path] });
   window.helper = async (verb, args) => {
     if (verb === "config-get") await config;
     if (verb === "dests-list") await destinations;
@@ -114,7 +115,7 @@ function fixture(languages) {
     check(saves[0].default_dest === "repo", "slow destination list overwrote saved ID");
     openBackupModal("test.app");
     selected("backup-dest", "repo");
-    get("backup-ok").click();
+    get("backup-ok").click(); await Promise.resolve();
     check(!get("backup-modal").hidden && !get("msg-modal").hidden, "submitted an unverified destination");
     get("msg-ok").click();
     releaseDestinations();
@@ -244,7 +245,7 @@ function fixture(languages) {
       check(get("backup-diff-hint").hidden === (mode !== "differential"), "incorrect base notice");
     }
     password.value = "repo password";
-    ok.click(); await Promise.resolve();
+    ok.click(); await Promise.resolve(); await Promise.resolve();
     check(!get("backup-modal").hidden && !get("msg-modal").hidden && !cloud.snapshot_ready, "ignored failed credential save");
     get("msg-ok").click();
     saveOK = true;
@@ -304,7 +305,7 @@ function fixture(languages) {
     await Promise.resolve();
     check(!document.querySelector(".cs-panel"), "outdated remote still selectable");
     selected("d-remote", "one");
-    VDLU.init({ exec: async () => "channel=canary\nnet_policy=wifi" });
+    VDLU.init({ exec: async () => "channel=canary\nnet_policy=wifi\n__VDLU_END__" });
     await VDLU.mountUpdatesPanel("vdlu-updates");
     selected(document.querySelector("select[data-cfg=channel]"), "canary");
     selected(document.querySelector("select[data-cfg=net_policy]"), "wifi");
@@ -332,13 +333,14 @@ try {
     if (name.endsWith(".json")) languages["lang/" + name] = JSON.parse(read("lang/" + name));
   }
   const data = JSON.stringify(languages).replaceAll("<", "\\u003c");
-  const html = read("index.html").replace("<head>", '<head><base href="' + pathToFileURL(root + "/") + '">')
-    .replace("</body>", () => '<script>(' + fixture + ')(' + data + ')</script></body>');
+  fs.cpSync(root, tmp, { recursive: true });
+  fs.writeFileSync(path.join(tmp, "fixture.js"), "(" + fixture + ")(" + data + ");");
+  const html = fs.readFileSync(file, "utf8").replace("</body>", '<script src="fixture.js"></script></body>');
   fs.writeFileSync(file, html);
   const result = spawnSync(process.env.CHROME_BIN || "chromium-headless-shell", [
     "--headless", "--dump-dom", "--virtual-time-budget=4000", "--user-data-dir=" + tmp,
     ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), pathToFileURL(file).href
-  ], { encoding: "utf8", timeout: 15000 });
+  ], { encoding: "utf8", timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stderr);
   const report = result.stdout.match(/<pre>(.*?)<\/pre>/s)?.[1];
