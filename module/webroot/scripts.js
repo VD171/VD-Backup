@@ -2654,7 +2654,7 @@ function trackOp(opid, ctx) {
   box.appendChild(label); box.appendChild(bar); box.appendChild(sub);
   // Cancel the running op (kills the detached worker group via the cancel verb). Known-restore
   // ops warn about a possibly-partial app; a reattached op (no ctx) uses the generic message.
-  var isRestore = !!(ctx && (ctx.kind === "restore" || ctx.restoreRef || ctx.pathRef || ctx.specialRef || ctx.restoreBatch));
+  var isRestore = !!(ctx && (ctx.kind === "restore" || ctx.pathRef || ctx.specialRef || ctx.restoreBatch));
   var cancelBtn = el("button", "btn small op-cancel", I18N.t("ui_cancel"));
   var missing = 0, polling = false;
   function active() { return live() && box._timer === timer; }
@@ -2783,17 +2783,6 @@ function trackOp(opid, ctx) {
                         msg: I18N.t("ui_pathbk_restore_confirm", { path: ctx.pathSource }) }).then(function (res) {
             if (res == null) return;
             helper("path-restore", { ref: ctx.pathRef, user: ctx.user, source: ctx.pathSource, manifest_hash: ctx.hash, confirm: true, password: res.password }).then(function (r) {
-              if (r && r.opid) trackOp(r.opid, ctx);
-            });
-          });
-          return;
-        }
-        if (!p.ok && ctx && ctx.restoreRef && p.code === "ERR_CRYPTO_PASS") {
-          closeCard(box);   // encrypted backup: ask for the passphrase and retry
-          openOpModal({ needPassword: true, titleKey: "restore", confirmKey: "restore",
-                        msg: I18N.t("msg_restore_passphrase", { name: ctx.restorePkg }) }).then(function (res) {
-            if (res == null) return;
-            helper("restore", { ref: ctx.restoreRef, package: ctx.restorePkg, user: ctx.restoreUser, ssaid: ctx.ssaid, netpolicy: ctx.netpolicy, items: ctx.items, test: ctx.test, spoof_installer: ctx.spoof_installer, deep_spoof: ctx.deep_spoof, as_system: ctx.as_system, password: res.password }).then(function (r) {
               if (r && r.opid) trackOp(r.opid, ctx);
             });
           });
@@ -3443,7 +3432,6 @@ function buildLangOptions() {
 function loadSettings() {
   if ($("#settings").inert) return;
   _formCfg = CFG;
-  var sel = $("#set-lang");
   buildLangOptions();
   setSelectValue($("#set-comp"), CFG.compression, "zstd:10");
   if ($("#set-gpass")) {
@@ -4150,14 +4138,12 @@ function openSpecialRestore(bk, password) {
 // --- folder / file backup (path-backup / path-restore) -------------------
 // Path backups live under .paths/ in the backups dir and are not app backups, so
 // they have their own engine verb (path-list), same contract as list-backups.
-var PATH_BACKUPS = [];
 function loadPathBackups() {
   helper("path-list", { user: activeUser | 0 }).then(function (out) {
     if (out && out.backups) renderPathBackups(out.backups); else { $("#pathbk-empty").hidden = true; listFail($("#pathbk-list"), out); }
   });
 }
 function renderPathBackups(list) {
-  PATH_BACKUPS = list || [];
   var ul = $("#pathbk-list"); ul.innerHTML = "";
   $("#pathbk-empty").hidden = !!(list && list.length);
   (list || []).forEach(function (bk) {
