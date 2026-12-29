@@ -1245,25 +1245,22 @@ do_mirror() {
   # each file it does transfer, so correctness never regresses, only drift detection).
   _mv="$(jget "$ARGS" '.verify')"; { [ -z "$_mv" ] || [ "$_mv" = null ]; } && _mv="$(cfg .verify)"
   case "$_mv" in false) _rck=""; _rsk="-a" ;; *) _rck="--checksum"; _rsk="-ac" ;; esac
+  sync_one() { # <label> <src> <basepct>
+    [ -e "$2" ] || return 0
+    case "$DTYPE" in
+      rclone) rclone_live "mirror $1" "$3" sync $_rck "$2" "$DREMOTE:$(mirror_dir)/$1" || { _bfail=1; audit "mirror sync failed $PKG ($1)"; } ;;
+      local)  { mkdir -p "$(mirror_dir)/$1" && exec_ns "$RSYNC" $_rsk --delete "$2/" "$(mirror_dir)/$1/" >/dev/null 2>&1; } || { _bfail=1; audit "mirror sync failed $PKG ($1)"; } ;;
+    esac
+  }
   transport_inventory mirror || { finish false "$INVENTORY_ERROR"; return; }
   if [ "$APK_COUNT" -gt 0 ]; then
     prog 18 mirror apk
     apkdir="$(mktemp -d "$STAGING/mapk.$OPID.XXXXXXXX" 2>/dev/null)" ||
       { apk_fail apk_staging mkdir_failed "$?"; finish false ERR_BACKUP_APK; return; }
     save_apks "$apkdir" || { finish false ERR_BACKUP_APK; return; }
-    case "$DTYPE" in
-      local)  mkdir -p "$(remote_pfx)/$PKG/apk" && exec_ns "$RSYNC" $_rsk --delete "$apkdir/" "$(remote_pfx)/$PKG/apk/" >/dev/null 2>&1 ;;
-      rclone) rclone_live "mirror apk" 18 sync $_rck "$apkdir" "$DREMOTE:$(remote_pfx)/$PKG/apk" ;;
-    esac || { _bfail=1; audit "mirror sync failed $PKG (apk)"; }
+    sync_one apk "$apkdir" 18
     rm -rf "$apkdir"
   fi
-  sync_one() { # <label> <src> <basepct>
-    [ -e "$2" ] || return 0
-    case "$DTYPE" in
-      rclone) rclone_live "mirror $1" "${3:-50}" sync $_rck "$2" "$DREMOTE:$(mirror_dir)/$1" || { _bfail=1; audit "mirror sync failed $PKG ($1)"; } ;;
-      local)  { mkdir -p "$(mirror_dir)/$1" && exec_ns "$RSYNC" $_rsk --delete "$2/" "$(mirror_dir)/$1/" >/dev/null 2>&1; } || { _bfail=1; audit "mirror sync failed $PKG ($1)"; } ;;
-    esac
-  }
   prog 30 mirror data;     echo " $ITEMS " | grep -q ' data '     && sync_one data     "/data/user/$U/$PKG" 30
   prog 50 mirror data_de;  echo " $ITEMS " | grep -q ' data_de '  && sync_one data_de  "/data/user_de/$U/$PKG" 50
   prog 65 mirror external; echo " $ITEMS " | grep -q ' external ' && sync_one external "/data/media/$U/Android/data/$PKG" 65
