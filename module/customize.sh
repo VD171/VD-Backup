@@ -76,46 +76,29 @@ fi
 [ -f "$MODPATH/.vd/sha256-gate.sh" ] || abort "! The integrity gate is missing from this zip (cut short?). Flash aborted, re-download the zip."
 . "$MODPATH/.vd/sha256-gate.sh"
 
-# --- one-time migration (old layout) -----------------------------------
-# Backups used to live under $STATE_DIR/backups; the engine now writes to
-# /data/media/<user>/VDBackup. Move any leftovers there and drop the old dir.
+# A failed migration can be retried by installing again. Do not merge two
+# versions, or remove anything merely because the destination exists.
 OLD_BK="$STATE_DIR/backups"
 if [ -d "$OLD_BK" ]; then
-  if [ -n "$(ls -A "$OLD_BK" 2>/dev/null)" ]; then
-    ui_print "- Migrating old backups to /data/media/0/VDBackup"
-    mkdir -p /data/media/0/VDBackup
-    cp -a "$OLD_BK"/. /data/media/0/VDBackup/ 2>/dev/null
-    restorecon -R /data/media/0/VDBackup 2>/dev/null   # sanitize (below) heals ownership
+  . "$MODPATH/scripts/versions.sh"
+  ui_print "- Migrating legacy backups to /data/media/0/VDBackup"
+  if ! migrate_backups "$OLD_BK" /data/media/0/VDBackup; then
+    ui_print "! Some backups remain at $OLD_BK. Check space and conflicts, then reinstall to retry."
   fi
-  rm -rf "$OLD_BK"
 fi
 
-# --- secrets to credential-encrypted storage (one-time, permanent) ------
-# Credentials, the age keypair and the rclone config used to live under /data/adb
-# (device-encrypted, readable before first unlock). Move them, permanently, to
-# credential-encrypted storage, which stays locked until the user unlocks once. Needs CE
-# unlocked: flashing from the root manager (screen on) is unlocked; a recovery flash is
-# not, and then the module migrates them at runtime on the first unlock (secrets_init).
-SECRETS_DIR=/data/misc_ce/0/vdbackup
-if [ "$(getprop sys.user.0.ce_available)" = true ]; then
-  mkdir -p "$SECRETS_DIR/creds" "$SECRETS_DIR/keys"
-  for _s in creds keys; do
-    [ -d "$STATE_DIR/$_s" ] || continue
-    if [ -n "$(ls -A "$STATE_DIR/$_s" 2>/dev/null)" ]; then
-      ui_print "- Moving $_s to credential-encrypted storage"
-      cp -a "$STATE_DIR/$_s/." "$SECRETS_DIR/$_s/" 2>/dev/null || continue   # copy failed: keep source
-      _ok=1; for _g in "$STATE_DIR/$_s"/*; do [ -e "$_g" ] && { [ -e "$SECRETS_DIR/$_s/$(basename "$_g")" ] || _ok=0; }; done
-      [ "$_ok" = 1 ] && rm -rf "$STATE_DIR/$_s"
-    else rm -rf "$STATE_DIR/$_s"; fi
-  done
-  if [ -f "$STATE_DIR/rclone.conf" ]; then
-    cp -a "$STATE_DIR/rclone.conf" "$SECRETS_DIR/rclone.conf" 2>/dev/null && [ -f "$SECRETS_DIR/rclone.conf" ] && rm -f "$STATE_DIR/rclone.conf"
-  fi
-  chmod 700 "$SECRETS_DIR" "$SECRETS_DIR/creds" "$SECRETS_DIR/keys"
-  for _f in "$SECRETS_DIR/creds"/* "$SECRETS_DIR/keys"/* "$SECRETS_DIR/rclone.conf"; do [ -f "$_f" ] && chmod 600 "$_f" 2>/dev/null; done
-  restorecon -R "$SECRETS_DIR" 2>/dev/null
-  : > "$SECRETS_DIR/.init"
-fi
+# Use the same verified, retriable migration at install and after first unlock.
+(
+  STATE="$STATE_DIR"
+  MODDIR="$MODPATH"
+  SECRETS=/data/misc_ce/0/vdbackup
+  JQ="$MODPATH/bin/$ABIDIR/jq"
+  export LD_LIBRARY_PATH="$MODPATH/bin/$ABIDIR/lib:${LD_LIBRARY_PATH:-}"
+  [ ! -f "$JQ" ] || chmod 755 "$JQ"
+  . "$MODPATH/scripts/vault.sh"
+  . "$MODPATH/scripts/secrets.sh"
+  mkdir -p "$STATE" && chmod 700 "$STATE" && secrets_init
+) || ui_print "! Credential migration pending. It will retry after unlock."
 
 # --- seed persistent state (only if absent) -----------------------------
 STATE_SUBDIRS="jobs dests logs staging"
@@ -192,12 +175,18 @@ if [ "$BOOTMODE" = "true" ] && [ "$MODPATH" != "$ACTIVE" ]; then
   cp -afT "$MODPATH" "$ACTIVE" 2>/dev/null || cp -af "$MODPATH"/. "$ACTIVE"/ 2>/dev/null
   chmod 0755 "$ACTIVE"/*.sh "$ACTIVE"/scripts/*.sh "$ACTIVE"/bin/*/* 2>/dev/null
   chmod 0755 "$ACTIVE"/vdlu/update.sh "$ACTIVE"/vdlu/vdlu-verify "$ACTIVE"/vdlu/verify/*/* 2>/dev/null
-  # the manager writes an "update" marker AFTER customize.sh returns; clear it (and
-  # kick the scheduler) from a detached job so the module shows as active, not pending.
-  setsid sh -c "sleep 4; rm -f '$ACTIVE/update' '$ACTIVE/remove' '$ACTIVE/disable'; '$ACTIVE/scripts/helper.sh' sanitize; '$ACTIVE/scripts/helper.sh' scheduler-tick" >/dev/null 2>&1 &
+  # The manager writes an "update" marker AFTER customize.sh returns. Clear it
+  # and ensure the recurring scheduler is running even before the next boot.
+  setsid nohup sh -c '
+    sleep 4
+    rm -f "$1/update" "$1/remove" "$1/disable"
+    sh "$1/scripts/helper.sh" sanitize
+    sh "$1/scripts/scheduler-service.sh" ensure
+  ' sh "$ACTIVE" </dev/null >/dev/null 2>&1 &
 else
-  # reboot-flashed (no reboot-free activation): heal existing backup perms now.
+  # Some managers install directly into the active tree.
   "$MODPATH/scripts/helper.sh" sanitize >/dev/null 2>&1
+  sh "$MODPATH/scripts/scheduler-service.sh" ensure </dev/null >/dev/null 2>&1 &
 fi
 
 ui_print ""

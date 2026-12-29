@@ -26,10 +26,6 @@ umask 022   # the root manager starts module scripts with umask 0: nothing we cr
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d" 2>/dev/null && pwd || echo "$d")"
 STATE_DIR=/data/adb/vdbackup
 LOGS="$STATE_DIR/logs"
-LOOPPID="$LOGS/scheduler.loop.pid"
-LOOPBOOT="$LOGS/scheduler.loop.boot"
-BOOTID="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
-INTERVAL=900
 
 # wait for boot to complete before touching the framework
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
@@ -65,25 +61,8 @@ find "$STATE_DIR" "$MODDIR" /data/adb/.vdverifier /data/adb/modules/vdsysmount \
 # light. Backgrounded so it never delays the boot heartbeat.
 "$MODDIR/scripts/helper.sh" keystore-safeguard >/dev/null 2>&1 &
 
-# honour the skip flag
-[ -f "$MODDIR/.scheduler.skip" ] && exit 0
-
-# single-instance guard: bail out if a scheduler loop is already alive. The pid file survives a
-# reboot and Android reuses pids quickly, so a bare kill -0 can match an unrelated process and make
-# this script exit before the scheduler and the VDLU boot update; only trust a pid recorded in the
-# current boot (boot_id).
-if [ -f "$LOOPPID" ] && [ "$(cat "$LOOPBOOT" 2>/dev/null)" = "$BOOTID" ] && kill -0 "$(cat "$LOOPPID" 2>/dev/null)" 2>/dev/null; then exit 0; fi
-
-# recurring, detached heartbeat (survives boot, never blocks it): the loop
-# records its own pid for the guard, then runs scheduler-tick every INTERVAL.
-echo "$BOOTID" > "$LOOPBOOT"
-setsid nohup sh -c '
-  echo "$$" > "$1"
-  while :; do
-    "$2" scheduler-tick >/dev/null 2>&1
-    sleep "$3"
-  done
-' sh "$LOOPPID" "$MODDIR/scripts/helper.sh" "$INTERVAL" >/dev/null 2>&1 &
+# Boot, live install, and schedule edits use the same detached service.
+sh "$MODDIR/scripts/scheduler-service.sh" ensure >/dev/null 2>&1 &
 
 # VDLU flashless update on boot (detached, no-op without a reachable feed).
 # auto_on_reboot=0 means "do not look for updates at boot". A file that an update already staged (sepolicy.rule is

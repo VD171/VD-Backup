@@ -28,25 +28,17 @@
 # reinstall finds the same setup. The CE secrets are left untouched on purpose (permanent).
 # Remove only transient runtime state (staging, per-op logs, icon cache).
 STATE_DIR=/data/adb/vdbackup
-# stop the detached scheduler heartbeat first, so it does not keep spinning every 900s
-# against a helper.sh that uninstall is about to remove (harmless but noisy until reboot).
-_lp="$(cat "$STATE_DIR/logs/scheduler.loop.pid" 2>/dev/null)"
-# only signal the pid when it was recorded in this boot (scheduler.loop.boot == boot_id): the pid file
-# survives a reboot and Android reuses pids, so a stale pid could belong to an unrelated process.
-_lb="$(cat "$STATE_DIR/logs/scheduler.loop.boot" 2>/dev/null)"
-_bid="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
-case "$_lp" in ''|*[!0-9]*) : ;; *) [ "$_lb" = "$_bid" ] && kill "$_lp" 2>/dev/null ;; esac
-# An operation cut short leaves its work folder outside the state dir, and the sweep that drops it at boot goes away
-# with the module: drop every folder the register names, here and in a staging folder set by an older version.
-STAGEREG="$STATE_DIR/.staging"
-_sd="$(sed -n 's/.*"staging_dir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE_DIR/config.json" 2>/dev/null | head -n 1)"
-case "$_sd" in /*) : ;; *) _sd=/data/local/tmp ;; esac
-case "$_sd" in *..*) _sd=/data/local/tmp ;; esac
-for _m in "$STAGEREG"/*; do
-  [ -e "$_m" ] || continue
-  rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null
-done
-rmdir "$STAGEREG" 2>/dev/null
+MODDIR="${0%/*}"; [ "$MODDIR" = "$0" ] && MODDIR=.
+sh "$MODDIR/scripts/scheduler-service.sh" stop >/dev/null 2>&1
+# Reuse the boot sweep's ownership and inode checks for abandoned APK stages.
+if [ -f "$MODDIR/scripts/common.sh" ]; then
+  . "$MODDIR/scripts/common.sh"
+  for _m in "$STAGEREG"/*; do
+    [ -f "$_m" ] || continue
+    _stage_free "/data/local/tmp/.${_m##*/}" || continue
+  done
+  rmdir "$STAGEREG" 2>/dev/null
+fi
 rm -rf "$STATE_DIR/staging" "$STATE_DIR/iconcache" 2>/dev/null
 rm -f "$STATE_DIR/logs"/*.pid "$STATE_DIR/logs"/*.start "$STATE_DIR/logs"/scheduler.loop.boot "$STATE_DIR/logs"/*.out "$STATE_DIR/logs"/progress-*.json 2>/dev/null
 VDLU_DIR=/data/adb/vdbackup/vdlu

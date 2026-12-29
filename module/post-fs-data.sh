@@ -33,7 +33,7 @@ umask 022   # the root manager starts module scripts with umask 0
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d" 2>/dev/null && pwd || echo "$d")"
 
 # fast path: nothing staged -> do not even source the helper
-[ -f /data/adb/vdbackup/ksvault.pending ] || exit 0
+[ -f /data/adb/vdbackup/ksvault.pending ] || [ -f /data/adb/vdbackup/ksvault.switch ] || exit 0
 
 [ -x "$MODDIR/scripts/helper.sh" ] && "$MODDIR/scripts/helper.sh" keystore-vault-apply >/dev/null 2>&1
 

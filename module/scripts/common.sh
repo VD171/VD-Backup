@@ -152,21 +152,43 @@ prune_backups() {   # <dir> <keep>
   ls -1t "$1"/*.bak 2>/dev/null | tail -n +"$((_pk+1))" | while IFS= read -r _f; do rm -f "$_f"; done
 }
 
-# Opaque, fully random /data/local/tmp staging. A fixed name is a learnable tell and /data/local/tmp is
-# syscall-readable user-side, so the dir name is never constant. A dotless marker is registered under the
-# root-only registry BEFORE the mkdir, so a boot-sweep reclaims the dir even after a crash between the two.
-_stage_new() {   # sets STAGE_NEW to the new dir; call in the CURRENT shell (never via $(...)) so the
-  STAGE_NEW=""    # _STAGE_ROOTS registration survives for cleanup()'s _stage_free_all on a trapped exit.
-  mkdir -p "$STAGEREG" 2>/dev/null; chmod 700 "$STAGEREG" 2>/dev/null
-  _tok="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "$((8 + ${RANDOM:-$$} % 13))")"
-  [ -n "$_tok" ] || _tok="s$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 14)$$"
-  : > "$STAGEREG/$_tok" 2>/dev/null
-  _sp="/data/local/tmp/.$_tok"; rm -rf "$_sp" 2>/dev/null
-  mkdir -p "$_sp" 2>/dev/null || { rm -f "$STAGEREG/$_tok" 2>/dev/null; return 1; }
-  _STAGE_ROOTS="$_STAGE_ROOTS $_sp"
-  STAGE_NEW="$_sp"
+# Only APKs for PackageManager use /data/local/tmp. Register the physical
+# directory in this shell. A failed allocation must never remove a collision.
+_stage_new() {
+  STAGE_NEW=""
+  [ ! -L "$STAGEREG" ] && mkdir -p "$STAGEREG" &&
+    [ "$(realpath "$STAGEREG")" = "$STAGEREG" ] && chmod 700 "$STAGEREG" &&
+    [ "$(stat -c %u:%a "$STAGEREG")" = "$(id -u):700" ] || return 1
+  _sp="$(mktemp -d /data/local/tmp/.XXXXXXXXXXXX)" || return 1
+  _tok="${_sp##*/.}"
+  if [ "$(realpath "$_sp")" = "$_sp" ] &&
+     [ "$(stat -c %u:%a "$_sp")" = "$(id -u):700" ] &&
+     (umask 077; set -C; stat -c %d:%i "$_sp" > "$STAGEREG/$_tok"); then
+    _STAGE_ROOTS="$_STAGE_ROOTS $_sp"
+    STAGE_NEW="$_sp"
+  else
+    rmdir "$_sp"
+    return 1
+  fi
 }
-_stage_free() { [ -n "$1" ] || return 0; rm -rf "$1" 2>/dev/null; rm -f "$STAGEREG/${1##*/.}" 2>/dev/null; }
+
+_stage_free() {
+  _tok="${1##*/.}"
+  case "$_tok" in ''|*[!A-Za-z0-9]*) return 1 ;; esac
+  _reg="$STAGEREG/$_tok"
+  [ "$1" = "/data/local/tmp/.$_tok" ] && [ ! -L "$_reg" ] || return 1
+  [ -f "$_reg" ] || return 0
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    [ -d "$1" ] && [ "$(realpath "$1")" = "$1" ] &&
+      [ "$(stat -c %u "$1")" = "$(id -u)" ] || return 1
+    # Registrations from older releases have no device/inode field.
+    if [ -s "$_reg" ]; then
+      [ "$(stat -c %d:%i "$1")" = "$(cat "$_reg")" ] || return 1
+    fi
+    rm -rf "$1" || return 1
+  fi
+  rm -f "$_reg"
+}
 _stage_free_all() { for _sr in $_STAGE_ROOTS; do _stage_free "$_sr"; done; _STAGE_ROOTS=""; }
 
 # --- ABX-aware system-XML editing (SSAID, packages.xml, netpolicy ...) ---
