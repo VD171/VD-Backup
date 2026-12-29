@@ -50,6 +50,7 @@ function fixture(languages) {
       { ref: "three", package: "match.three", mode: "mirror" }
     ] },
     "dests-list": { dests: [{ id: "repo", type: "restic" }, { id: "cloud", type: "rclone" }] },
+    "schedule-list": { jobs: [{ id: "night", all: true, dest: "repo", mode: "snapshot", keep: 3 }] },
     "remote-list": { remotes: [{ name: "one", type: "smb" }, { name: "two", type: "webdav" }] }
   };
   window.fetch = async path => ({ ok: true, json: async () => languages[path] });
@@ -305,19 +306,32 @@ function fixture(languages) {
     setTargets(original.DESTS);
   }
 
+  function checkActions(id, count) {
+    const buttons = get(id).firstElementChild.querySelectorAll("button");
+    check(buttons.length === count, id + " missing actions");
+    const rects = Array.from(buttons, b => b.getBoundingClientRect());
+    rects.slice(1).forEach((b, i) => {
+      const gap = b.left - rects[i].right;
+      check(b.top === rects[i].top && gap >= 6 && gap <= 12, id + " split actions or excessive gap " + gap);
+    });
+  }
   async function test() {
     await settings();
     await backup();
     await cloudPicker();
     navTab("schedule");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    checkActions("joblist", 2);
     choose("job-mode", "snapshot");
     choose("job-dest", "repo");
     navTab("dests");
     get("d-type").closest("details").open = true;
-    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    checkActions("destlist", 3);
     const remote = get("d-remote").previousElementSibling;
     check(!remote.getClientRects().length, "remote picker visible for local");
     choose("d-type", "rclone");
+    checkActions("remotelist", 2);
     check(remote.getClientRects().length, "remote picker hidden for rclone");
     choose("d-remote", "two");
     remote.click();

@@ -254,6 +254,12 @@ function rowAction(li, grow, fn) {
     e.preventDefault(); fn(e);
   };
 }
+// Wrap the whole group under the description before splitting individual actions.
+function actionGroup(buttons) {
+  var group = el("div", "row-actions");
+  buttons.forEach(function (b) { group.appendChild(b); });
+  return group;
+}
 // A passphrase that protects a NEW backup is typed twice: a typo would make it impossible to open. The second
 // field follows the first one (shown, hidden and cleared with it); wanted() says whether this use creates one.
 function passTwice(input, wanted) {
@@ -1457,7 +1463,7 @@ function renderDests(list) {
     var t = el("button", "btn small", I18N.t("test")); t.onclick = function () { testDest(d.id); };
     var edit = el("button", "btn small", I18N.t("edit")); edit.onclick = function () { fillDestForm(d); };
     var x = el("button", "btn small danger", I18N.t("delete")); x.onclick = function () { delDest(d.id); };
-    li.appendChild(grow); li.appendChild(t); li.appendChild(edit); li.appendChild(x); ul.appendChild(li);
+    li.appendChild(grow); li.appendChild(actionGroup([t, edit, x])); ul.appendChild(li);
   });
   fillDestSelect();
   // Users can open a picker before the asynchronous destination list arrives.
@@ -1493,10 +1499,9 @@ function renderRemotes() {
     li.appendChild(el("span", "grow", rm.name + "  (" + rm.type + ")"));
     var edit = el("button", "btn small", I18N.t("edit"));
     edit.onclick = function () { editRemote(rm.name); };
-    li.appendChild(edit);
     var del = el("button", "btn small danger", I18N.t("delete"));
     del.onclick = function () { delRemote(rm.name); };
-    li.appendChild(del);
+    li.appendChild(actionGroup([edit, del]));
     ul.appendChild(li);
   });
 }
@@ -3041,7 +3046,7 @@ function renderJobs(jobs) {
     edit.onclick = function () { fillJobForm(j); };
     var del = el("button", "btn danger small", I18N.t("delete"));
     del.onclick = function () { delJob(j.id); };
-    li.appendChild(grow); li.appendChild(edit); li.appendChild(del); ul.appendChild(li);
+    li.appendChild(grow); li.appendChild(actionGroup([edit, del])); ul.appendChild(li);
   });
 }
 function hashStr(s) { var h = 0, i; for (i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return (h >>> 0).toString(16); }

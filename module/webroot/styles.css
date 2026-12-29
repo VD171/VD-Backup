@@ -97,6 +97,8 @@ main { padding: var(--pad-main); max-width: 760px; margin: 0 auto; }
 .row { flex-wrap: wrap; }
 .row > .grow { flex: 1 1 110px; }
 .row > .btn { margin-inline-start: auto; }
+.row-actions { display: flex; flex-wrap: wrap; max-width: 100%; }
+.row-actions, #joblist .row, #destlist .row, #remotelist .row { gap: 8px; justify-content: flex-end; }
 .row .name { font-weight: 650; font-size: 16px; }
 .row .pkg, .row .sub { color: var(--muted); font-size: 13px; }
 .row .pkg, .row .name, .row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -196,7 +198,6 @@ button { cursor: pointer; font-family: inherit; }
 
 /* Keep the full schedule visible above its actions on phone screens. */
 #job-form { scroll-margin-top: calc(78px + env(safe-area-inset-top)); }
-#joblist .row { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 #joblist .grow { flex: 1 1 265px; }
 #joblist .name, #joblist .sub { white-space: normal; overflow-wrap: anywhere; }
 #job-days:lang(zh), #job-days:lang(ja), #job-days:lang(ko) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -692,7 +693,6 @@ input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); 
 /* rclone destination hint: a short inline notice tying the rclone destination type
    to the Add-cloud-remote section below, with an affordance that scrolls to it. */
 #d-form, #remote-head { scroll-margin-top: calc(78px + env(safe-area-inset-top)); }
-#destlist .row, #remotelist .row { flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 #destlist .grow { flex: 1 1 250px; }
 #remotelist .grow { flex: 1 1 135px; overflow-wrap: anywhere; }
 #destlist .name, #destlist .pkg { white-space: normal; overflow-wrap: anywhere; word-break: normal; }

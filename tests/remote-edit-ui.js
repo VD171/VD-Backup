@@ -128,7 +128,7 @@ function fixture() {
     get("msg-cancel").click(); await tick();
     name.value = "new"; get("r-host").value = "server.test"; save.click(); await tick(); reset();
     check(writes.length === count + 2 && writes[count + 1].edit === false && writes[count + 1].params.host === "server.test", "create overwritten");
-    await editRemote("nas"); get("remotelist").firstElementChild.lastElementChild.click(); await tick(); get("msg-ok").click(); await tick(); reset();
+    await editRemote("nas"); get("remotelist").querySelector(".danger").click(); await tick(); get("msg-ok").click(); await tick(); reset();
     check(deletes.length === 1 && deletes[0].name === "nas" && get("d-path").value === "Unrelated", "delete or unrelated destination changed");
     check(!errors.length, errors.join("\n"));
   }
