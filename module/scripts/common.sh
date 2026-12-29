@@ -159,15 +159,19 @@ _stage_new() {
   [ ! -L "$STAGEREG" ] && mkdir -p "$STAGEREG" &&
     [ "$(realpath "$STAGEREG")" = "$STAGEREG" ] && chmod 700 "$STAGEREG" &&
     [ "$(stat -c %u:%a "$STAGEREG")" = "$(id -u):700" ] || return 1
-  _sp="$(mktemp -d /data/local/tmp/.XXXXXXXXXXXX)" || return 1
-  _tok="${_sp##*/.}"
+  # Reserve a random token in the private registry before creating the
+  # matching PackageManager directory. Never adopt an existing directory.
+  _reg="$(mktemp "$STAGEREG/XXXXXXXXXXXXXXXX")" || return 1
+  _tok="${_reg##*/}"
+  _sp="/data/local/tmp/.$_tok"
+  if ! mkdir -m 700 "$_sp"; then rm -f "$_reg"; return 1; fi
   if [ "$(realpath "$_sp")" = "$_sp" ] &&
      [ "$(stat -c %u:%a "$_sp")" = "$(id -u):700" ] &&
-     (umask 077; set -C; stat -c %d:%i "$_sp" > "$STAGEREG/$_tok"); then
+     stat -c %d:%i "$_sp" > "$_reg" && [ -s "$_reg" ]; then
     _STAGE_ROOTS="$_STAGE_ROOTS $_sp"
     STAGE_NEW="$_sp"
   else
-    rmdir "$_sp"
+    rmdir "$_sp" && rm -f "$_reg"
     return 1
   fi
 }

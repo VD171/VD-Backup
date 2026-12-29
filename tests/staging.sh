@@ -16,6 +16,12 @@ test -s "$STAGEREG/${one##*/.}"
 _stage_new
 two=$STAGE_NEW
 test "$one" != "$two"
+# The registered inode must still match before cleaning up an APK stage.
+mv "$one" "$one.saved"
+mkdir "$one"
+if _stage_free "$one"; then exit 1; fi
+test -d "$one"
+rmdir "$one"; mv "$one.saved" "$one"
 _stage_free "$one"
 echo app > "$two/base.apk"
 _stage_free_all
