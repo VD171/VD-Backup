@@ -173,7 +173,7 @@ rclone_delete_version() (
     [ "$_deps" = 0 ] || { err ERR_BASE_IN_USE; exit 0; }
   fi
   [ "$_fhash" = "$(file_hash "$f")" ] || { err ERR_DEST_CONFIG "destination changed"; exit 0; }
-  if exec_ns "$_rc" --config "$SECRETS/rclone.conf" purge "$rem:$pfx/$rref" >/dev/null 2>&1; then
+  if net_ns 120 "$_rc" --config "$SECRETS/rclone.conf" purge "$rem:$pfx/$rref" >/dev/null 2>&1; then
     printf '{"ts":"%s","op":"rclone-delete","dest":"%s","rref":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$id")" "$(jstr "$rref")" >> "$LOGS/audit.jsonl"
     ok "\"deleted\":\"$(jstr "$rref")\""
   else err ERR_DELETE "could not delete the remote backup"; fi
@@ -192,9 +192,12 @@ ref_root() {   # <ref>
   while IFS= read -r _rr; do
     [ -n "$_rr" ] || continue
     case "$1" in "$_rr"/*) printf '%s' "$_rr"; return 0 ;; esac
+    _physical="$(direct_root "$_rr")" || continue
+    case "$1" in "$_physical"/*) printf '%s' "$_physical"; return 0 ;; esac
   done <<EOF
 $(local_dest_roots)
 EOF
+  return 1
 }
 # Secrets (remote credentials, the age keypair, the rclone config) live on CREDENTIAL-
 # ENCRYPTED storage, locked until the user's first unlock (BFU), NOT in /data/adb which is
@@ -1561,16 +1564,16 @@ EOF
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     _a="$(args_json)"
     ref="$(secret_out "$_a" | "$JQ" -r '.ref // empty' 2>/dev/null)"
-    case "$ref" in /data/media/*/VDBackup/*) : ;; *) err ERR_BAD_REF "bad ref"; exit 0 ;; esac
-    case "$ref" in *..*) err ERR_BAD_REF "traversal"; exit 0 ;; esac
-    [ -d "$ref" ] || { err ERR_NO_BACKUP "no backup"; exit 0; }
+    repo_resolve "$ref" "$(jget "$_a" '.user // 0')" && [ ! -L "$REPO_LEAF/note.json" ] ||
+      { err ERR_BAD_REF "bad ref"; exit 0; }
+    ref="$REPO_LEAF"
     _nt="$(secret_out "$_a" | "$JQ" -c '{note:((.note//"")|tostring|.[0:200]),tags:((.tags//[])|map(select(type=="string")|.[0:40])|map(select(length>0))|unique|.[0:32])}' 2>/dev/null)"
     case "$_nt" in '') _nt='{"note":"","tags":[]}' ;; esac
     if [ "$(printf '%s' "$_nt" | "$JQ" -r '(.note=="" and (.tags|length)==0)' 2>/dev/null)" = true ]; then
       rm -f "$ref/note.json"
     else
       printf '%s\n' "$_nt" > "$ref/note.json"
-    fi
+    fi || { err ERR_WRITE "note"; exit 0; }
     printf '{"ok":true}\n' ;;
 
   pin-set)
@@ -1580,11 +1583,12 @@ EOF
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     _a="$(args_json)"
     ref="$(secret_out "$_a" | "$JQ" -r '.ref // empty' 2>/dev/null)"
-    case "$ref" in /data/media/*/VDBackup/*) : ;; *) err ERR_BAD_REF "bad ref"; exit 0 ;; esac
-    case "$ref" in *..*) err ERR_BAD_REF "traversal"; exit 0 ;; esac
-    [ -d "$ref" ] || { err ERR_NO_BACKUP "no backup"; exit 0; }
+    repo_resolve "$ref" "$(jget "$_a" '.user // 0')" && [ ! -L "$REPO_LEAF/.pinned" ] ||
+      { err ERR_BAD_REF "bad ref"; exit 0; }
+    ref="$REPO_LEAF"
     _pin="$(secret_out "$_a" | "$JQ" -r '.pinned // false' 2>/dev/null)"
-    if [ "$_pin" = true ]; then : > "$ref/.pinned"; else rm -f "$ref/.pinned"; _pin=false; fi
+    if [ "$_pin" = true ]; then touch "$ref/.pinned"; else _pin=false; rm -f "$ref/.pinned"; fi ||
+      { err ERR_WRITE "pin"; exit 0; }
     printf '{"ok":true,"pinned":%s}\n' "$_pin" ;;
 
   pass-set-global|pass-set-app)

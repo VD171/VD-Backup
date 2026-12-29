@@ -631,8 +631,13 @@ fwstate_capture() {   # echoes JSON on stdout; uses $PKG $U
 # stored default passphrase for a backup, the app's own if set, else the global one; empty if
 # neither. Root-only under SECRETS/creds (0600, CE), set write-only from the UI and never read back.
 default_pass() {
-  [ "$SECRETS_READY" = 1 ] && valid_pkg "$1" || return 1
-  for _pwfile in "$SECRETS/creds/pass.app.$1" "$SECRETS/creds/pass.global"; do
+  [ "$SECRETS_READY" = 1 ] || return 1
+  case "$1" in
+    special|path|adb) set -- "$SECRETS/creds/pass.global" ;;
+    *) valid_pkg "$1" || return 1
+       set -- "$SECRETS/creds/pass.app.$1" "$SECRETS/creds/pass.global" ;;
+  esac
+  for _pwfile do
     [ ! -L "$_pwfile" ] || return 1
     [ -e "$_pwfile" ] || continue
     [ -f "$_pwfile" ] && _value="$(cat "$_pwfile")" && secret_out "$_value"
@@ -3083,8 +3088,8 @@ sweep_check() {   # <backup dir>
     return
   fi
   # <archive> TAB <sha256>, from the item list or from the single-archive manifests
-  _swi="$STATE/staging/sweepi.$OPID"
-  "$JQ" -r '((.items // [])[], (if .archive then . else empty end)) | select((.archive // "") != "" and (.sha256 // "") != "") | "\(.sha256) \(.archive)"' "$_m" > "$_swi" 2>/dev/null
+  _swi="$RESTORE_TMP/sweep-items"
+  "$JQ" -r '((.items // [])[], (if .archive then . else empty end)) | select((.archive // "") != "" and (.sha256 // "") != "") | "\(.sha256) \(.archive)"' "$_m" > "$_swi" 2>/dev/null || { _bad=manifest; return; }
   while read -r _vw _va <&4; do
     case "$_va" in */*|.*|'') _bad=archive; break ;; esac
     _vg="$(sha256sum "$1/$_va" 2>/dev/null | cut -d' ' -f1)"; [ -n "$_vg" ] || _vg="$(sha256sum "$1/$_va" 2>/dev/null | cut -d' ' -f1)"
@@ -3132,7 +3137,8 @@ EOF
         _bad=""; PKG="$_pkg"
         _m="$RESTORE_TMP/manifest.json"
         if [ "${PKG#.}" != "$PKG" ]; then
-          if ! copy_manifest "$_bd" "$_m"; then _bad=manifest
+          _kind="${PKG#.}"; [ "$_kind" != paths ] || _kind=path
+          if ! copy_manifest "$_bd" "$_m" || ! "$JQ" -e --arg k "$_kind" '.kind==$k' "$_m" >/dev/null; then _bad=manifest
           elif "$JQ" -e 'has("payloads") and .encrypted==true' "$_m" >/dev/null; then
             _limited=$((_limited+1)); verify_sealed "$_bd" || _bad=ciphertext
           else sweep_check "$_bd"; fi

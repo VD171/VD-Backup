@@ -76,7 +76,7 @@ repo_resolve() { # ref, active user
     *)
       _rr_root="$(ref_root "$1")" || return 1
       case "$_rr_root" in
-        /data/media/"$2"/*/vdbackup|/storage/emulated/"$2"/*/vdbackup|/mnt/media_rw/*/vdbackup|/storage/*-*/*/vdbackup) ;;
+        /data/media/"$2"/vdbackup|/storage/emulated/"$2"/vdbackup|/storage/*-*/vdbackup|/data/media/"$2"/*/vdbackup|/storage/emulated/"$2"/*/vdbackup|/mnt/media_rw/*/vdbackup|/storage/*-*/*/vdbackup) ;;
         /sdcard/vdbackup|/sdcard/*/vdbackup) [ "$2" = 0 ] || return 1 ;;
         *) return 1 ;;
       esac ;;
@@ -95,7 +95,8 @@ repo_resolve() { # ref, active user
       case "$_rr_ver" in *[!a-zA-Z0-9._-]*|_*|'') return 1 ;; esac
       _rr_kind=path
       [ "$_rr_root" = "$_rr_internal" ] && [ "${_rr_ver%_*}" != "$_rr_ver" ] && repo_stamp "${_rr_ver##*_}" ;;
-    .special|.keystore|.adb)
+    .special) _rr_kind=special; repo_stamp "$_rr_ver" ;;
+    .keystore|.adb)
       _rr_kind="${_rr_pkg#.}"
       [ "$_rr_root" = "$_rr_internal" ] && repo_stamp "$_rr_ver" ;;
     *) repo_app_ref "$_rr_rel" ;;
@@ -108,7 +109,10 @@ repo_resolve() { # ref, active user
   "$JQ" -es --arg p "$_rr_pkg" --arg u "$2" --arg v "${_rr_ver##*_}" --arg k "$_rr_kind" \
     --arg s "$_rr_scope" --argjson encrypted "$_rr_enc" --arg root "$_rr_root" --arg internal "$_rr_internal" '
     length==1 and (.[0] | .format_version==1 and (.kind//"")==$k and (.encrypted//false)==$encrypted and
-      (if $k!="" then (.user_id==null or (.user_id|tostring)==$u)
+      (if $k!="" then
+         (if $encrypted and .scope!=null then .scope==$s
+          elif (.user_id // .user)==null then $root==$internal
+          else ((.user_id // .user)|tostring)==$u end)
        else (.mode=="full" or .mode=="differential") and
          (if $encrypted then .scope==$s or (.scope==null and $root==$internal)
           else .package.name==$p and (.user_id|tostring)==$u and (.package.versionCode|tostring)==$v end) end))' \
