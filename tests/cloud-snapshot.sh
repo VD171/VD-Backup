@@ -100,9 +100,15 @@ test -s "$cloud/vdbackup-restic/config"
 cmp "$cloud/vdbackup/$archive/manifest.json" "$root/original"
 helper rclone-list "$request" | jq -e --arg ref "$archive" '.ok and .count==1 and .backups[0].rref==$ref' >/dev/null
 
+# Only a real snapshot remains. The empty archive directory must not turn
+# the connection test into a count of zero backups.
+mv "$cloud/vdbackup/$pkg" "$root/archives"
+helper dest-test '{"id":"移动云盘"}' | jq -e '.=={ok:true,reachable:true}' >/dev/null
+helper rclone-list "$request" | jq -e '.ok and .listed and .backups==[]' >/dev/null
 restore=$(helper snapshot-list "$request" | jq -ce --arg p "$pkg" '
   select(.ok and (.backups|length)==1 and .backups[0].package==$p and .backups[0].dest=="移动云盘") |
   {user:0,items:["data","external"],confirm:true,cloud:[.backups[] | {dtype:"restic",package,dest,snapshot}]}')
+mv "$root/archives" "$cloud/vdbackup/$pkg"
 echo changed > "$src/input"
 rm -f "$src/large" "$src/files/cache/record" "$external/files/cache/record"
 save 'fixture-wrong-password' '{}' true

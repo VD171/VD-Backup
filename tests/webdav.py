@@ -13,10 +13,9 @@ import threading
 import time
 
 
-def check(mode, result, path="my phone/", timeout=5):
+def check(mode, result, path="my phone/", timeout=5, accessible=False):
     (root / "state/dests/cloud.json").write_text(json.dumps(
         dict(id="cloud", type="rclone", remote="dav", path=path)))
-    outputs = []
     for verb, field in [("dest-test", "id"), ("rclone-list", "dest")]:
         request = json.dumps({field: "cloud", "timeout": timeout}).encode()
         proc = subprocess.run([shell, root / "scripts/helper.sh", verb, base64.b64encode(request)],
@@ -24,20 +23,20 @@ def check(mode, result, path="my phone/", timeout=5):
                               text=True, capture_output=True, timeout=timeout + 3, check=True)
         assert "DO_NOT_LOG" not in proc.stdout + proc.stderr
         response = json.loads(proc.stdout)
-        if isinstance(result, str):
-            assert response.get("ok") is False and response.get("code") == result, (mode, response)
+        if verb == "dest-test" and (accessible or not isinstance(result, str)):
+            # Connection status says nothing about the contents of either repository.
+            assert response == {"ok": True, "reachable": True}, (mode, verb, response)
+        elif isinstance(result, str):
+            assert response.get("ok") is False and response.get("code") == result, (mode, verb, response)
         else:
             listed, count = result
             assert response["ok"] and response["reachable"], (mode, response)
             assert (response["listed"], response["count"]) == (listed, count), (mode, response)
             assert response["empty"] is (count == 0)
-            if verb == "rclone-list":
-                items = response.pop("backups")
-                assert len(items) == count
-                if count:
-                    assert items == [dict(dest="cloud", package="my.app", tsvc="123", rref="my.app/123")]
-        outputs.append(response)
-    assert outputs[0] == outputs[1], outputs
+            items = response["backups"]
+            assert len(items) == count
+            if count:
+                assert items == [dict(dest="cloud", package="my.app", tsvc="123", rref="my.app/123")]
     assert not list((root / "state/staging").glob("rclone.*"))
 
 
@@ -98,6 +97,11 @@ def loopback(rclone):
         folder = remote / "my phone/vdbackup"
         (remote / "empty/vdbackup").mkdir(parents=True)
         check("empty", (True, 0), "empty")
+        (remote / "empty/vdbackup-restic").mkdir()
+        (remote / "empty/vdbackup-restic/config").write_text("{}")
+        (remote / "empty/vdbackup/my.app").mkdir()
+        (remote / "empty/vdbackup/my.app/meta.json").write_text("{}")
+        check("snapshot-and-mirror", (True, 0), "empty/")
         manifest = root / "manifest.json"
         manifest.write_text("{}")
         subprocess.run([rclone, "--config", cfg, "copyto", manifest,
@@ -157,11 +161,14 @@ esac
     fake.chmod(0o700)
     check("success", (True, 1))
     first, second = (root / "calls").read_text().splitlines()
-    assert first == second and first.endswith(" dav:my phone/vdbackup") and " lsjson " in first
-    assert "--config %s/secrets/rclone.conf" % root in first
+    assert first.endswith(" dav:my phone") and " -R " not in first
+    assert second.endswith(" dav:my phone/vdbackup") and " -R " in second
+    for call in (first, second):
+        assert " lsjson " in call and "--config %s/secrets/rclone.conf" % root in call
     check("fresh", (False, 0))
     check("wrong", "ERR_DEST_PATH")
-    check("child", "ERR_DEST_PATH")
+    # A nested listing failure can coexist with a reachable parent.
+    check("child", "ERR_DEST_PATH", accessible=True)
     check("blocked", "ERR_DEST_PERMISSION")
     check("denied", "ERR_DEST_PERMISSION")
     check("denied3", "ERR_DEST_PERMISSION")
@@ -177,7 +184,14 @@ esac
     check("parse", "ERR_DEST_PARSE")
     check("partial", "ERR_DEST_LIST")
     fake.unlink()
+    # The release uses the bundled binary or the verified addon. If both
+    # are absent, the UI must be able to offer the addon on a lite build.
+    check("offline-build", "ERR_NO_CLOUD")
+    (root / "etc").mkdir()
+    (root / "etc/cloud_addons.json").write_text("{}")
+    check("lite-build", "ERR_CLOUD_FETCHABLE")
     if shutil.which("rclone"):
+        fake.symlink_to(shutil.which("rclone"))
         http_errors()
         loopback(shutil.which("rclone"))
     else:

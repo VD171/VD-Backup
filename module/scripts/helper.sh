@@ -94,27 +94,24 @@ rclone_list_code() {   # <exit status>, _rcerr holds the captured stderr
   esac
 }
 
-rclone_query() {   # <target|parent> <lsjson args...>, share one wall-clock budget
+rclone_query() {   # <probe|target|parent> <lsjson args...>, share one wall-clock budget
   _rcstage="$1"; shift
   _rcstart="$(date +%s)"
-  if [ "$_rcstage" = target ]; then _rcdeadline=$((_rcstart + _rcleft))
+  if [ "$_rcstage" != parent ]; then _rcdeadline=$((_rcstart + _rcleft))
   else _rcleft=$((_rcdeadline - _rcstart)); fi
   if [ "$_rcleft" -le 0 ]; then _rccode=ERR_DEST_TIMEOUT; return; fi
   # A read-only probe must release the serial bridge even if rclone ignores TERM.
-  _rcerr="$(exec_ns timeout -s KILL "$_rcleft" "$_rcbin" --config "$SECRETS/rclone.conf" \
+  _rcerr="$(exec_ns timeout -s KILL "$_rcleft" "$RCL" --config "$SECRETS/rclone.conf" \
     --contimeout 10s --timeout "${_rcleft}s" --retries 1 --low-level-retries 1 \
     lsjson --no-modtime --no-mimetype "$@" 2>&1 >"$_rcout")"; _rcexit=$?
   _rccode="$(rclone_list_code "$_rcexit")"
   audit_line "\"op\":\"$verb\",\"stage\":\"$_rcstage\",\"rc\":$_rcexit,\"seconds\":$(( $(date +%s) - _rcstart )),\"code\":\"$_rccode\""
 }
 
-# Both Test and List walk the upload prefix (<remote>:<path>/vdbackup).
-# Only <package>/<version>/manifest.json matters, never recurse into app data.
-rclone_backups() {   # <destination JSON> <id> <timeout>
-  _rcbin="$BIN/rclone"
-  [ -x "$_rcbin" ] || _rcbin="$STATE/bin/rclone"
-  [ -x "$_rcbin" ] || _rcbin="$(command -v rclone 2>/dev/null)"
-  [ -x "$_rcbin" ] || { err ERR_DEST_TOOL "rclone unavailable"; return; }
+# Test checks the configured folder. Only List walks the archive index.
+# Neither mirrors (meta.json) nor snapshots (vdbackup-restic) use that index.
+rclone_probe() {   # <destination JSON> <id> <timeout>
+  need_rclone || return 0
   _rcdest="$(cat "$1")"
   _rcrem="$(jget "$_rcdest" '.remote // empty')"
   case "$_rcrem" in ''|-*|*:*|*/*) err ERR_DEST_CONFIG "invalid rclone remote"; return ;; esac
@@ -122,29 +119,32 @@ rclone_backups() {   # <destination JSON> <id> <timeout>
   case "/$_rcpath/" in */../*) err ERR_DEST_PATH "invalid destination path"; return ;; esac
   while [ "$_rcpath" != / ] && [ "${_rcpath%/}" != "$_rcpath" ]; do _rcpath="${_rcpath%/}"; done
   _rcparent="$_rcrem:$_rcpath"
-  _rctarget="$_rcrem:$(repo_prefix "$_rcpath")"
   _rcout="$(mktemp "$STAGING/rclone.XXXXXX")" || { err ERR_DEST_LIST "cannot stage listing"; return; }
   trap 'rm -f "$_rcout"' EXIT
   _rcleft="$3"
-  _rclisted=true
-  rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rctarget"
-  if [ "$_rccode" = MISSING ]; then
-    # Only a listable parent with no vdbackup entry confirms a fresh destination.
-    # A missing parent, a file collision or a nested 404 is a path error.
-    _rclisted=false
-    rclone_query parent --include /vdbackup --include /vdbackup/ "$_rcparent"
-    [ "$_rccode" != MISSING ] || _rccode=ERR_DEST_PATH
+  if [ "$verb" = dest-test ]; then
+    rclone_query probe --include /vdbackup --include /vdbackup/ "$_rcparent"
+  else
+    rclone_query target -R --max-depth 3 --files-only --include '/*/*/manifest.json' "$_rcrem:$(repo_prefix "$_rcpath")"
+    if [ "$_rccode" = MISSING ]; then
+      # Only a listable parent with no vdbackup entry confirms a fresh destination.
+      rclone_query parent --include /vdbackup --include /vdbackup/ "$_rcparent"
+    fi
   fi
+  [ "$_rccode" != MISSING ] || _rccode=ERR_DEST_PATH
   [ "$_rccode" = OK ] || { err "$_rccode" "rclone listing failed"; return; }
-  "$JQ" -ces --arg d "$2" --arg verb "$verb" --argjson listed "$_rclisted" '
+  "$JQ" -ces --arg d "$2" --arg stage "$_rcstage" '
     if length != 1 or (.[0] | type) != "array" then error("invalid listing")
-    elif $listed == false and (.[0] | length) > 0 then {ok:false,code:"ERR_DEST_PATH"}
+    elif $stage=="probe" then
+      if any(.[0][]; .Path=="vdbackup" and .IsDir!=true) then {ok:false,code:"ERR_DEST_PATH"}
+      else {ok:true,reachable:true} end
+    elif $stage=="parent" and (.[0] | length) > 0 then {ok:false,code:"ERR_DEST_PATH"}
     else
       [.[0][] | .Path | split("/") |
         select(length == 3 and .[0] != "" and .[1] != "" and .[2] == "manifest.json") |
         {dest:$d, rref:(.[0]+"/"+.[1]), package:.[0], tsvc:.[1]}] as $items |
-      {ok:true, dest:$d, reachable:true, listed:$listed, empty:($items == []), count:($items | length)} +
-      (if $verb == "rclone-list" then {backups:$items} else {} end)
+      {ok:true, dest:$d, reachable:true, listed:($stage=="target"), empty:($items == []),
+       count:($items | length), backups:$items}
     end' "$_rcout" 2>/dev/null || err ERR_DEST_PARSE "invalid rclone listing"
 }
 
@@ -152,19 +152,18 @@ rclone_backups() {   # <destination JSON> <id> <timeout>
 # A separate subshell owns the temporary manifest list and its EXIT trap.
 rclone_delete_version() (
   _fhash="$(file_hash "$f")" || { err ERR_DEST_CONFIG "unreadable destination"; exit 0; }
-  _versions="$( (verb=rclone-list; rclone_backups "$f" "$id" 20) |
+  _versions="$(rclone_probe "$f" "$id" 20 |
     "$JQ" -er --arg r "$rref" --arg p "${rref%/*}" '
       select(.ok==true and ([.backups[] | select(.rref==$r)]|length)==1) |
       [.backups[] | select(.package==$p)] | length')" \
     || { err ERR_INVALID_REF "version not listed"; exit 0; }
   rem="$("$JQ" -r '.remote // empty' "$f")"; dp="$("$JQ" -r '.path // empty' "$f")"; pfx="$(repo_prefix "$dp")"
-  _rc="$(command -v "$BIN/rclone" 2>/dev/null || command -v "$STATE/bin/rclone" 2>/dev/null || echo rclone)"
   # A full is pinned by every differential that names it. Read only this
   # app's manifests and refuse deletion on an incomplete dependency check.
   if [ "$_versions" -gt 1 ]; then
     _manifests="$(mktemp "$STAGING/deps.XXXXXXXX")" || { err ERR_DELETE "cannot check dependencies"; exit 0; }
     trap 'rm -f "$_manifests"' EXIT
-    net_ns 20 "$_rc" --config "$SECRETS/rclone.conf" cat --max-depth 2 --include '/*/manifest.json' \
+    net_ns 20 "$RCL" --config "$SECRETS/rclone.conf" cat --max-depth 2 --include '/*/manifest.json' \
       "$rem:$pfx/${rref%/*}" > "$_manifests" 2>/dev/null &&
       _deps="$("$JQ" -es --arg base "${rref##*/}" --argjson n "$_versions" '
         select(length==$n and all(.[];type=="object")) |
@@ -173,7 +172,7 @@ rclone_delete_version() (
     [ "$_deps" = 0 ] || { err ERR_BASE_IN_USE; exit 0; }
   fi
   [ "$_fhash" = "$(file_hash "$f")" ] || { err ERR_DEST_CONFIG "destination changed"; exit 0; }
-  if net_ns 120 "$_rc" --config "$SECRETS/rclone.conf" purge "$rem:$pfx/$rref" >/dev/null 2>&1; then
+  if net_ns 120 "$RCL" --config "$SECRETS/rclone.conf" purge "$rem:$pfx/$rref" >/dev/null 2>&1; then
     printf '{"ts":"%s","op":"rclone-delete","dest":"%s","rref":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$id")" "$(jstr "$rref")" >> "$LOGS/audit.jsonl"
     ok "\"deleted\":\"$(jstr "$rref")\""
   else err ERR_DELETE "could not delete the remote backup"; fi
@@ -1001,7 +1000,7 @@ case "$verb" in
     id="$(args_json | "$JQ" -r '.dest // empty' 2>/dev/null)"
     f="$STATE/dests/$id.json"
     { [ -n "$id" ] && [ -f "$f" ] && [ "$("$JQ" -r '.type // empty' "$f")" = rclone ]; } || { err ERR_DEST_NONE "no such rclone destination"; exit 0; }
-    rclone_backups "$f" "$id" "$(arg_timeout)" ;;
+    rclone_probe "$f" "$id" "$(arg_timeout)" ;;
 
   snapshot-list)
     # list restic snapshots this tool created on a restic destination: one entry per snapshot, the
@@ -1995,7 +1994,7 @@ EOF
     t="$("$JQ" -r '.type // "local"' "$f")"; _lt="$(arg_timeout)"; _de="$STATE/staging/dest.$$"; mkdir -p "$STATE/staging"
     case "$t" in
       local)  p="$("$JQ" -r '.path // empty' "$f")"; [ -d "${p:-$(bdir 0)}" ] && ok '"reachable":true' || err ERR_DEST_UNREACH "path not found" ;;
-      rclone) rclone_backups "$f" "$id" "$_lt" ;;
+      rclone) rclone_probe "$f" "$id" "$_lt" ;;
       restic) restic_repo "$f" "$id" || { err ERR_CREDENTIAL_WRITE "invalid repository credentials"; exit 0; }
         _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
         mkdir -p "$STATE/cache"; net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" snapshots --no-lock --tag vdbackup >/dev/null 2>"$_de"; _ec=$?
