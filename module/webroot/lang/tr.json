@@ -42,7 +42,7 @@
   "backup": "Yedekle",
   "msg_err_crypto_pass": "Bu yedek şifreli, parola ifadesini girin.",
   "msg_err_crypto_unavail": "Bu cihazda şifreleme başlatılamadı. Nedeni etkinlik günlüğünde yazıyor.",
-  "msg_err_meta_enc": "Yedek verileri kaydedildi, ancak meta verileri şifrelenemedi. Parola ifadesini kontrol edip tekrar deneyin.",
+  "msg_err_meta_enc": "Meta veriler şifrelenemedi. Yedek kaydedilmedi. Parola ifadesini ve boş alanı kontrol edip yeniden deneyin.",
   "msg_restore_passphrase": "${name} şifreli. Geri yüklemek için parola ifadesini girin.",
   "backup_passphrase": "Şifreleme parola ifadesi",
   "settings_encrypt_hint": "Şifreleme, yedekleme sırasında girdiğiniz bir parola ifadesi kullanır (age scrypt). Herhangi bir age aracı onu bu parola ifadesiyle bir PC'de çözer. Kaybederseniz kurtarma yoktur.",

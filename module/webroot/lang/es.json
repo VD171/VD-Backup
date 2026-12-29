@@ -42,7 +42,7 @@
   "backup": "Hacer copia",
   "msg_err_crypto_pass": "Esta copia está cifrada, introduce la frase de contraseña.",
   "msg_err_crypto_unavail": "No se pudo iniciar el cifrado en este dispositivo. El registro de actividad indica el motivo.",
-  "msg_err_meta_enc": "Los datos de la copia se guardaron, pero no se pudieron cifrar sus metadatos. Comprueba la frase de contraseña e inténtalo de nuevo.",
+  "msg_err_meta_enc": "No se pudieron cifrar los metadatos. No se guardó la copia de seguridad. Comprueba la frase de contraseña y el espacio libre y vuelve a intentarlo.",
   "msg_restore_passphrase": "${name} está cifrado. Introduce la frase de contraseña para restaurar.",
   "backup_passphrase": "Frase de contraseña",
   "settings_encrypt_hint": "El cifrado usa una frase de contraseña que escribes al hacer la copia (age scrypt). Cualquier herramienta age la descifra en un PC con esa frase de contraseña. No hay recuperación si la pierdes.",

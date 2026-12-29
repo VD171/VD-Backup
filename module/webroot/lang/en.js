@@ -164,7 +164,7 @@ window.__I18N_EN = {
   "ui_tg_backups_btn": "Restore from Telegram",
   "ui_rc_backups_btn": "Restore from cloud remote",
   "ui_rc_backups_title": "Backups on a cloud remote",
-  "ui_rc_backups_msg": "Check one or more backups, then tap Restore selected. Downloads stay on this device.",
+  "ui_rc_backups_msg": "Select one or more backups, then tap Restore selected. Downloaded archives stay on this device. Restic snapshots are restored directly.",
   "ui_rc_no_dests": "No cloud destinations are configured.",
   "ui_rc_no_backups": "No backups found on the remote.",
   "ui_rc_pull": "Pull",
@@ -296,7 +296,7 @@ window.__I18N_EN = {
   "msg_err_dest_none": "That destination no longer exists.",
   "msg_err_dest_type": "That destination type is not supported.",
   "msg_err_dest_denied": "The destination refused access. Check that this account may read the backup folder.",
-  "msg_err_dest_path": "The destination folder is missing or cannot be listed. Check the subfolder and server address.",
+  "msg_err_dest_path": "The destination folder or repository is missing or cannot be opened. Check the address and path.",
   "msg_err_dest_parse": "Could not parse the remote listing. Check the server response.",
   "msg_err_dest_unreach": "The destination could not be reached.",
   "msg_err_drive": "Google Drive could not be reached. Please authorize access and try again.",
@@ -831,5 +831,8 @@ window.__I18N_EN = {
   "log_op_remote_edit": "Remote updated",
   "msg_err_credential_bridge": "Secure credential transfer failed. Reopen the manager and try again. If this continues, update the manager and module.",
   "msg_err_credential_key": "The module could not issue a one-time key. Check that the full module includes vdbackup_helper.dex, then check free space and permissions.",
-  "msg_err_credential_write": "Failed to verify or save credentials. Check free space and permissions, then retry."
+  "msg_err_credential_write": "Failed to verify or save credentials. Check free space and permissions, then retry.",
+  "msg_warn_snapshot_apk": "App data was saved without a verified APK identity. Use restic to extract the files manually.",
+  "msg_batch_snapshot_degraded": "Data for ${n} apps was saved without a verified APK identity. Use restic to extract the files manually.",
+  "msg_err_snapshot_identity": "This snapshot lacks a verified app identity. Extract the files manually with restic or select an earlier verified snapshot."
 };

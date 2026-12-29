@@ -42,7 +42,7 @@
   "backup": "Säkerhetskopiera",
   "msg_err_crypto_pass": "Denna säkerhetskopia är krypterad, ange lösenfrasen.",
   "msg_err_crypto_unavail": "Krypteringen kunde inte starta på den här enheten. Aktivitetsloggen visar varför.",
-  "msg_err_meta_enc": "Säkerhetskopians data sparades, men dess metadata kunde inte krypteras. Kontrollera lösenfrasen och försök igen.",
+  "msg_err_meta_enc": "Det gick inte att kryptera metadata. Säkerhetskopian sparades inte. Kontrollera lösenfrasen och det lediga utrymmet och försök igen.",
   "msg_restore_passphrase": "${name} är krypterad. Ange lösenfrasen för att återställa.",
   "backup_passphrase": "Krypteringslösenfras",
   "settings_encrypt_hint": "Kryptering använder en lösenfras du anger vid säkerhetskopiering (age scrypt). Valfritt age-verktyg dekrypterar den på en dator med den lösenfrasen. Det finns ingen återställning om du förlorar den.",

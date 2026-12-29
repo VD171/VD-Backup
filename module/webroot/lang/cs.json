@@ -42,7 +42,7 @@
   "backup": "Zálohovat",
   "msg_err_crypto_pass": "Tato záloha je šifrovaná, zadejte heslo.",
   "msg_err_crypto_unavail": "Šifrování se na tomto zařízení nepodařilo spustit. Důvod uvádí protokol aktivity.",
-  "msg_err_meta_enc": "Data zálohy byla uložena, ale její metadata se nepodařilo zašifrovat. Zkontrolujte heslo a zkuste to znovu.",
+  "msg_err_meta_enc": "Metadata se nepodařilo zašifrovat. Záloha nebyla uložena. Zkontrolujte heslo a volné místo a zkuste to znovu.",
   "msg_restore_passphrase": "${name} je šifrovaný. Zadejte heslo pro obnovení.",
   "backup_passphrase": "Heslo šifrování",
   "settings_encrypt_hint": "Šifrování používá heslo, které zadáte při zálohování (age scrypt). Jakýkoli nástroj age jej s tímto heslem dešifruje na PC. Pokud jej ztratíte, není obnova možná.",

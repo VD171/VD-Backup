@@ -42,7 +42,7 @@
   "backup": "Esegui backup",
   "msg_err_crypto_pass": "Questo backup è cifrato, inserisci la passphrase.",
   "msg_err_crypto_unavail": "Impossibile avviare la cifratura su questo dispositivo. Il registro attività ne indica il motivo.",
-  "msg_err_meta_enc": "I dati del backup sono stati salvati, ma non è stato possibile cifrarne i metadati. Controlla la passphrase e riprova.",
+  "msg_err_meta_enc": "Impossibile cifrare i metadati. Il backup non è stato salvato. Controlla la passphrase e lo spazio libero, poi riprova.",
   "msg_restore_passphrase": "${name} è cifrato. Inserisci la passphrase per ripristinarlo.",
   "backup_passphrase": "Passphrase di cifratura",
   "settings_encrypt_hint": "La cifratura usa una passphrase che inserisci durante il backup (age scrypt). Qualsiasi strumento age la decifra su un PC con quella passphrase. Non c'è recupero se la perdi.",

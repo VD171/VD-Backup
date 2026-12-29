@@ -42,7 +42,7 @@
   "backup": "Back-up maken",
   "msg_err_crypto_pass": "Deze back-up is versleuteld, voer de wachtwoordzin in.",
   "msg_err_crypto_unavail": "Versleuteling kon niet starten op dit apparaat. Het activiteitenlogboek vermeldt waarom.",
-  "msg_err_meta_enc": "De back-upgegevens zijn opgeslagen, maar de metagegevens konden niet worden versleuteld. Controleer de wachtwoordzin en probeer het opnieuw.",
+  "msg_err_meta_enc": "De metagegevens konden niet worden versleuteld. De back-up is niet opgeslagen. Controleer de wachtwoordzin en vrije ruimte en probeer het opnieuw.",
   "msg_restore_passphrase": "${name} is versleuteld. Voer de wachtwoordzin in om te herstellen.",
   "backup_passphrase": "Versleutelingswachtwoordzin",
   "settings_encrypt_hint": "Versleuteling gebruikt een wachtwoordzin die je invoert bij het back-uppen (age scrypt). Elk age-hulpmiddel ontsleutelt het op een pc met die wachtwoordzin. Er is geen herstel als je deze kwijtraakt.",

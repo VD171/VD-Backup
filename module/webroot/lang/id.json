@@ -42,7 +42,7 @@
   "backup": "Cadangkan",
   "msg_err_crypto_pass": "Cadangan ini terenkripsi, masukkan frasa sandinya.",
   "msg_err_crypto_unavail": "Enkripsi tidak dapat dimulai di perangkat ini. Log aktivitas menjelaskan penyebabnya.",
-  "msg_err_meta_enc": "Data cadangan tersimpan, tetapi metadatanya tidak dapat dienkripsi. Periksa frasa sandi dan coba lagi.",
+  "msg_err_meta_enc": "Metadata tidak dapat dienkripsi. Cadangan tidak disimpan. Periksa frasa sandi dan ruang kosong, lalu coba lagi.",
   "msg_restore_passphrase": "${name} terenkripsi. Masukkan frasa sandi untuk memulihkan.",
   "backup_passphrase": "Frasa sandi enkripsi",
   "settings_encrypt_hint": "Enkripsi memakai frasa sandi yang Anda masukkan saat mencadangkan (age scrypt). Alat age mana pun mendekripsinya di PC dengan frasa sandi itu. Tidak ada pemulihan jika Anda kehilangannya.",

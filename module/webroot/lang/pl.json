@@ -42,7 +42,7 @@
   "backup": "Utwórz kopię",
   "msg_err_crypto_pass": "Ta kopia jest zaszyfrowana, podaj hasło.",
   "msg_err_crypto_unavail": "Szyfrowanie nie mogło się uruchomić na tym urządzeniu. Przyczynę podaje dziennik aktywności.",
-  "msg_err_meta_enc": "Dane kopii zostały zapisane, ale nie udało się zaszyfrować ich metadanych. Sprawdź hasło i spróbuj ponownie.",
+  "msg_err_meta_enc": "Nie udało się zaszyfrować metadanych. Kopia zapasowa nie została zapisana. Sprawdź hasło i ilość wolnego miejsca, a następnie spróbuj ponownie.",
   "msg_restore_passphrase": "${name} jest zaszyfrowany. Podaj hasło, aby przywrócić.",
   "backup_passphrase": "Hasło szyfrowania",
   "settings_encrypt_hint": "Szyfrowanie używa hasła podawanego podczas tworzenia kopii (age scrypt). Dowolne narzędzie age odszyfruje je na PC tym hasłem. Nie ma odzyskiwania, jeśli je utracisz.",

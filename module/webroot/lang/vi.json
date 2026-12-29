@@ -42,7 +42,7 @@
   "backup": "Sao lưu",
   "msg_err_crypto_pass": "Bản sao lưu này được mã hóa, nhập mật khẩu.",
   "msg_err_crypto_unavail": "Không thể khởi động mã hóa trên thiết bị này. Nhật ký hoạt động cho biết nguyên nhân.",
-  "msg_err_meta_enc": "Dữ liệu sao lưu đã được lưu, nhưng không thể mã hóa phần siêu dữ liệu của nó. Hãy kiểm tra mật khẩu rồi thử lại.",
+  "msg_err_meta_enc": "Không thể mã hóa siêu dữ liệu nên bản sao lưu chưa được lưu. Hãy kiểm tra cụm mật khẩu và dung lượng trống rồi thử lại.",
   "msg_restore_passphrase": "${name} được mã hóa. Nhập mật khẩu để khôi phục.",
   "backup_passphrase": "Mật khẩu mã hóa",
   "settings_encrypt_hint": "Mã hóa dùng một cụm mật khẩu bạn nhập khi sao lưu (age scrypt). Mọi công cụ age đều giải mã nó trên PC bằng cụm mật khẩu đó. Không thể khôi phục nếu bạn làm mất.",
