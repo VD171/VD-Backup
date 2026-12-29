@@ -123,6 +123,10 @@ test ! -e "$backups/$pkg"
 helper wipe-credentials '{}' | jq -e '.ok and .wiped' >/dev/null
 helper dests-list '{}' | jq -e '.dests[0].snapshot_ready==false' >/dev/null
 run wiped backup "$args" ERR_NO_REPO
+# v1.30 removes the remote login as well. Reconnect before reopening the repo.
+test ! -e "$secrets/rclone.conf"
+printf '[fixture]\ntype = alias\nremote = %s/cloud\n' "$root" > "$secrets/rclone.conf"
+chmod 600 "$secrets/rclone.conf"
 save 'fixture-仓库-password' '{"snapshot_only":true}' true
 helper snapshot-list "$request" | jq -e '.ok and (.backups|length)==1' >/dev/null
 # Opting into caches must still round-trip the real bytes.
