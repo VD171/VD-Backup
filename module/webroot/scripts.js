@@ -2004,19 +2004,12 @@ async function addDest() {
   if (!edit && type === "telegram") setupTelegram(d.id);
   if (r.removable && !CFG.encrypt_data) modalAlert(I18N.t("msg_removable_unencrypted"), I18N.t("ui_removable_title"));
 }
-function rcloneStatus(r) {
-  if (!r || !r.ok) return errMsg(r);
-  if (r.listed === false) return I18N.t("ui_rc_missing");
-  if (r.count === 0) return I18N.t("ui_rc_no_backups");
-  return I18N.t("ui_rc_count", { count: r.count });
-}
 function testDest(id) {
   var d = destById(id), name = d && d.name || id;
   if (d && d.type === "gdrive") { setupGdrive(id); return; }
   helper("dest-test", { id: id, timeout: 20 }, false, 30000).then(function (r) {
-    var status = d && d.type === "rclone" ? rcloneStatus(r)
-               : (r && r.reachable) ? I18N.t("dest_ok") : errMsg(r);
-    modalAlert(name + ": " + status);
+    if (offerCloudFetch(r, function () { testDest(id); })) return;
+    modalAlert(name + ": " + ((r && r.ok && r.reachable) ? I18N.t("dest_ok") : errMsg(r)));
   }).catch(function () { modalAlert(name + ": " + errMsg()); });
 }
 function delDest(id) {
@@ -2336,9 +2329,7 @@ function openRcloneBackups() {
       var verb = d.type === "gdrive" ? "gdrive-list" : d.type === "restic" ? "snapshot-list" : "rclone-list";
       var name = d.name || d.id;
       function failure(res) {
-        var why = d.type === "rclone" ? name + ": " + errMsg({ code: (res && res.code) || "ERR_PARSE" })
-                                    : I18N.t("ui_rc_dest_failed", { name: name });
-        notices.push({ text: why });
+        notices.push({ text: name + ": " + errMsg({ code: (res && res.code) || "ERR_PARSE" }) });
       }
       // bound each probe: 20s server-side budget + a 30s client backstop, so one unreachable remote
       // can never stall the whole list (or wedge the serial exec queue behind it).
@@ -2346,7 +2337,11 @@ function openRcloneBackups() {
         if (res && res.ok && Array.isArray(res.backups)) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
           all = all.concat(res.backups);
-          if (d.type === "rclone" && !res.backups.length) notices.push({ empty: true, dest: d.id, text: name + ": " + rcloneStatus(res) });
+          if (d.type === "rclone" && !res.backups.length) {
+            var status = I18N.t(res.listed === false ? "ui_rc_missing" : "ui_rc_no_archives");
+            if (!d.snapshot_ready) status += " " + I18N.t("ui_rc_snapshot_hint");
+            notices.push({ empty: true, dest: d.id, text: name + ": " + status });
+          }
         } else failure(res);
       }).catch(failure).then(function () {
         if (--pending === 0) renderRcloneBackups(box, m, all, notices);
