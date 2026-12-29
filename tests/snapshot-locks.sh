@@ -99,11 +99,19 @@ check_pid=""; holder=""; scheduled=""
 trap cleanup EXIT
 "$TEST_RESTIC" -r "$repo" -p "$password" check --read-data --limit-download=32 > "$root/check.out" 2>&1 &
 check_pid=$!
-lock_exists() { set -- "$repo"/locks/*; [ "$#" = 1 ] && [ -f "$1" ]; }
+# Local restic publishes by renaming <id>-tmp-<nonce>. Only read the final ID.
+lock_exists() {
+  set -- "$repo"/locks/*
+  [ "$#" = 1 ] && [ -s "$1" ] || return 1
+  id="${1##*/}"
+  case "$id" in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#id}" = 64 ] || return 1
+  lock=$1
+}
 wait_for lock_exists
-set -- "$repo"/locks/*; lock=$1
 cp "$lock" "$root/expected-lock"
-native cat --no-lock lock "$(basename "$lock")" | jq -e --argjson pid "$check_pid" '.exclusive and .pid==$pid' >/dev/null
+native cat --no-lock lock "$(basename "$lock")" | jq -se \
+  --argjson pid "$check_pid" 'length==1 and .[0].exclusive and .[0].pid==$pid' >/dev/null
 
 args=$(jq -nc --arg p "$pkg" '{packages:[$p,"com.example.second"],mode:"snapshot",items:["data"],dest:"cloud"}')
 large=$(printf '%s' "$args" | jq -c '.packages=[range(88) | "com.example.app\(.)"]')
