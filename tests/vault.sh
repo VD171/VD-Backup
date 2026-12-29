@@ -13,6 +13,7 @@ exec_ns() { "$@"; }
 audit_line() { :; }
 . module/scripts/restore.sh
 sed -e "s@\([ =]\)/data/misc@\1$misc@g" module/scripts/vault.sh > "$root/vault.sh"
+. module/scripts/flock.sh
 . "$root/vault.sh"
 cat > "$BIN/sqlite3" <<'PY'
 #!/usr/bin/env python3

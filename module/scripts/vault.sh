@@ -1,17 +1,33 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Staging, early-boot activation and orphan cleanup share the same lock.
-# mkdir also works on devices without flock. An uncatchable kill leaves a
-# lock for this boot only. A second writer must never steal a live lock.
+# Staging, early-boot activation and orphan cleanup share the same lock as
+# their other callers. Keep one inode per key and let the kernel unlock it
+# when the last holder exits. Never delete or replace the lock file.
 locked_operation() (
   umask 077
+  case "$1" in ''|*[!A-Za-z0-9._-]*) exit 1 ;; esac
   boot="$(cat /proc/sys/kernel/random/boot_id)" || exit 1
   case "$boot" in ''|*[!0-9a-f-]*) exit 1 ;; esac
-  lock="$STATE/.$1.$boot.lock"; shift
-  mkdir "$lock" || exit 1
-  trap 'rmdir "$lock"' EXIT
-  trap 'exit 1' TERM INT HUP
-  "$@"
+  legacy_lock="$STATE/.$1.$boot.lock"
+  lock="$STATE/.$1.lock"; shift
+  [ ! -L "$lock" ] && { [ ! -e "$lock" ] || [ -f "$lock" ]; } || exit 1
+  command exec 5>>"$lock" || exit 1
+  if flock_fd 6 6>&5; then
+    # A legacy directory has no owner record. During a live upgrade, don't
+    # assume that it is abandoned. Reboot makes any leftover name obsolete.
+    [ ! -e "$legacy_lock" ] && [ ! -L "$legacy_lock" ] || exit 1
+    # Only synchronous work may run here. It must keep the lock if the wrapper
+    # dies while the command is still modifying state. mksh closes fd 5 on
+    # exec; explicitly pass another descriptor just as the snapshot lock does.
+    "$@" 6>&5
+  elif [ "$?" = 127 ]; then
+    # Preserve configuration writes on old systems without a flock applet.
+    # This legacy fallback still needs a reboot to clear a lock after SIGKILL.
+    mkdir "$legacy_lock" || exit 1
+    trap 'rmdir "$legacy_lock"' EXIT
+    trap 'exit 1' TERM INT HUP
+    "$@"
+  else exit 1; fi
 )
 
 vault_db_ok() {

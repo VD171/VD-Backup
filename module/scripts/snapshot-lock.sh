@@ -24,9 +24,7 @@ snapshot_lock_key() (
 )
 
 snapshot_flock_command() { # fd, opened by snapshot_lock_acquire
-  if [ -x /system/bin/flock ]; then /system/bin/flock -n "$1"
-  elif [ -x /system/bin/toybox ]; then /system/bin/toybox flock -n "$1"
-  else command flock -n "$1"; fi
+  flock_fd "$1"
 }
 
 snapshot_flock() {

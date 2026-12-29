@@ -37,7 +37,7 @@ ln -s "$shell" "$bin/sh" # The daemon uses sh explicitly, as on Android.
 if [ "${SCHEDULER_TOYBOX:-0}" = 1 ]; then
   # Exercise Toybox flock's fd syntax under mksh as used on Android.
   ln -s "$(command -v toybox)" "$bin/toybox"
-  sed -i "s@/system/bin/flock@$root/no-system-flock@g; s@/system/bin/toybox@$bin/toybox@g" "$scripts/scheduler-service.sh"
+  sed -i "s@/system/bin/flock@$root/no-system-flock@g; s@/system/bin/toybox@$bin/toybox@g" "$scripts/flock.sh"
   for applet in setsid nohup stat; do ln -s "$bin/toybox" "$bin/$applet"; done
 fi
 paused=
@@ -174,6 +174,29 @@ upgrade_sent() { jq -es 'any(.[]; .op=="scheduler-restart" and .reason=="service
 await upgrade_sent
 set_clock "$((CLOCK_NOW + 30))"
 upgraded() { [ "$(scheduler_pid 2>/dev/null)" != "$old_pid" ] && [ "$("$shell" "$scripts/scheduler-service.sh" status)" = running ]; }
+await upgraded
+await test -f "$root/tick-$CLOCK_NOW"
+
+# When both sides are alive, an old watcher could wait indefinitely for its
+# healthy child and never discover the upgrade. Exercise the real VD15 pair.
+"$shell" "$scripts/scheduler-service.sh" stop || fail 'failed to stop scheduler before VD15 upgrade test'
+cp "$scripts/scheduler-service.sh" "$root/current-service"
+git show 8b3254a:module/scripts/scheduler-service.sh |
+  sed "s@/data/adb@$root/data/adb@g; s@/sys/fs/cgroup/cgroup.procs@$root/cgroup.procs@g; s@/system/bin/flock@$root/no-system-flock@g; s@/system/bin/toybox@$bin/toybox@g" > "$root/vd15-service"
+cp "$root/vd15-service" "$scripts/scheduler-service.sh"
+set_clock "$((CLOCK_NOW + 30))"
+"$shell" "$scripts/scheduler-service.sh" ensure || fail 'VD15 scheduler failed to start'
+await test -f "$root/tick-$CLOCK_NOW"
+old_pid=$(scheduler_pid)
+old_watch=$(watch_pid)
+mv "$root/current-service" "$scripts/scheduler-service.sh"
+"$shell" "$scripts/scheduler-service.sh" ensure || fail 'failed to upgrade the VD15 scheduler'
+[ "$(watch_pid)" != "$old_watch" ] || fail 'live upgrade left the old watcher running'
+upgrade_sent_vd15() {
+  jq -es --argjson pid "$old_pid" 'any(.[]; .op=="scheduler-restart" and .reason=="service_upgrade" and .pid==$pid)' "$logs/audit.jsonl" >/dev/null
+}
+await upgrade_sent_vd15
+set_clock "$((CLOCK_NOW + 30))"
 await upgraded
 await test -f "$root/tick-$CLOCK_NOW"
 

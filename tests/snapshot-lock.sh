@@ -12,6 +12,7 @@ cat > "$fixture/wrapper" <<'SH'
 set -eu
 exec_ns() { "$@"; }
 . module/scripts/repository.sh
+. module/scripts/flock.sh
 . module/scripts/snapshot-lock.sh
 case "$1" in
   hold)

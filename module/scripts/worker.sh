@@ -37,6 +37,7 @@ d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d/.." 2>/dev/null && pwd |
 umask 077
 . "$MODDIR/scripts/restore.sh"
 . "$MODDIR/scripts/apk.sh"
+. "$MODDIR/scripts/flock.sh"
 . "$MODDIR/scripts/snapshot-lock.sh"
 . "$MODDIR/scripts/snapshot.sh"
 . "$MODDIR/scripts/operations.sh"

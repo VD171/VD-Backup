@@ -14,9 +14,10 @@ HEARTBEAT="$LOGS/scheduler-heartbeat.jsonl"
 LEGACYBOOT="$LOGS/scheduler.loop.boot"
 INTERVAL=30
 BOOTID="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
-SERVICE_REV=vd13
+SERVICE_REV=vd16
 umask 077
 . "$MODDIR/scripts/operations.sh" # op_stat reads PID start time, session and process group
+. "$MODDIR/scripts/flock.sh"
 
 scheduler_enabled() {
   [ -f "$SERVICE" ] && [ -f "$HELPER" ] && [ ! -e "$MODDIR/disable" ] && [ ! -e "$MODDIR/remove" ] && [ ! -f "$MODDIR/.scheduler.skip" ]
@@ -66,12 +67,7 @@ service_lock() {
   # Keep a single inode across installs. A killed loop releases its lock. The
   # explicit FD redirection is needed by mksh, which closes retained FDs on exec.
   command exec 9>>"$LOGS/scheduler.$1.lock" || return 2
-  if [ -x /system/bin/flock ]; then set -- /system/bin/flock
-  elif [ -x /system/bin/toybox ]; then set -- /system/bin/toybox flock
-  else set -- flock; fi
-  lock_error="$("$@" -n 6 6>&9 2>&1)" && return 0
-  [ "$?" = 1 ] && [ -z "$lock_error" ] && return 1
-  return 2
+  flock_fd 6 6>&9
 }
 
 register_service() {
@@ -101,9 +97,11 @@ launch_service() {
 
 stop_service() {
   service_live "$1" || return 0
+  [ -z "${2:-}" ] || [ "$service_rev" != "$2" ] || return 0
+  target_pid="$service_pid"; target_start="$service_start"
   kill -TERM -"$service_pid" 2>/dev/null || ! service_live "$1" || return 1
   attempts=0
-  while service_live "$1"; do
+  while service_live "$1" && [ "$service_pid:$service_start" = "$target_pid:$target_start" ]; do
     attempts=$((attempts + 1))
     [ "$attempts" -lt 10 ] || return 1
     sleep 0.1
@@ -111,8 +109,8 @@ stop_service() {
 }
 
 loop_tick() {
-# Don't inherit the daemon's lock in a tick or worker. Keep only fixed failure
-  # labels in the audit log, since subprocess output is not scrubbed.
+  # Keep only fixed failure labels in the audit log, since subprocess output
+  # is not scrubbed. Callers close the daemon's lock before invoking a tick.
   if tick_json="$("$@" 2>/dev/null)"; then
     case "$tick_json" in '{"ok":true,'*|'{"ok":true}') return 0 ;; esac
   fi
@@ -135,6 +133,10 @@ case "$1" in
   ensure)
     scheduler_enabled || exit 0
     mkdir -p "$LOGS" && rm -f "$STOPPED" || exit 1
+    # A watcher waiting for its own child cannot discover an updated script.
+    # Replace the watcher first. The loop is in a different session and the
+    # new watcher will let its current tick finish before replacing it.
+    stop_service "$WATCHPID" "$SERVICE_REV" || exit 1
     attempts=0
     until service_live "$WATCHPID" && service_live "$LOOPPID"; do
       service_wanted || exit 0
@@ -156,7 +158,7 @@ case "$1" in
     delay=1; upgrade_sent=
     while service_wanted; do
       if service_live "$LOOPPID"; then
-        # Adopt a current loop after supervisor loss. A pre-VD13 loop needs to
+        # Adopt a current loop after supervisor loss. An older loop needs to
         # reload the service code. Signal only its shell, leaving any running
         # tick or detached backup alone. Wait for the loop lock to be released.
         if [ "$service_rev" != "$SERVICE_REV" ] && [ "$upgrade_sent" != "$service_pid:$service_start" ]; then

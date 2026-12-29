@@ -95,6 +95,7 @@ fi
   JQ="$MODPATH/bin/$ABIDIR/jq"
   export LD_LIBRARY_PATH="$MODPATH/bin/$ABIDIR/lib:${LD_LIBRARY_PATH:-}"
   [ ! -f "$JQ" ] || chmod 755 "$JQ"
+  . "$MODPATH/scripts/flock.sh"
   . "$MODPATH/scripts/vault.sh"
   . "$MODPATH/scripts/secrets.sh"
   mkdir -p "$STATE" && chmod 700 "$STATE" && secrets_init

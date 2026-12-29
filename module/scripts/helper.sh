@@ -38,6 +38,7 @@ need_rclone() { [ -x "$RCL" ] && return 0
 . "$MODDIR/scripts/restore.sh"
 . "$MODDIR/scripts/repository.sh"
 . "$MODDIR/scripts/network.sh"
+. "$MODDIR/scripts/flock.sh"
 . "$MODDIR/scripts/vault.sh"
 
 # A remote list/reachability probe must never hang the manager's single-threaded exec queue (a slow
