@@ -121,3 +121,14 @@ repo_remove() (
   cd -P "$_rr_parent" && [ "$(pwd -P)" = "$_rr_parent" ] &&
     [ -d "./$_rr_leaf" ] && [ ! -L "./$_rr_leaf" ] && rm -rf "./$_rr_leaf"
 )
+
+# Resolve a selected local destination once, with the same aliases for
+# special/config writers and their corresponding list and restore paths.
+local_store() ( # destination id, default root
+  case "$1" in ''|local) printf '%s' "$2"; exit ;; esac
+  dest_id_ok "$1" && regular_input "$STATE/dests/$1.json" || exit 1
+  folder="$("$JQ" -er 'select((.type // "local")=="local") | (.path // "") | strings' "$STATE/dests/$1.json")" || exit 1
+  case "$folder" in ''|"$2") printf '%s' "$2" ;; *)
+    safe_local_dest "$folder" && direct_root "$(repo_prefix "$folder")" || exit 1 ;;
+  esac
+)
