@@ -38,6 +38,8 @@ function csClose(refocus) {
 function csSync(sel) {
     const trig = sel && sel._csTrig;
     if (!trig) return;
+    // An open panel contains a snapshot of the old options and selection.
+    if (csPanel && csPanel.sel === sel) csClose();
     const o = sel.options[sel.selectedIndex];
     trig.textContent = o ? o.textContent : '';
     trig.disabled = !!sel.disabled;

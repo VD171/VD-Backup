@@ -71,13 +71,13 @@
         <input id="search" type="search" data-i18n-ph="search_apps" placeholder="Search apps">
         <button id="refresh" data-i18n="refresh">Refresh</button>
       </div>
-      <div class="toolbar">
-        <select data-cs id="app-filter">
+      <div class="toolbar seg-toolbar">
+        <select data-segmented id="app-filter">
           <option value="user" data-i18n="opt_apps_user">User apps</option>
           <option value="system" data-i18n="opt_apps_system">System apps</option>
           <option value="all" data-i18n="opt_apps_all">All apps</option>
         </select>
-        <select data-cs id="app-sort">
+        <select data-segmented id="app-sort">
           <option value="name" data-i18n="opt_sort_name">Name</option>
           <option value="package" data-i18n="opt_sort_pkg">Package</option>
         </select>
@@ -133,7 +133,7 @@
       <details class="grp">
         <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><span class="sh-t" data-i18n="ui_import_title">Import from another app</span></summary>
         <div class="field">
-          <select data-cs id="import-from">
+          <select data-segmented id="import-from">
             <option value="neo">Neo Backup</option>
             <option value="databackup">DataBackup</option>
           </select>
@@ -216,18 +216,22 @@
 
     <section id="dests" class="panel">
       <ul id="destlist" class="list"></ul>
-      <details class="grp">
-        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01"/><path d="M8 16.5h.01"/></svg></span><span class="sh-t" data-i18n="dest_add">Add destination</span></summary>
+      <details class="grp" id="d-form">
+        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01"/><path d="M8 16.5h.01"/></svg></span><span class="sh-t" id="d-title" data-i18n="dest_add">Add destination</span></summary>
       <div class="field">
-        <input id="d-id" type="text" data-i18n-ph="ph_dest_id" placeholder="id (e.g. mynas)">
-        <select data-cs id="d-type">
+        <label for="d-id" data-i18n="dest_name">Destination name</label>
+        <input id="d-id" type="text" data-i18n-ph="ph_dest_id" placeholder="id (e.g. mynas)" required>
+        <select data-segmented id="d-type">
           <option value="local">local</option>
           <option value="rclone">rclone (SFTP/SMB/WebDAV/Drive/S3/...)</option>
           <option value="restic">restic (snapshot repo)</option>
           <option value="gdrive" data-i18n="ui_dest_gdrive">Google Drive (companion)</option>
           <option value="telegram" data-i18n="ui_dest_telegram">Telegram (unlimited, via your account)</option>
         </select>
-        <div id="d-remote-box"><select data-cs id="d-remote"></select></div>
+        <div id="d-remote-field" hidden>
+          <select data-cs id="d-remote"></select>
+          <button id="d-edit-remote" class="btn small" type="button" data-i18n="remote_edit" hidden>Edit remote</button>
+        </div>
         <div id="d-rclone-hint" class="notice" hidden>
           <div class="notice-msg" data-i18n="ui_dest_rclone_hint">rclone needs a remote. Pick one below, or add a new one:</div>
           <button id="d-add-remote" class="btn small" type="button" data-i18n="ui_dest_add_remote_btn">Add a remote</button>
@@ -235,22 +239,32 @@
         <div id="d-gdrive-hint" class="notice" hidden>
           <div class="notice-msg" data-i18n="ui_dest_gdrive_hint">The Google Drive companion needs its own Google Cloud OAuth client set at build time. For Drive with no setup, add a "Google Drive (rclone)" remote below instead.</div>
         </div>
+        <label for="d-path" id="d-path-label" data-i18n="ph_dest_path" hidden>path / sub-folder</label>
         <input id="d-path" type="text" data-i18n-ph="ph_dest_path" placeholder="path / sub-folder">
         <div id="d-path-hint" class="muted" hidden data-i18n="ui_dest_path_hint">Optional sub-folder on the remote to store backups in, for example Backups/Phone. Leave empty to use the remote's root. Each app gets its own folder inside.</div>
         <button id="d-browse" class="btn" data-i18n="ui_browse">Browse</button>
-        <input id="d-repo" type="text" data-i18n-ph="ph_dest_repo" placeholder="restic repo">
-        <input id="d-pass" type="password" data-i18n-ph="ph_dest_pass" placeholder="restic password">
+        <label for="d-repo" id="d-repo-label" data-i18n="ph_dest_repo" hidden>restic repo</label>
+        <input id="d-repo" type="text" autocomplete="off" data-i18n-ph="ph_dest_repo" placeholder="restic repo">
+        <input id="d-pass" type="password" autocomplete="off" data-i18n-ph="ph_dest_pass" placeholder="restic password">
+        <div id="d-secret-hint" class="muted" hidden data-i18n="edit_secret_hint">Leave passwords and tokens blank to keep them.</div>
+        <div id="d-repo-hint" class="muted" hidden data-i18n="dest_repo_hint">If you change the repository address, enter its login and password again.</div>
+        <div id="d-snapshot-hint" class="muted" hidden data-i18n="ui_snapshot_rclone"></div>
         <div id="d-restic-hint" class="notice" hidden>
           <div class="notice-msg" data-i18n="ui_dest_restic_hint">Repository: a local path, or a REST server as http://host:8000/repo (add user:password@ before the host if the server needs a login. The rest: prefix is optional). The password field is the restic repository password.</div>
         </div>
-        <button id="d-save" class="btn go block" data-i18n="save">Save</button>
+        <div class="modal-actions">
+          <button id="d-cancel" class="btn" data-i18n="ui_cancel" hidden>Cancel</button>
+          <button id="d-save" class="btn go" data-i18n="save">Save</button>
+        </div>
       </div>
       <p class="muted" data-i18n="dests_hint">Add a destination (local, SFTP, SMB, WebDAV, rclone, restic...).</p>
 
-      <h2 class="section-head" id="remote-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5-1.5A3.75 3.75 0 0 1 18 18z"/></svg></span><span class="sh-t" data-i18n="remote_add">Add cloud remote</span></h2>
-      <p class="muted" data-i18n="ui_remote_section_hint">Create an rclone remote: the cloud account rclone connects to. Pick it above as a destination of type rclone.</p>
-      <div class="field" id="remote-box">
+      <div id="remote-box">
         <ul id="remotelist" class="list"></ul>
+        <h2 class="section-head" id="remote-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5-1.5A3.75 3.75 0 0 1 18 18z"/></svg></span><span class="sh-t" id="r-title" data-i18n="remote_add">Add cloud remote</span></h2>
+        <p class="muted" id="r-hint" data-i18n="ui_remote_section_hint">Create an rclone remote: the cloud account rclone connects to. Pick it above as a destination of type rclone.</p>
+        <p class="muted" id="r-secret-hint" data-i18n="edit_secret_hint" hidden>Leave passwords and tokens blank to keep them.</p>
+      <div class="field" id="r-form">
         <input id="r-name" type="text" data-i18n-ph="ph_remote_name" placeholder="remote name (e.g. mydrive)">
         <select data-cs id="r-backend">
           <option value="sftp">SFTP</option>
@@ -267,18 +281,27 @@
           <option value="b2" data-i18n="opt_remote_b2">Backblaze B2</option>
           <option value="custom" data-i18n="opt_remote_custom">Custom (advanced)</option>
         </select>
+        <label for="r-host" data-i18n="ph_remote_host" hidden>host</label>
         <input id="r-host" type="text" data-i18n-ph="ph_remote_host" placeholder="host">
+        <label for="r-port" data-i18n="ph_remote_port" hidden>port</label>
         <input id="r-port" type="text" data-i18n-ph="ph_remote_port" placeholder="port">
+        <label for="r-url" data-i18n="ph_remote_url" hidden>URL</label>
         <input id="r-url" type="text" data-i18n-ph="ph_remote_url" placeholder="URL">
+        <label for="r-vendor" data-i18n="ph_remote_vendor" hidden>vendor (nextcloud/owncloud/other)</label>
         <input id="r-vendor" type="text" data-i18n-ph="ph_remote_vendor" placeholder="vendor (nextcloud/owncloud/other)">
+        <label for="r-user" data-i18n="ph_remote_user" hidden>user</label>
         <input id="r-user" type="text" data-i18n-ph="ph_remote_user" placeholder="user">
-        <input id="r-pass" type="password" data-i18n-ph="ph_remote_pass" placeholder="password">
+        <input id="r-pass" type="password" autocomplete="off" data-i18n-ph="ph_remote_pass" placeholder="password">
+        <label for="r-akey" data-i18n="ph_remote_akey" hidden>access key id</label>
         <input id="r-akey" type="text" data-i18n-ph="ph_remote_akey" placeholder="access key id">
-        <input id="r-skey" type="password" data-i18n-ph="ph_remote_skey" placeholder="secret access key">
+        <input id="r-skey" type="password" autocomplete="off" data-i18n-ph="ph_remote_skey" placeholder="secret access key">
+        <label for="r-endpoint" data-i18n="ph_remote_endpoint" hidden>endpoint (S3)</label>
         <input id="r-endpoint" type="text" data-i18n-ph="ph_remote_endpoint" placeholder="endpoint (S3)">
+        <label for="r-region" data-i18n="ph_remote_region" hidden>region (S3)</label>
         <input id="r-region" type="text" data-i18n-ph="ph_remote_region" placeholder="region (S3)">
+        <label for="r-account" data-i18n="ui_r_account" hidden>Key ID</label>
         <input id="r-account" type="text" data-i18n-ph="ui_r_account" placeholder="Key ID">
-        <input id="r-key" type="password" data-i18n-ph="ui_r_appkey" placeholder="Application key">
+        <input id="r-key" type="password" autocomplete="off" data-i18n-ph="ui_r_appkey" placeholder="Application key">
         <div id="r-custom-box">
           <input id="r-custom-backend" type="text" data-i18n-ph="ui_r_custom_backend" placeholder="Backend type">
           <div id="r-params"></div>
@@ -294,9 +317,13 @@
           <div id="r-auth-err" class="modal-err"></div>
           <button id="r-auth-cancel" class="btn small" type="button" hidden data-i18n="ui_r_cancel">Cancel</button>
         </div>
-        <textarea id="r-token" data-i18n-ph="ph_remote_token" placeholder="rclone drive token"></textarea>
+        <textarea id="r-token" autocomplete="off" data-i18n-ph="ph_remote_token" placeholder="rclone drive token"></textarea>
         <p id="r-drive-hint" class="muted" data-i18n="remote_drive_hint">No Google Cloud account needed. On any computer run: rclone authorize "drive", then paste the token it prints here.</p>
-        <button id="r-save" class="btn go block" data-i18n="remote_create">Create remote</button>
+      </div>
+      <div class="modal-actions">
+        <button id="r-cancel" class="btn" data-i18n="ui_cancel" hidden>Cancel</button>
+        <button id="r-save" class="btn go" data-i18n="remote_create">Create remote</button>
+      </div>
       </div>
       </details>
       <div id="companion-hma" class="notice" hidden>
@@ -318,7 +345,7 @@
       <div class="card">
         <div class="field">
           <label id="set-theme-lbl" data-i18n="settings_theme">Theme</label>
-          <select data-cs id="set-theme" aria-labelledby="set-theme-lbl">
+          <select data-segmented id="set-theme" aria-labelledby="set-theme-lbl">
             <option value="auto" data-i18n="opt_theme_auto">System</option>
             <option value="dark" data-i18n="opt_theme_dark">Dark</option>
             <option value="light" data-i18n="opt_theme_light">Light</option>
@@ -346,7 +373,7 @@
       <div class="card">
         <div class="field">
           <label id="set-mode-lbl" data-i18n="settings_mode">Default backup mode</label>
-          <select data-cs id="set-mode" aria-labelledby="set-mode-lbl">
+          <select data-segmented id="set-mode" aria-labelledby="set-mode-lbl">
             <option value="full" data-i18n="opt_mode_full">Full (tar.zst)</option>
             <option value="snapshot" data-i18n="opt_mode_snapshot">Snapshot (restic)</option>
             <option value="mirror" data-i18n="opt_mode_mirror">Mirror (sync)</option>
@@ -358,7 +385,7 @@
         </div>
         <div class="field">
           <label id="set-netpolicy-lbl" data-i18n="settings_network">Cloud transfers over</label>
-          <select data-cs id="set-netpolicy" aria-labelledby="set-netpolicy-lbl">
+          <select data-segmented id="set-netpolicy" aria-labelledby="set-netpolicy-lbl">
             <option value="any" data-i18n="opt_net_any">Wi-Fi and mobile data</option>
             <option value="wifi" data-i18n="opt_net_wifi">Wi-Fi only</option>
             <option value="mobile" data-i18n="opt_net_mobile">Mobile data only</option>
@@ -386,6 +413,7 @@
         <div class="field check">
           <input type="checkbox" class="switch" id="set-enc-apk"><span data-i18n="settings_encrypt_apk">Encrypt APKs</span>
         </div>
+        <div id="set-crypto-check" class="notice warn" hidden></div>
         <div class="muted" data-i18n="settings_encrypt_hint">Encryption uses a passphrase you enter when you back up (age scrypt). Any age tool decrypts it on a PC with that passphrase. There is no recovery if you lose it.</div>
         <div class="field">
           <label for="set-gpass" data-i18n="settings_gpass">Default passphrase</label>
@@ -393,7 +421,11 @@
           <div class="muted"><span data-i18n="settings_gpass_cur">Current:</span> <b id="set-gpass-state">-</b></div>
           <input id="set-gpass" type="password" autocomplete="new-password" spellcheck="false" data-i18n-ph="settings_gpass_ph" placeholder="New passphrase (leave empty to keep)">
           <input id="set-gpass-confirm" type="password" autocomplete="new-password" spellcheck="false" data-i18n-ph="settings_pass_confirm_ph" placeholder="Confirm passphrase">
-          <button class="btn small" id="set-gpass-clear" type="button" data-i18n="settings_gpass_clear">Clear</button>
+          <div class="modal-actions">
+            <button class="btn go small" id="set-gpass-save" type="button" data-i18n="settings_gpass_save">Save passphrase</button>
+            <button class="btn small" id="set-gpass-clear" type="button" data-i18n="settings_gpass_clear">Clear</button>
+          </div>
+          <div id="set-gpass-status" class="muted" role="status" aria-live="polite"></div>
         </div>
       </div>
 
@@ -551,12 +583,12 @@
     <section id="schedule" class="panel">
       <ul id="joblist" class="list"></ul>
       <p id="jobs-empty" class="muted" data-i18n="jobs_empty" hidden>No scheduled jobs yet.</p>
-      <details class="grp">
-        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><span class="sh-t" data-i18n="job_add">Add a scheduled job</span></summary>
+      <details class="grp" id="job-form">
+        <summary class="section-head"><span class="sh-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><span id="job-title" class="sh-t" data-i18n="job_add">Add a scheduled job</span></summary>
       <div class="card">
         <div class="field">
           <label for="job-action" data-i18n="job_action">Action</label>
-          <select data-cs id="job-action">
+          <select data-segmented id="job-action">
             <option value="backup" data-i18n="opt_action_backup">Back up</option>
             <option value="restore" data-i18n="opt_action_restore">Restore latest</option>
           </select>
@@ -577,7 +609,7 @@
         </div>
         <div class="field">
           <label for="job-cron" data-i18n="job_when">When</label>
-          <select data-cs id="job-cron">
+          <select data-segmented id="job-cron">
             <option value="daily" data-i18n="opt_cron_daily">Daily</option>
             <option value="hourly" data-i18n="opt_cron_hourly">Hourly</option>
             <option value="weekly" data-i18n="opt_cron_weekly">Weekly</option>
@@ -589,9 +621,10 @@
         </div>
         <div id="job-backup-only">
           <div class="field">
-            <label for="job-mode" data-i18n="settings_mode">Default backup mode</label>
-            <select data-cs id="job-mode">
+            <label for="job-mode" data-i18n="ui_backup_mode">Backup type</label>
+            <select data-segmented id="job-mode">
               <option value="full" data-i18n="opt_mode_full">Full (tar.zst)</option>
+              <option value="differential" data-i18n="opt_mode_differential">Differential (changed files)</option>
               <option value="snapshot" data-i18n="opt_mode_snapshot">Snapshot (restic)</option>
               <option value="mirror" data-i18n="opt_mode_mirror">Mirror (sync)</option>
             </select>
@@ -602,7 +635,7 @@
           </div>
           <div class="field">
             <label for="job-keep" data-i18n="job_keep">Keep last N</label>
-            <input id="job-keep" type="number" min="1" value="5">
+            <input id="job-keep" type="number" min="1" value="5" required>
           </div>
         </div>
         <div class="field check">
@@ -624,8 +657,11 @@
           <label data-i18n="ui_sched_days">Days</label>
           <div class="daytoggles" id="job-days"></div>
         </div>
-        <button id="job-save" class="btn go block" data-i18n="save">Save</button>
-        <div id="job-status" class="muted"></div>
+        <div class="modal-actions">
+          <button id="job-cancel" class="btn" data-i18n="ui_cancel" hidden>Cancel</button>
+          <button id="job-save" class="btn go" data-i18n="save">Save</button>
+        </div>
+        <div id="job-status" class="muted" role="status"></div>
       </div>
       </details>
       <button id="log-open" class="btn block" data-i18n="ui_log_open">View activity log</button>
@@ -888,6 +924,10 @@
       <div class="field">
         <label for="backup-dest" data-i18n="ui_backup_dest">Destination</label>
         <select data-cs id="backup-dest"></select>
+        <div id="backup-diff-hint" class="muted" hidden data-i18n="ui_diff_base"></div>
+        <div id="backup-repo-hint" class="muted" hidden data-i18n="ui_snapshot_rclone"></div>
+        <input id="backup-repo-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
+               hidden data-i18n-ph="ph_dest_pass" placeholder="restic password">
       </div>
       <div class="notice warn" id="backup-ssaid-row">
         <label class="notice-toggle">
@@ -897,6 +937,8 @@
         </label>
         <div class="notice-msg" data-i18n="msg_ssaid_warning">This backs up and, on restore, rewrites the device ID (SSAID / ANDROID_ID). It is optional and off by default. A restored value only takes effect after a reboot, and the previous value is always saved first so it can be rolled back.</div>
       </div>
+      <div id="backup-mirror-warning" class="modal-msg" hidden data-i18n="msg_err_mirror_enc"></div>
+      <div id="backup-diff-warning" class="modal-msg" hidden data-i18n="msg_err_diff_enc"></div>
       <input id="backup-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
              hidden data-i18n-ph="backup_passphrase" placeholder="Encryption passphrase">
       <div id="backup-pass-info" class="modal-msg" hidden data-i18n="msg_backup_pass_stored">🔒 Encrypted with your saved passphrase (set in Settings).</div>
@@ -1166,11 +1208,17 @@
     </div>
   </div>
 
-  <div id="tg-backups" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="tg-backups-title">
+  <div id="tg-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="tg-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="tg-backups-title" data-i18n="ui_tg_backups_title">Backups in Telegram</div>
-      <div class="modal-msg" data-i18n="ui_tg_backups_msg">Pull a backup from your Telegram channel back to this device, then restore it like any local backup.</div>
+      <div class="modal-msg" data-i18n="ui_tg_backups_msg">Check one or more backups, then tap Restore selected. Downloads stay on this device.</div>
       <input id="tg-backups-search" type="search" hidden data-i18n-ph="search_apps" placeholder="Search apps">
+      <div id="tg-batchbar" class="toolbar batchbar" hidden>
+        <span id="tg-selcount" class="grow muted"></span>
+        <button class="btn" id="tg-selall" data-i18n="ui_select_all">All</button>
+        <button class="btn" id="tg-selnone" data-i18n="ui_select_none">None</button>
+        <button class="btn go" id="tg-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
+      </div>
       <ul id="tg-backups-list" class="list tgb-list"></ul>
       <div class="modal-actions">
         <button class="btn" id="tg-backups-close" data-i18n="ui_import_cancel">Cancel</button>
@@ -1178,10 +1226,16 @@
     </div>
   </div>
 
-  <div id="rc-backups" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rc-backups-title">
+  <div id="rc-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="rc-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="rc-backups-title" data-i18n="ui_rc_backups_title">Backups on a cloud remote</div>
-      <div class="modal-msg" data-i18n="ui_rc_backups_msg">Get a backup back from a cloud remote. Copies are pulled to this device and then restore like any local backup. A restic snapshot is restored directly.</div>
+      <div class="modal-msg" data-i18n="ui_rc_backups_msg">Check one or more backups, then tap Restore selected. Downloads stay on this device.</div>
+      <div id="rc-batchbar" class="toolbar batchbar" hidden>
+        <span id="rc-selcount" class="grow muted"></span>
+        <button class="btn" id="rc-selall" data-i18n="ui_select_all">All</button>
+        <button class="btn" id="rc-selnone" data-i18n="ui_select_none">None</button>
+        <button class="btn go" id="rc-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
+      </div>
       <ul id="rc-backups-list" class="list"></ul>
       <div class="modal-actions">
         <button class="btn" id="rc-backups-close" data-i18n="ui_import_cancel">Cancel</button>
