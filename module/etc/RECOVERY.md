@@ -143,3 +143,22 @@ restic -r <repository> restore <id> --target restored
 ---
 
 > _This documentation was generated with Claude (Anthropic) and is maintained by VD171. Corrections and improvements are welcome, see [CONTRIBUTING.md](../../CONTRIBUTING.md)._
+
+## Local emergency rollback on the original device
+
+Before restoring ADB files or staging a KeyStore restore, VDBackup saves the
+affected live files under `/data/misc_ce/0/vdbackup/rollback/` with root-only
+access. These `*.tar.zst.age` archives use the separate device identity
+`identity.txt` in that directory. Unlock Android user 0 first. With root access,
+use `age -d -i identity.txt -o recovery.tar.zst ARCHIVE.tar.zst.age` in a
+private workspace. Inspect the archive before recovery. Protect the identity
+separately from any exported archives. A wipe that loses the identity also
+loses access to these archives. The boot-time KeyStore swap uses its own
+same-filesystem previous directory and needs no access to the identity.
+
+Keep a verified independent copy before deleting any rollback files. VDBackup
+retains verified rollback archives until manual removal. It retries migration
+of older shared rollback archives during backup-folder maintenance. An audit
+entry with `ERR_ROLLBACK_MIGRATION` means the old directory needs attention.
+Check user 0 is unlocked and there is free space. Preserve the source until
+a private, readable copy has been verified.

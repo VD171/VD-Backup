@@ -72,8 +72,10 @@ __pycache__/
 .gradle/
 local.properties
 /dex/out/
-/module/etc/vdbackup_helper.dex
+/dex/classes.dex
 /module/*.dex
+# Ship the helper with the scripts that load it, even with a global *.dex ignore.
+!/module/etc/vdbackup_helper.dex
 # companion APK is built from companion/ by CI and bundled on demand
 /module/etc/companion.apk
 /module/*.apk

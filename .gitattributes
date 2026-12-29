@@ -9,6 +9,9 @@
 module/webroot/vdlu.js       linguist-vendored
 module/webroot/vdlu.css      linguist-vendored
 module/webroot/vdlu-i18n/**  linguist-vendored
+module/webroot/vendor/**     linguist-vendored
+module/webroot/vendor/forge.min.js -text
+module/etc/vdbackup_helper.dex binary
 #
 # i18n translation data (localized strings, not logic): generated artifacts of the
 # translation workflow, not representative of the codebase.

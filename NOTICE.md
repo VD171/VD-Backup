@@ -44,6 +44,15 @@ copyleft license, anyone running a modified version (even as a network service)
 must offer its corresponding source. The complete, corresponding source for the
 version distributed here is available at the URL above.
 
+## Forge
+
+The WebUI loads Digital Bazaar's Forge locally when native credential encryption
+is unavailable. `module/webroot/vendor/forge.min.js` is the unmodified
+`dist/forge.min.js` from [node-forge 1.4.5](https://www.npmjs.com/package/node-forge/v/1.4.5).
+Its SHA-256 is `18d1bb0d35da9b8a9272abe2f04643adf97981c685ad1ab44a290f8e5103a321`.
+The [BSD 3-Clause license and notices](module/webroot/vendor/forge.LICENSE.txt)
+ship alongside it. The [source](https://github.com/digitalbazaar/forge) is maintained by Digital Bazaar.
+
 ## Other bundled binaries
 
 VDBackup also bundles standard command-line tools (such as `tar`, `zstd`, `gzip`,

@@ -40,6 +40,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
@@ -56,6 +57,9 @@ import java.io.FileReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Base64;
 import javax.crypto.Cipher;
@@ -312,10 +316,104 @@ public final class Helper {
         return b.toString();
     }
 
+    // Exception messages can contain package names and paths. Only return
+    // fixed failure categories for the worker's exportable diagnostics.
+    private static String apkError(String reason) {
+        return "{\"ok\":false,\"code\":\"ERR_DEX\",\"reason\":\"" + reason + "\"}";
+    }
+
+    // Inspect a staged base + split set with the framework's own package
+    // parser, or read the installed identity for one explicit Android user.
+    // Never trust a package name, certificate or version supplied by a manifest.
+    @SuppressWarnings("deprecation")
+    private static String apkInfo(String source, int user, String target) throws Exception {
+        int flags = Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo pi;
+        String stage = "archive";
+        try {
+            if ("archive".equals(source)) {
+                if (android.os.Looper.getMainLooper() == null) android.os.Looper.prepareMainLooper();
+                pi = systemContext().getPackageManager().getPackageArchiveInfo(target, flags);
+            } else if ("installed".equals(source)) {
+                stage = "package_service";
+                Class<?> sm = Class.forName("android.os.ServiceManager");
+                IBinder binder = (IBinder) sm.getMethod("getService", String.class).invoke(null, "package");
+                if (binder == null) return apkError(stage);
+                Class<?> stub = Class.forName("android.content.pm.IPackageManager$Stub");
+                Object pm = stub.getMethod("asInterface", IBinder.class).invoke(null, binder);
+                if (pm == null) return apkError(stage);
+                // Invoke the public interface even when the Proxy is non-public.
+                stage = "binder";
+                Class<?> ipm = Class.forName("android.content.pm.IPackageManager");
+                Method query;
+                Object f;
+                try {
+                    query = ipm.getMethod("getPackageInfo", String.class, long.class, int.class);
+                    f = (long) flags;
+                } catch (NoSuchMethodException legacy) {
+                    query = ipm.getMethod("getPackageInfo", String.class, int.class, int.class);
+                    f = flags;
+                }
+                pi = (PackageInfo) query.invoke(pm, target, f, user);
+            } else return apkError("exception");
+        } catch (Exception e) {
+            return apkError(stage);
+        }
+        if (pi == null || pi.packageName == null || pi.packageName.isEmpty()) return apkError("missing_package");
+        if (Build.VERSION.SDK_INT >= 28 && pi.signingInfo == null) return apkError("missing_signer");
+        Signature[] signatures = Build.VERSION.SDK_INT >= 28
+                ? pi.signingInfo.getApkContentsSigners() : pi.signatures;
+        if (signatures == null || signatures.length == 0) return apkError("missing_signer");
+        List<String> signers = new ArrayList<>();
+        for (Signature signer : signatures) {
+            if (signer == null) return apkError("missing_signer");
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(signer.toByteArray());
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            signers.add(hex.toString());
+        }
+        Collections.sort(signers);
+        long version = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+        int count = 1 + (pi.splitNames == null ? 0 : pi.splitNames.length);
+        StringBuilder installed = new StringBuilder();
+        if ("installed".equals(source)) {
+            ApplicationInfo ai = pi.applicationInfo;
+            if (ai == null || ai.sourceDir == null || ai.sourceDir.isEmpty()) return apkError("missing_source");
+            if (ai.uid < 0 || ai.uid / 100000 != user) return apkError("wrong_user");
+            installed.append(",\"uid\":").append(ai.uid)
+                     .append(",\"paths\":[\"").append(esc(ai.sourceDir)).append('"');
+            if (ai.splitSourceDirs != null) {
+                // The worker checks all installed paths against pm path even
+                // when the framework omits the optional splitNames array.
+                if (pi.splitNames == null) count += ai.splitSourceDirs.length;
+                for (String path : ai.splitSourceDirs) {
+                    if (path == null || path.isEmpty()) return apkError("missing_source");
+                    installed.append(",\"").append(esc(path)).append('"');
+                }
+            }
+            installed.append(']');
+        }
+        return "{\"ok\":true,\"package\":\"" + esc(pi.packageName)
+                + "\",\"versionCode\":" + version + ",\"count\":" + count
+                + ",\"signers\":\"" + String.join(",", signers) + "\"" + installed + "}";
+    }
+
     public static void main(String[] args) {
         try {
             if (args.length == 0) { System.out.println("{\"ok\":false,\"code\":\"ERR_NO_VERB\"}"); return; }
             String verb = args[0];
+
+            if ("apk-info".equals(verb)) {
+                try {
+                    System.out.println(apkInfo(args[1], Integer.parseInt(args[2]), args[3]));
+                } catch (Throwable t) {
+                    System.out.println(apkError("exception"));
+                }
+                System.out.flush();
+                System.exit(0);
+                return;
+            }
 
             // context-free verbs first: never touch ActivityThread (systemMain()
             // hangs on some ROMs) for work that does not need the framework.
