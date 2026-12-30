@@ -31,15 +31,27 @@ snapshot old_de "$legacy" "$clone"
 snapshot old_media "$legacy" "$media"
 snapshot unknown "$legacy" "$root/data/user/0/com.example.other"
 snapshot conflict "$current/0/$pkg.json" "$clone"
+# An earlier test build recorded allocated bytes. Ignore that tag regardless
+# of its position, and keep legitimate packages starting with "vdbackup".
+legacy_pkg=vdbackup.fixture
+mkdir "$root/data/user/0/$legacy_pkg"
+repo_tool backup --quiet --host old_size --tag "size-4096,vdbackup,$legacy_pkg" -- "$root/data/user/0/$legacy_pkg"
+repo_tool backup --quiet --host zero --tag "vdsize:0,vdbackup,$legacy_pkg" -- "$root/data/user/0/$legacy_pkg"
 
 repo_tool snapshots --json > "$root/raw.json"
-helper snapshot-list '{"dest":"snap"}' | jq -e --slurpfile raw "$root/raw.json" --arg pkg "$pkg" '
-  .ok and (.backups | length)==7 and
+helper snapshot-list '{"dest":"snap"}' | jq -e --slurpfile raw "$root/raw.json" --arg pkg "$pkg" --arg legacy "$legacy_pkg" '
+  .ok and (.backups | length)==9 and
   (.backups | map({key:.host,value:.user}) | from_entries)==
-    {owner:0,clone:999,previous:11,old_de:999,old_media:10,unknown:null,conflict:null} and
-  all(.backups[]; .package==$pkg and .dest=="snap" and has("user") and (has("paths")|not) and
+    {owner:0,clone:999,previous:11,old_de:999,old_media:10,unknown:null,conflict:null,old_size:0,zero:0} and
+  all(.backups[] | select(.host=="old_size" or .host=="zero"); .package==$legacy) and
+  all(.backups[] | select(.host!="old_size" and .host!="zero"); .package==$pkg) and
+  all(.backups[]; .dest=="snap" and has("user") and (has("paths")|not) and
     (.tsvc|length)>0 and (.time|length)>0) and
+    (.backups | map(select(.host=="old_size" or .host=="zero")) | map({key:.host,value:.size}) | from_entries)
+      =={old_size:null,zero:0} and
     ([.backups[] | [.snapshot,.time]] | sort)==([$raw[0][] | [.short_id,.time]] | sort)' >/dev/null
-old_id=$(helper snapshot-list '{"dest":"snap"}' | jq -er '.backups[0] | select(.size==null) | .snapshot')
+old_id=$(helper snapshot-list '{"dest":"snap"}' | jq -er '.backups[] | select(.host=="owner" and .size==null) | .snapshot')
 helper snapshot-size "$(jq -nc --arg id "$old_id" '{dest:"snap",snapshot:$id}')" | jq -e '.ok and (.size|type=="number" and .>0)' >/dev/null
+helper snapshot-size '{"dest":"snap","snapshot":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}' |
+  jq -e '.ok==false and (has("size")|not)' >/dev/null
 echo 'Restic listing preserved timestamps and distinguished owner, clone, legacy and ambiguous users'

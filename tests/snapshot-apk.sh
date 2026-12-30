@@ -100,11 +100,15 @@ test "$(wc -l < "$root/apk.trace")" -eq 2
 snap=$(latest)
 repo dump "$snap" "$root/base.apk" | cmp - "$root/base.apk"
 repo dump "$snap" "$src/input" | cmp - "$src/input"
+expected_size=$(stat -c %s "$root/base.apk" "$src/input" | jq -s add)
 repo dump "$snap" "$meta" | jq -e --arg sha "$(sha256sum "$root/base.apk" | cut -d' ' -f1)" \
+  --argjson size "$expected_size" \
   --arg signer "$(printf '%064d' 1)" --argjson bytes "$(wc -c < "$root/base.apk")" '
-  .types==["data"] and (.backup_warning|not) and
+  .types==["data"] and .logical_size_bytes==$size and (.backup_warning|not) and
     (.package | .signers==$signer and .versionCode==42 and
       .apk=={count:1,payloads:[{file:"base.apk",sha256:$sha,bytes:$bytes}]})' >/dev/null
+helper snapshot-list '{"dest":"snap"}' | jq -e --argjson size "$expected_size" '
+  .ok and (.backups|length)==1 and .backups[0].size==$size' >/dev/null
 
 run signal backup "$args" "$warning"
 verify_write

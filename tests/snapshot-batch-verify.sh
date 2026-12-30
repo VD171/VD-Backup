@@ -25,8 +25,11 @@ printf '%s\n' "$3" >> "$TRACE"
 case "$3" in
   cat) printf '{"id":"%064d"}\n' 1 ;;
   backup)
-    package_tag=${5#vdbackup,}
-    package_tag=${package_tag%%,*}
+    package_tag=''
+    for arg do
+      case "$arg" in vdbackup,*) package_tag=${arg#vdbackup,}; break ;; esac
+    done
+    [ -n "$package_tag" ] || exit 99
     case "$CASE:$package_tag" in
       mixed:com.example.app1|mixedFail:com.example.app1|allFail:*) exit 3 ;;
       policy:com.example.app1) echo '{"network_policy":"off"}' > "$TEST_STATE/config.json" ;;

@@ -84,12 +84,16 @@ test ! -e "$cloud/vdbackup-restic"
 echo '{"encrypt_data":true,"encrypt_apk":true}' > "$state/config.json"
 echo 'restic snapshot' > "$src/input"
 external="$root/data/media/0/Android/data/$pkg"
-mkdir -p "$src/cache" "$src/code_cache" "$src/files/cache" "$external/cache" "$external/files/cache"
+mkdir -p "$src/cache" "$src/code_cache" "$src/files/cache" "$external/cache" "$external/code_cache" "$external/files/cache"
 echo disposable > "$src/cache/temp"
 echo disposable > "$src/code_cache/temp"
 echo persistent > "$src/files/cache/record"
 echo disposable > "$external/cache/temp"
+echo persistent > "$external/code_cache/record"
 echo persistent > "$external/files/cache/record"
+truncate -s 1048583 "$src/files/sparse file"
+# Android's installer-owned lib symlink is ignored by the restore staging path.
+ln -s files "$src/lib"
 # Cross the default pack size with incompressible data. A missing launcher
 # temp directory must not prevent restic from writing its temporary packs.
 dd if=/dev/urandom of="$src/large" bs=1048576 count=24 2>/dev/null
@@ -99,13 +103,16 @@ test ! -e "$logs/op-snapshot.restic.jsonl"
 test -s "$cloud/vdbackup-restic/config"
 cmp "$cloud/vdbackup/$archive/manifest.json" "$root/original"
 helper rclone-list "$request" | jq -e --arg ref "$archive" '.ok and .count==1 and .backups[0].rref==$ref' >/dev/null
-snapshot_entry=$(helper snapshot-list "$request" | jq -ce --arg p "$pkg" 'select(.ok and (.backups|length)==1 and .backups[0].package==$p and (.backups[0].size|type=="number" and .>0)) | .backups[0]')
+expected_size=$(stat -c %s "$src/input" "$src/large" "$src/files/sparse file" "$src/files/cache/record" \
+  "$external/code_cache/record" "$external/files/cache/record" | jq -s add)
+snapshot_entry=$(helper snapshot-list "$request" | jq -ce --arg p "$pkg" --argjson size "$expected_size" '
+  select(.ok and (.backups|length)==1 and .backups[0].package==$p and .backups[0].size==$size) | .backups[0]')
 snapshot_id=$(printf '%s' "$snapshot_entry" | jq -r '.snapshot')
 repo_id=$(RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" cat config | jq -r .id)
 meta_path=$(RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" snapshots --json |
   jq -er --arg suffix "/snapmeta/$repo_id/0/$pkg.json" --arg id "$snapshot_id" '.[] | select(.short_id==$id) | .paths[] | select(endswith($suffix))')
 RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" dump "$snapshot_id" "$meta_path" |
-  jq -e '.logical_size_bytes|type=="number" and .>0' >/dev/null
+  jq -e --argjson size "$expected_size" '.logical_size_bytes==$size' >/dev/null
 
 # Only a real snapshot remains. The empty archive directory must not turn
 # the connection test into a count of zero backups.
@@ -129,6 +136,8 @@ test "$(cat "$src/input")" = 'restic snapshot'
 cmp "$src/large" "$root/expected"
 test "$(cat "$src/files/cache/record")" = persistent
 test "$(cat "$external/files/cache/record")" = persistent
+test "$(cat "$external/code_cache/record")" = persistent
+test "$(stat -c %s "$src/files/sparse file")" = 1048583
 test ! -e "$src/cache/temp"
 test ! -e "$src/code_cache/temp"
 test ! -e "$external/cache/temp"
@@ -148,10 +157,17 @@ mkdir -p "$src/cache" "$external/cache"
 echo opted-in > "$src/cache/temp"
 echo opted-in > "$external/cache/temp"
 run included backup "$args" ERR_NONE
+included_size=$(stat -c %s "$src/cache/temp" "$external/cache/temp" | jq -s --argjson previous "$expected_size" 'add + $previous')
+helper snapshot-list "$request" | jq -e --argjson size "$included_size" 'any(.backups[]; .size==$size)' >/dev/null
 rm "$src/cache/temp" "$external/cache/temp"
 run restore-included restore "$(echo "$args" | jq '.confirm=true | .snapshot="latest"')" ERR_NONE
 test "$(cat "$src/cache/temp")" = opted-in
 test "$(cat "$external/cache/temp")" = opted-in
+# A snapshot without a size tag supports lookup through the rclone destination.
+RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" backup --quiet --host legacy --tag "vdbackup,$pkg" "$src/input"
+legacy_id=$(helper snapshot-list "$request" | jq -er '.backups[] | select(.host=="legacy" and .size==null) | .snapshot')
+helper snapshot-size "$(jq -cn --arg id "$legacy_id" '{dest:"移动云盘",snapshot:$id}')" |
+  jq -e --argjson size "$(stat -c %s "$src/input")" '.ok and .size==$size' >/dev/null
 save '' '{"path":"other"}' true
 helper dests-list '{}' | jq -e '.dests[0].snapshot_ready==false' >/dev/null
 run changed backup "$args" ERR_NO_REPO
