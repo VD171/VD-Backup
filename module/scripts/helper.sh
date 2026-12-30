@@ -50,9 +50,8 @@ net_ns() {   # <seconds> <cmd...>
   _nsecs="$1"; shift
   if command -v timeout >/dev/null 2>&1; then exec_ns timeout "$_nsecs" "$@"; else exec_ns "$@"; fi
 }
-# Why a destination did not answer: prints the code the page explains, and logs the tool's first line with the
-# addresses taken out, since they may carry a login.
-dest_fail() {   # <exit status> <file with the tool's stderr> <destination id>
+# Never log or return tool stderr. It can contain URLs and credentials.
+dest_error_code() {   # <exit status> <stderr file> <fallback code>
   case "$1:$(tr 'A-Z' 'a-z' < "$2" 2>/dev/null | head -c 8192)" in
     *'connection refused'*|*'no such host'*|*'network is unreachable'*|*'no route to host'*) _dfc=ERR_DEST_UNREACH ;;
     124:*|137:*|143:*|*'rate limit'*|*ratelimit*|*'timed out'*|*'deadline exceeded'*|*'i/o timeout'*) _dfc=ERR_DEST_TIMEOUT ;;
@@ -60,8 +59,11 @@ dest_fail() {   # <exit status> <file with the tool's stderr> <destination id>
     *' 403'*|*forbidden*|*'permission denied'*|*'access denied'*) _dfc=ERR_DEST_DENIED ;;
     *'dial tcp'*) _dfc=ERR_DEST_UNREACH ;;
     10:*|*' 404'*|*'directory not found'*|*'repository does not exist'*) _dfc=ERR_DEST_PATH ;;
-    *) _dfc=ERR_DEST_AUTH ;;
+    *) _dfc="$3" ;;
   esac
+}
+dest_fail() {   # <exit status> <file with the tool's stderr> <destination id>
+  dest_error_code "$1" "$2" ERR_DEST_AUTH
   audit_line "$(printf '"op":"%s","opid":"%s","detail":"%s"' "$verb" "$(jstr "$3")" "$(jstr "$_dfc (rc $1)")")"
   err "$_dfc" "the destination did not answer as expected"
 }
@@ -185,6 +187,80 @@ rclone_delete_version() (
     printf '{"ts":"%s","op":"rclone-delete","dest":"%s","rref":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jstr "$id")" "$(jstr "$rref")" >> "$LOGS/audit.jsonl"
     ok "\"deleted\":\"$(jstr "$rref")\""
   else err ERR_DELETE "could not delete the remote backup"; fi
+)
+
+# One bounded request per selected ID. Each child inherits both repository
+# mutexes, even if the helper is interrupted. Give restic time to unlock on TERM.
+snapshot_forget_run() {
+  _sf_left=$((_sf_deadline - $(date +%s)))
+  [ "$_sf_left" -gt 0 ] || { err ERR_DEST_TIMEOUT "snapshot deletion timed out"; exit 0; }
+  if TMPDIR="$SNAP_TMP" XDG_CACHE_HOME="$STATE/cache" GOMAXPROCS=2 RESTIC_READ_CONCURRENCY=1 \
+      snapshot_lock_exec timeout -k 2 "$_sf_left" "$RESTIC" -r "$RREPO" "$@" \
+        >"$SNAP_TMP/$1.out" 2>"$SNAP_TMP/$1.err"; then return 0
+  else _sf_rc=$?; fi
+  if snapshot_is_lock_error "$1" "$_sf_rc"; then _dfc=ERR_RESTIC_LOCKED
+  elif grep -qiE 'failed to load snapshot.*(no such file|not found|does not exist)|no matching ID found' "$SNAP_TMP/$1.err"; then
+    _dfc=ERR_SNAPSHOT_NOT_FOUND
+  else
+    dest_error_code "$_sf_rc" "$SNAP_TMP/$1.err" ERR_DELETE
+    [ "$_dfc" != ERR_DEST_DENIED ] || _dfc=ERR_SNAPSHOT_DENIED
+  fi
+  err "$_dfc" "snapshot deletion failed"
+  exit 0
+}
+
+# Called under the configuration lock so neither the descriptor nor its
+# rclone remote can be edited between identifying the repository and writing.
+snapshot_forget() (
+  f="$STATE/dests/$id.json"
+  [ ! -L "$f" ] && [ -f "$f" ] && "$JQ" -e '.type=="restic" or .type=="rclone"' "$f" >/dev/null 2>&1 ||
+    { err ERR_DEST_NONE "no such restic destination"; exit 0; }
+  restic_repo "$f" "$id" || { err ERR_CREDENTIAL_WRITE "invalid repository credentials"; exit 0; }
+  RESTIC="$BIN/restic"; [ -x "$RESTIC" ] || RESTIC="$STATE/bin/restic"
+  [ -x "$RESTIC" ] || { err ERR_NO_CLOUD "restic unavailable"; exit 0; }
+  case "$RREPO" in rclone:*) need_rclone || exit 0 ;; esac
+
+  . "$MODDIR/scripts/snapshot-lock.sh"
+  . "$MODDIR/scripts/snapshot.sh"
+  SNAP_TMP=""
+  OPID="forget.$$" snapshot_prepare || { err ERR_DELETE "cannot stage deletion"; exit 0; }
+  trap 'snapshot_lock_release; rm -rf "$SNAP_TMP"' EXIT
+  trap 'exit 1' TERM INT HUP
+  for _key in "$RREPO" "id:$_repo_id"; do
+    snapshot_lock_acquire "$_key" || {
+      if [ "$?" = 1 ]; then err ERR_SNAPSHOT_BUSY "repository busy"
+      else err ERR_SNAPSHOT_MUTEX "repository mutex unavailable"; fi
+      exit 0
+    }
+  done
+  _sf_deadline=$(( $(date +%s) + 22 ))
+  # Verify the expected repository before touching even stale locks. Never
+  # initialize an absent repository or override a live lock.
+  snapshot_forget_run cat --no-lock config
+  [ "$(snapshot_config_id "$SNAP_TMP/cat.out")" = "$_repo_id" ] ||
+    { err ERR_SNAPSHOT_REPO_CHANGED "repository changed"; exit 0; }
+  snapshot_forget_run unlock
+  # Restic ignores --tag filters with an explicit ID. Check membership in
+  # the actual result, under a normal restic read lock, before forgetting.
+  snapshot_forget_run snapshots --json "$snap"
+  _member="$("$JQ" -rs --arg s "$snap" '
+    select(length==1) | .[0] | arrays |
+    length==1 and (.[0] | .id==$s and any(.tags[]?; .=="vdbackup"))' "$SNAP_TMP/snapshots.out" 2>/dev/null)"
+  case "$_member" in
+    true) ;;
+    false) err ERR_SNAPSHOT_NOT_FOUND "snapshot not in VD Backup"; exit 0 ;;
+    *) err ERR_DEST_PARSE "invalid snapshot listing"; exit 0 ;;
+  esac
+  # Exactly one validated full ID, with restic's exclusive lock. No retention
+  # filters and no prune: leave pack reclamation to repository maintenance.
+  snapshot_forget_run forget -- "$snap"
+  # Restic 0.14 can silently succeed on a concurrent removal except for
+  # this warning. Do not attribute someone else's deletion to this request.
+  if grep -qi 'no matching ID found' "$SNAP_TMP/forget.err" "$SNAP_TMP/forget.out"; then
+    err ERR_SNAPSHOT_NOT_FOUND "snapshot no longer present"; exit 0
+  fi
+  audit_line "\"op\":\"snapshot-forget\",\"dest\":\"$(jstr "$id")\",\"snapshot\":\"$snap\""
+  ok "\"deleted\":\"$snap\""
 )
 
 bdir() { case "$1" in ''|*[!0-9]*) set -- 0 ;; esac; printf '/data/media/%s/VDBackup' "$1"; }  # /sdcard/VDBackup per Android user (credential-encrypted)
@@ -1037,14 +1113,30 @@ case "$verb" in
     _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"   # lite: fetched copy
     mkdir -p "$STATE/cache"; _lt="$(arg_timeout)"
     # a read needs no lock: a repository locked by another client, or read-only, still lists
-    _de="$STATE/staging/dest.$$"; mkdir -p "$STATE/staging"
+    _de="$STATE/staging/dest.$$"; mkdir -p "$STATE/staging"; _sl_started="$(date +%s)"
+    # RREPO is resolved once, but rclone resolves the remote afresh at each
+    # invocation. Discard the delete binding if its config changes mid-list.
+    case "$RREPO" in rclone:*) _sl_remote="$(file_hash "$RCLONE_CONFIG" 2>/dev/null)" ;; esac
     net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" snapshots --no-lock --tag vdbackup --json >"$_de.json" 2>"$_de"; _ec=$?
     if [ "$_ec" != 0 ]; then dest_fail "$_ec" "$_de" "$id"
     else
+      # Bind deletions to the listed repository. Keep restore available
+      # even if the optional identity lookup fails or has no time left.
+      . "$MODDIR/scripts/snapshot.sh"
+      _repo_id=""
+      _sl_left=$((_lt - ($(date +%s) - _sl_started)))
+      [ "$_sl_left" -le 5 ] || _sl_left=5
+      if [ "$_sl_left" -gt 0 ] && "$JQ" -e 'type=="array" and length>0' "$_de.json" >/dev/null 2>&1 &&
+          net_ns "$_sl_left" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" cat --no-lock config >"$_de" 2>/dev/null; then
+        _repo_id="$(snapshot_config_id "$_de")" || _repo_id=""
+        case "$RREPO" in rclone:*)
+          [ -n "$_sl_remote" ] && [ "$_sl_remote" = "$(file_hash "$RCLONE_CONFIG" 2>/dev/null)" ] || _repo_id="" ;;
+        esac
+      fi
       # Current and previous snapmeta paths identify the user even for APK-only backups.
       # Older snapshots only have that information in their app data paths. Keep paths
       # private and leave missing or conflicting users unknown. Restore checks the metadata.
-      _sl="$("$JQ" -ces --arg d "$id" '
+      _sl="$("$JQ" -ces --arg d "$id" --arg repo "$_repo_id" '
         def source_user($pkg):
           [.paths[]? | strings |
             (capture("/snapmeta/(?:[a-f0-9]{64}/)?(?<id>[0-9]+)/(?<pkg>[^/]+)\\.json$"),
@@ -1059,13 +1151,28 @@ case "$verb" in
           # Earlier test builds wrote size- tags based on allocated blocks.
           # Android package tags contain no hyphen or colon.
           ([.tags[]? | strings | select(test("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+\\z"))][0] // "?") as $pkg |
-          {dest:$d,snapshot:.short_id,package:$pkg,user:source_user($pkg),time:.time,
+          {dest:$d,snapshot:.short_id,snapshot_id:.id,repo_id:(if $repo=="" then null else $repo end),
+           package:$pkg,user:source_user($pkg),time:.time,
            tsvc:((.time//"")|sub("T";" ")|sub("\\..*";"")),host:(.hostname//""),
            size:(if ($size|length)==1 and ($size[0] | test("^vdsize:(0|[1-9][0-9]{0,15})\\z"))
              then ($size[0] | ltrimstr("vdsize:") | tonumber | if .<=9007199254740991 then . else null end)
              else null end)}]}' "$_de.json" 2>/dev/null)" &&
         printf '%s\n' "$_sl" || err ERR_DEST_PARSE "unreadable snapshot list"
     fi; rm -f "$_de" "$_de.json" ;;
+
+  snapshot-forget)
+    # Reject partial IDs, "latest", options, arrays and concatenated JSON.
+    _req="$(args_json | "$JQ" -ces '
+      def full_id: strings | test("\\A[0-9a-f]{64}\\z");
+      select(length==1) | .[0] |
+      select((.dest | strings | test("[[:cntrl:]]") | not) and
+        (.snapshot | full_id) and (.repo_id | full_id))' 2>/dev/null)" ||
+      { err ERR_BAD_REF "invalid snapshot reference"; exit 0; }
+    id="$(jget "$_req" .dest)"
+    dest_id_ok "$id" || { err ERR_DEST_NONE "invalid destination"; exit 0; }
+    snap="$(jget "$_req" .snapshot)"
+    _repo_id="$(jget "$_req" .repo_id)"
+    locked_operation config snapshot_forget 2>/dev/null || err ERR_SNAPSHOT_CONFIG_LOCK "cannot lock destination configuration" ;;
 
   snapshot-size)
     # Older snapshots have no size tag. Resolve one snapshot only when its

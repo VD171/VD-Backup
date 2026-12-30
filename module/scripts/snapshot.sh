@@ -111,9 +111,12 @@ snapshot_open_error() { # subcommand, exit status
   return 1
 }
 
+snapshot_config_id() {
+  "$JQ" -ers 'select(length==1) | .[0].id | strings | select(test("\\A[0-9a-f]{64}\\z"))' "$1" 2>/dev/null
+}
+
 snapshot_read_id() {
-  SNAP_REPO_ID="$("$JQ" -ers 'select(length==1) | .[0].id | strings | select(test("\\A[0-9a-f]{64}\\z"))' \
-    "$SNAP_TMP/cat.out" 2>/dev/null)" || {
+  SNAP_REPO_ID="$(snapshot_config_id "$SNAP_TMP/cat.out")" || {
     printf '%s\n' 'restic repository config did not contain a valid ID' > "$SNAP_TMP/cat.err"
     snapshot_open_error cat 1
     return 1
