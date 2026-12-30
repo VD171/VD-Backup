@@ -320,6 +320,29 @@ async function profiles() {
   console.log("Owner, cloned and unknown profiles stay distinct, batch targets only the active profile");
 }
 
-Promise.all([check("rc", remote), check("tg", telegram), largeList(), profiles(),
+async function reopen(prefix) {
+  const { ui, get, cards, inputs } = await fixture(prefix, [], 0);
+  const pending = [];
+  ui.helper = async verb => {
+    if (verb === "dests-list") return { ok: true, dests: [{ id: "Snapshots", type: "restic" }] };
+    if (verb === "telegram-check") return { ok: true, is_auth: true };
+    return new Promise(resolve => pending.push(pkg => resolve({ ok: true, backups: [prefix === "rc"
+      ? { package: pkg, dest: "Snapshots", snapshot: "1234abcd", time: "2026-12-25T08:00:00Z" }
+      : { name: pkg + "__" + version + ".vdb.tar", message_id: 42 }] })));
+  };
+  const open = prefix === "rc" ? ui.openRcloneBackups : ui.openTelegramBackups;
+  open(); await flush();
+  get("backups-close").click();
+  open(); await flush();
+  pending[1]("com.example.current"); await flush();
+  assert(inputs()[0].checked);
+  get("selnone").click();
+  pending[0]("com.example.stale"); await flush();
+  assert.match(cards()[0].textContent, /com\.example\.current/);
+  assert(!inputs()[0].checked, "a late response reset the new selection");
+  console.log(prefix, "ignored stale list after reopening");
+}
+
+Promise.all([reopen("rc"), reopen("tg"), check("rc", remote), check("tg", telegram), largeList(), profiles(),
   rowActions("rc", remote, remote[1]), rowActions("rc", remote, remote[3]), rowActions("tg", telegram, telegram[1])])
   .catch(err => { console.error(err); process.exitCode = 1; });

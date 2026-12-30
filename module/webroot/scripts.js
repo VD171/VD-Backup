@@ -2190,13 +2190,23 @@ function cloudGroups(items, target) {
   return Array.from(groups.values()).sort(function (a, b) { return newest(a.latest, b.latest); });
 }
 
+function clearCloudList(box) {
+  if (iconObserver) box.querySelectorAll(".app-ic").forEach(function (ic) { iconObserver.unobserve(ic); });
+  box.innerHTML = "";
+}
 function beginCloudPicker(prefix) {
   var modal = $(prefix + "-backups"), box = $(prefix + "-backups-list");
-  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  clearCloudList(box);
+  box.appendChild(el("li", "muted", I18N.t("apps_loading")));
   $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = true;
   modal.hidden = false;
-  $(prefix + "-backups-close").onclick = function () { modal.hidden = true; };
-  return box;
+  // A slow response from a previous open must not reset the current selection.
+  var request = { box: box, current: function () { return box.cloudRequest === request; } };
+  box.cloudRequest = request;
+  $(prefix + "-backups-close").onclick = function () {
+    box.cloudRequest = null; modal.hidden = true; clearCloudList(box);
+  };
+  return request;
 }
 
 // Both pickers use the same filter scope and ordered selection. Never send
@@ -2270,7 +2280,7 @@ function renderCloudBackups(prefix, items, notices) {
   }
   function render() {
     var query = search.value.trim().toLowerCase();
-    box.innerHTML = ""; rows = []; summaries = []; defaults = [];
+    clearCloudList(box); rows = []; summaries = []; defaults = [];
     notices.forEach(function (n) {
       var li = el("li", n.empty ? "row muted" : "row warn");
       li.appendChild(el("div", "grow", n.text)); box.appendChild(li);
@@ -2378,21 +2388,24 @@ function cloudActions(b, m, target) {
   return acts;
 }
 function openTelegramBackups() {
-  var m = $("#tg-backups"), box = beginCloudPicker("#tg");
+  var m = $("#tg-backups"), request = beginCloudPicker("#tg"), box = request.box;
   helper("telegram-check", undefined, false, 30000).then(function (c) {
+    if (!request.current()) return;
     if (c && c.code === "ERR_DEST_TIMEOUT") { listFail(box, c); return; }
-    if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
+    if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok && request.current()) openTelegramBackups(); }); return; }
     helper("telegram-list", undefined, false, 30000).then(function (r) {
+      if (!request.current()) return;
       if (r && !r.ok && r.code) { listFail(box, r); return; }
       var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb\.tar$/.test(b.name || ""); });
       items.forEach(function (b) { b.dtype = "telegram"; });
       renderCloudBackups("#tg", items, []);
-    }).catch(function () { listFail(box); });
-  }).catch(function () { listFail(box); });
+    }).catch(function () { if (request.current()) listFail(box); });
+  }).catch(function () { if (request.current()) listFail(box); });
 }
 function openRcloneBackups() {
-  var box = beginCloudPicker("#rc");
+  var request = beginCloudPicker("#rc"), box = request.box;
   helper("dests-list", undefined, false, 30000).then(function (r) {
+    if (!request.current()) return;
     if (!r || !r.ok || !Array.isArray(r.dests)) { box.textContent = errMsg(r); return; }
     var rdests = r.dests.filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
     // A single rclone ID can hold both kinds of backup. Query each index
@@ -2421,14 +2434,14 @@ function openRcloneBackups() {
           }
         } else failure(res);
       }).catch(failure).then(function () {
-        if (--pending !== 0) return;
+        if (--pending !== 0 || !request.current()) return;
         // A working snapshot index can share an otherwise empty rclone destination.
         renderCloudBackups("#rc", all, notices.filter(function (n) {
           return !n.empty || !all.some(function (b) { return b.dest === n.dest && b.dtype === "restic"; });
         }));
       });
     });
-  }).catch(function () { listFail(box); });
+  }).catch(function () { if (request.current()) listFail(box); });
 }
 
 // --- operations (detached; survive WebUI close) -------------------------
