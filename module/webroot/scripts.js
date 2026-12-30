@@ -2219,6 +2219,7 @@ function renderCloudBackups(prefix, items, notices) {
   var search = $(prefix + "-backups-search"), date = $(prefix + "-date");
   var target = activeUser, groups = cloudGroups(items, target), mode = "all";
   var selected = new Set(), defaults = [], rows = [], summaries = [];
+  var request = box.cloudRequest, renderVersion = 0, sizeQueue = Promise.resolve();
   var go = $(prefix + "-restoresel");
   go.hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
   search.value = ""; search.hidden = groups.length < 6;
@@ -2273,18 +2274,41 @@ function renderCloudBackups(prefix, items, notices) {
     var bits = [cloudUserLabel(g.user)];
     if (b.dest) bits.push((destById(b.dest) || {}).name || b.dest);
     if (b.snapshot) bits.push("restic " + b.snapshot);
-    if (b.dtype === "restic") bits.push(b.size == null ? I18N.t("ui_cloud_size_unknown") : fmtSize(b.size));
+    if (b.dtype !== "restic" && b.size) bits.push(fmtSize(b.size));
     if (e.info && e.info.vc !== "0") bits.push("v" + e.info.vc);
     var sub = el("span", "sub", bits.join(" · "));
+    if (b.dtype === "restic") {
+      e.sizeNode = el("span", "cloud-snapshot-size", sizeText(b.size));
+      sub.appendChild(e.sizeNode);
+    }
     txt.appendChild(sub);
-    e.sizeNode = sub;
     if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t("ui_cloud_switch")));
     pick.appendChild(txt); row.appendChild(pick);
     if (e.enabled) row.appendChild(cloudActions(b, modal, target));
     return row;
   }
+  function sizeText(size) {
+    return " · " + (size == null ? I18N.t("ui_cloud_size_unknown") : fmtSize(size));
+  }
+  function loadHistorySizes(history, older, rendered) {
+    older.forEach(function (e) {
+      var b = e.b;
+      if (b.dtype !== "restic" || b.size != null || !b.dest || !b.snapshot) return;
+      sizeQueue = sizeQueue.then(function () {
+        // Stop queuing work for collapsed, filtered out or closed histories.
+        if (!history.open || rendered !== renderVersion || (request && !request.current()) || b.size != null) return;
+        return helper("snapshot-size", { dest: b.dest, snapshot: b.snapshot, timeout: 20 }, false, 30000)
+          .then(function (r) {
+            if (!r || !r.ok || !Number.isSafeInteger(r.size) || r.size < 0) return;
+            b.size = r.size;
+            if (e.sizeNode) e.sizeNode.textContent = sizeText(b.size);
+          });
+      }).catch(function () { /* Keep the size unknown and allow retry on the next expansion. */ });
+    });
+  }
   function render() {
     var query = search.value.trim().toLowerCase();
+    var rendered = ++renderVersion;
     clearCloudList(box); rows = []; summaries = []; defaults = [];
     notices.forEach(function (n) {
       var li = el("li", n.empty ? "row muted" : "row warn");
@@ -2305,23 +2329,9 @@ function renderCloudBackups(prefix, items, notices) {
         summaries.push({ node: title, entries: older });
         history.open = older.some(function (e) { return selected.has(e); });
         older.forEach(function (e) { list.appendChild(version(g, e, false)); });
-        if (g.entries.some(function (e) { return e.b.dtype === "restic"; })) {
-          history.addEventListener("toggle", function () {
-            if (!history.open) return;
-            older.forEach(function (e) {
-              if (e.b.dtype !== "restic" || e.b.size != null || e.sizePending) return;
-              e.sizePending = true;
-              helper("snapshot-size", { dest: e.b.dest, snapshot: e.b.snapshot }).then(function (r) {
-                if (!r || !r.ok || !isFinite(Number(r.size))) return;
-                e.b.size = Number(r.size);
-                var bits = e.sizeNode.textContent.split(" · ");
-                bits = bits.filter(function (part) { return part !== I18N.t("ui_cloud_size_unknown"); });
-                bits.push(fmtSize(e.b.size));
-                e.sizeNode.textContent = bits.join(" · ");
-              });
-            });
-          });
-        }
+        history.addEventListener("toggle", function () {
+          if (history.open) loadHistorySizes(history, older, rendered);
+        });
         history.appendChild(title); history.appendChild(list); card.appendChild(history);
       }
       box.appendChild(card);

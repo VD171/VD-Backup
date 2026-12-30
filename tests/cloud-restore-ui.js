@@ -76,7 +76,7 @@ async function fixture(prefix, items, user = 10) {
     ].filter(d => items.some(b => b.dest === d.id)) };
     if (verb === "snapshot-size") {
       sizeCalls.push({ verb, args });
-      return { ok: true, size: 1536 };
+      return { ok: true, size: 1572864 };
     }
     if (["rclone-list", "gdrive-list", "snapshot-list"].includes(verb)) {
       const entries = items.filter(b => b.dest === args.dest && !!b.snapshot === (verb === "snapshot-list")).map(({ dtype, ...b }) =>
@@ -247,7 +247,8 @@ async function largeList() {
   // Both timestamps fall on the same UTC day but different local dates.
   const latest = Array.from({ length: 85 }, (_, i) => ({
     dtype: "restic", dest: "Snapshots", package: "com.example.app" + i, user: 0,
-    time: "2026-12-24T16:01:00.123456789Z", snapshot: (0xa0000000 + i).toString(16), size: 2048
+    time: "2026-12-24T16:01:00.123456789Z", snapshot: (0xa0000000 + i).toString(16),
+    size: i === 67 ? 2147483648 : null
   }));
   const older = latest.slice(0, 67).map((b, i) => ({
     ...b, size: undefined, time: "2026-12-24T23:59:00+08:00", snapshot: (0xb0000000 + i).toString(16)
@@ -261,12 +262,22 @@ async function largeList() {
   assert(histories().every(d => inputs(d).every(cb => !cb.checked)));
   assert.equal(sizeCalls.length, 0,
     "opening a large snapshot list must not query individual sizes");
+  assert(cards().find(c => c.textContent.includes("restic " + latest[67].snapshot)).textContent.includes("2.0 GB"));
+  assert(cards().find(c => c.textContent.includes("restic " + latest[84].snapshot)).textContent.includes("大小未知"));
   const firstHistory = histories()[0];
+  assert(firstHistory.textContent.includes("大小未知"));
+  const expected = older.find(b => firstHistory.textContent.includes("restic " + b.snapshot));
   find(firstHistory, e => e.tag === "summary")[0].click();
   await flush();
   assert.equal(sizeCalls.length, 1,
     "expanding history queries only the missing historical snapshot");
-  assert(firstHistory.textContent.includes("1.5 KB"));
+  assert.equal(sizeCalls[0].args.snapshot, expected.snapshot);
+  assert(firstHistory.textContent.includes("1.5 MB"));
+  assert(!firstHistory.textContent.includes("大小未知"));
+  find(firstHistory, e => e.tag === "summary")[0].click();
+  find(firstHistory, e => e.tag === "summary")[0].click();
+  await flush();
+  assert.equal(sizeCalls.length, 1, "the same history keeps the fetched size");
   await submit(latest);
 
   await open();
