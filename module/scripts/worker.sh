@@ -1188,6 +1188,19 @@ snapshot_batch_check() {
   finish true ERR_NONE
 }
 
+# Batch stat calls and output only lengths so file names need no parsing.
+snapshot_logical_size() {
+  set -- $TRANSPORT_PATHS
+  [ "$#" = 0 ] || {
+    if [ -n "$_snap_excludes" ]; then
+      set -- "$@" \( -path "/data/user/$U/$PKG/cache" -o -path "/data/user/$U/$PKG/code_cache" \
+        -o -path "/data/user_de/$U/$PKG/cache" -o -path "/data/user_de/$U/$PKG/code_cache" \
+        -o -path "/data/media/$U/Android/data/$PKG/cache" \) -prune -o
+    fi
+    exec_ns find "$@" -type f -exec stat -c %s {} + || return 1
+  }
+}
+
 # Snapshot mode: restic repo (incremental + dedup + encrypted; restore via restic)
 do_snapshot() {
   snapshot_net_guard || return
@@ -1197,23 +1210,23 @@ do_snapshot() {
   # Different repositories can back up the same app and Android user in
   # parallel. Same-repository workers share a mutex and an incremental path.
   SNAPMETA="$STATE/snapmeta/$SNAP_REPO_ID/$U/$PKG.json"
-  # Record the apparent byte size of the selected payload before adding the
-  # metadata file itself. It is carried in both snapmeta and a Restic tag so
-  # the normal snapshot index can display it without per-snapshot queries.
-  SNAPSHOT_SIZE=0
-  for _p in $TRANSPORT_PATHS; do
-    _sz="$(du_bytes "$_p")"
-    case "$_sz" in ''|*[!0-9]*) ;; *) SNAPSHOT_SIZE=$((SNAPSHOT_SIZE + _sz)) ;; esac
-  done
-  if [ "$APK_COUNT" -gt 0 ]; then
-    while IFS= read -r _ap; do
-      [ -f "$_ap" ] || continue
-      _sz="$(du_bytes "$_ap")"
-      case "$_sz" in ''|*[!0-9]*) ;; *) SNAPSHOT_SIZE=$((SNAPSHOT_SIZE + _sz)) ;; esac
-    done < "$APK_LIST"
+  _snap_excludes=""
+  [ "$(cfg .include_cache)" = true ] || _snap_excludes=1
+  # Save the apparent byte count before adding this metadata file.
+  # Measurement failure leaves the backup size unknown.
+  _snap_size=""
+  if snapshot_logical_size >"$SNAP_TMP/size.out" 2>"$SNAP_TMP/size.err" &&
+     [ ! -s "$SNAP_TMP/size.err" ]; then
+    _snap_size="$("$JQ" -nRe --argjson payloads "$PAYLOADS" '
+      reduce inputs as $line (($payloads | map(.bytes) | add // 0);
+        if .!=null and ($line | test("^(0|[1-9][0-9]*)$")) then . + ($line | tonumber) else null end)
+      | select(type=="number" and .>=0 and .<=9007199254740991)' "$SNAP_TMP/size.out" 2>/dev/null)" || _snap_size=""
   fi
   mkdir -p "${SNAPMETA%/*}" &&
-    transport_metadata | "$JQ" --argjson size "$SNAPSHOT_SIZE" '. + {logical_size_bytes:$size}' > "$STAGING/meta.$OPID" &&
+    transport_metadata > "$STAGING/meta.$OPID" &&
+    { [ -z "$_snap_size" ] ||
+      { "$JQ" -e --argjson size "$_snap_size" '. + {logical_size_bytes:$size}' "$STAGING/meta.$OPID" > "$SNAP_TMP/meta.json" &&
+        mv -f "$SNAP_TMP/meta.json" "$STAGING/meta.$OPID"; }; } &&
     mv -f "$STAGING/meta.$OPID" "$SNAPMETA" ||
     { finish false ERR_BACKUP; return; }
   set -- "$SNAPMETA"
@@ -1225,7 +1238,7 @@ do_snapshot() {
   # Only exclude Android's cache roots. Nested files/cache and directories
   # under Android/media or obb may contain persistent user data.
   set -- -- "$@"
-  if [ "$(cfg .include_cache)" != true ]; then
+  if [ -n "$_snap_excludes" ]; then
     for _tree in "/data/user/$U/$PKG" "/data/user_de/$U/$PKG"; do
       set -- --exclude "$_tree/cache" --exclude "$_tree/code_cache" "$@"
     done
@@ -1234,7 +1247,8 @@ do_snapshot() {
   prog 45 snapshot "$PKG"
   # Even a saved snapshot (rc 3) is incomplete when a selected source was
   # unreadable. A successful repository check cannot establish completeness.
-  restic_run backup --tag "vdbackup,$PKG,size-$SNAPSHOT_SIZE" "$@" ||
+  [ -z "$_snap_size" ] || set -- --tag "vdsize:$_snap_size" "$@"
+  restic_run backup --tag "vdbackup,$PKG" "$@" ||
     { snapshot_command_failed backup "$?" ERR_RESTIC; return; }
   if [ "${IN_BATCH:-0}" = 1 ] && [ "$_bdefer" = true ]; then
     audit "snapshot written $PKG -> $DESTID, pending batch verification"

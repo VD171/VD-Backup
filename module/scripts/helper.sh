@@ -1044,7 +1044,7 @@ case "$verb" in
       # Current and previous snapmeta paths identify the user even for APK-only backups.
       # Older snapshots only have that information in their app data paths. Keep paths
       # private and leave missing or conflicting users unknown. Restore checks the metadata.
-      _sl="$("$JQ" -c --arg d "$id" '
+      _sl="$("$JQ" -ces --arg d "$id" '
         def source_user($pkg):
           [.paths[]? | strings |
             (capture("/snapmeta/(?:[a-f0-9]{64}/)?(?<id>[0-9]+)/(?<pkg>[^/]+)\\.json$"),
@@ -1053,12 +1053,18 @@ case "$verb" in
             select(.pkg==$pkg) | .id] | unique |
           if length==1 and (.[0] | test("^(0|[1-9][0-9]{0,4})$") and tonumber<=21474)
           then .[0] | tonumber else null end;
-        {ok:true,dest:$d,backups:[.[] | (([.tags[]? | select(startswith("size-")) | ltrimstr("size-") | select(test("^[0-9]+$"))][0] // null)) as $size |
-          (([.tags[]? | select(startswith("vdbackup")|not)][0])//"?") as $pkg |
+        select(length==1 and (.[0]|type=="array")) | .[0] |
+        {ok:true,dest:$d,backups:[.[] |
+          [.tags[]? | strings | select(startswith("vdsize:"))] as $size |
+          # Earlier test builds wrote size- tags based on allocated blocks.
+          # Android package tags contain no hyphen or colon.
+          ([.tags[]? | strings | select(test("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+\\z"))][0] // "?") as $pkg |
           {dest:$d,snapshot:.short_id,package:$pkg,user:source_user($pkg),time:.time,
            tsvc:((.time//"")|sub("T";" ")|sub("\\..*";"")),host:(.hostname//""),
-           size:(if $size==null then null else ($size|tonumber) end)}]}' "$_de.json" 2>/dev/null)"
-      if [ -n "$_sl" ]; then printf '%s\n' "$_sl"; else err ERR_DEST_PARSE "unreadable snapshot list"; fi
+           size:(if ($size|length)==1 and ($size[0] | test("^vdsize:(0|[1-9][0-9]{0,15})\\z"))
+             then ($size[0] | ltrimstr("vdsize:") | tonumber | if .<=9007199254740991 then . else null end)
+             else null end)}]}' "$_de.json" 2>/dev/null)" &&
+        printf '%s\n' "$_sl" || err ERR_DEST_PARSE "unreadable snapshot list"
     fi; rm -f "$_de" "$_de.json" ;;
 
   snapshot-size)
@@ -1066,11 +1072,11 @@ case "$verb" in
     # history is expanded in the UI, keeping the initial list request bounded.
     JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
     id="$(args_json | "$JQ" -r '.dest // empty' 2>/dev/null)"
-    snap="$(args_json | "$JQ" -r '.snapshot // empty' 2>/dev/null)"
+    snap="$(args_json | "$JQ" -er '.snapshot | strings | select(test("^[a-f0-9]{8,64}\\z"))' 2>/dev/null)" ||
+      { err ERR_BAD_REF "invalid snapshot ID"; exit 0; }
     f="$STATE/dests/$id.json"
-    dest_id_ok "$id" && [ -f "$f" ] && "$JQ" -e '.type=="restic"' "$f" >/dev/null &&
-      printf '%s' "$snap" | grep -Eq '^[a-f0-9]{8,64}$' ||
-      { err ERR_DEST_NONE "no such restic snapshot"; exit 0; }
+    dest_id_ok "$id" && [ -f "$f" ] && "$JQ" -e '.type=="restic" or .type=="rclone"' "$f" >/dev/null ||
+      { err ERR_DEST_NONE "no such restic destination"; exit 0; }
     restic_repo "$f" "$id" || { err ERR_CREDENTIAL_WRITE "invalid repository credentials"; exit 0; }
     _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"
     mkdir -p "$STATE/cache"; _lt="$(arg_timeout)"
@@ -1078,8 +1084,10 @@ case "$verb" in
     net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" stats --no-lock --mode restore-size --json "$snap" >"$_de.json" 2>"$_de"; _ec=$?
     if [ "$_ec" != 0 ]; then dest_fail "$_ec" "$_de" "$id"
     else
-      _sz="$("$JQ" -er 'select(.total_size|type=="number")|.total_size' "$_de.json" 2>/dev/null)"
-      case "$_sz" in ''|*[!0-9]*) err ERR_DEST_PARSE "unreadable snapshot size" ;; *) ok "\"size\":$_sz" ;; esac
+      # Restic 0.14 may exit successfully with zero matching snapshots.
+      _sz="$("$JQ" -es 'select(length==1) | .[0] | select(.snapshots_count==1) | .total_size |
+        select(type=="number" and .>=0 and .<=9007199254740991 and floor==.)' "$_de.json" 2>/dev/null)" &&
+        ok "\"size\":$_sz" || err ERR_DEST_PARSE "unreadable snapshot size"
     fi; rm -f "$_de" "$_de.json" ;;
 
   gdrive-list)
