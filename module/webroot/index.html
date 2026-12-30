@@ -1211,11 +1211,19 @@
   <div id="tg-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="tg-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="tg-backups-title" data-i18n="ui_tg_backups_title">Backups in Telegram</div>
-      <div class="modal-msg" data-i18n="ui_tg_backups_msg">Check one or more backups, then tap Restore selected. Downloads stay on this device.</div>
-      <input id="tg-backups-search" type="search" hidden data-i18n-ph="search_apps" placeholder="Search apps">
+      <div class="modal-msg" data-i18n="ui_tg_backups_msg">All selects the latest backup per app. Clear the selection to download or delete. Downloads stay on this device.</div>
+      <div id="tg-filters" class="cloud-filters" hidden>
+        <div class="segmented">
+          <button type="button" id="tg-filter-all" class="segment on" data-i18n="ui_cloud_all">All</button>
+          <button type="button" id="tg-filter-latest" class="segment" data-i18n="ui_cloud_latest">Latest only</button>
+          <button type="button" id="tg-filter-date" class="segment" data-i18n="ui_cloud_date">By date</button>
+        </div>
+        <input id="tg-backups-search" type="search" hidden data-i18n-ph="search_apps" placeholder="Search apps">
+        <input id="tg-date" type="date" hidden data-i18n-aria="info_date" aria-label="Date">
+      </div>
       <div id="tg-batchbar" class="toolbar batchbar" hidden>
-        <span id="tg-selcount" class="grow muted"></span>
-        <button class="btn" id="tg-selall" data-i18n="ui_select_all">All</button>
+        <span id="tg-selcount" aria-live="polite" class="grow muted"></span>
+        <button class="btn" id="tg-selall" data-i18n="ui_cloud_select_latest">Select latest</button>
         <button class="btn" id="tg-selnone" data-i18n="ui_select_none">None</button>
         <button class="btn go" id="tg-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>
@@ -1229,10 +1237,19 @@
   <div id="rc-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="rc-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="rc-backups-title" data-i18n="ui_rc_backups_title">Backups on a cloud remote</div>
-      <div class="modal-msg" data-i18n="ui_rc_backups_msg">Select one or more backups, then tap Restore selected. Downloaded archives stay on this device. Restic snapshots are restored directly.</div>
+      <div class="modal-msg" data-i18n="ui_rc_backups_msg">All selects the latest backup per app. Clear the selection for individual actions. Downloads stay on this device. Restic restores directly.</div>
+      <div id="rc-filters" class="cloud-filters" hidden>
+        <div class="segmented">
+          <button type="button" id="rc-filter-all" class="segment on" data-i18n="ui_cloud_all">All</button>
+          <button type="button" id="rc-filter-latest" class="segment" data-i18n="ui_cloud_latest">Latest only</button>
+          <button type="button" id="rc-filter-date" class="segment" data-i18n="ui_cloud_date">By date</button>
+        </div>
+        <input id="rc-backups-search" type="search" hidden data-i18n-ph="search_apps" placeholder="Search apps">
+        <input id="rc-date" type="date" hidden data-i18n-aria="info_date" aria-label="Date">
+      </div>
       <div id="rc-batchbar" class="toolbar batchbar" hidden>
-        <span id="rc-selcount" class="grow muted"></span>
-        <button class="btn" id="rc-selall" data-i18n="ui_select_all">All</button>
+        <span id="rc-selcount" aria-live="polite" class="grow muted"></span>
+        <button class="btn" id="rc-selall" data-i18n="ui_cloud_select_latest">Select latest</button>
         <button class="btn" id="rc-selnone" data-i18n="ui_select_none">None</button>
         <button class="btn go" id="rc-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>

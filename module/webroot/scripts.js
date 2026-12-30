@@ -865,7 +865,7 @@ function confirmBatchRestore(selection, apps, items, picker, older) {
   if (picker) {
     if (picker.hidden) return;
     picker.hidden = true;
-    msg += " " + I18N.t("msg_cloud_items");
+    msg += " " + I18N.t("ui_cloud_target", { user: cloudUserLabel(selection.user) }) + ". " + I18N.t("msg_cloud_items");
     if (new Set(apps.map(function (a) { return a.pkg; })).size < count) msg += " " + I18N.t("msg_cloud_versions");
   }
   return openOpModal({ batchPassword: true, overwriteAck: true, allowTest: true, allowSpoof: true,
@@ -2130,35 +2130,195 @@ function openTelegramLogin() {
   });
 }
 
-// Group Telegram archives by app, keeping every version individually selectable.
+// Cloud lists only carry transport identifiers. Decode the UTC archive stamp,
+// or the offset-bearing Restic time, before comparing or showing local dates.
 function tgParseName(name) {
-  var mt = (name || "").match(/^(.+)__([^_]+)_(-?\d+)\.vdb\.tar$/);
-  if (!mt) return null;
-  var ts = mt[2], d = null, tm = ts.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-[a-f0-9]{12})?$/);
-  if (tm) d = new Date(Date.UTC(+tm[1], +tm[2] - 1, +tm[3], +tm[4], +tm[5], +tm[6]));
-  return { pkg: mt[1], ts: ts, vc: mt[3], when: d };
+  var m = (name || "").match(/^(.+)__([^_]+)_(-?\d+)\.vdb\.tar$/);
+  return m && { pkg: m[1], ts: m[2], vc: m[3] };
 }
-function tgWhen(b, info) {
-  var d = info && info.when;
-  if (!d && b.date != null) { var n = Number(b.date); d = new Date(isNaN(n) ? b.date : (n < 1e12 ? n * 1000 : n)); }
-  return (d && !isNaN(d.getTime())) ? d : null;
+function cloudTime(b, info) {
+  var stamp = info ? info.ts : b.time || b.tsvc || "";
+  var m = stamp.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-[a-f0-9]{12})?(?:_-?\d+)?$/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  if (b.dtype === "restic") return Date.parse(stamp.replace(" ", "T"));
+  if (b.date == null) return NaN;
+  var n = Number(b.date);
+  return isNaN(n) ? Date.parse(b.date) : n < 1e12 ? n * 1000 : n;
 }
-var tgSelected = {};
-function tgItemKey(b) { return String(b.message_id || "") + "\n" + String(b.name || ""); }
-function updateCloudSelection(prefix, selected) {
-  var n = Object.keys(selected).length;
-  var count = $(prefix + "-selcount"), go = $(prefix + "-restoresel");
-  if (count) count.textContent = I18N.t("ui_selected_n", { n: n });
-  if (go) go.disabled = n === 0;
-  // A row action would close the picker and operate on just that version.
-  document.querySelectorAll(prefix + "-backups-list button").forEach(function (b) { b.disabled = n > 0; });
+function cloudUserLabel(user) {
+  if (user == null) return I18N.t("ui_cloud_unknown");
+  if (user === 0) return I18N.t("ui_cloud_owner");
+  var profile = USERS.find(function (u) { return Number(u.id) === user; });
+  var name = profile && profile.name;
+  if (user === 999 || /^(xspace|dual apps|双开)$/i.test(name)) name = I18N.t("ui_cloud_clone");
+  return (name || I18N.t("ui_user_label")) + " (" + user + ")";
 }
-function toggleTgSelection(b, on) {
-  var k = tgItemKey(b);
-  if (on) tgSelected[k] = b; else delete tgSelected[k];
-  updateCloudSelection("#tg", tgSelected);
+function cloudGroups(items, target) {
+  var groups = new Map(), installed = new Map(), labels = new Map(), known = new Set();
+  APPS.forEach(function (app) { installed.set(app.package, app); });
+  BACKUPS.forEach(function (b) { if (b.label && !labels.has(b.package)) labels.set(b.package, b.label); });
+  items.forEach(function (b) {
+    var tg = b.dtype === "telegram", info = tg && tgParseName(b.name);
+    var pkg = tg ? (info ? info.pkg : b.name) : b.package;
+    // An archive name alone says nothing about the source Android user.
+    var user = b.user == null ? null : Number(b.user);
+    var key = JSON.stringify([pkg, user]), g = groups.get(key);
+    if (!g) {
+      g = { pkg: pkg, user: user, app: installed.get(pkg), entries: [] };
+      groups.set(key, g);
+    }
+    var time = cloudTime(b, info);
+    var text = isFinite(time) ? shortDate(new Date(time).toISOString()) : "";
+    var id = JSON.stringify([b.dtype, b.dest, b.snapshot, b.rref, b.folder, b.message_id, b.name]);
+    var valid = tg ? info && b.message_id != null : pkg && pkg !== "?" && b.dest &&
+      (b.dtype === "restic" ? b.snapshot : b.rref && (b.dtype !== "gdrive" || b.folder));
+    g.entries.push({ b: b, info: info, id: id, time: text ? time : -Infinity, text: text,
+                     enabled: !!valid && (user == null || user === target) });
+    if (user === target) known.add(pkg);
+  });
+  function newest(a, b) {
+    return b.time - a.time || a.id.localeCompare(b.id);
+  }
+  groups.forEach(function (g) {
+    g.entries.sort(newest);
+    var meta = g.entries.find(function (e) { return e.b.meta && e.b.meta.label; });
+    g.label = (g.app && g.app.label) || (meta && meta.b.meta.label) || labels.get(g.pkg) || "";
+    g.latest = g.entries[0];
+    // Prefer an identified copy for this profile over an unclassified archive of the same app.
+    g.auto = g.latest.enabled && (g.user != null || !known.has(g.pkg));
+  });
+  return Array.from(groups.values()).sort(function (a, b) { return newest(a.latest, b.latest); });
 }
-function startCloudBatchRestore(picked, modal) {
+
+function beginCloudPicker(prefix) {
+  var modal = $(prefix + "-backups"), box = $(prefix + "-backups-list");
+  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>";
+  $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = true;
+  modal.hidden = false;
+  $(prefix + "-backups-close").onclick = function () { modal.hidden = true; };
+  return box;
+}
+
+// Both pickers use the same filter scope and ordered selection. Never send
+// hidden search/date results, or promote an older backup to latest on its day.
+function renderCloudBackups(prefix, items, notices) {
+  var modal = $(prefix + "-backups"), box = $(prefix + "-backups-list");
+  var search = $(prefix + "-backups-search"), date = $(prefix + "-date");
+  var target = activeUser, groups = cloudGroups(items, target), mode = "all";
+  var selected = new Set(), defaults = [], rows = [], summaries = [];
+  var go = $(prefix + "-restoresel");
+  $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
+  search.value = ""; search.hidden = groups.length < 6;
+  date.value = groups.length ? groups[0].latest.text.slice(0, 10) : "";
+  $(prefix + "-filter-date").disabled = !date.value;
+  function sync() {
+    var n = selected.size;
+    $(prefix + "-selcount").textContent = I18N.t("ui_selected_n", { n: n });
+    go.disabled = n === 0;
+    rows.forEach(function (e) { e.cb.checked = selected.has(e); });
+    summaries.forEach(function (s) {
+      var checked = s.entries.filter(function (e) { return selected.has(e); }).length;
+      s.node.textContent = I18N.t("ui_cloud_history", { n: s.entries.length }) +
+        (checked ? " · " + I18N.t("ui_selected_n", { n: checked }) : "");
+    });
+    // Individual actions close the picker and discard a batch selection.
+    box.classList.toggle("cloud-selecting", n > 0);
+    document.querySelectorAll(prefix + "-backups-list .tgb-acts button").forEach(function (b) { b.disabled = n > 0; });
+  }
+  function selectLatest() { selected = new Set(defaults); sync(); }
+  $(prefix + "-selall").onclick = selectLatest;
+  $(prefix + "-selnone").onclick = function () { selected.clear(); sync(); };
+  go.onclick = function () {
+    startCloudBatchRestore(Array.from(selected, function (e) { return e.b; }), modal, target);
+  };
+  function version(g, e, head) {
+    rows.push(e);
+    var row = el("div", "tgb-ver"), pick = el("label", "cloud-pick"), txt = el("span", "tgb-info");
+    var cb = e.cb = el("input", "selbox");
+    cb.type = "checkbox"; cb.disabled = !e.enabled;
+    cb.onchange = function () {
+      if (cb.checked) selected.add(e); else selected.delete(e);
+      sync();
+    };
+    pick.appendChild(cb);
+    if (head) {
+      var title = el("span", "name", g.label || g.pkg);
+      if (g.app) {
+        var ic = el("span", "app-ic", (g.label || g.pkg).charAt(0).toUpperCase());
+        ic.dataset.pkg = g.pkg; ic.dataset.vc = String(g.app.versionCode || 0);
+        if (iconObserver) iconObserver.observe(ic); else loadIcon(ic);
+        pick.appendChild(ic);
+      }
+      txt.appendChild(title);
+      if (g.label) txt.appendChild(el("span", "pkg", g.pkg));
+      if (prefix === "#tg" && !g.app) txt.appendChild(statusBadge("warn", I18N.t("ui_tg_not_installed")));
+    }
+    var b = e.b, latest = e === g.latest;
+    var line = el("span", "tgb-date", e.text || b.tsvc || (e.info && e.info.ts) || b.name);
+    line.appendChild(el("span", latest ? "badge ok" : "badge", I18N.t(latest ? "ui_tg_latest" : "ui_cloud_older")));
+    txt.appendChild(line);
+    var bits = [cloudUserLabel(g.user)];
+    if (b.dest) bits.push((destById(b.dest) || {}).name || b.dest);
+    if (b.snapshot) bits.push("restic " + b.snapshot);
+    if (b.size) bits.push(fmtSize(b.size));
+    if (e.info && e.info.vc !== "0") bits.push("v" + e.info.vc);
+    txt.appendChild(el("span", "sub", bits.join(" · ")));
+    if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t("ui_cloud_switch")));
+    pick.appendChild(txt); row.appendChild(pick);
+    if (e.enabled) row.appendChild(cloudActions(b, modal, target));
+    return row;
+  }
+  function render() {
+    var query = search.value.trim().toLowerCase();
+    box.innerHTML = ""; rows = []; summaries = []; defaults = [];
+    notices.forEach(function (n) {
+      var li = el("li", n.empty ? "row muted" : "row warn");
+      li.appendChild(el("div", "grow", n.text)); box.appendChild(li);
+    });
+    groups.forEach(function (g) {
+      if (query && (g.pkg + " " + g.label).toLowerCase().indexOf(query) < 0) return;
+      var shown = g.entries;
+      if (mode === "latest") shown = [g.latest];
+      if (mode === "date") shown = shown.filter(function (e) { return e.text && e.text.slice(0, 10) === date.value; });
+      if (!shown.length) return;
+      if (g.auto && shown[0] === g.latest) defaults.push(g.latest);
+      var card = el("li", "tgb-card");
+      card.appendChild(version(g, shown[0], true));
+      if (shown.length > 1) {
+        var history = el("details", "tgb-group"), title = el("summary", "tgb-head"), list = el("div", "tgb-vers");
+        var older = shown.slice(1);
+        summaries.push({ node: title, entries: older });
+        history.open = older.some(function (e) { return selected.has(e); });
+        older.forEach(function (e) { list.appendChild(version(g, e, false)); });
+        history.appendChild(title); history.appendChild(list); card.appendChild(history);
+      }
+      box.appendChild(card);
+    });
+    if (!rows.length && (groups.length || !notices.length)) {
+      box.appendChild(el("li", "muted", I18N.t(groups.length ? "ui_cloud_none" :
+        prefix === "#tg" ? "ui_tg_no_backups" : "ui_rc_no_backups")));
+    }
+    var visible = new Set(rows);
+    selected.forEach(function (e) { if (!visible.has(e)) selected.delete(e); });
+    box.scrollTop = 0;
+    sync();
+  }
+  var modes = ["all", "latest", "date"];
+  function filter(value) {
+    mode = value; date.hidden = mode !== "date";
+    modes.forEach(function (k) {
+      var button = $(prefix + "-filter-" + k);
+      button.classList.toggle("on", mode === k);
+      button.setAttribute("aria-pressed", String(mode === k));
+    });
+    render();
+  }
+  modes.forEach(function (k) { $(prefix + "-filter-" + k).onclick = function () { filter(k); }; });
+  date.onchange = search.oninput = render;
+  filter("all"); selectLatest();
+}
+
+function startCloudBatchRestore(picked, modal, target) {
   if (!picked.length) return;
   // Preserve selection order, including multiple versions of one app. Only send
   // transport identifiers. The worker resolves each published local path itself.
@@ -2180,16 +2340,45 @@ function startCloudBatchRestore(picked, modal) {
   var apps = cloud.map(function (b) { return { pkg: b.package, label: b.package }; });
   // Remote listings have no item inventory. Intersect the requested types with
   // each manifest in the worker, after the version has been verified.
-  return confirmBatchRestore({ cloud: cloud, user: activeUser }, apps, BITEMS_ORDER, modal);
+  return confirmBatchRestore({ cloud: cloud, user: target }, apps, BITEMS_ORDER, modal);
+}
+function cloudActions(b, m, target) {
+  var acts = el("div", "tgb-acts");
+  if (b.dtype === "restic") {
+    var rst = el("button", "btn small go", I18N.t("restore"));
+    rst.onclick = function () { startCloudBatchRestore([b], m, target); };
+    acts.appendChild(rst);
+    return acts;
+  }
+  var tg = b.dtype === "telegram", drive = b.dtype === "gdrive";
+  var ref = tg ? { message_id: b.message_id, name: b.name } : { dest: b.dest, rref: b.rref };
+  if (drive) ref.folder = b.folder;
+  var del = el("button", "btn small danger", I18N.t("delete"));
+  del.onclick = function () {
+    modalConfirmAction(I18N.t(tg ? "msg_tg_delete_confirm" : "msg_rc_delete_confirm"), I18N.t("delete"), function () {
+      return helper(b.dtype + "-delete", ref);
+    }).then(function (r) {
+      if (r === null) return;
+      if (!r || !r.ok) { modalAlert(errMsg(r)); return; }
+      modalAlert(I18N.t(tg ? "msg_tg_deleted" : "msg_rc_deleted"));
+      if (tg) openTelegramBackups(); else openRcloneBackups();
+    });
+  };
+  var pull = el("button", "btn small go", I18N.t(tg ? "ui_tg_pull" : "ui_rc_pull"));
+  pull.onclick = function () {
+    m.hidden = true;
+    helper(b.dtype + "-pull", Object.assign({ user: target }, ref)).then(function (op) {
+      if (op && op.opid) trackOp(op.opid, { onDone: function (p) {
+        if (p.ok) { loadBackups(); modalAlert(I18N.t(tg ? "msg_tg_pulled" : "msg_rc_pulled")); }
+      } });
+      else modalAlert(errMsg(op));
+    }).catch(function () { modalAlert(errMsg()); });
+  };
+  acts.appendChild(del); acts.appendChild(pull);
+  return acts;
 }
 function openTelegramBackups() {
-  var m = $("#tg-backups"), box = $("#tg-backups-list"), q = $("#tg-backups-search");
-  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
-  tgSelected = {};
-  var bar = $("#tg-batchbar"); if (bar) bar.hidden = true;
-  updateCloudSelection("#tg", tgSelected);
-  if (q) { q.hidden = true; q.value = ""; }
-  $("#tg-backups-close").onclick = function () { m.hidden = true; };
+  var m = $("#tg-backups"), box = beginCloudPicker("#tg");
   helper("telegram-check", undefined, false, 30000).then(function (c) {
     if (c && c.code === "ERR_DEST_TIMEOUT") { listFail(box, c); return; }
     if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
@@ -2197,129 +2386,12 @@ function openTelegramBackups() {
       if (r && !r.ok && r.code) { listFail(box, r); return; }
       var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb\.tar$/.test(b.name || ""); });
       items.forEach(function (b) { b.dtype = "telegram"; });
-      var batchBar = $("#tg-batchbar"); if (batchBar) batchBar.hidden = !items.length;
-      $("#tg-selall").onclick = function () {
-        visibleGroups().forEach(function (k) {
-          groups[k].list.forEach(function (entry) {
-            if (entry.info && entry.b.message_id != null) tgSelected[tgItemKey(entry.b)] = entry.b;
-          });
-        });
-        render();
-      };
-      $("#tg-selnone").onclick = function () { tgSelected = {}; render(); };
-      $("#tg-restoresel").onclick = function () {
-        var picked = Object.keys(tgSelected).map(function (k) { return tgSelected[k]; });
-        startCloudBatchRestore(picked, m);
-      };
-      // group by package, newest backup first inside each group
-      var groups = Object.create(null), order = [];
-      items.forEach(function (b) {
-        var info = tgParseName(b.name), pkg = info ? info.pkg : b.name;
-        if (!groups[pkg]) {
-          // the archive name only carries the package: take the label from the installed app,
-          // else from the upload's caption meta (newer uploads), else from a local backup of it
-          var app = APPS.filter(function (a) { return a.package === pkg; })[0];
-          var local = BACKUPS.filter(function (x) { return x.package === pkg && x.label; })[0];
-          groups[pkg] = { pkg: pkg, app: app, label: (app && app.label) || (local && local.label) || "", list: [] };
-          order.push(pkg);
-        }
-        if (!groups[pkg].app && b.meta && b.meta.label) groups[pkg].label = b.meta.label;
-        groups[pkg].list.push({ b: b, info: info, when: tgWhen(b, info) });
-      });
-      order.forEach(function (k) { groups[k].list.sort(function (x, y) { return (y.when ? y.when.getTime() : 0) - (x.when ? x.when.getTime() : 0); }); });
-      function newest(k) { var w = groups[k].list[0].when; return w ? w.getTime() : 0; }
-      order.sort(function (a, b) { return newest(b) - newest(a); });   // most recently backed-up app first
-      function visibleGroups() {
-        var f = q && !q.hidden ? (q.value || "").toLowerCase().trim() : "";
-        return order.filter(function (k) { return !f || k.toLowerCase().indexOf(f) >= 0 || groups[k].label.toLowerCase().indexOf(f) >= 0; });
-      }
-      function render() {
-        box.innerHTML = "";
-        var shown = visibleGroups();
-        if (!shown.length) box.innerHTML = "<li class='muted'>" + I18N.t(items.length ? "ui_job_no_match" : "ui_tg_no_backups") + "</li>";
-        shown.forEach(function (k) { box.appendChild(tgGroupCard(groups[k], m)); });
-        updateCloudSelection("#tg", tgSelected);
-      }
-      if (q) { q.hidden = order.length < 6; q.oninput = render; }
-      render();
-    }).catch(function () { box.textContent = ""; box.appendChild(el("li", "muted", errMsg())); });
-  }).catch(function () { box.textContent = ""; box.appendChild(el("li", "muted", errMsg())); });
-}
-function tgGroupCard(g, m) {
-  var li = el("li", "tgb-card"), grp = el("details", "tgb-group");
-  grp.open = true;
-  var head = el("summary", "tgb-head");
-  var ic = el("div", "app-ic", (g.label || g.pkg).charAt(0).toUpperCase());
-  var meta = el("div", "grow");
-  meta.appendChild(el("div", "name", g.label || g.pkg));
-  if (g.label) meta.appendChild(el("div", "pkg", g.pkg));
-  var bits = [], newest = g.list[0].when, sub = el("div", "sub");
-  if (g.list.length > 1) bits.push(I18N.t("ui_tg_n_backups", { n: g.list.length }));
-  if (newest) bits.push(shortDate(newest.toISOString()));
-  if (!g.app) sub.appendChild(statusBadge("warn", I18N.t("ui_tg_not_installed")));
-  if (bits.length) sub.appendChild(el("span", null, bits.join(" \u00b7 ")));
-  if (sub.childNodes.length) meta.appendChild(sub);
-  head.appendChild(ic); head.appendChild(meta);
-  grp.appendChild(head);
-  if (g.app) { ic.dataset.pkg = g.pkg; ic.dataset.vc = (g.app.versionCode != null) ? String(g.app.versionCode) : "0"; loadIcon(ic); }
-  var vers = el("div", "tgb-vers");
-  g.list.forEach(function (e, i) {
-    var b = e.b, row = el("div", "tgb-ver");
-    var cb = el("input", "selbox"); cb.type = "checkbox"; cb.checked = !!tgSelected[tgItemKey(b)];
-    cb.disabled = !e.info || b.message_id == null;
-    cb.onclick = function (ev) { ev.stopPropagation(); toggleTgSelection(b, cb.checked); };
-    var pick = el("label", "cloud-pick"); pick.appendChild(cb);
-    var txt = el("span", "tgb-info");
-    var line = el("span", "tgb-date", e.when ? shortDate(e.when.toISOString()) : (e.info ? e.info.ts : b.name));
-    if (i === 0 && g.list.length > 1) { line.appendChild(document.createTextNode(" ")); line.appendChild(el("span", "badge ok", I18N.t("ui_tg_latest"))); }
-    txt.appendChild(line);
-    var bits = [];
-    if (b.size) bits.push(fmtSize(b.size));
-    if (e.info && e.info.vc && e.info.vc !== "0") bits.push("v" + e.info.vc);
-    if (bits.length) txt.appendChild(el("span", "sub", bits.join(" \u00b7 ")));
-    pick.appendChild(txt); row.appendChild(pick);
-    var acts = el("div", "tgb-acts");
-    var del = el("button", "btn small danger", I18N.t("delete"));
-    del.type = "button";
-    del.onclick = function () {
-      modalConfirmAction(I18N.t("msg_tg_delete_confirm"), I18N.t("delete"), function () { return helper("telegram-delete", { message_id: b.message_id, name: b.name }); }).then(function (r) {
-        if (r === null) return;
-        if (r && r.ok) { modalAlert(I18N.t("msg_tg_deleted")); openTelegramBackups(); }
-        else modalAlert(errMsg(r));
-      });
-    };
-    var btn = el("button", "btn small go", I18N.t("ui_tg_pull"));
-    btn.type = "button";
-    btn.onclick = function () {
-      m.hidden = true;
-      helper("telegram-pull", { message_id: b.message_id, name: b.name, user: activeUser }).then(function (op) {
-        if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) { loadBackups(); modalAlert(I18N.t("msg_tg_pulled")); } } });
-        else modalAlert(errMsg(op));
-      }).catch(function () { modalAlert(errMsg()); });
-    };
-    acts.appendChild(del); acts.appendChild(btn);
-    row.appendChild(acts);
-    vers.appendChild(row);
-  });
-  grp.appendChild(vers); li.appendChild(grp);
-  return li;
-}
-
-// A version is identified by its destination and transport-specific reference.
-var rcRemoteItems = [], rcSelected = {};
-function rcItemKey(b) { return JSON.stringify([b.dtype, b.dest, b.rref, b.folder, b.snapshot]); }
-function toggleRcSelection(b, on) {
-  var k = rcItemKey(b);
-  if (on) rcSelected[k] = b; else delete rcSelected[k];
-  updateCloudSelection("#rc", rcSelected);
+      renderCloudBackups("#tg", items, []);
+    }).catch(function () { listFail(box); });
+  }).catch(function () { listFail(box); });
 }
 function openRcloneBackups() {
-  var m = $("#rc-backups"), box = $("#rc-backups-list");
-  box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
-  rcRemoteItems = []; rcSelected = {};
-  var bar = $("#rc-batchbar"); if (bar) bar.hidden = true;
-  updateCloudSelection("#rc", rcSelected);
-  $("#rc-backups-close").onclick = function () { m.hidden = true; };
+  var box = beginCloudPicker("#rc");
   helper("dests-list", undefined, false, 30000).then(function (r) {
     if (!r || !r.ok || !Array.isArray(r.dests)) { box.textContent = errMsg(r); return; }
     var rdests = r.dests.filter(function (d) { return d.type === "rclone" || d.type === "gdrive" || d.type === "restic"; });
@@ -2349,71 +2421,14 @@ function openRcloneBackups() {
           }
         } else failure(res);
       }).catch(failure).then(function () {
-        if (--pending === 0) renderRcloneBackups(box, m, all, notices);
+        if (--pending !== 0) return;
+        // A working snapshot index can share an otherwise empty rclone destination.
+        renderCloudBackups("#rc", all, notices.filter(function (n) {
+          return !n.empty || !all.some(function (b) { return b.dest === n.dest && b.dtype === "restic"; });
+        }));
       });
     });
   }).catch(function () { listFail(box); });
-}
-function renderRcloneBackups(box, m, items, notices) {
-  box.innerHTML = "";
-  rcRemoteItems = items || [];
-  var bar = $("#rc-batchbar"); if (bar) bar.hidden = !rcRemoteItems.length;
-  $("#rc-selall").onclick = function () { rcRemoteItems.forEach(function (b) { rcSelected[rcItemKey(b)] = b; }); renderRcloneBackups(box, m, rcRemoteItems, notices); };
-  $("#rc-selnone").onclick = function () { rcSelected = {}; renderRcloneBackups(box, m, rcRemoteItems, notices); };
-  $("#rc-restoresel").onclick = function () {
-    var picked = Object.keys(rcSelected).map(function (k) { return rcSelected[k]; });
-    startCloudBatchRestore(picked, m);
-  };
-  // Keep each destination's empty state or exact failure visible alongside successful listings.
-  notices.forEach(function (n) {
-    if (n.empty && items.some(function (b) { return b.dest === n.dest && b.dtype === "restic"; })) return;
-    var li = el("li", n.empty ? "row muted" : "row warn"); li.appendChild(el("div", "grow", n.text));
-    box.appendChild(li);
-  });
-  if (!items.length) {
-    if (!notices.length) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
-    return;
-  }
-  items.forEach(function (b) {
-    var li = el("li", "row"), pick = el("label", "cloud-pick"), g = el("span", "grow");
-    var cb = el("input", "selbox"); cb.type = "checkbox"; cb.checked = !!rcSelected[rcItemKey(b)];
-    cb.onclick = function (ev) { ev.stopPropagation(); toggleRcSelection(b, cb.checked); };
-    pick.appendChild(cb);
-    g.appendChild(el("span", "name", b.package || b.rref));
-    g.appendChild(el("span", "pkg", ((destById(b.dest) || {}).name || b.dest) + (b.dtype === "restic" ? " · restic" : "") + "  (" + (b.tsvc || "") + ")"));
-    pick.appendChild(g); li.appendChild(pick);
-    if (b.dtype === "restic") {
-      // restic restores in place from the repo (no local pull step); no remote-delete here.
-      var rst = el("button", "btn small go", I18N.t("restore"));
-      rst.onclick = function () { startCloudBatchRestore([b], m); };
-      li.appendChild(rst); box.appendChild(li); return;
-    }
-    var pull = el("button", "btn small go", I18N.t("ui_rc_pull"));
-    pull.onclick = function () {
-      m.hidden = true;
-      var pullReq = b.dtype === "gdrive"
-        ? helper("gdrive-pull", { dest: b.dest, rref: b.rref, folder: b.folder, user: activeUser })
-        : helper("rclone-pull", { dest: b.dest, rref: b.rref, user: activeUser });
-      pullReq.then(function (op) {
-        if (op && op.opid) trackOp(op.opid, { onDone: function (p) { if (p.ok) { loadBackups(); modalAlert(I18N.t("msg_rc_pulled")); } } });
-        else modalAlert(errMsg(op));
-      }).catch(function () { modalAlert(errMsg()); });
-    };
-    var del = el("button", "btn small danger", I18N.t("delete"));
-    del.onclick = function () {
-      modalConfirmAction(I18N.t("msg_rc_delete_confirm"), I18N.t("delete"), function () {
-        return b.dtype === "gdrive"
-          ? helper("gdrive-delete", { dest: b.dest, rref: b.rref, folder: b.folder })
-          : helper("rclone-delete", { dest: b.dest, rref: b.rref });
-      }).then(function (r) {
-        if (r === null) return;
-        if (r && r.ok) { modalAlert(I18N.t("msg_rc_deleted")); openRcloneBackups(); }
-        else modalAlert(errMsg(r));
-      });
-    };
-    li.appendChild(del); li.appendChild(pull); box.appendChild(li);
-  });
-  updateCloudSelection("#rc", rcSelected);
 }
 
 // --- operations (detached; survive WebUI close) -------------------------

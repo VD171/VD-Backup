@@ -5,7 +5,8 @@ const vm = require("node:vm");
 const read = name => fs.readFileSync(__dirname + "/../module/webroot/" + name, "utf8");
 
 async function check(language) {
-  const node = () => ({ textContent: "", appendChild(el) { this.textContent += el.textContent; } });
+  const node = () => ({ classList: { toggle() {} }, setAttribute() {},
+    textContent: "", appendChild(el) { this.textContent += el.textContent; } });
   const box = node(), alerts = [];
   const page = {
     Shell: {}, addEventListener() {},
