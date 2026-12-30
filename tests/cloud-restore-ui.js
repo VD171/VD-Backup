@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const read = name => fs.readFileSync(__dirname + "/../module/webroot/" + name, "utf8");
+process.env.TZ = "Asia/Shanghai";
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const version = "20261225T090102Z_42";
 const remote = [
@@ -11,8 +12,8 @@ const remote = [
   { dtype: "rclone", dest: "云端", package: "com.example.a", rref: "com.example.a/20261224T090102Z-012345abcdef_41" },
   { dtype: "rclone", dest: "云端", package: "com.example.b", rref: "com.example.b/" + version },
   { dtype: "gdrive", dest: "Drive", package: "com.example.c", rref: "com.example.c/" + version, folder: "folder-c" },
-  { dtype: "restic", dest: "Snapshots", package: "com.example.d", snapshot: "b1234567" },
-  { dtype: "restic", dest: "云端", package: "com.example.a", snapshot: "c1234567" }
+  { dtype: "restic", dest: "Snapshots", package: "com.example.d", snapshot: "b1234567", tsvc: "2026-12-25 09:00:00" },
+  { dtype: "restic", dest: "云端", package: "com.example.a", snapshot: "c1234567", tsvc: "2026-12-23 09:00:00" }
 ];
 const telegram = remote.slice(0, 3).map((b, i) => ({
   dtype: "telegram", package: b.package, message_id: 101 + i, name: b.rref.replace("/", "__") + ".vdb.tar"
@@ -21,25 +22,32 @@ for (const pkg of ["com.example.c", "com.example.d", "com.example.e", "com.examp
   telegram.push({ dtype: "telegram", package: pkg, message_id: 101 + telegram.length, name: pkg + "__" + version + ".vdb.tar" });
 }
 
+function find(node, match) {
+  return match(node) ? [node] : node.children.flatMap(child => find(child, match));
+}
+
 function element(tag) {
   return {
     tag, children: [], dataset: {}, style: {}, hidden: false, disabled: false,
+    get textContent() { return (this.text || "") + this.children.map(child => child.textContent).join(""); },
+    set textContent(value) { this.text = value; this.children = []; },
     classList: { toggle() {} }, setAttribute(name, value) { this[name] = value; },
     addEventListener(name, listener) { this["on" + name] = listener; },
     appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
     get childNodes() { return this.children; },
-    set innerHTML(html) { this.children = []; this.textContent = html; },
+    set innerHTML(html) { this.textContent = html; },
     click() {
       assert(!this.disabled && !this.hidden, "control unavailable");
       const event = { target: this, stopPropagation() {} };
       if (this.type === "checkbox") this.checked = !this.checked;
+      if (this.tag === "summary") this.parentNode.open = !this.parentNode.open;
       if (this.onclick) this.onclick(event);
       if (this.type === "checkbox" && this.onchange) this.onchange(event);
     }
   };
 }
 
-async function check(prefix, items) {
+async function fixture(prefix, items, user = 10) {
   const nodes = {}, calls = [], tracked = [], alerts = [];
   for (const [html, tag, id] of read("index.html").matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
     const node = nodes["#" + id] = element(tag);
@@ -49,27 +57,27 @@ async function check(prefix, items) {
     Shell: {}, addEventListener() {}, document: {
       addEventListener() {}, querySelector: sel => nodes[sel], createElement: element,
       createTextNode: text => ({ children: [], textContent: text }),
-      querySelectorAll: sel => sel === "#" + prefix + "-backups-list button" ? buttons() : [],
+      querySelectorAll: sel => sel === "#" + prefix + "-backups-list .tgb-acts button" ? actions() : [],
       documentElement: element("html")
     },
-    fetch: async name => ({ json: () => JSON.parse(read(name)) })
+    fetch: async name => ({ ok: true, json: () => JSON.parse(read(name)) })
   };
   ui.window = ui;
   vm.createContext(ui);
   for (const file of ["lang/en.js", "i18n.js", "scripts.js"]) vm.runInContext(read(file), ui);
   await ui.I18N.init("zh");
-  ui.activeUser = 10;
+  ui.activeUser = user;
   ui.helper = async (verb, args) => {
     if (verb === "dests-list") return { ok: true, dests: [
       { type: "rclone", id: "云端", snapshot_ready: true }, { type: "gdrive", id: "Drive" }, { type: "restic", id: "Snapshots" }
-    ] };
+    ].filter(d => items.some(b => b.dest === d.id)) };
     if (["rclone-list", "gdrive-list", "snapshot-list"].includes(verb)) {
-      const entries = remote.filter(b => b.dest === args.dest && !!b.snapshot === (verb === "snapshot-list")).map(({ dtype, ...b }) =>
-        ({ ...b, tsvc: b.rref ? b.rref.split("/")[1] : version }));
+      const entries = items.filter(b => b.dest === args.dest && !!b.snapshot === (verb === "snapshot-list")).map(({ dtype, ...b }) =>
+        ({ ...b, tsvc: b.rref ? b.rref.split("/")[1] : b.tsvc }));
       return { ok: true, backups: entries };
     }
     if (verb === "telegram-check") return { ok: true, is_auth: true };
-    if (verb === "telegram-list") return { ok: true, backups: telegram.map(({ name, message_id }) => ({ name, message_id })) };
+    if (verb === "telegram-list") return { ok: true, backups: items.map(({ name, message_id }) => ({ name, message_id })) };
     calls.push({ verb, args });
     return { ok: true, opid: "fixture-op" };
   };
@@ -85,27 +93,25 @@ async function check(prefix, items) {
 
   const get = name => nodes["#" + prefix + "-" + name];
   const go = get("restoresel");
-  function buttons(node = get("backups-list")) {
-    return node.tag === "button" ? [node] : node.children.flatMap(buttons);
-  }
-  function inputs(node = get("backups-list")) {
-    if (node.tag === "details") assert(node.open, "Telegram backups start expanded");
-    return node.type === "checkbox" ? [node] : node.children.flatMap(inputs);
-  }
+  const list = get("backups-list");
+  const cards = () => list.children.filter(node => node.className?.includes("tgb-card"));
+  const inputs = (node = list) => find(node, e => e.type === "checkbox");
+  const histories = (node = list) => find(node, e => e.tag === "details");
+  const actions = (node = list) => find(node, e => e.className === "tgb-acts").flatMap(row => find(row, e => e.tag === "button"));
   function selection(n) {
     assert.equal(inputs().filter(cb => cb.checked).length, n);
     assert.equal(get("selcount").textContent, ui.I18N.t("ui_selected_n", { n }));
     assert.equal(go.disabled, n === 0);
-    assert(buttons().length && buttons().every(b => b.disabled === (n > 0)));
+    if (inputs().some(cb => !cb.disabled)) assert(actions().length && actions().every(b => b.disabled === (n > 0)));
   }
   async function open() {
     if (prefix === "rc") ui.openRcloneBackups(); else ui.openTelegramBackups();
     await flush();
-    assert(!get("backups").hidden && !get("batchbar").hidden);
+    assert(!get("backups").hidden && !get("batchbar").hidden && !get("filters").hidden);
     assert.equal(inputs().length, items.length);
-    selection(0);
+    assert(histories().every(d => !d.open), "histories start collapsed");
   }
-  async function submit(expected, switchUser = false) {
+  async function submit(expected, { switchUser = false, ordered = false } = {}) {
     selection(expected.length);
     go.click(); await flush();
     assert(get("backups").hidden, "cloud picker must not cover the confirmation");
@@ -116,30 +122,51 @@ async function check(prefix, items) {
     await flush();
     assert.deepEqual(alerts, []);
     assert.deepEqual(calls.map(c => c.verb), ["restore-batch"]);
-    const { user, confirm: approved, cloud, batch_password } = calls[0].args;
-    assert.equal(user, 10);
+    const { user: target, confirm: approved, cloud, batch_password } = calls[0].args;
+    assert.equal(target, user);
     assert.equal(approved, true);
     assert.equal(batch_password, "fixture");
     assert.deepEqual(calls[0].args.items, ["data"]);
-    assert.equal(cloud.length, expected.length);
-    for (const [i, item] of expected.entries()) {
-      for (const key of Object.keys(item)) assert.equal(cloud[i][key], item[key], key);
+    // Listing metadata is for display only. Check the exact transport identifiers.
+    const refs = expected.map(({ time, tsvc, user, ...ref }) => ref);
+    const sent = JSON.parse(JSON.stringify(cloud));
+    if (!ordered) {
+      const byPackage = (a, b) => a.package.localeCompare(b.package);
+      sent.sort(byPackage);
+      refs.sort(byPackage);
     }
+    assert.deepEqual(sent, refs);
     assert.deepEqual(tracked.map(t => t.opid), ["fixture-op"]);
     assert(tracked[0].ctx.batch && tracked[0].ctx.restoreBatch);
     tracked[0].ctx.onDone(); await flush();
     if (switchUser) assert.equal(calls.length, 1, "do not refresh a different profile");
-    else assert(calls[1].verb === "list-backups" && calls[1].args.user === 10);
+    else assert(calls[1].verb === "list-backups" && calls[1].args.user === user);
     calls.length = tracked.length = 0;
-    ui.activeUser = 10;
+    ui.activeUser = user;
   }
+  return { ui, get, go, cards, inputs, histories, actions, open, selection, submit, dialogs, calls };
+}
+
+async function check(prefix, items) {
+  const { get, go, cards, inputs, histories, open, selection, submit, dialogs, calls } = await fixture(prefix, items);
+  const latest = prefix === "rc" ? [remote[0], remote[2], remote[3], remote[4]] : telegram.filter((_, i) => i !== 1);
+  function card(item) {
+    const match = cards().find(c => c.textContent.includes(item.package));
+    assert(match, "missing card for " + item.package);
+    return match;
+  }
+  const first = item => inputs(card(item))[0];
   await open();
-  get("selall").click(); selection(items.length);
+  assert.equal(cards().length, latest.length);
+  selection(latest.length);
+  await submit(latest);
+
+  await open();
   get("selnone").click(); selection(0);
-  inputs()[0].click(); selection(1);
-  inputs()[2].click(); selection(2);
-  inputs()[2].click(); selection(1);
-  inputs()[2].click(); selection(2);
+  first(items[0]).click(); selection(1);
+  first(items[2]).click(); selection(2);
+  first(items[2]).click(); selection(1);
+  first(items[2]).click(); selection(2);
   go.click(); await flush();
   assert(get("backups").hidden);
   assert.equal(dialogs.length, 1);
@@ -147,28 +174,152 @@ async function check(prefix, items) {
   assert.deepEqual(calls, [], "cancelled confirmation must not start any job");
   assert(!get("backups").hidden, "return to the same picker on cancel");
   selection(2);
-  assert(inputs()[0].checked && inputs()[2].checked);
-  await submit([items[0], items[2]], true);
+  assert(first(items[0]).checked && first(items[2]).checked);
+  await submit([items[0], items[2]], { switchUser: true });
 
-  // Select the older version first, in reverse display order. Both versions
-  // must be submitted in that order so the newest one will be restored last.
+  // Manual version selection must still submit in tick order, newest last.
   await open();
-  inputs()[1].click(); inputs()[0].click();
-  await submit([items[1], items[0]]);
-  if (prefix === "tg") {
+  get("selnone").click();
+  const history = histories(card(items[0]))[0];
+  find(history, e => e.tag === "summary")[0].click();
+  assert(history.open);
+  inputs(history)[0].click();
+  first(items[0]).click();
+  await submit([items[1], items[0]], { ordered: true });
+
+  if (prefix === "rc") {
+    // Same app and destination, different transport. Keep the restic ID.
+    await open();
+    get("selnone").click();
+    const snapshots = histories(card(remote[0]))[0];
+    find(snapshots, e => e.tag === "summary")[0].click();
+    inputs(snapshots)[1].click();
+    await submit([remote[5]]);
+  } else {
     await open();
     const search = get("backups-search");
     assert(!search.hidden);
     search.value = "example.a"; search.oninput();
-    get("selall").click(); selection(2);
-    search.value = ""; search.oninput(); selection(2);
-    await submit(items.slice(0, 2));
+    get("selall").click(); selection(1);
+    search.value = ""; search.oninput(); selection(1);
+    await submit([items[0]]);
   }
   await open();
   get("selall").click();
-  await submit(items);
-  console.log(prefix, "selection, cancel, user binding, version order and single batch passed");
+  await submit(latest);
+  console.log(prefix, "grouping, cancel, user binding, version order and single batch passed");
 }
 
-Promise.all([check("rc", remote), check("tg", telegram)])
+async function rowActions(prefix, items, item) {
+  const { ui, get, cards, actions, histories, open, selection, calls } = await fixture(prefix, items);
+  // Exercise historical archive actions as well as the latest-only Drive row.
+  function buttons() {
+    get("selnone").click(); selection(0);
+    const card = cards().find(c => c.textContent.includes(item.package));
+    const history = histories(card)[0];
+    if (history) find(history, e => e.tag === "summary")[0].click();
+    return actions(history || card);
+  }
+  const { dtype, package: pkg, ...ref } = item;
+  let confirm;
+  ui.modalConfirmAction = (body, title, run) => new Promise(resolve => { confirm = () => resolve(run()); });
+  await open();
+  buttons().find(b => b.className.includes("danger")).click();
+  assert.deepEqual(calls, [], "wait for confirmation before deleting");
+  confirm(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ verb: dtype + "-delete", args: ref }]);
+  calls.length = 0;
+  // The simulated deletion reloads the list from the unchanged fixture.
+  buttons().find(b => b.className.includes("go")).click();
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ verb: dtype + "-pull", args: { ...ref, user: 10 } }]);
+  console.log(dtype, pkg, "individual pull and confirmed delete preserved transport identifiers");
+}
+
+async function largeList() {
+  // Both timestamps fall on the same UTC day but different local dates.
+  const latest = Array.from({ length: 85 }, (_, i) => ({
+    dtype: "restic", dest: "Snapshots", package: "com.example.app" + i, user: 0,
+    time: "2026-12-24T16:01:00.123456789Z", snapshot: (0xa0000000 + i).toString(16)
+  }));
+  const older = latest.slice(0, 67).map((b, i) => ({
+    ...b, time: "2026-12-24T23:59:00+08:00", snapshot: (0xb0000000 + i).toString(16)
+  }));
+  const { get, cards, inputs, histories, open, selection, submit } = await fixture("rc", older.concat(latest), 0);
+  await open();
+  assert.equal(cards().length, 85);
+  assert.equal(inputs().length, 152);
+  assert.equal(histories().length, 67);
+  assert(cards().every(card => inputs(card)[0].checked));
+  assert(histories().every(d => inputs(d).every(cb => !cb.checked)));
+  await submit(latest);
+
+  await open();
+  const history = histories()[0];
+  find(history, e => e.tag === "summary")[0].click();
+  inputs(history)[0].click(); selection(86);
+  get("selall").click(); selection(85);
+  assert(histories().every(d => inputs(d).every(cb => !cb.checked)));
+  inputs(history)[0].click(); selection(86);
+  get("filter-latest").click();
+  assert.equal(inputs().length, 85);
+  assert.equal(histories().length, 0);
+  selection(85);
+  get("filter-all").click();
+  assert.equal(inputs().length, 152);
+  selection(85);
+
+  get("filter-date").click();
+  const date = get("date");
+  assert(!date.hidden);
+  date.value = "2026-12-24"; date.onchange();
+  assert.equal(inputs().length, 67);
+  selection(0);
+  get("selall").click(); selection(0);
+  inputs()[0].click(); selection(1);
+  date.value = "2026-12-25"; date.onchange();
+  assert.equal(inputs().length, 85);
+  selection(0);
+  get("selall").click();
+  await submit(latest);
+
+  await open();
+  const search = get("backups-search");
+  assert(!search.hidden);
+  search.value = "missing.app"; search.oninput();
+  assert.equal(cards().length, 0);
+  selection(0);
+  search.value = "example.app84"; search.oninput();
+  assert.equal(cards().length, 1);
+  get("selall").click();
+  await submit([latest[84]]);
+  console.log("152 snapshots, 85 collapsed apps, 85 latest defaults, select-all and local dates passed");
+}
+
+async function profiles() {
+  const entries = [null, 999, 0].map((user, i) => ({
+    dtype: "restic", dest: "Snapshots", package: "com.example.shared", user,
+    time: "2026-12-2" + (7 - i) + "T01:00:00Z", snapshot: "a123456" + i
+  }));
+  for (const user of [0, 999]) {
+    const { get, cards, inputs, open, selection, submit } = await fixture("rc", entries, user);
+    await open();
+    assert.equal(cards().length, 3);
+    const owner = cards().find(c => c.textContent.includes("主空间"));
+    const clone = cards().find(c => c.textContent.includes("双开"));
+    assert(cards().some(c => c.textContent.includes("来源空间未知")));
+    assert(owner && clone && owner !== clone);
+    assert.equal(inputs(owner)[0].disabled, user !== 0);
+    assert.equal(inputs(clone)[0].disabled, user !== 999);
+    assert.equal(find(user === 0 ? clone : owner, e => e.className === "tgb-acts").length, 0);
+    assert(inputs(user === 0 ? owner : clone)[0].checked);
+    selection(1);
+    get("selall").click();
+    await submit(entries.filter(b => b.user === user));
+  }
+  console.log("Owner, cloned and unknown profiles stay distinct, batch targets only the active profile");
+}
+
+Promise.all([check("rc", remote), check("tg", telegram), largeList(), profiles(),
+  rowActions("rc", remote, remote[1]), rowActions("rc", remote, remote[3]), rowActions("tg", telegram, telegram[1])])
   .catch(err => { console.error(err); process.exitCode = 1; });
