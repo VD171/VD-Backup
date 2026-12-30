@@ -1197,8 +1197,24 @@ do_snapshot() {
   # Different repositories can back up the same app and Android user in
   # parallel. Same-repository workers share a mutex and an incremental path.
   SNAPMETA="$STATE/snapmeta/$SNAP_REPO_ID/$U/$PKG.json"
+  # Record the apparent byte size of the selected payload before adding the
+  # metadata file itself. It is carried in both snapmeta and a Restic tag so
+  # the normal snapshot index can display it without per-snapshot queries.
+  SNAPSHOT_SIZE=0
+  for _p in $TRANSPORT_PATHS; do
+    _sz="$(du_bytes "$_p")"
+    case "$_sz" in ''|*[!0-9]*) ;; *) SNAPSHOT_SIZE=$((SNAPSHOT_SIZE + _sz)) ;; esac
+  done
+  if [ "$APK_COUNT" -gt 0 ]; then
+    while IFS= read -r _ap; do
+      [ -f "$_ap" ] || continue
+      _sz="$(du_bytes "$_ap")"
+      case "$_sz" in ''|*[!0-9]*) ;; *) SNAPSHOT_SIZE=$((SNAPSHOT_SIZE + _sz)) ;; esac
+    done < "$APK_LIST"
+  fi
   mkdir -p "${SNAPMETA%/*}" &&
-    transport_metadata > "$STAGING/meta.$OPID" && mv -f "$STAGING/meta.$OPID" "$SNAPMETA" ||
+    transport_metadata | "$JQ" --argjson size "$SNAPSHOT_SIZE" '. + {logical_size_bytes:$size}' > "$STAGING/meta.$OPID" &&
+    mv -f "$STAGING/meta.$OPID" "$SNAPMETA" ||
     { finish false ERR_BACKUP; return; }
   set -- "$SNAPMETA"
   for _p in $TRANSPORT_PATHS; do set -- "$@" "$_p"; done
@@ -1218,7 +1234,7 @@ do_snapshot() {
   prog 45 snapshot "$PKG"
   # Even a saved snapshot (rc 3) is incomplete when a selected source was
   # unreadable. A successful repository check cannot establish completeness.
-  restic_run backup --tag "vdbackup,$PKG" "$@" ||
+  restic_run backup --tag "vdbackup,$PKG,size-$SNAPSHOT_SIZE" "$@" ||
     { snapshot_command_failed backup "$?" ERR_RESTIC; return; }
   if [ "${IN_BATCH:-0}" = 1 ] && [ "$_bdefer" = true ]; then
     audit "snapshot written $PKG -> $DESTID, pending batch verification"

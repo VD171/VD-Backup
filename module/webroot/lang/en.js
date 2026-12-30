@@ -810,6 +810,7 @@ window.__I18N_EN = {
   "ui_cloud_latest": "Latest only",
   "ui_cloud_date": "By date",
   "ui_cloud_history": "History (${n})",
+  "ui_cloud_size_unknown": "Size unknown",
   "ui_cloud_older": "Older",
   "ui_cloud_none": "No matching backups",
   "ui_cloud_owner": "Main space",

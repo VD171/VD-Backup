@@ -787,6 +787,7 @@
   "ui_cloud_latest": "只看最新",
   "ui_cloud_date": "按日期",
   "ui_cloud_history": "历史备份（${n}）",
+  "ui_cloud_size_unknown": "大小未知",
   "ui_cloud_older": "历史",
   "ui_cloud_none": "没有匹配的备份",
   "ui_cloud_owner": "主空间",

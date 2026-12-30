@@ -2273,9 +2273,11 @@ function renderCloudBackups(prefix, items, notices) {
     var bits = [cloudUserLabel(g.user)];
     if (b.dest) bits.push((destById(b.dest) || {}).name || b.dest);
     if (b.snapshot) bits.push("restic " + b.snapshot);
-    if (b.size) bits.push(fmtSize(b.size));
+    if (b.dtype === "restic") bits.push(b.size == null ? I18N.t("ui_cloud_size_unknown") : fmtSize(b.size));
     if (e.info && e.info.vc !== "0") bits.push("v" + e.info.vc);
-    txt.appendChild(el("span", "sub", bits.join(" · ")));
+    var sub = el("span", "sub", bits.join(" · "));
+    txt.appendChild(sub);
+    e.sizeNode = sub;
     if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t("ui_cloud_switch")));
     pick.appendChild(txt); row.appendChild(pick);
     if (e.enabled) row.appendChild(cloudActions(b, modal, target));
@@ -2303,6 +2305,23 @@ function renderCloudBackups(prefix, items, notices) {
         summaries.push({ node: title, entries: older });
         history.open = older.some(function (e) { return selected.has(e); });
         older.forEach(function (e) { list.appendChild(version(g, e, false)); });
+        if (g.entries.some(function (e) { return e.b.dtype === "restic"; })) {
+          history.addEventListener("toggle", function () {
+            if (!history.open) return;
+            older.forEach(function (e) {
+              if (e.b.dtype !== "restic" || e.b.size != null || e.sizePending) return;
+              e.sizePending = true;
+              helper("snapshot-size", { dest: e.b.dest, snapshot: e.b.snapshot }).then(function (r) {
+                if (!r || !r.ok || !isFinite(Number(r.size))) return;
+                e.b.size = Number(r.size);
+                var bits = e.sizeNode.textContent.split(" · ");
+                bits = bits.filter(function (part) { return part !== I18N.t("ui_cloud_size_unknown"); });
+                bits.push(fmtSize(e.b.size));
+                e.sizeNode.textContent = bits.join(" · ");
+              });
+            });
+          });
+        }
         history.appendChild(title); history.appendChild(list); card.appendChild(history);
       }
       box.appendChild(card);

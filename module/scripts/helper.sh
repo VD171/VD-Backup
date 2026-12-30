@@ -1053,10 +1053,33 @@ case "$verb" in
             select(.pkg==$pkg) | .id] | unique |
           if length==1 and (.[0] | test("^(0|[1-9][0-9]{0,4})$") and tonumber<=21474)
           then .[0] | tonumber else null end;
-        {ok:true,dest:$d,backups:[.[] | ((.tags-["vdbackup"])[0]//"?") as $pkg |
+        {ok:true,dest:$d,backups:[.[] | (([.tags[]? | select(startswith("size-")) | ltrimstr("size-") | select(test("^[0-9]+$"))][0] // null)) as $size |
+          (([.tags[]? | select(startswith("vdbackup")|not)][0])//"?") as $pkg |
           {dest:$d,snapshot:.short_id,package:$pkg,user:source_user($pkg),time:.time,
-           tsvc:((.time//"")|sub("T";" ")|sub("\\..*";"")),host:(.hostname//"")}]}' "$_de.json" 2>/dev/null)"
+           tsvc:((.time//"")|sub("T";" ")|sub("\\..*";"")),host:(.hostname//""),
+           size:(if $size==null then null else ($size|tonumber) end)}]}' "$_de.json" 2>/dev/null)"
       if [ -n "$_sl" ]; then printf '%s\n' "$_sl"; else err ERR_DEST_PARSE "unreadable snapshot list"; fi
+    fi; rm -f "$_de" "$_de.json" ;;
+
+  snapshot-size)
+    # Older snapshots have no size tag. Resolve one snapshot only when its
+    # history is expanded in the UI, keeping the initial list request bounded.
+    JQ="$(command -v "$BIN/jq" 2>/dev/null || echo jq)"
+    id="$(args_json | "$JQ" -r '.dest // empty' 2>/dev/null)"
+    snap="$(args_json | "$JQ" -r '.snapshot // empty' 2>/dev/null)"
+    f="$STATE/dests/$id.json"
+    dest_id_ok "$id" && [ -f "$f" ] && "$JQ" -e '.type=="restic"' "$f" >/dev/null &&
+      printf '%s' "$snap" | grep -Eq '^[a-f0-9]{8,64}$' ||
+      { err ERR_DEST_NONE "no such restic snapshot"; exit 0; }
+    restic_repo "$f" "$id" || { err ERR_CREDENTIAL_WRITE "invalid repository credentials"; exit 0; }
+    _rb="$BIN/restic"; [ -x "$_rb" ] || _rb="$STATE/bin/restic"
+    mkdir -p "$STATE/cache"; _lt="$(arg_timeout)"
+    _de="$STATE/staging/dest.$$"; mkdir -p "$STATE/staging"
+    net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" stats --no-lock --mode restore-size --json "$snap" >"$_de.json" 2>"$_de"; _ec=$?
+    if [ "$_ec" != 0 ]; then dest_fail "$_ec" "$_de" "$id"
+    else
+      _sz="$("$JQ" -er 'select(.total_size|type=="number")|.total_size' "$_de.json" 2>/dev/null)"
+      case "$_sz" in ''|*[!0-9]*) err ERR_DEST_PARSE "unreadable snapshot size" ;; *) ok "\"size\":$_sz" ;; esac
     fi; rm -f "$_de" "$_de.json" ;;
 
   gdrive-list)
