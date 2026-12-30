@@ -25,7 +25,11 @@ async function check() {
   assert(read("index.html").includes('data-i18n="ui_rc_backups_msg">' + en.ui_rc_backups_msg + "</div>"));
   const zh = lang("zh");
   const keys = ["msg_warn_snapshot_apk", "msg_batch_snapshot_degraded", "msg_err_snapshot_identity",
-    "msg_err_meta_enc", "msg_err_dest_path", "ui_rc_backups_msg"];
+    "msg_err_meta_enc", "msg_err_dest_path", "ui_rc_backups_msg",
+    "msg_err_snapshot_config_lock", "msg_err_snapshot_not_found", "msg_err_snapshot_repo_changed", "msg_err_snapshot_denied"];
+  const deletionKeys = Object.keys(en).filter(key => key.startsWith("ui_cloud_delete_"));
+  assert(deletionKeys.includes("ui_cloud_delete_ack"), "deletion acknowledgement must be localized");
+  keys.push(...deletionKeys);
   for (const key of keys) {
     assert(en[key] && zh[key], key + " must be present in English and Chinese");
   }
@@ -45,6 +49,10 @@ async function check() {
   await i18n.set("de");
   assert.match(i18n.t("msg_batch_snapshot_degraded", { n: 3 }), /3/);
   assert(!i18n.t("msg_batch_snapshot_degraded", { n: 3 }).includes("${n}"));
+  await i18n.set("zh");
+  assert.match(i18n.t("ui_cloud_delete_selected", { n: 152 }), /152 份/);
+  assert.equal(i18n.t("ui_cloud_delete_result", { deleted: 150, failed: 2 }),
+    "已删除 150 份快照，2 份删除失败。");
   console.log("English fallback, localized messages and placeholders passed in all WebUI languages");
 }
 check().catch(error => { console.error(error); process.exitCode = 1; });
