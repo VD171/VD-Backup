@@ -1040,7 +1040,22 @@ case "$verb" in
     _de="$STATE/staging/dest.$$"; mkdir -p "$STATE/staging"
     net_ns "$_lt" env XDG_CACHE_HOME="$STATE/cache" "$_rb" -r "$RREPO" snapshots --no-lock --tag vdbackup --json >"$_de.json" 2>"$_de"; _ec=$?
     if [ "$_ec" != 0 ]; then dest_fail "$_ec" "$_de" "$id"
-    else _sl="$("$JQ" -c --arg d "$id" '{ok:true,dest:$d,backups:[.[]|{dest:$d,snapshot:.short_id,package:((.tags-["vdbackup"])[0]//"?"),tsvc:((.time|sub("T";" ")|sub("\\..*";""))//""),host:(.hostname//"")}]}' "$_de.json" 2>/dev/null)"
+    else
+      # Current and previous snapmeta paths identify the user even for APK-only backups.
+      # Older snapshots only have that information in their app data paths. Keep paths
+      # private and leave missing or conflicting users unknown. Restore checks the metadata.
+      _sl="$("$JQ" -c --arg d "$id" '
+        def source_user($pkg):
+          [.paths[]? | strings |
+            (capture("/snapmeta/(?:[a-f0-9]{64}/)?(?<id>[0-9]+)/(?<pkg>[^/]+)\\.json$"),
+             capture("/data/user(?:_de)?/(?<id>[0-9]+)/(?<pkg>[^/]+)$"),
+             capture("/data/media/(?<id>[0-9]+)/Android/(?:data|obb|media)/(?<pkg>[^/]+)$")) |
+            select(.pkg==$pkg) | .id] | unique |
+          if length==1 and (.[0] | test("^(0|[1-9][0-9]{0,4})$") and tonumber<=21474)
+          then .[0] | tonumber else null end;
+        {ok:true,dest:$d,backups:[.[] | ((.tags-["vdbackup"])[0]//"?") as $pkg |
+          {dest:$d,snapshot:.short_id,package:$pkg,user:source_user($pkg),time:.time,
+           tsvc:((.time//"")|sub("T";" ")|sub("\\..*";"")),host:(.hostname//"")}]}' "$_de.json" 2>/dev/null)"
       if [ -n "$_sl" ]; then printf '%s\n' "$_sl"; else err ERR_DEST_PARSE "unreadable snapshot list"; fi
     fi; rm -f "$_de" "$_de.json" ;;
 
