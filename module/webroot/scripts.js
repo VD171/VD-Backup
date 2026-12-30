@@ -439,7 +439,8 @@ var MODAL_EXIT = {
   "appbk-modal": "appbk-close", "backup-modal": "backup-cancel", "appitems-modal": "appitems-cancel",
   "sysmount-modal": "sysmount-cancel", "mount-hide-modal": "mount-hide-dismiss", "is-modal": "is-cancel",
   "dir-modal": "dir-cancel", "prov-modal": "prov-close", "special-modal": "special-cancel", "pathbk-modal": "pb-cancel",
-  "adb-modal": "adb-cancel", "tg-login": "tg-cancel", "tg-backups": "tg-backups-close", "rc-backups": "rc-backups-close"
+  "adb-modal": "adb-cancel", "tg-login": "tg-cancel", "tg-backups": "tg-backups-close", "rc-backups": "rc-backups-close",
+  "snapshot-delete-modal": "snapshot-delete-cancel"
 };
 function dismissModal(m) {
   var b = document.getElementById(MODAL_EXIT[m.id] || "");
@@ -2158,6 +2159,14 @@ function cloudUserLabel(user) {
   if (user === 999 || /^(xspace|dual apps|双开)$/i.test(name)) name = I18N.t("ui_cloud_clone");
   return (name || I18N.t("ui_user_label")) + " (" + user + ")";
 }
+function cloudSnapshotRef(b) {
+  var fullId = /^[a-f0-9]{64}$/;
+  if (b.dtype !== "restic" || !b.package || b.package === "?" || typeof b.dest !== "string" || !b.dest ||
+      typeof b.snapshot_id !== "string" || !fullId.test(b.snapshot_id) ||
+      typeof b.repo_id !== "string" || !fullId.test(b.repo_id) ||
+      typeof b.snapshot !== "string" || !/^[0-9a-f]{8,64}$/.test(b.snapshot) || !b.snapshot_id.startsWith(b.snapshot)) return null;
+  return { dest: b.dest, snapshot: b.snapshot_id, repo_id: b.repo_id };
+}
 function cloudGroups(items, target) {
   var groups = new Map(), installed = new Map(), labels = new Map(), known = new Set();
   APPS.forEach(function (app) { installed.set(app.package, app); });
@@ -2174,11 +2183,12 @@ function cloudGroups(items, target) {
     }
     var time = cloudTime(b, info);
     var text = isFinite(time) ? shortDate(new Date(time).toISOString()) : "";
-    var id = JSON.stringify([b.dtype, b.dest, b.snapshot, b.rref, b.folder, b.message_id, b.name]);
+    var ref = cloudSnapshotRef(b);
+    var id = JSON.stringify([b.dtype, b.dest, ref ? ref.snapshot : b.snapshot, ref && ref.repo_id, b.rref, b.folder, b.message_id, b.name]);
     var valid = tg ? info && /^-?\d+$/.test(b.message_id) : pkg && pkg !== "?" && b.dest &&
       (b.dtype === "restic" ? b.snapshot : b.rref && (b.dtype !== "gdrive" || b.folder));
     var fraction = b.dtype === "restic" && String(b.time).match(/T\d\d:\d\d:\d\d(\.\d+)/);
-    g.entries.push({ b: b, info: info, id: id, time: text ? time : -Infinity, text: text,
+    g.entries.push({ b: b, info: info, id: id, ref: ref, user: user, time: text ? time : -Infinity, text: text,
                      fraction: fraction ? Number(fraction[1]) : 0,
                      enabled: !!valid && (user == null || user === target) });
     if (user === target) known.add(pkg);
@@ -2207,6 +2217,8 @@ function beginCloudPicker(prefix) {
   clearCloudList(box);
   box.appendChild(el("li", "muted", I18N.t("apps_loading")));
   $(prefix + "-restoresel").hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = true;
+  $(prefix + "-selcount").textContent = I18N.t("ui_selected_n", { n: 0 });
+  if (prefix === "#rc") $("#rc-deletesel").hidden = true;
   modal.hidden = false;
   // A slow response from a previous open must not reset the current selection.
   var request = { box: box, current: function () { return box.cloudRequest === request; } };
@@ -2219,21 +2231,37 @@ function beginCloudPicker(prefix) {
 
 // Both pickers use the same filter scope and ordered selection. Never send
 // hidden search/date results, or promote an older backup to latest on its day.
-function renderCloudBackups(prefix, items, notices) {
+function renderCloudBackups(prefix, items, notices, previous) {
   var modal = $(prefix + "-backups"), box = $(prefix + "-backups-list");
   var search = $(prefix + "-backups-search"), date = $(prefix + "-date");
   var target = activeUser, groups = cloudGroups(items, target), mode = "all";
   var selected = new Set(), defaults = [], rows = [], summaries = [];
   var request = box.cloudRequest, renderVersion = 0, sizeQueue = new Map(), sizeLoading = false;
   var go = $(prefix + "-restoresel");
+  var remove = prefix === "#rc" ? $("#rc-deletesel") : null;
+  if (request) request.resume = drainHistorySizes;
+  if (remove) remove.hidden = !groups.some(function (g) { return g.entries.some(function (e) { return e.ref; }); });
   go.hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
-  search.value = ""; search.hidden = groups.length < 6;
-  date.value = groups.length ? groups[0].latest.text.slice(0, 10) : "";
+  search.value = previous ? previous.search : ""; search.hidden = groups.length < 6 && !search.value;
+  date.value = previous ? previous.date : groups.length ? groups[0].latest.text.slice(0, 10) : "";
   $(prefix + "-filter-date").disabled = !date.value;
+  function deletionSelection() {
+    var refs = new Map();
+    selected.forEach(function (e) { if (e.ref && !refs.has(e.id)) refs.set(e.id, e); });
+    return Array.from(refs.values());
+  }
+  function canRestore() {
+    return selected.size > 0 && Array.from(selected).every(function (e) { return e.enabled; });
+  }
   function sync() {
     var n = selected.size;
     $(prefix + "-selcount").textContent = I18N.t("ui_selected_n", { n: n });
-    go.disabled = n === 0;
+    go.disabled = !canRestore();
+    if (remove && !remove.hidden) {
+      var count = deletionSelection().length;
+      remove.disabled = !count;
+      remove.textContent = I18N.t("ui_cloud_delete_selected", { n: count });
+    }
     rows.forEach(function (e) { e.cb.checked = selected.has(e); });
     summaries.forEach(function (s) {
       var checked = s.entries.filter(function (e) { return selected.has(e); }).length;
@@ -2248,13 +2276,27 @@ function renderCloudBackups(prefix, items, notices) {
   $(prefix + "-selall").onclick = selectLatest;
   $(prefix + "-selnone").onclick = function () { selected.clear(); sync(); };
   go.onclick = function () {
-    startCloudBatchRestore(Array.from(selected, function (e) { return e.b; }), modal, target, drainHistorySizes);
+    if (canRestore()) startCloudBatchRestore(Array.from(selected, function (e) { return e.b; }), modal, target, drainHistorySizes);
+  };
+  if (remove) remove.onclick = function () {
+    if (!request || !request.current() || modal.hidden || modal.inert) return;
+    var picked = deletionSelection();
+    if (!picked.length) return;
+    var state = { mode: mode, search: search.value, date: date.value,
+                  selected: new Set(Array.from(selected, function (e) { return e.id; })) };
+    startCloudSnapshotDelete(picked, modal, request, function (deleted) {
+      if (!request.current()) return;
+      // Keep failures and other selected backups. A newly promoted latest backup must never be checked automatically.
+      deleted.forEach(function (id) { state.selected.delete(id); });
+      openRcloneBackups(state);
+    });
   };
   function version(g, e, head) {
     rows.push(e);
+    e.label = g.label;
     var row = el("div", "tgb-ver"), pick = el("label", "cloud-pick"), txt = el("span", "tgb-info");
     var cb = e.cb = el("input", "selbox");
-    cb.type = "checkbox"; cb.disabled = !e.enabled;
+    cb.type = "checkbox"; cb.disabled = !e.enabled && !e.ref;
     cb.onchange = function () {
       if (cb.checked) selected.add(e); else selected.delete(e);
       sync();
@@ -2278,7 +2320,7 @@ function renderCloudBackups(prefix, items, notices) {
     txt.appendChild(line);
     var bits = [cloudUserLabel(g.user)];
     if (b.dest) bits.push((destById(b.dest) || {}).name || b.dest);
-    if (b.snapshot) bits.push("restic " + b.snapshot);
+    if (b.snapshot) bits.push("restic " + (e.ref ? e.ref.snapshot.slice(0, 12) : b.snapshot));
     if (b.dtype !== "restic" && b.size) bits.push(fmtSize(b.size));
     if (e.info && e.info.vc !== "0") bits.push("v" + e.info.vc);
     var sub = el("span", "sub", bits.join(" · "));
@@ -2287,7 +2329,7 @@ function renderCloudBackups(prefix, items, notices) {
       sub.appendChild(e.sizeNode);
     }
     txt.appendChild(sub);
-    if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t("ui_cloud_switch")));
+    if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t(e.ref ? "ui_cloud_delete_only" : "ui_cloud_switch")));
     pick.appendChild(txt); row.appendChild(pick);
     if (e.enabled) row.appendChild(cloudActions(b, modal, target, drainHistorySizes));
     return row;
@@ -2310,7 +2352,7 @@ function renderCloudBackups(prefix, items, notices) {
     try {
       for (var [e, history] of sizeQueue) {
         // Keep undispatched requests for the still-open picker to resume after confirmation.
-        if (modal.hidden || (request && !request.current())) return;
+        if (modal.hidden || modal.inert || (request && !request.current())) return;
         var b = e.b;
         if (history.open && b.size == null) {
           try {
@@ -2378,7 +2420,101 @@ function renderCloudBackups(prefix, items, notices) {
   }
   modes.forEach(function (k) { $(prefix + "-filter-" + k).onclick = function () { filter(k); }; });
   date.onchange = search.oninput = render;
-  filter("all"); selectLatest();
+  if (previous) {
+    var byId = new Map();
+    groups.forEach(function (g) {
+      g.entries.forEach(function (e) {
+        if (e.enabled || e.ref) byId.set(e.id, e);
+      });
+    });
+    previous.selected.forEach(function (id) { if (byId.has(id)) selected.add(byId.get(id)); });
+    filter(previous.mode);
+  } else {
+    filter("all"); selectLatest();
+  }
+}
+
+// Render from the same fixed set of full repository/snapshot IDs that will be dispatched.
+function renderSnapshotDeletion(list, entries, failures) {
+  list.innerHTML = "";
+  var groups = new Map();
+  function pad(n) { return ("0" + n).slice(-2); }
+  function localTime(e) {
+    if (!e.text) return I18N.t("ui_cloud_delete_time_unknown");
+    var date = new Date(e.time), offset = -date.getTimezoneOffset(), minutes = Math.abs(offset);
+    return e.text + ":" + pad(date.getSeconds()) + " UTC" + (offset < 0 ? "-" : "+") +
+      pad(Math.floor(minutes / 60)) + ":" + pad(minutes % 60);
+  }
+  entries.forEach(function (e) {
+    if (failures && !failures.has(e)) return;
+    var key = JSON.stringify([e.b.package, e.user, e.ref.dest]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  });
+  groups.forEach(function (copies) {
+    var first = copies[0], pkg = first.b.package, dest = first.ref.dest, name = (destById(dest) || {}).name;
+    var row = el("li"), times = el("ul");
+    row.appendChild(el("strong", null, (first.label || pkg) + " · " + I18N.t("ui_cloud_delete_group_count", { n: copies.length })));
+    if (first.label) row.appendChild(el("div", "snapshot-delete-meta", pkg));
+    row.appendChild(el("div", null, cloudUserLabel(first.user) + " · " + (name && name !== dest ? name + " (" + dest + ")" : dest)));
+    copies.forEach(function (e) {
+      var copy = el("li", null, localTime(e));
+      copy.appendChild(el("div", "snapshot-delete-meta", "restic " + e.ref.snapshot.slice(0, 12)));
+      if (failures) copy.appendChild(el("div", "snapshot-delete-reason", failures.get(e)));
+      times.appendChild(copy);
+    });
+    row.appendChild(times); list.appendChild(row);
+  });
+  list.scrollTop = 0;
+  list.hidden = !groups.size;
+}
+
+function startCloudSnapshotDelete(picked, picker, request, refresh) {
+  var modal = $("#snapshot-delete-modal"), list = $("#snapshot-delete-list"), summary = $("#snapshot-delete-summary");
+  var ack = $("#snapshot-delete-ack"), confirm = $("#snapshot-delete-confirm"), cancel = $("#snapshot-delete-cancel");
+  var progress = $("#snapshot-delete-progress"), ackRow = $("#snapshot-delete-ack-row");
+  if (!modal.hidden) return;
+  renderSnapshotDeletion(list, picked);
+  $("#snapshot-delete-title").textContent = I18N.t("ui_cloud_delete_title");
+  summary.textContent = I18N.t("ui_cloud_delete_review", { n: picked.length });
+  cancel.textContent = I18N.t("ui_import_cancel");
+  progress.hidden = confirm.disabled = true;
+  ack.checked = ackRow.hidden = confirm.hidden = cancel.disabled = false;
+  picker.inert = true;
+  modal.hidden = false;
+  ack.onchange = function () { confirm.disabled = !ack.checked; };
+  cancel.onclick = function () {
+    if (cancel.disabled) return;
+    ack.onchange = confirm.onclick = cancel.onclick = null;
+    ack.checked = false; confirm.disabled = true;
+    modal.hidden = true; list.innerHTML = "";
+    picker.inert = false;
+    var current = request.box.cloudRequest;
+    if (current && current.resume) current.resume();
+  };
+  confirm.onclick = async function () {
+    if (confirm.disabled || !ack.checked || modal.hidden || !request.current()) return;
+    // No second submission or dismissal once forget has started. A lost response is a
+    // failure to verify deletion, never permission to repeat a destructive request.
+    ack.onchange = confirm.onclick = null;
+    cancel.disabled = confirm.disabled = ackRow.hidden = true;
+    progress.hidden = false;
+    var deleted = new Set(), failures = new Map();
+    for (var i = 0; i < picked.length; i++) {
+      progress.textContent = I18N.t("ui_cloud_delete_progress", { done: i, n: picked.length });
+      var e = picked[i], result;
+      try { result = await helper("snapshot-forget", e.ref, false, 30000); }
+      catch (err) { result = { code: "ERR_BRIDGE" }; }
+      if (result && result.ok === true && result.deleted === e.ref.snapshot) deleted.add(e.id);
+      else failures.set(e, errMsg({ code: (result && result.code) || "ERR_PARSE" }));
+    }
+    $("#snapshot-delete-title").textContent = I18N.t("ui_cloud_delete_finished");
+    summary.textContent = I18N.t("ui_cloud_delete_result", { deleted: deleted.size, failed: failures.size });
+    renderSnapshotDeletion(list, picked, failures);
+    progress.hidden = confirm.hidden = true;
+    cancel.textContent = I18N.t("ui_close"); cancel.disabled = false;
+    refresh(deleted);
+  };
 }
 
 function startCloudBatchRestore(picked, modal, target, onPickerResume) {
@@ -2455,7 +2591,7 @@ function openTelegramBackups() {
     }).catch(function () { if (request.current()) listFail(box); });
   }).catch(function () { if (request.current()) listFail(box); });
 }
-function openRcloneBackups() {
+function openRcloneBackups(previous) {
   var request = beginCloudPicker("#rc"), box = request.box;
   helper("dests-list", undefined, false, 30000).then(function (r) {
     if (!request.current()) return;
@@ -2480,6 +2616,9 @@ function openRcloneBackups() {
         if (res && res.ok && Array.isArray(res.backups)) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
           all = all.concat(res.backups);
+          if (d.type === "restic" && res.backups.some(function (b) { return !cloudSnapshotRef(b); })) {
+            notices.push({ text: name + ": " + I18N.t("ui_cloud_delete_unavailable") });
+          }
           if (d.type === "rclone" && !res.backups.length) {
             var status = I18N.t(res.listed === false ? "ui_rc_missing" : "ui_rc_no_archives");
             if (!d.snapshot_ready) status += " " + I18N.t("ui_rc_snapshot_hint");
@@ -2491,7 +2630,7 @@ function openRcloneBackups() {
         // A working snapshot index can share an otherwise empty rclone destination.
         renderCloudBackups("#rc", all, notices.filter(function (n) {
           return !n.empty || !all.some(function (b) { return b.dest === n.dest && b.dtype === "restic"; });
-        }));
+        }), previous);
       });
     });
   }).catch(function () { if (request.current()) listFail(box); });
@@ -4762,7 +4901,7 @@ function boot() {
   $("#bk-restoresel").onclick = startBatchRestore;
   if ($("#bk-deletesel")) $("#bk-deletesel").onclick = startBatchDelete;
   if ($("#tg-backups-open")) $("#tg-backups-open").onclick = openTelegramBackups;
-  if ($("#rc-backups-open")) $("#rc-backups-open").onclick = openRcloneBackups;
+  if ($("#rc-backups-open")) $("#rc-backups-open").onclick = function () { openRcloneBackups(); };
   $("#job-save").onclick = saveJob;
   $("#job-cancel").onclick = function () { fillJobForm(null); };
   $("#job-all").onchange = updateJobForm;

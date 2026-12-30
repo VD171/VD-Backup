@@ -1254,8 +1254,26 @@
       </div>
       <ul id="rc-backups-list" class="list"></ul>
       <div class="modal-actions">
+        <button type="button" class="btn danger" hidden disabled id="rc-deletesel"></button>
         <button class="btn" id="rc-backups-close" data-i18n="ui_import_cancel">Cancel</button>
         <button class="btn go" hidden id="rc-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="snapshot-delete-modal" class="modal snapshot-delete-modal" hidden role="dialog" aria-modal="true" aria-labelledby="snapshot-delete-title" aria-describedby="snapshot-delete-summary">
+    <div class="modal-card">
+      <div class="modal-title" id="snapshot-delete-title"></div>
+      <div class="modal-msg" id="snapshot-delete-summary" aria-live="polite"></div>
+      <ul class="snapshot-delete-list" id="snapshot-delete-list" tabindex="0"></ul>
+      <div class="modal-msg" id="snapshot-delete-progress" role="status" hidden></div>
+      <label class="snapshot-delete-ack" id="snapshot-delete-ack-row">
+        <input id="snapshot-delete-ack" type="checkbox" autocomplete="off">
+        <span data-i18n="ui_cloud_delete_ack">I have checked the list and want to delete these snapshots permanently.</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="snapshot-delete-cancel">Cancel</button>
+        <button type="button" class="btn danger" id="snapshot-delete-confirm" disabled data-i18n="ui_cloud_delete_confirm">Delete permanently</button>
       </div>
     </div>
   </div>
