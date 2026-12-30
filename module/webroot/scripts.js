@@ -2133,11 +2133,11 @@ function openTelegramLogin() {
 // Cloud lists only carry transport identifiers. Decode the UTC archive stamp,
 // or the offset-bearing Restic time, before comparing or showing local dates.
 function tgParseName(name) {
-  var m = (name || "").match(/^(.+)__([^_]+)_(-?\d+)\.vdb\.tar$/);
+  var m = (name || "").match(/^([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)__(\d{8}T\d{6}Z(?:-[a-f0-9]{12})?)_(\d+)\.vdb\.tar$/);
   return m && { pkg: m[1], ts: m[2], vc: m[3] };
 }
 function cloudTime(b, info) {
-  var stamp = info ? info.ts : b.time || b.tsvc || "";
+  var stamp = info ? info.ts : String(b.time || b.tsvc || "");
   var m = stamp.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-[a-f0-9]{12})?(?:_-?\d+)?$/);
   if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
   if (b.dtype === "restic") return Date.parse(stamp.replace(" ", "T"));
@@ -2170,14 +2170,17 @@ function cloudGroups(items, target) {
     var time = cloudTime(b, info);
     var text = isFinite(time) ? shortDate(new Date(time).toISOString()) : "";
     var id = JSON.stringify([b.dtype, b.dest, b.snapshot, b.rref, b.folder, b.message_id, b.name]);
-    var valid = tg ? info && b.message_id != null : pkg && pkg !== "?" && b.dest &&
+    var valid = tg ? info && /^-?\d+$/.test(b.message_id) : pkg && pkg !== "?" && b.dest &&
       (b.dtype === "restic" ? b.snapshot : b.rref && (b.dtype !== "gdrive" || b.folder));
+    var fraction = b.dtype === "restic" && String(b.time).match(/T\d\d:\d\d:\d\d(\.\d+)/);
     g.entries.push({ b: b, info: info, id: id, time: text ? time : -Infinity, text: text,
+                     fraction: fraction ? Number(fraction[1]) : 0,
                      enabled: !!valid && (user == null || user === target) });
     if (user === target) known.add(pkg);
   });
   function newest(a, b) {
-    return b.time - a.time || a.id.localeCompare(b.id);
+    // Date.parse truncates Restic fractional seconds to milliseconds.
+    return b.time - a.time || (b.fraction - a.fraction) || a.id.localeCompare(b.id);
   }
   groups.forEach(function (g) {
     g.entries.sort(newest);
@@ -2185,7 +2188,7 @@ function cloudGroups(items, target) {
     g.label = (g.app && g.app.label) || (meta && meta.b.meta.label) || labels.get(g.pkg) || "";
     g.latest = g.entries[0];
     // Prefer an identified copy for this profile over an unclassified archive of the same app.
-    g.auto = g.latest.enabled && (g.user != null || !known.has(g.pkg));
+    g.auto = g.latest.enabled && (g.entries.length === 1 || !!g.latest.text) && (g.user != null || !known.has(g.pkg));
   });
   return Array.from(groups.values()).sort(function (a, b) { return newest(a.latest, b.latest); });
 }

@@ -296,6 +296,22 @@ async function largeList() {
   console.log("152 snapshots, 85 collapsed apps, 85 latest defaults, select-all and local dates passed");
 }
 
+async function timestampEdges() {
+  const a = { dtype: "restic", dest: "Snapshots", package: "com.example.app", user: 0,
+    time: "2026-12-25T00:00:00.001000001Z", snapshot: "a0123456" };
+  const b = { ...a, time: "2026-12-25T00:00:00.001000002Z", snapshot: "b0123456" };
+  const snapshots = await fixture("rc", [a, b], 0);
+  await snapshots.open();
+  await snapshots.submit([b]);
+  const invalid = ["notadate_1", "20261225T090102Z_-1"].map((stamp, i) =>
+    ({ name: "com.app__" + stamp + ".vdb.tar", message_id: i + 1 }));
+  const chat = await fixture("tg", invalid.concat(telegram[0]));
+  await chat.open();
+  assert.equal(chat.inputs().filter(cb => cb.disabled).length, 2);
+  await chat.submit([telegram[0]]);
+  console.log("Sub-millisecond Restic ordering and unsupported Telegram archives passed");
+}
+
 async function profiles() {
   const entries = [null, 999, 0].map((user, i) => ({
     dtype: "restic", dest: "Snapshots", package: "com.example.shared", user,
@@ -343,6 +359,6 @@ async function reopen(prefix) {
   console.log(prefix, "ignored stale list after reopening");
 }
 
-Promise.all([reopen("rc"), reopen("tg"), check("rc", remote), check("tg", telegram), largeList(), profiles(),
+Promise.all([reopen("rc"), reopen("tg"), check("rc", remote), check("tg", telegram), largeList(), profiles(), timestampEdges(),
   rowActions("rc", remote, remote[1]), rowActions("rc", remote, remote[3]), rowActions("tg", telegram, telegram[1])])
   .catch(err => { console.error(err); process.exitCode = 1; });
