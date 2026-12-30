@@ -176,8 +176,8 @@ button { cursor: pointer; font-family: inherit; }
 .links + .btn { margin-top: 10px; }
 .row .btn.small { flex: none; }
 
-/* Inline choices share the native select's value. Keep the selected fill
-   close to the theme's text colour, even with a custom accent. */
+/* Inline choices share the native select's value. Tint the surface as in
+   v1.29. Keep text and the selection line legible even for custom accents. */
 .segmented {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px;
   background: var(--line); border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden;
@@ -186,9 +186,15 @@ button { cursor: pointer; font-family: inherit; }
   min-width: 0; min-height: var(--tap); padding: 6px; overflow-wrap: anywhere;
   border: 0; background: var(--surface); color: var(--muted); font-size: 15px; font-weight: 500;
 }
-.segment.on { background: var(--text); color: var(--surface); font-weight: 700; }
+.segment.on {
+  background: var(--accent-weak); color: var(--text); font-weight: 700;
+  box-shadow: inset 0 -3px currentColor;
+}
 @supports (background: color-mix(in srgb, red, blue)) {
-  .segment.on { background: color-mix(in srgb, var(--accent) 35%, var(--text)); }
+  .segment.on {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    color: color-mix(in srgb, var(--accent) 35%, var(--text));
+  }
 }
 .segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .seg-toolbar .segmented { flex: 1 1 15rem; }

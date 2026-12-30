@@ -93,6 +93,25 @@ function fixture(languages) {
     }
     selected(id, value);
   }
+  function checkSegmentPalette() {
+    // Sample both rgb() and color(srgb ...) through the browser's sRGB canvas.
+    const ctx = document.createElement("canvas").getContext("2d");
+    function luminance(color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, v => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const active = getComputedStyle(document.querySelector("#set-theme + .segmented .on"));
+    const bg = luminance(active.backgroundColor), fg = luminance(active.color);
+    const contrast = (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+    check(effectiveTheme() === "dark" ? bg < 0.1 : bg > 0.6, "segment fill inverted the theme");
+    check(contrast >= 4.5, "selected segment contrast " + contrast);
+    check(active.boxShadow !== "none", "missing selection line for a custom accent matching the surface");
+  }
   async function settings() {
     choose("app-filter", "system");
     choose("app-filter", "all");
@@ -114,15 +133,19 @@ function fixture(languages) {
     check(!get("applist").children.length, "excluded app shown in apps");
     check(document.querySelector("#block-applist .sel input:checked"), "excluded app missing in settings");
     check(document.querySelector("#ai-applist .sel .sub")?.textContent === I18N.t("item_data"), "override missing");
+    checkSegmentPalette();
     get("theme-btn").click();
     selected("set-theme", "light");
+    checkSegmentPalette();
     await afterAutoSave();
     check(!saves.length, "programmatic updates triggered auto-save");
     choose("set-theme", "auto");
     applyAccent("#000000");
     choose("set-theme", "dark");
+    checkSegmentPalette();
     applyAccent("#ffffff");
     choose("set-theme", "light");
+    checkSegmentPalette();
     applyAccent("");
     choose("set-netpolicy", "mobile");
     await afterAutoSave();
