@@ -25,9 +25,11 @@ printf '%s\n' "$3" >> "$TRACE"
 case "$3" in
   cat) printf '{"id":"%064d"}\n' 1 ;;
   backup)
-    case "$CASE:$*" in
-      mixed:*com.example.app1\ *|mixedFail:*com.example.app1\ *|allFail:*) exit 3 ;;
-      policy:*com.example.app1\ *) echo '{"network_policy":"off"}' > "$TEST_STATE/config.json" ;;
+    package_tag=${5#vdbackup,}
+    package_tag=${package_tag%%,*}
+    case "$CASE:$package_tag" in
+      mixed:com.example.app1|mixedFail:com.example.app1|allFail:*) exit 3 ;;
+      policy:com.example.app1) echo '{"network_policy":"off"}' > "$TEST_STATE/config.json" ;;
     esac ;;
   check)
     case " $* " in *' --read-data-subset=5% '*) : ;; *) exit 99 ;; esac
