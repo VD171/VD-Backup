@@ -99,6 +99,13 @@ test ! -e "$logs/op-snapshot.restic.jsonl"
 test -s "$cloud/vdbackup-restic/config"
 cmp "$cloud/vdbackup/$archive/manifest.json" "$root/original"
 helper rclone-list "$request" | jq -e --arg ref "$archive" '.ok and .count==1 and .backups[0].rref==$ref' >/dev/null
+snapshot_entry=$(helper snapshot-list "$request" | jq -ce --arg p "$pkg" 'select(.ok and (.backups|length)==1 and .backups[0].package==$p and (.backups[0].size|type=="number" and .>0)) | .backups[0]')
+snapshot_id=$(printf '%s' "$snapshot_entry" | jq -r '.snapshot')
+repo_id=$(RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" cat config | jq -r .id)
+meta_path=$(RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" snapshots --json |
+  jq -er --arg suffix "/snapmeta/$repo_id/0/$pkg.json" --arg id "$snapshot_id" '.[] | select(.short_id==$id) | .paths[] | select(endswith($suffix))')
+RESTIC_PASSWORD='fixture-仓库-password' restic -r "$cloud/vdbackup-restic" dump "$snapshot_id" "$meta_path" |
+  jq -e '.logical_size_bytes|type=="number" and .>0' >/dev/null
 
 # Only a real snapshot remains. The empty archive directory must not turn
 # the connection test into a count of zero backups.

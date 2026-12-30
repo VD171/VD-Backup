@@ -40,7 +40,10 @@ function element(tag) {
       assert(!this.disabled && !this.hidden, "control unavailable");
       const event = { target: this, stopPropagation() {} };
       if (this.type === "checkbox") this.checked = !this.checked;
-      if (this.tag === "summary") this.parentNode.open = !this.parentNode.open;
+      if (this.tag === "summary") {
+        this.parentNode.open = !this.parentNode.open;
+        if (this.parentNode.ontoggle) this.parentNode.ontoggle(event);
+      }
       if (this.onclick) this.onclick(event);
       if (this.type === "checkbox" && this.onchange) this.onchange(event);
     }
@@ -48,7 +51,7 @@ function element(tag) {
 }
 
 async function fixture(prefix, items, user = 10) {
-  const nodes = {}, calls = [], tracked = [], alerts = [];
+  const nodes = {}, calls = [], sizeCalls = [], tracked = [], alerts = [];
   for (const [html, tag, id] of read("index.html").matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
     const node = nodes["#" + id] = element(tag);
     node.hidden = /\shidden\b/.test(html);
@@ -71,6 +74,10 @@ async function fixture(prefix, items, user = 10) {
     if (verb === "dests-list") return { ok: true, dests: [
       { type: "rclone", id: "云端", snapshot_ready: true }, { type: "gdrive", id: "Drive" }, { type: "restic", id: "Snapshots" }
     ].filter(d => items.some(b => b.dest === d.id)) };
+    if (verb === "snapshot-size") {
+      sizeCalls.push({ verb, args });
+      return { ok: true, size: 1536 };
+    }
     if (["rclone-list", "gdrive-list", "snapshot-list"].includes(verb)) {
       const entries = items.filter(b => b.dest === args.dest && !!b.snapshot === (verb === "snapshot-list")).map(({ dtype, ...b }) =>
         ({ ...b, tsvc: b.rref ? b.rref.split("/")[1] : b.tsvc }));
@@ -128,7 +135,7 @@ async function fixture(prefix, items, user = 10) {
     assert.equal(batch_password, "fixture");
     assert.deepEqual(calls[0].args.items, ["data"]);
     // Listing metadata is for display only. Check the exact transport identifiers.
-    const refs = expected.map(({ time, tsvc, user, ...ref }) => ref);
+    const refs = expected.map(({ time, tsvc, user, size, ...ref }) => ref);
     const sent = JSON.parse(JSON.stringify(cloud));
     if (!ordered) {
       const byPackage = (a, b) => a.package.localeCompare(b.package);
@@ -144,7 +151,7 @@ async function fixture(prefix, items, user = 10) {
     calls.length = tracked.length = 0;
     ui.activeUser = user;
   }
-  return { ui, get, go, cards, inputs, histories, actions, open, selection, submit, dialogs, calls };
+  return { ui, get, go, cards, inputs, histories, actions, open, selection, submit, dialogs, calls, sizeCalls };
 }
 
 async function check(prefix, items) {
@@ -240,18 +247,26 @@ async function largeList() {
   // Both timestamps fall on the same UTC day but different local dates.
   const latest = Array.from({ length: 85 }, (_, i) => ({
     dtype: "restic", dest: "Snapshots", package: "com.example.app" + i, user: 0,
-    time: "2026-12-24T16:01:00.123456789Z", snapshot: (0xa0000000 + i).toString(16)
+    time: "2026-12-24T16:01:00.123456789Z", snapshot: (0xa0000000 + i).toString(16), size: 2048
   }));
   const older = latest.slice(0, 67).map((b, i) => ({
-    ...b, time: "2026-12-24T23:59:00+08:00", snapshot: (0xb0000000 + i).toString(16)
+    ...b, size: undefined, time: "2026-12-24T23:59:00+08:00", snapshot: (0xb0000000 + i).toString(16)
   }));
-  const { get, cards, inputs, histories, open, selection, submit } = await fixture("rc", older.concat(latest), 0);
+  const { get, cards, inputs, histories, open, selection, submit, sizeCalls } = await fixture("rc", older.concat(latest), 0);
   await open();
   assert.equal(cards().length, 85);
   assert.equal(inputs().length, 152);
   assert.equal(histories().length, 67);
   assert(cards().every(card => inputs(card)[0].checked));
   assert(histories().every(d => inputs(d).every(cb => !cb.checked)));
+  assert.equal(sizeCalls.length, 0,
+    "opening a large snapshot list must not query individual sizes");
+  const firstHistory = histories()[0];
+  find(firstHistory, e => e.tag === "summary")[0].click();
+  await flush();
+  assert.equal(sizeCalls.length, 1,
+    "expanding history queries only the missing historical snapshot");
+  assert(firstHistory.textContent.includes("1.5 KB"));
   await submit(latest);
 
   await open();

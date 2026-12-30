@@ -39,5 +39,7 @@ helper snapshot-list '{"dest":"snap"}' | jq -e --slurpfile raw "$root/raw.json" 
     {owner:0,clone:999,previous:11,old_de:999,old_media:10,unknown:null,conflict:null} and
   all(.backups[]; .package==$pkg and .dest=="snap" and has("user") and (has("paths")|not) and
     (.tsvc|length)>0 and (.time|length)>0) and
-  ([.backups[] | [.snapshot,.time]] | sort)==([$raw[0][] | [.short_id,.time]] | sort)' >/dev/null
+    ([.backups[] | [.snapshot,.time]] | sort)==([$raw[0][] | [.short_id,.time]] | sort)' >/dev/null
+old_id=$(helper snapshot-list '{"dest":"snap"}' | jq -er '.backups[0] | select(.size==null) | .snapshot')
+helper snapshot-size "$(jq -nc --arg id "$old_id" '{dest:"snap",snapshot:$id}')" | jq -e '.ok and (.size|type=="number" and .>0)' >/dev/null
 echo 'Restic listing preserved timestamps and distinguished owner, clone, legacy and ambiguous users'
