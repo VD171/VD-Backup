@@ -766,6 +766,7 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
 .app-note { font-size: .82em; opacity: .7; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Keep the selection count and action visible while scrolling remote versions. */
+.cloud-picker { padding-inline: 12px; }
 .cloud-picker .modal-card { max-height: min(92vh, 100%); padding: 14px; gap: 8px; overflow-y: auto; }
 .cloud-picker .modal-card > :not(.list) { flex: none; }
 .cloud-picker .modal-msg { font-size: 13px; }
@@ -778,12 +779,15 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
 .cloud-picker .batchbar { gap: 6px; margin: 0; }
 .cloud-picker .batchbar .grow { flex: 1 1 auto; font-size: 14px; }
 .cloud-picker .batchbar .btn { min-height: 40px; padding: 0 10px; font-size: 14px; }
-.cloud-picker .batchbar .go { flex: 1 0 100%; }
+.cloud-picker .modal-actions .btn { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+.cloud-picker .modal-actions .go { flex-grow: 2; }
 .cloud-picker .list { flex: 1 1 auto; min-height: min(160px, 30vh); overflow-y: auto; gap: 8px; padding-inline-end: 2px; }
 .cloud-picker .list > li { flex: none; overflow-wrap: anywhere; }
 @media (max-height: 600px) {
   .cloud-picker .list { flex: none; overflow: visible; }
-  .cloud-picker .batchbar { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+  .cloud-picker .batchbar, .cloud-picker .modal-actions { position: sticky; z-index: 1; background: var(--surface); }
+  .cloud-picker .batchbar { top: 0; }
+  .cloud-picker .modal-actions { bottom: 0; }
 }
 
 /* Show the most recent version outside the collapsible history. */
@@ -801,12 +805,13 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
 .cloud-pick { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; min-height: 44px; cursor: pointer; }
 .cloud-pick .app-ic { width: 32px; height: 32px; border-radius: 8px; flex: none; background: var(--surface-2);
   display: grid; place-items: center; font-weight: 800; color: var(--silver); }
-.tgb-info { flex: 1; min-width: 0; }
+.tgb-info { flex: 1; min-width: 0; line-height: 1.4; }
 .tgb-info .name { display: block; font-weight: 650; }
 .tgb-date { font-weight: 600; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tgb-info .badge { font-size: 11px; padding: 0 7px; }
 .tgb-info .pkg, .tgb-info .sub { display: block; color: var(--muted); font-size: 12.5px; }
 .tgb-info .sub.warn { color: var(--warn); }
+@media (max-width: 350px) { .cloud-pick .app-ic { display: none; } }
 .cloud-selecting .tgb-acts { display: none; }
 .tgb-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
 .tgb-acts .btn.small { min-height: 36px; padding: 0 12px; font-size: 13.5px; }

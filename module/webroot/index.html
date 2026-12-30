@@ -1211,7 +1211,7 @@
   <div id="tg-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="tg-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="tg-backups-title" data-i18n="ui_tg_backups_title">Backups in Telegram</div>
-      <div class="modal-msg" data-i18n="ui_tg_backups_msg">All selects the latest backup per app. Clear the selection to download or delete. Downloads stay on this device.</div>
+      <div class="modal-msg" data-i18n="ui_tg_backups_msg">The latest backup per app is preselected. Clear all to download or delete. Downloads stay on this device.</div>
       <div id="tg-filters" class="cloud-filters" hidden>
         <div class="segmented">
           <button type="button" id="tg-filter-all" class="segment on" data-i18n="ui_cloud_all">All</button>
@@ -1225,11 +1225,11 @@
         <span id="tg-selcount" aria-live="polite" class="grow muted"></span>
         <button class="btn" id="tg-selall" data-i18n="ui_cloud_select_latest">Select latest</button>
         <button class="btn" id="tg-selnone" data-i18n="ui_select_none">None</button>
-        <button class="btn go" id="tg-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>
       <ul id="tg-backups-list" class="list tgb-list"></ul>
       <div class="modal-actions">
         <button class="btn" id="tg-backups-close" data-i18n="ui_import_cancel">Cancel</button>
+        <button class="btn go" hidden id="tg-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>
     </div>
   </div>
@@ -1237,7 +1237,7 @@
   <div id="rc-backups" class="modal cloud-picker" hidden role="dialog" aria-modal="true" aria-labelledby="rc-backups-title">
     <div class="modal-card">
       <div class="modal-title" id="rc-backups-title" data-i18n="ui_rc_backups_title">Backups on a cloud remote</div>
-      <div class="modal-msg" data-i18n="ui_rc_backups_msg">All selects the latest backup per app. Clear the selection for individual actions. Downloads stay on this device. Restic restores directly.</div>
+      <div class="modal-msg" data-i18n="ui_rc_backups_msg">The latest backup per app is preselected. Clear all for individual actions. Downloads stay local. Restic restores directly.</div>
       <div id="rc-filters" class="cloud-filters" hidden>
         <div class="segmented">
           <button type="button" id="rc-filter-all" class="segment on" data-i18n="ui_cloud_all">All</button>
@@ -1251,11 +1251,11 @@
         <span id="rc-selcount" aria-live="polite" class="grow muted"></span>
         <button class="btn" id="rc-selall" data-i18n="ui_cloud_select_latest">Select latest</button>
         <button class="btn" id="rc-selnone" data-i18n="ui_select_none">None</button>
-        <button class="btn go" id="rc-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>
       <ul id="rc-backups-list" class="list"></ul>
       <div class="modal-actions">
         <button class="btn" id="rc-backups-close" data-i18n="ui_import_cancel">Cancel</button>
+        <button class="btn go" hidden id="rc-restoresel" data-i18n="ui_cloud_restore_selected">Restore selected</button>
       </div>
     </div>
   </div>

@@ -865,7 +865,7 @@ function confirmBatchRestore(selection, apps, items, picker, older) {
   if (picker) {
     if (picker.hidden) return;
     picker.hidden = true;
-    msg += " " + I18N.t("ui_cloud_target", { user: cloudUserLabel(selection.user) }) + ". " + I18N.t("msg_cloud_items");
+    msg += " " + I18N.t("ui_cloud_target", { user: cloudUserLabel(selection.user) }) + " " + I18N.t("msg_cloud_items");
     if (new Set(apps.map(function (a) { return a.pkg; })).size < count) msg += " " + I18N.t("msg_cloud_versions");
   }
   return openOpModal({ batchPassword: true, overwriteAck: true, allowTest: true, allowSpoof: true,
@@ -2201,7 +2201,7 @@ function beginCloudPicker(prefix) {
   var modal = $(prefix + "-backups"), box = $(prefix + "-backups-list");
   clearCloudList(box);
   box.appendChild(el("li", "muted", I18N.t("apps_loading")));
-  $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = true;
+  $(prefix + "-restoresel").hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = true;
   modal.hidden = false;
   // A slow response from a previous open must not reset the current selection.
   var request = { box: box, current: function () { return box.cloudRequest === request; } };
@@ -2220,7 +2220,7 @@ function renderCloudBackups(prefix, items, notices) {
   var target = activeUser, groups = cloudGroups(items, target), mode = "all";
   var selected = new Set(), defaults = [], rows = [], summaries = [];
   var go = $(prefix + "-restoresel");
-  $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
+  go.hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
   search.value = ""; search.hidden = groups.length < 6;
   date.value = groups.length ? groups[0].latest.text.slice(0, 10) : "";
   $(prefix + "-filter-date").disabled = !date.value;
