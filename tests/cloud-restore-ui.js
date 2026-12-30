@@ -338,6 +338,32 @@ async function timestampEdges() {
   console.log("Sub-millisecond Restic ordering and unsupported Telegram archives passed");
 }
 
+async function stopSizeQueue() {
+  const entries = [0, 1, 2].map(i => ({
+    dtype: "restic", dest: "Snapshots", package: "com.example.app", user: 0,
+    time: "2026-12-2" + (7 - i) + "T00:00:00Z", snapshot: "a123456" + i,
+    size: i === 0 ? 0 : null
+  }));
+  const { ui, get, go, cards, histories, open, dialogs } = await fixture("rc", entries, 0);
+  const original = ui.helper, pending = [];
+  ui.helper = (verb, args) => verb === "snapshot-size" ?
+    new Promise(resolve => pending.push({ args, resolve })) : original(verb, args);
+  await open();
+  assert.match(cards()[0].textContent, /0 B/);
+  const summary = find(histories()[0], e => e.tag === "summary")[0];
+  summary.click(); await flush();
+  assert.deepEqual(pending.map(p => p.args.snapshot), [entries[1].snapshot]);
+  go.click(); await flush();
+  assert(get("backups").hidden);
+  pending[0].resolve({ ok: true, size: 1048576 }); await flush();
+  assert.equal(pending.length, 1, "a hidden picker must stop dispatching size requests");
+  dialogs.shift()(null); await flush();
+  summary.click(); summary.click(); await flush();
+  assert.deepEqual(pending.map(p => p.args.snapshot), entries.slice(1).map(b => b.snapshot));
+  pending[1].resolve({ ok: true, size: 1048576 }); await flush();
+  console.log("History size lookups are sequential and pause while the restore dialog is open");
+}
+
 async function profiles() {
   const entries = [null, 999, 0].map((user, i) => ({
     dtype: "restic", dest: "Snapshots", package: "com.example.shared", user,
@@ -385,6 +411,6 @@ async function reopen(prefix) {
   console.log(prefix, "ignored stale list after reopening");
 }
 
-Promise.all([reopen("rc"), reopen("tg"), check("rc", remote), check("tg", telegram), largeList(), profiles(), timestampEdges(),
+Promise.all([reopen("rc"), reopen("tg"), check("rc", remote), check("tg", telegram), largeList(), profiles(), timestampEdges(), stopSizeQueue(),
   rowActions("rc", remote, remote[1]), rowActions("rc", remote, remote[3]), rowActions("tg", telegram, telegram[1])])
   .catch(err => { console.error(err); process.exitCode = 1; });

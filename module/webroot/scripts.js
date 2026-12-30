@@ -2296,7 +2296,8 @@ function renderCloudBackups(prefix, items, notices) {
       if (b.dtype !== "restic" || b.size != null || !b.dest || !b.snapshot) return;
       sizeQueue = sizeQueue.then(function () {
         // Stop queuing work for collapsed, filtered out or closed histories.
-        if (!history.open || rendered !== renderVersion || (request && !request.current()) || b.size != null) return;
+        if (!history.open || modal.hidden || rendered !== renderVersion ||
+            (request && !request.current()) || b.size != null) return;
         return helper("snapshot-size", { dest: b.dest, snapshot: b.snapshot, timeout: 20 }, false, 30000)
           .then(function (r) {
             if (!r || !r.ok || !Number.isSafeInteger(r.size) || r.size < 0) return;
