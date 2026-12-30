@@ -344,24 +344,39 @@ async function stopSizeQueue() {
     time: "2026-12-2" + (7 - i) + "T00:00:00Z", snapshot: "a123456" + i,
     size: i === 0 ? 0 : null
   }));
-  const { ui, get, go, cards, histories, open, dialogs } = await fixture("rc", entries, 0);
-  const original = ui.helper, pending = [];
-  ui.helper = (verb, args) => verb === "snapshot-size" ?
-    new Promise(resolve => pending.push({ args, resolve })) : original(verb, args);
-  await open();
-  assert.match(cards()[0].textContent, /0 B/);
-  const summary = find(histories()[0], e => e.tag === "summary")[0];
-  summary.click(); await flush();
-  assert.deepEqual(pending.map(p => p.args.snapshot), [entries[1].snapshot]);
-  go.click(); await flush();
-  assert(get("backups").hidden);
-  pending[0].resolve({ ok: true, size: 1048576 }); await flush();
-  assert.equal(pending.length, 1, "a hidden picker must stop dispatching size requests");
-  dialogs.shift()(null); await flush();
-  summary.click(); summary.click(); await flush();
-  assert.deepEqual(pending.map(p => p.args.snapshot), entries.slice(1).map(b => b.snapshot));
-  pending[1].resolve({ ok: true, size: 1048576 }); await flush();
-  console.log("History size lookups are sequential and pause while the restore dialog is open");
+  for (const cancel of [true, false]) {
+    const { ui, get, go, cards, histories, open, dialogs, selection } = await fixture("rc", entries, 0);
+    const original = ui.helper, pending = [];
+    let finishStart;
+    ui.helper = (verb, args) => {
+      if (verb === "snapshot-size") return new Promise(resolve => pending.push({ args, resolve }));
+      if (verb === "restore-batch") return new Promise(resolve => { finishStart = resolve; });
+      return original(verb, args);
+    };
+    await open();
+    assert.match(cards()[0].textContent, /0 B/);
+    const history = histories()[0], summary = find(history, e => e.tag === "summary")[0];
+    summary.click(); await flush();
+    assert.deepEqual(pending.map(p => p.args.snapshot), [entries[1].snapshot]);
+    summary.click(); summary.click(); await flush();
+    assert.equal(pending.length, 1, "reopening cannot duplicate the in-flight lookup");
+    go.click(); await flush();
+    assert(get("backups").hidden);
+    pending[0].resolve({ ok: true, size: 1048576 }); await flush();
+    assert.equal(pending.length, 1, "a hidden picker must stop dispatching size requests");
+    dialogs.shift()(cancel ? null : { test: false, items: ["data"] }); await flush();
+    if (!cancel) {
+      assert(get("backups").hidden && pending.length === 1, "stay paused until the start result arrives");
+      finishStart({ ok: false, code: "ERR_BRIDGE" }); await flush();
+    }
+    assert(!get("backups").hidden && history.open);
+    selection(1);
+    assert.deepEqual(pending.map(p => p.args.snapshot), entries.slice(1).map(b => b.snapshot));
+    pending[1].resolve({ ok: true, size: 2097152 }); await flush();
+    assert.match(history.textContent, /1.0 MB/);
+    assert.match(history.textContent, /2.0 MB/);
+  }
+  console.log("History size lookups pause during restore confirmation and resume on cancel or failed start");
 }
 
 async function profiles() {

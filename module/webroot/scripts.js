@@ -858,7 +858,7 @@ function startBatchRestore() {
   var batchItems = BITEMS_ORDER.filter(function (t) { return bitemsSeen[t]; });
   confirmBatchRestore({ refs: refs, user: activeUser }, ssaidApps, batchItems, null, older);
 }
-function confirmBatchRestore(selection, apps, items, picker, older) {
+function confirmBatchRestore(selection, apps, items, picker, older, onPickerResume) {
   var count = (selection.cloud || selection.refs).length;
   var msg = I18N.t("confirm_restore_n", { n: count });
   if (older) msg += " " + I18N.t("msg_restore_older", { n: older });
@@ -868,9 +868,14 @@ function confirmBatchRestore(selection, apps, items, picker, older) {
     msg += " " + I18N.t("ui_cloud_target", { user: cloudUserLabel(selection.user) }) + " " + I18N.t("msg_cloud_items");
     if (new Set(apps.map(function (a) { return a.pkg; })).size < count) msg += " " + I18N.t("msg_cloud_versions");
   }
+  function resumePicker() {
+    if (!picker) return;
+    picker.hidden = false;
+    if (onPickerResume) onPickerResume();
+  }
   return openOpModal({ batchPassword: true, overwriteAck: true, allowTest: true, allowSpoof: true,
                        ssaidApps: apps, items: items, titleKey: "restore", confirmKey: "restore", msg: msg }).then(function (res) {
-    if (res == null) { if (picker) picker.hidden = false; return; }
+    if (res == null) { resumePicker(); return; }
     if (!picker) setBkSelectMode(false);
     var args = Object.assign({ confirm: true, netpolicy: res.netpolicy, test: res.test,
                                spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof }, selection);
@@ -879,11 +884,11 @@ function confirmBatchRestore(selection, apps, items, picker, older) {
     if (res.items && res.items.length && (!picker || res.items.length < items.length)) args.items = res.items;
     // One detached operation owns both transfer and restore, even after the WebUI closes.
     return helper("restore-batch", args).then(function (r) {
-      if (!r || !r.opid) { if (picker) picker.hidden = false; modalAlert(errMsg(r)); return; }
+      if (!r || !r.opid) { resumePicker(); modalAlert(errMsg(r)); return; }
       trackOp(r.opid, { batch: true, restoreBatch: true, onDone: function () {
         if (picker && activeUser === selection.user) loadBackups();
       } });
-    }, function () { if (picker) picker.hidden = false; modalAlert(errMsg()); });
+    }, function () { resumePicker(); modalAlert(errMsg()); });
   });
 }
 // batch delete: one confirm, then delete each selected backup and reload the list.
@@ -2219,7 +2224,7 @@ function renderCloudBackups(prefix, items, notices) {
   var search = $(prefix + "-backups-search"), date = $(prefix + "-date");
   var target = activeUser, groups = cloudGroups(items, target), mode = "all";
   var selected = new Set(), defaults = [], rows = [], summaries = [];
-  var request = box.cloudRequest, renderVersion = 0, sizeQueue = Promise.resolve();
+  var request = box.cloudRequest, renderVersion = 0, sizeQueue = new Map(), sizeLoading = false;
   var go = $(prefix + "-restoresel");
   go.hidden = $(prefix + "-batchbar").hidden = $(prefix + "-filters").hidden = !groups.length;
   search.value = ""; search.hidden = groups.length < 6;
@@ -2243,7 +2248,7 @@ function renderCloudBackups(prefix, items, notices) {
   $(prefix + "-selall").onclick = selectLatest;
   $(prefix + "-selnone").onclick = function () { selected.clear(); sync(); };
   go.onclick = function () {
-    startCloudBatchRestore(Array.from(selected, function (e) { return e.b; }), modal, target);
+    startCloudBatchRestore(Array.from(selected, function (e) { return e.b; }), modal, target, drainHistorySizes);
   };
   function version(g, e, head) {
     rows.push(e);
@@ -2284,32 +2289,47 @@ function renderCloudBackups(prefix, items, notices) {
     txt.appendChild(sub);
     if (g.user != null && g.user !== target) txt.appendChild(el("span", "sub warn", I18N.t("ui_cloud_switch")));
     pick.appendChild(txt); row.appendChild(pick);
-    if (e.enabled) row.appendChild(cloudActions(b, modal, target));
+    if (e.enabled) row.appendChild(cloudActions(b, modal, target, drainHistorySizes));
     return row;
   }
   function sizeText(size) {
     return " · " + (size == null ? I18N.t("ui_cloud_size_unknown") : fmtSize(size));
   }
   function loadHistorySizes(history, older, rendered) {
+    if (rendered !== renderVersion) return;
     older.forEach(function (e) {
       var b = e.b;
       if (b.dtype !== "restic" || b.size != null || !b.dest || !b.snapshot) return;
-      sizeQueue = sizeQueue.then(function () {
-        // Stop queuing work for collapsed, filtered out or closed histories.
-        if (!history.open || modal.hidden || rendered !== renderVersion ||
-            (request && !request.current()) || b.size != null) return;
-        return helper("snapshot-size", { dest: b.dest, snapshot: b.snapshot, timeout: 20 }, false, 30000)
-          .then(function (r) {
-            if (!r || !r.ok || !Number.isSafeInteger(r.size) || r.size < 0) return;
-            b.size = r.size;
-            if (e.sizeNode) e.sizeNode.textContent = sizeText(b.size);
-          });
-      }).catch(function () { /* Keep the size unknown and allow retry on the next expansion. */ });
+      sizeQueue.set(e, history);
     });
+    drainHistorySizes();
+  }
+  async function drainHistorySizes() {
+    if (sizeLoading) return;
+    sizeLoading = true;
+    try {
+      for (var [e, history] of sizeQueue) {
+        // Keep undispatched requests for the still-open picker to resume after confirmation.
+        if (modal.hidden || (request && !request.current())) return;
+        var b = e.b;
+        if (history.open && b.size == null) {
+          try {
+            var r = await helper("snapshot-size", { dest: b.dest, snapshot: b.snapshot, timeout: 20 }, false, 30000);
+            if (r && r.ok && Number.isSafeInteger(r.size) && r.size >= 0) {
+              b.size = r.size;
+              if (e.sizeNode) e.sizeNode.textContent = sizeText(b.size);
+            }
+          } catch (err) { /* Keep the size unknown and allow retry on the next expansion. */ }
+        }
+        // Rendering a new history can replace this entry during the request.
+        if (sizeQueue.get(e) === history) sizeQueue.delete(e);
+      }
+    } finally { sizeLoading = false; }
   }
   function render() {
     var query = search.value.trim().toLowerCase();
     var rendered = ++renderVersion;
+    sizeQueue.clear();
     clearCloudList(box); rows = []; summaries = []; defaults = [];
     notices.forEach(function (n) {
       var li = el("li", n.empty ? "row muted" : "row warn");
@@ -2361,7 +2381,7 @@ function renderCloudBackups(prefix, items, notices) {
   filter("all"); selectLatest();
 }
 
-function startCloudBatchRestore(picked, modal, target) {
+function startCloudBatchRestore(picked, modal, target, onPickerResume) {
   if (!picked.length) return;
   // Preserve selection order, including multiple versions of one app. Only send
   // transport identifiers. The worker resolves each published local path itself.
@@ -2383,13 +2403,13 @@ function startCloudBatchRestore(picked, modal, target) {
   var apps = cloud.map(function (b) { return { pkg: b.package, label: b.package }; });
   // Remote listings have no item inventory. Intersect the requested types with
   // each manifest in the worker, after the version has been verified.
-  return confirmBatchRestore({ cloud: cloud, user: target }, apps, BITEMS_ORDER, modal);
+  return confirmBatchRestore({ cloud: cloud, user: target }, apps, BITEMS_ORDER, modal, null, onPickerResume);
 }
-function cloudActions(b, m, target) {
+function cloudActions(b, m, target, onPickerResume) {
   var acts = el("div", "tgb-acts");
   if (b.dtype === "restic") {
     var rst = el("button", "btn small go", I18N.t("restore"));
-    rst.onclick = function () { startCloudBatchRestore([b], m, target); };
+    rst.onclick = function () { startCloudBatchRestore([b], m, target, onPickerResume); };
     acts.appendChild(rst);
     return acts;
   }
