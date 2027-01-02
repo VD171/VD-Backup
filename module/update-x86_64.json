@@ -1,9 +1,9 @@
 {
-  "version": "v1.30",
-  "versionCode": 103000,
-  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.30/VD-Backup-v1.30-x86_64-full.zip",
+  "version": "v1.31",
+  "versionCode": 103100,
+  "zipUrl": "https://github.com/VD171/VD-Backup/releases/download/v1.31/VD-Backup-v1.31-x86_64-full.zip",
   "changelog": "https://raw.githubusercontent.com/VD171/VD-Backup/main/CHANGELOG.md",
   "notes": "",
-  "size": 73078360,
-  "sha256": "945c0e1a368e618027b76429d6ed45e35343b1f283bdddc63d2cae7574eba894"
+  "size": 73397206,
+  "sha256": "2a78bf3110534e0fa0cb73afbce979418c59132081c22f4fcfa63f740f63f2ab"
 }
