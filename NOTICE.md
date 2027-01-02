@@ -44,6 +44,47 @@ copyleft license, anyone running a modified version (even as a network service)
 must offer its corresponding source. The complete, corresponding source for the
 version distributed here is available at the URL above.
 
+## lz4
+
+VDBackup ships the `lz4` program to create and open `lz4` archives. It is compiled
+from the official source with the Android NDK in the release workflow, one executable
+per ABI with its own library linked in statically. The source URL and the SHA-256 of
+the source archive are recorded in `PROVENANCE.json`.
+
+- **Project:** lz4
+- **Author:** Yann Collet
+- **License:** GPL-2.0-or-later (the `lz4` program), BSD-2-Clause (the `liblz4` library)
+- **Source:** https://github.com/lz4/lz4 (release 1.12.0)
+
+License of the library, as distributed with it:
+
+```text
+LZ4 Library
+Copyright (c) 2011-2020, Yann Collet
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Other bundled binaries
 
 VDBackup also bundles standard command-line tools (such as `tar`, `zstd`, `gzip`,

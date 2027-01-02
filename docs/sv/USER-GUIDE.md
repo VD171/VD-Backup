@@ -124,22 +124,23 @@ bara laddar ner det du behöver. Välj en:
   `restic` (deduplicerade ögonblicksbilder). Helt offline, ingenting laddas någonsin ner.
   Fungerar på vilken enhet som helst. Största nedladdningen.
 - **`VD-Backup-<ver>-universal-lite.zip`**: varje arkitektur, men **utan** de två största
-  binärfilerna (`rclone` och `restic`). Minsta nedladdningen, gör fortfarande lokala
-  säkerhetskopior och en lokal **Spegel** utan nedladdning, med portabel `age`-kryptering. Första
-  gången du använder en molndestination (`rclone`) eller ögonblicksbildsläge (`restic`) erbjuder
-  WebUI:t sig att ladda ner det lilla arkitekturspecifika tillägget en gång (verifierat med
-  SHA-256) och cachar det. Därefter fungerar även de funktionerna.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (en av `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), en
-  enda arkitektur med varje binärfil inbäddad (samma funktioner som `universal-full` men endast
-  för din enhets arkitektur, alltså mindre än `universal-full`).
+  binärfilerna (`rclone` och `restic`). Den minsta zip-filen som fungerar på vilken enhet som helst,
+  gör fortfarande lokala säkerhetskopior och en lokal **Spegel** utan nedladdning, med portabel
+  `age`-kryptering. Första gången du använder en molndestination (`rclone`) eller
+  ögonblicksbildsläge (`restic`) erbjuder WebUI:t sig att ladda ner det lilla arkitekturspecifika
+  tillägget en gång (verifierat med SHA-256) och cachar det. Därefter fungerar även de funktionerna.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (en av `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), en enda
+  arkitektur med varje binärfil inbäddad (samma funktioner som `universal-full` men endast för din
+  enhets arkitektur, alltså mycket mindre). På en ARM-telefon är det den minsta nedladdningen av
+  alla.
 
 Om du känner till din enhets arkitektur och vill ha allt inbäddat, välj den matchande
-**`<abi>-full`** (de flesta telefoner är **`arm64-v8a`**). Om du vill ha den minsta
-nedladdningen och inte har något emot en engångsnedladdning, verifierad med SHA-256, första
+**`<abi>-full`** (de flesta telefoner är **`arm64-v8a`**). Om du vill ha en enda zip som fungerar på
+vilken enhet som helst och inte har något emot en engångsnedladdning, verifierad med SHA-256, första
 gången du använder molnleverantörer (`rclone`) eller ögonblicksbilder (`restic`), välj
-**`universal-lite`**. Om du vill ha allt inbäddat utan några nedladdningar (offline /
-återställning) och är osäker på arkitekturen, välj en **full**-utgåva. Vid installation behåller
-modulen endast din enhets arkitektur oavsett vilken utgåva du flashar.
+**`universal-lite`**. Om du vill ha allt inbäddat utan några nedladdningar (offline / återställning)
+och är osäker på arkitekturen, välj en **full**-utgåva. Vid installation behåller modulen endast din
+enhets arkitektur oavsett vilken utgåva du flashar.
 
 Vid första körningen sår modulen en standardkonfiguration (endast om ingen finns ännu), så att
 dina inställningar bevaras över moduluppdateringar.
@@ -287,11 +288,12 @@ för de flesta.
   tidpunktsbild till ett arkiv, lagrar endast vad som ändrats och
   av-duplicerar över ögonblicksbilder. Bäst för: att hålla en löpande historik av en app
   utan att betala full storlek vid varje körning.
-- **Spegel**: en 1:1-synk av den aktiva datan till destinationen, underbyggd av
-  `rclone`/`rsync`. Den håller destinationen identisk med vad som finns på enheten just
-  nu (ändrade filer kopieras, borttagna filer raderas på destinationen). Bäst
-  för: en snabb, alltid-aktuell kopia, till exempel till en moln-fjärrplats. Observera att APK:n
-  fortfarande lagras komprimerad även i en mirror, aldrig rå.
+- **Spegel**: en 1:1-synk av den aktiva datan till destinationen, underbyggd av `rclone`/`rsync`.
+  Den håller destinationen identisk med vad som finns på enheten just nu (ändrade filer kopieras,
+  borttagna filer raderas på destinationen). Bäst för: en snabb, alltid-aktuell kopia, till exempel
+  till en moln-fjärrplats. Observera att APK:n fortfarande lagras komprimerad även i en mirror,
+  aldrig rå. En Spegel är **inte krypterad**, dess filer förblir läsbara på destinationen, så med
+  kryptering på avvisas den i stället för att skrivas.
 - **Differentiell**: endast det som ändrats sedan den senaste **Fullständiga** lokala säkerhetskopian,
   skriven som en inkrementell `tar` i standardformat, komprimerad som en Fullständig, som öppnas på en PC utan restic. En återställning lägger först ner
   bas-Fullständiga och tillämpar sedan den differentiella ovanpå. Bäst för: en snabb, liten påfyllning
@@ -329,13 +331,13 @@ dess lösenfras. Bara appens paketnamn förblir synligt i mappnamnet, så säker
 portabla och lätta att hantera.
 
 För att använda kryptering, slå på **Kryptera data** i Inställningar och ange en lösenfras när du
-säkerhetskopierar. Om du hellre slipper skriva den varje gång kan du spara en
-**Standardlösenfras** i Inställningar, och en app kan ha en egen lösenfras i stället (**Objekt och
-taggar per app**). Om kryptering är på och ingen lösenfras finns tillgänglig stoppas
-säkerhetskopieringen med ett fel. Den skrivs aldrig okrypterad. Lösenfrasen är det som skyddar
-säkerhetskopian, så välj en stark, det finns ingen hårdvarunyckel och ingen
-återställnings-bakdörr.
-Du skriver den två gånger när du skapar en säkerhetskopia, så att ett skrivfel inte låser dig ute.
+säkerhetskopierar. Om du hellre slipper skriva den varje gång kan du spara en **Standardlösenfras**
+i Inställningar, och en app kan ha en egen lösenfras i stället (**Objekt och taggar per app**). Om
+kryptering är på och ingen lösenfras finns tillgänglig, eller om läget inte kan krypteras (Spegel
+och Differentiell), stoppas säkerhetskopieringen med ett fel. Den skrivs aldrig okrypterad.
+Lösenfrasen är det som skyddar säkerhetskopian, så välj en stark, det finns ingen hårdvarunyckel och
+ingen återställnings-bakdörr. Du skriver den två gånger när du skapar en säkerhetskopia, så att ett
+skrivfel inte låser dig ute.
 
 **APK-regeln (viktigt):**
 
@@ -395,6 +397,7 @@ så att du har en kopia mellan enheter som du kan läsa på en PC utan modulen.
 Precis som SSAID (se [avsnitt 10](#10-ssaid-enhetens-android_id)) är kategorin **Systeminställningar** den
 känsligaste: att återställa den skriver över dina enhetsomfattande inställningar, så den är av om du
 inte avsiktligt väljer den, ber dig bekräfta först, och skrivs till aktivitetsloggen.
+Det som hör till själva enheten skrivs aldrig: dess ID:n, USB-felsökning, appverifieringen och status för den första konfigurationen.
 
 Att återställa en särskild säkerhetskopia skriver över live-systemdata och kräver en omstart, så
 den skyddas av en framträdande bekräftelse och är tillförlitlig på samma enhet och ROM.
@@ -414,7 +417,9 @@ RECOVERY-notis när du krypterar den. Dessa sökvägs-säkerhetskopior hålls se
 
 - **Välj en sökväg och säkerhetskopiera den.** Källan måste vara en absolut sökväg under en av de
   tillåtna platserna (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, eller ett monterat
-  SD-kort eller USB-minne). Sökvägar som försöker ta sig ut med `..` avvisas.
+  SD-kort eller USB-minne). Sökvägar som försöker ta sig ut med `..` avvisas. Detsamma gäller en
+  sökväg som inte skulle gå att återställa senare: en hel lagringsrot, eller något under `/data/adb`
+  (använd [Systemfiler](#58-systemfiler-dataadb) för det).
 - **Återställning skriver tillbaka till den ursprungliga platsen**, så, som vilken återställning som
   helst, är den destruktiv och ber dig **bekräfta** innan den skriver över något.
 - Liksom app-säkerhetskopior körs sökvägs-säkerhetskopior och -återställningar **frikopplat** med
@@ -444,18 +449,26 @@ du kan ta med din root-uppsättning genom en rensning eller ett ROM-byte.
 
 ### 5.9 Appens hemligheter bundna till enheten (KeyStore)
 
-Vissa appar håller sina känsligaste data, inloggningar, token, sessionsnycklar, bakom en **Android KeyStore**-nyckel. Den nyckeln bor i enhetens säkra hårdvara (eller i modulen som tillhandahåller den), **utanför appens datamapp**, och den kan inte exporteras, så **inget säkerhetskopieringsverktyg kan bära den**, VDBackup inräknat. De krypterade inloggningsdata finns i säkerhetskopian, men nyckeln som låser upp dem gör det inte.
+Vissa appar håller sina känsligaste data, inloggningar, token, sessionsnycklar, bakom en **Android KeyStore**-nyckel, och vissa har ett **konto** i Androids egen lista. Båda finns **utanför appens datamapp**. En **krypterad säkerhetskopia** och en **Ögonblicksbild** tar med även dem, och en återställning lägger tillbaka dem utan omstart. Varje nyckel provas sedan en gång, så som appen själv skulle använda den, så resultatet du ser är bevisat, inte antaget.
 
-VDBackup upptäcker dessa appar (den känner igen AndroidX EncryptedSharedPreferences, flutter_secure_storage och alla appar som äger en KeyStore-nyckel) och märker säkerhetskopian med en **KeyStore-hemligheter**-bricka i säkerhetskopians detaljer. När du återställer en sådan säkerhetskopia skrivs allt tillbaka, men just de hemligheterna kanske inte dekrypteras på den återställda installationen, så **du kan behöva logga in i appen igen**. Detta är en begränsning i Androids KeyStore, inte ett fel i säkerhetskopian.
+Det här kan en återställning inte ta tillbaka:
 
-Nyckeln är förlorad för gott i två fall: om appen **installeras om**, eller om **KeyStore-backenden ändras**. På en rootad enhet kan backenden vara en modul som TEESimulator, TrickyStore eller OhMyKeymint. **Att växla mellan dem ogiltigförklarar varje nyckel som gjorts under den föregående**, vilket loggar ut varje app med KeyStore-baserade hemligheter, inte bara den du återställde. Om det hände sedan säkerhetskopian säger återställningen det rakt ut. För att behålla dessa inloggningar över en rensning eller ett ROM-byte, **fäst en backend och växla inte den**, och säkerhetskopiera backendens egen konfiguration och genererade nycklar tillsammans med enhetens keystore.
+- **Nycklar på en annan enhet.** En nyckel som skapats av enhetens säkra hårdvara fungerar bara på enheten som skapade den. VDBackup tar bort de som inte fungerar, så att appen skapar nya, och talar om att **du kan behöva logga in igen**.
+- **Nycklar bundna till skärmlåset**, efter att enheten har formaterats.
+- **Säkerhetskopior utan kryptering, och Speglar.** Nycklar och kontolösenord skrivs aldrig i klartext. Slå på kryptering för att ta med dem.
+- **Googles egna tjänster.** Deras nycklar och konton hör till enhetens registrering.
+
+VDBackup märker en app som håller hemligheter i KeyStore med en **KeyStore-hemligheter**-bricka i säkerhetskopians detaljer. För att lämna nycklar och konton utanför varje säkerhetskopia och återställning, stäng av **Spara appinloggningar (nycklar och konton)** i Inställningar.
+
+På en rootad enhet kan KeyStore-backenden vara en modul som TEESimulator, TrickyStore eller OhMyKeymint. **Att växla mellan dem ogiltigförklarar varje nyckel som gjorts under den föregående**, vilket loggar ut varje app med KeyStore-baserade hemligheter, inte bara den du återställde. Om det hände sedan säkerhetskopian säger återställningen det rakt ut. För att behålla dessa inloggningar över en rensning eller ett ROM-byte, **fäst en backend och växla inte den**.
 
 ### 5.10 KeyStore-valv (avancerat)
 
-Avsnitt 5.9 förklarar varför KeyStore-bundna inloggningar inte överlever en vanlig återställning: nyckeln som låser upp dem finns i enhetens KeyMint-backend, inte i appen. På en **mjukvaru**-KeyMint-backend (en root-modul som TEESimulator, OhMyKeymint eller TrickyStore) ligger det nyckelmaterialet på disk, så VDBackup kan ta en ögonblicksbild av det och lägga tillbaka det. Det är **KeyStore-valvet**, under det avancerade avsnittet med /data/adb.
+Varje apps nycklar följer redan med i dess krypterade säkerhetskopia, som avsnitt 5.9 förklarar. **KeyStore-valvet** sparar enhetens hela keystore på en gång. Det är avsett för en **mjukvaru**-KeyMint-backend (en root-modul som TEESimulator, OhMyKeymint eller TrickyStore), där nyckelmaterialet ligger på disk. Det finns under det avancerade avsnittet med /data/adb.
 
 - **Säkerhetskopiera valvet.** Det tar en ögonblicksbild av enhetens keystore (`/data/misc/keystore`) tillsammans med den aktiva backendens egen krypto. Eftersom detta är rått nyckelmaterial är valvet **alltid krypterat** med en lösenfras du väljer. Panelen visar den **aktiva backenden** så att du vet vad valvet beror på.
-- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under. Om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så att databasen aldrig skrivs över medan den används), och **en ögonblicksbild av nuvarande keystore tas först** så att återställningen kan ångras.
+- **Återställ valvet.** Det fungerar bara på **samma backend** som valvet gjordes under. Om backenden ändrades vägrar VDBackup och säger till dig, eftersom nycklarna inte längre skulle dekrypteras. Återställningen **tillämpas vid nästa omstart** (den byts in innan systemet öppnar keystore, så att databasen aldrig skrivs över medan den används), och **en ögonblicksbild av nuvarande keystore tas först** så att återställningen kan ångras. Backendens nyckelmaterial följer med tillbaka. Dess inställningar och din keybox förblir som de är nu.
+- **Ett annat skärmlås.** Enhetens keystore innehåller också nyckeln bakom ditt skärmlås. Om du har bytt PIN-kod, mönster eller lösenord sedan dess, eller formaterat enheten, skulle det kunna **låsa dig ute** att ersätta allt. VDBackup kontrollerar detta två gånger, när du begär det och igen vid start. I så fall lägger det bara tillbaka de installerade apparnas nycklar, direkt och utan omstart. Ett valv som skapats före v1.31 anger inte vilken app varje nyckel tillhör, så det nekas i stället.
 - **Automatiska skyddskopior.** Så att du är täckt även utan en manuell valvsäkerhetskopia
   behåller VDBackup en liten ring av **känt-goda ögonblicksbilder** av keystore, tagna automatiskt
   vid start (en ny endast när den ändrades). Om ett misstag utanför VDBackup, som att byta
@@ -587,17 +600,17 @@ Fjärrtransport hanteras av de medföljande verktygen:
 - **restic**: krypterade, av-duplicerade **Ögonblicksbild**-arkiv (lokala eller fjärr).
 - **Telegram**: ditt eget Telegram-konto som obegränsad extern lagring. Välj målet **Telegram**, logga in en gång (telefon -> kod -> tvåfaktorslösenord om du har ett), och kopior laddas upp till en privat kanal. **Återställ från Telegram** på fliken Säkerhetskopior hämtar en kopia tillbaka till den här enheten, där den återställs som vilken lokal som helst. Att återställa på **samma enhet** är det tillförlitliga fallet (sessionen stannar på den enheten).
 
-**Skapa en moln-fjärrplats (ingen SSH behövs).** På fliken Mål, välj
-**rclone**-destinationstypen och använd **Lägg till molnfjärr**. Du kan ansluta **vilken
-rclone-backend som helst**: rullgardinsmenyn erbjuder de populära (**Google Drive, Dropbox,
-OneDrive, Box, pCloud, Mega, Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) plus ett **Anpassad (avancerat)**-alternativ där du skriver in vilken annan backend-typ som helst och dess
-`key=value`-parametrar. Fyll i fälten (host/user/password, eller S3-nycklarna, till exempel) och
-spara. För leverantörer som loggar in dig med en webbläsare (Google Drive, Dropbox, OneDrive, Box,
-pCloud), använd knappen **Auktorisera i webbläsaren**: den loggar in dig via telefonens egen
-webbläsare och fångar token automatiskt, så **ingen PC behövs** (att klistra in ett token för
-hand fungerar fortfarande som reservlösning). Fjärrplatsen visas sedan i destinationens
-fjärrplatslista. Lösenord lagras dolda, aldrig i klartext. Du kan lista och ta bort dina
-fjärrplatser från samma ställe.
+**Skapa en moln-fjärrplats (ingen SSH behövs).** På fliken Mål, välj **rclone**-destinationstypen
+och använd **Lägg till fjärrplats i molnet**. Du kan ansluta **vilken rclone-backend som helst**:
+rullgardinsmenyn erbjuder de populära (**Google Drive, Dropbox, OneDrive, Box, pCloud, Mega,
+Backblaze B2, S3, SFTP, WebDAV, FTP, SMB**) plus ett **Anpassad (avancerat)**-alternativ där du
+skriver in vilken annan backend-typ som helst och dess `key=value`-parametrar. Fyll i fälten
+(host/user/password, eller S3-nycklarna, till exempel) och spara. För leverantörer som loggar in dig
+med en webbläsare (Google Drive, Dropbox, OneDrive, Box, pCloud), använd knappen **Auktorisera i
+webbläsaren**: den loggar in dig via telefonens egen webbläsare och fångar token automatiskt, så
+**ingen PC behövs** (att klistra in ett token för hand fungerar fortfarande som reservlösning).
+Fjärrplatsen visas sedan i destinationens fjärrplatslista. Lösenord lagras dolda, aldrig i klartext.
+Du kan lista och ta bort dina fjärrplatser från samma ställe.
 
 Två regler håller fjärranvändning säker:
 
@@ -619,18 +632,26 @@ enbart Wi-Fi aldrig förbrukar mobildata. Lokala säkerhetskopior påverkas aldr
 VDBackup själv kan lista och hämta tillbaka (Telegram eller en rclone-fjärr) är den **enbart fjärr
 som standard**: säkerhetskopian laddas upp och inget behålls på denna enhet, vilket sparar utrymme
 och lämnar inget lokalt spår. En säkerhetskopia som skickas till en annan lokal mapp, till exempel
-ett SD-kort, behålls på samma sätt bara där. Google Drive via följeslagaren behåller dessutom
-alltid en lokal kopia. Slå på **"Behåll en lokal kopia när en säkerhetskopia går till ett mål"** i
+ett SD-kort, behålls på samma sätt bara där. Google Drive via följeslagaren behåller dessutom alltid
+en lokal kopia. Slå på **"Behåll en lokal kopia när en säkerhetskopia går till ett mål"** i
 Inställningar för att även behålla kopian på enheten för en omedelbar lokal återställning. Hur som
-helst kan du få tillbaka en fjärrsäkerhetskopia med **Återställ från molnfjärr** på fliken
+helst kan du få tillbaka en fjärrsäkerhetskopia med **Återställ från fjärrplats i molnet** på fliken
 Säkerhetskopior, som listar dina fjärrsäkerhetskopior och hämtar den du väljer.
+
+**Flera på en gång, och redigering.** I **Återställ från fjärrplats i molnet** och **Återställ
+från Telegram** kan du markera flera säkerhetskopior och återställa eller ta bort dem
+tillsammans. Säkerhetskopior av mappar och av `/data/adb` finns också där: hämta en och
+återställ den sedan från dess egen sektion. Ögonblicksbilder visar sin storlek och kan tas bort,
+vilket även frigör deras utrymme i förrådet. Destinationer, molnfjärrar och scheman har en
+knapp **Redigera**. Ett lösenord som lämnas tomt förblir som det är.
 
 **Google Drive.** Du har två sätt att nå Google Drive:
 
 1. **Via rclone**: lägg till Drive som en rclone-fjärrplats som vilken annan destination som helst, utan
-   extra app och **inget Google Cloud-konto**. På vilken dator som helst, kör
-   `rclone authorize "drive"` en gång, logga in på ditt Google-konto i webbläsaren, och
-   klistra in token den skriver ut i Drive-fjärrplatsens token-fält.
+   extra app. rclone avvecklar den Google-åtkomst som alla dess användare delar, så skapa ett eget
+   **klient-id** (gratis, [steg här](https://rclone.org/drive/#making-your-own-client-id)) och ange det med dess hemlighet i fjärrplatsens formulär.
+   Tryck sedan på **Auktorisera i webbläsaren**, eller kör `rclone authorize "drive" ID SECRET` på en dator och klistra in den token som
+   skrivs ut. Utan klient-id används den delade åtkomsten så länge den fortfarande fungerar.
 2. **Via den valfria följeslagaren**: en liten, opt-in följeslagarapp som hanterar
    Google-inloggningen och Drive-uppladdningen. Den installeras **endast när du uttryckligen
    väljer Google Drive-följeslagardestinationen**, aldrig som standard, och du kan avinstallera
@@ -651,7 +672,9 @@ Din egen VDBackup-konfiguration, destinationerna, schemana, förinställningarna
   lokala destination du väljer där, till exempel ett SD-kort. Den ber alltid om en lösenfras,
   eftersom filen innehåller dina fjärrlösenord.
 - **Importera inställningar** läser tillbaka en sådan fil och slår samman den med den här enheten.
-  Poster med samma namn ersätts av de importerade, allt annat blir kvar.
+  Poster med samma namn ersätts av de importerade, allt annat blir kvar: dina andra fjärrplatser i
+  molnet, förinställningar och undantagna appar, och nyckeln som öppnar de säkerhetskopior som
+  gjorts på den här enheten.
 - **Radera sparade inloggningsuppgifter** tar bort varje sparad inloggning i ett steg:
   fjärrlösenord, standardlösenfraser, molnfjärrarna, Telegram-sessionen och enhetens
   krypteringsnyckel. Dina destinationer, scheman och säkerhetskopior blir kvar.
@@ -667,8 +690,7 @@ inställningarna tar också bort de molninloggningar som sparats på den här en
 VDBackup kan köra säkerhetskopior, och återställningar, automatiskt enligt ett schema. I
 schemaläggaren definierar du ett jobb med:
 
-- ett **mål**: en enda app, en uppsättning appar, eller **alla appar** (minus listan över uteslutna
-  appar), och objekten/läget att använda,
+- ett **mål**: en enda app, en uppsättning appar, eller **alla appar** som du själv har installerat (systemappar ingår inte och undantagna appar hoppas över), och objekten/läget att använda,
 - **användarna att säkerhetskopiera**: på en enhet med fler än en användare, välj specifika användare eller **Alla användare** (som även täcker en användare som läggs till senare, till exempel en arbetsprofil), och jobbet kör då en säkerhetskopia per användare,
 - en **åtgärd**: **Säkerhetskopiera** (standard) eller **Återställ senaste**, som återställer
   varje målapps senaste säkerhetskopia i intern lagring,
@@ -686,9 +708,16 @@ behöver schemalagda säkerhetskopior inte att WebUI är öppet.
 
 **Vad kvarhållningen omfattar.** Keep-N arbetar med säkerhetskopiorna i `/sdcard/VDBackup`.
 Säkerhetskopior som bara finns på ett SD-kort, en molnfjärr eller Telegram gallras inte, så ta
-själv bort gamla där från WebUI. Fästa säkerhetskopior behålls alltid, och det gör även en
-Fullständig säkerhetskopia som en Differentiell fortfarande behöver. Säkerhetskopior du startar för hand
-gallras bara om du slår på **Tillämpa "Behåll senaste N" även på manuella säkerhetskopior**.
+själv bort gamla där från WebUI, eller slå på **Tillämpa "Behåll senaste N" även på moln och
+ögonblicksbilder** i Inställningar. Då tas de äldre bort även där, och bara det som den här
+enheten har skickat från och med v1.31 räknas. Fästa säkerhetskopior behålls alltid, och det gör
+även en Fullständig säkerhetskopia som en Differentiell fortfarande behöver. Säkerhetskopior du
+startar för hand gallras bara om du slår på **Tillämpa "Behåll senaste N" även på manuella
+säkerhetskopior**.
+
+**Mappar och `/data/adb`.** Ett jobb kan säkerhetskopiera en eller flera mappar, eller
+`/data/adb`, i stället för appar. Keep-N räknar då kopiorna av varje mapp, eller av
+`/data/adb`. En mappkopia du startar för hand tar också flera mappar på en gång.
 
 **Körvillkor (grindar).** Ett schemalagt jobb kan bära villkor som måste vara uppfyllda för att
 det ska köras: endast Wi-Fi, endast laddning, en lägsta batterinivå och specifika veckodagar. När
@@ -754,6 +783,7 @@ rör, så det hanteras med extra omsorg:
   restore), och det förblir av tills du väljer in.
 - **Det tillämpas endast efter en omstart vid återställning.** Android-inställningsleverantören cachar
   dessa värden, så en återställd SSAID träder i kraft först efter att du startar om enheten.
+  Starta om innan du öppnar den återställda appen: öppnas den tidigare registrerar den sig med ett nytt ID.
 - **Det tidigare värdet säkerhetskopieras alltid först.** Innan någon SSAID skrivs över
   kopierar VDBackup den aktiva `settings_ssaid.xml` byte-för-byte till en tidsstämplad säkerhetskopia
   (som aldrig raderas automatiskt). Om den säkerhetskopian inte kan göras sker överskrivningen
@@ -830,10 +860,22 @@ körande operation och visar aktuellt förlopp.
   skrevs.
 - `ERR_QUOTA`, en moln-fjärr hade inte tillräckligt med ledigt utrymme för en Fullständig uppladdning,
   säkerhetskopian stoppades innan något laddades upp.
-- `ERR_CRYPTO_PASS`, kryptering är på men ingen lösenfras angavs eller finns sparad, eller så är
-  den angivna fel.
-- `ERR_DEST_AUTH`, destinationen svarade inte. För ett SD-kort eller USB-minne, kontrollera att
-  det sitter i.
+- `ERR_CRYPTO_PASS`, kryptering är på men ingen lösenfras angavs eller finns sparad, eller så är den
+  angivna fel.
+- `ERR_DEST_AUTH`, destinationen nekade inloggningen. För ett SD-kort eller USB-minne, kontrollera
+  att det sitter i.
+- `ERR_DEST_UNREACH` eller `ERR_DEST_TIMEOUT`, destinationen gick inte att nå, eller tog för lång
+  tid på sig att svara. Kontrollera nätverket och adressen.
+- `ERR_DEST_DENIED` eller `ERR_DEST_PATH`, inloggningen fungerar, men mappen går inte att använda:
+  behörighet saknas, eller så finns den inte.
+- `ERR_RESTORE_SPACE`, det finns inte tillräckligt med ledigt utrymme för att återställa. Det
+  kontrolleras först, så ingenting ändrades.
+- `ERR_NO_ITEMS`, säkerhetskopian innehåller inget av de objekt du valde.
+- `ERR_MIRROR_ENC`, en Spegel kan inte krypteras. Använd Fullständig eller Ögonblicksbild för en
+  krypterad säkerhetskopia.
+- `ERR_DEST_EXISTS` eller `ERR_REMOTE_EXISTS`, namnet används redan av en annan destination eller
+  fjärrplats.
+- `WARN_SNAPSHOT_PARTIAL`, ögonblicksbilden sparades utan några filer som inte gick att läsa.
 - `ERR_CANCELLED`, du avbröt operationen.
 - `ERR_WORKER_DIED`, operationen stoppades innan den hann bli klar, ofta för att enheten fick ont
   om minne. Kör den igen.

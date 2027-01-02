@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, název, verze (v1.29, v1.29.1...), versionCode, autor
 │   ├── customize.sh                # instalace: pojistky, výchozí konfigurace, nastavení oprávnění
 │   ├── service.sh                  # boot hook: čeká na start systému, spouští plánovač
-│   ├── post-fs-data.sh             # časný hák při bootu: použije připravenou obnovu trezoru KeyStore
+│   ├── post-fs-data.sh             # časný hák při bootu: použije připravenou obnovu trezoru KeyStore (+ SSAID)
 │   ├── uninstall.sh                # zachovává uživatelská data, odstraňuje jen přechodný stav
 │   ├── sepolicy.rule               # pravidla SELinux (zatím žádná nejsou potřeba)
 │   ├── update.json                 # manifest aktualizátoru v aplikaci
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shellový backend (dispatcher + odpojený engine)
 │   │   ├── common.sh               # sdílený backend SSOT, načítaný pomocí helper + worker
 │   │   ├── helper.sh               # dispatcher příkazů WebUI (sloveso -> JSON)
+│   │   ├── login.sh                # klíče KeyStore a účty aplikace, kontrola zámku obrazovky u trezoru
 │   │   └── worker.sh               # odpojený engine zálohy/obnovy (přežije zavření UI)
 │   ├── META-INF/.../update-binary  # standardní instalační stub (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # statické binárky podle ABI (tar, zstd, rclone, ...)

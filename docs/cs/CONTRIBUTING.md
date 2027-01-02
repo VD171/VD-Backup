@@ -63,9 +63,9 @@ AI asistenti a agenti jsou zde plnohodnotnými přispěvateli, nikoli dodatečno
 ## Vývojové prostředí
 
 - K testování potřebujete rootnuté zařízení/emulátor (KernelSU, APatch nebo Magisk).
-- Sestavte flashovatelný zip: jednou spusťte `.github/scripts/build_bin.sh` (nativní nástroje) a
-  `dex/build.sh` (pomocník frameworku), poté `cd module && zip -r9 ../VD-Backup-dev.zip .` a
-  flashněte ho.
+- Sestavte flashovatelný zip: jednou spusťte `.github/scripts/build_bin.sh` (nativní nástroje,
+  vyžaduje Android NDK 29.0.14206865 a proměnnou `NDK` nastavenou na jeho složku) a `dex/build.sh`
+  (pomocník frameworku), poté `cd module && zip -r9 ../VD-Backup-dev.zip .` a flashněte ho.
 - WebUI je `module/webroot/` (otevřete ho ze správce rootu). Backend je `module/scripts/helper.sh`
   (dispatcher) a `module/scripts/worker.sh` (odpojený engine), se sdíleným kódem v
   `module/scripts/common.sh`.

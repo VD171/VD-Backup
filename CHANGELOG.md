@@ -27,6 +27,96 @@
 
 All notable changes to VDBackup are documented here. English only.
 
+## v1.31
+
+Please note:
+
+- Scheduled backups start right after the install. Before, on a new install, none ran until the first reboot.
+- If you updated from inside the app and backups stay at "starting", or scheduled ones stopped running, this version fixes it. An in-app update left the module's scripts without permission to run. Install this update from the Updates tab, or flash the zip.
+- Do not restore a KeyStore vault with v1.27 to v1.30 after changing the screen lock or formatting the device: it could lock you out. Install this version first, it checks that.
+- A Mirror is refused when encryption is on. A Mirror is a plain copy, and until now it was written unencrypted without saying so. If you sent a Mirror to a cloud with encryption turned on, its files are readable there. Use Full or Snapshot for an encrypted backup.
+- A folder backup that could never be restored is refused up front: a whole storage root, or anything under `/data/adb`, which has its own backup.
+- Importing settings adds to what this device has. It used to replace your cloud remotes, presets, excluded apps and encryption key.
+
+New:
+
+- Google Drive through rclone accepts your own client ID, in the remote's form and when signing in with the browser. rclone is retiring the Google access that all its users share, so a remote without one will stop working. The screen used to say it was not needed.
+- A Mirror can include the APK from the backup dialog, and Mirrors kept in a cloud appear in the Backups tab, where they can be restored and deleted.
+- An encrypted backup and a Snapshot carry the app's KeyStore keys and its accounts, and a restore puts them back with no reboot. Each key is tried, so you are told only when you really need to sign in again. Hardware keys work only on the device that made them. It can be turned off in Settings. Suggested by Akramx15.
+- "Keep last N" can also clean clouds and Snapshots. Off by default, and it only deletes what this device sent.
+- Several folders can be backed up at once, and a schedule can back up folders or `/data/adb`, not only apps, with its own "Keep last N". Suggested by ash-iir and hacko2.
+- Folder and `/data/adb` backups can be sent to Telegram, and the ones in any cloud appear in the lists of the Backups tab, where they can be downloaded and deleted. Before, those sent to rclone or Google Drive could only be fetched by hand. Folders on Telegram were suggested by ash-iir.
+- Several backups of a cloud can be restored or deleted together, Telegram included. Snapshots show their size and can be deleted. Suggested by 1552867145.
+- Schedules, destinations and cloud remotes can be edited. Before, changing one meant deleting it and creating it again. Suggested by 1552867145.
+- A Mirror in a cloud keeps file permissions, links and empty folders, and puts them back on restore. Mirrors made before this version still restore as they did.
+- The backup dialog, the lists and the settings explain more of what went wrong: no space to restore, nothing selected that the backup has, a name already in use, a snapshot saved without some unreadable files.
+
+Fixed, backup and restore:
+
+- Restoring a KeyStore vault could lock you out of the device if the screen lock had changed since, or after a format, because the key behind the lock is in there. The vault now checks it, and in that case puts back only the keys of the installed apps.
+- Removing the module also removes the copy of the previous keystore that a vault restore keeps for undoing.
+- Folder, `/data/adb`, KeyStore vault, SMS, call, contact and calendar backups no longer depend on a separate `test` program, which some older devices keep out of reach.
+- A KeyStore vault also brings back the key material of TEESimulator and TrickyStore, which was saved and never restored. Your current settings and keybox stay. Reported by Akramx15.
+- A restore checks everything before its first change: free space, every split APK, the base of a Differential, and that each archive holds only what belongs to that app. If something is missing, nothing is touched.
+- A backup that was tried again after a failure could be saved with no files in it. The second try now writes a complete one. If a backup of yours looks too small, run it again.
+- A backup whose data or manifest could not be written, for example on a full disk, is reported as failed instead of finished.
+- Older backups are pruned only after the new one is really stored on this device.
+- "Keep last N" for manual backups also applies when you pick several apps at once. It only worked when backing up one app. Reported by Emad200000.
+- A Snapshot interrupted half way no longer makes every later one fail its check. The lock it leaves in the repository is removed, and a repository busy with another device is waited for. Thanks to 1552867145.
+- A Snapshot leaves out app caches like the other modes do, unless you turn them on, and a batch checks the repository once at the end instead of once per app. The activity log now says what `restic` reported.
+- Restoring a folder of the shared storage replaces what is there, gives the files the owner this device uses, and shows them in the gallery right away. On current Android versions it could fail.
+- The notification of a finished backup or restore appears. Android accepted it and never showed it.
+- The confirmation to restore a Snapshot opens on top of the list. It opened behind it, and the button seemed to do nothing.
+- Testing a restore covers the APKs and the base of a Differential, and never touches the app.
+- Restoring the device System settings from a special backup works. Android refused every value and the restore still reported success. IDs, USB debugging, the app verifier and the setup state are left as they are on the device.
+- The install source set for a restored app stays. Android could write its package list over the change a few seconds later. This covers restoring several apps at once too.
+- On a device with more than one Android user, the Backups tab and a scheduled restore only use the backups of the user they are for. A folder on an SD card holds everyone's, and restoring one that came from a work profile wrote over the data of that profile. Choose the other user to see theirs.
+- An app mounted as a privileged system app gets the permissions of every split APK in its list, not only the base one. If they cannot be read, the mount is refused, because on some devices an incomplete list stops the boot.
+- The Schedule tab says that a Mirror is not encrypted when you pick that mode. A Mirror schedule you already had, with encryption on, is marked in the list, because its runs are refused. Save it again to keep it, unencrypted.
+- Automatic backup no longer copies an app again right after you restore it.
+- A restored app ID (SSAID) is kept until the reboot it needs. Android could write its own list over it before that. The restore now tells you to reboot before opening the app, and says so when the backup holds no ID or it could not be written.
+- A backup of HMA-OSS includes the settings its system service keeps outside the app, in every mode, and a restore puts them back without a reboot. Make a new backup of it: older ones do not have them.
+- A restored app ID (SSAID) is recorded the way Android itself records it for an installed app, and what newer Android versions keep after that list is checked before the file is replaced. Thanks to Akramx15 for the tests on Android 17.
+- Importing from Neo-Backup also installs the app, and an import with nothing readable no longer reports success.
+
+Fixed, schedules and network:
+
+- A daily job set to run late at night, or while the phone was off at that hour, no longer skips days, and a new job waits for its time instead of running at once.
+- "Only on Wi-Fi" works on current Android versions. The connection type was not recognised, so those jobs and transfers were held back even on Wi-Fi.
+- Two scheduler runs can no longer overlap, and a scheduled restore finds the latest backup in every local destination.
+
+Fixed, destinations and lists:
+
+- Google Drive through the companion app: the companion is updated together with the module. It was only ever installed once, so anyone who had the first version could send backups but not list, restore or delete them. The sign-in is kept.
+- An upload to Google Drive through the companion that is cancelled or fails half way no longer leaves an incomplete backup in the cloud, and a large file is no longer given up after ten minutes.
+- Adding a destination or a cloud remote under a name already in use is refused, instead of silently replacing the other one, and a remote that could not be added is no longer kept.
+- One damaged backup or import folder no longer hides the others from the list.
+- Deleting a backup removes only that backup, and a note, a pin or a passphrase that could not be saved is reported.
+
+Fixed, system and uninstall:
+
+- Mounting an app as a privileged system app from an APK also allows the permissions it asks for, and is refused if they cannot be read, because an incomplete list can stop the device from booting.
+- Uninstalling the module discards a KeyStore restore still waiting for a reboot, and puts the app verifier setting back.
+
+Fixed, formats and clouds:
+
+- The lz4 compression option works. Choosing it always failed, because the bundled `zstd` has no lz4 support. Backing up, testing, restoring and importing lz4 archives now use the `lz4` program itself. zstd remains the default, and existing backups are not affected.
+- Importing a DataBackup backup compressed with lz4, or not compressed, brings the data in. It used to report success without importing anything, because only zstd archives were looked for. If you migrated from DataBackup with one of those formats, please import again.
+- Telegram works on 32-bit devices (armeabi-v7a and x86). The bundled `mtproto-store` crashed there as soon as it connected, so signing in, backing up and restoring all failed. It is fixed in the bundled v1.5.1, which also downloads several times faster and keeps the login safe when two operations overlap. Existing logins stay valid.
+- OneDrive works as a cloud destination. It was added without choosing which drive to use, so every test, backup and list on it failed. The main drive of the account is now selected, and if none is returned the remote is not saved. If you added OneDrive before, remove it and add it again.
+- An import that finds no archive it can read now fails and says so, instead of reporting success.
+
+Improved:
+
+- Many texts were corrected in the 22 languages.
+- The lite and single-architecture editions keep what they are when they update from the app. Until now an update brought in the files left out and switched them to the full edition. This needs the new updater, so install this version from the zip.
+- The updater itself is only replaced by installing the zip. If you have not installed v1.30 that way, install this version from the zip once.
+
+Security:
+
+- The release build checks every downloaded package against its repository's index and stops if a tool is missing, instead of shipping without it.
+- The new `lz4` program is compiled from its official source in the release workflow, with the source archive and the toolchain pinned, so anyone can rebuild it and compare. Its `PROVENANCE.json` entry records the source, the SHA-256 and the exact build command.
+
 ## v1.30
 
 New:
@@ -183,6 +273,10 @@ Hardened:
 - Full local backups work even on a ROM whose only tar lacks incremental-snapshot support, instead of failing. The incremental snapshot is simply skipped when the tool cannot make one.
 - Decrypted KeyStore vault staging is no longer left behind when a vault restore is superseded or interrupted before the reboot that applies it, so no key material lingers on disk.
 
+## v1.28.1
+
+The bundled command-line tools were updated to their latest versions. Nothing else changed since the previous version.
+
 ## v1.28
 
 Improved:
@@ -198,11 +292,17 @@ Fixed:
 New:
 
 - New backup mode, **Differential**: a quick top-up that captures only what changed since the last Full local backup, written as a plain `tar` that opens on a PC without restic. A restore lays down the base Full first, then applies the differential on top. Available for local, unencrypted backups.
+- The backup dialog has a backup type selector: Full, Snapshot, Mirror or Differential.
+- An **Include app caches** option, off by default, and a time limit per app, so one app cannot hold up a whole batch.
 - **Integrity sweep**: a Settings button that re-checks every local backup against the checksums it recorded when it was written, so silent corruption of a stored backup is caught before you ever need to restore it. The data archives of a plaintext backup are fully re-hashed, those of an encrypted one are checked for being non-empty.
 - **Cross-device import** of special data: the portable `sms`, `calls` and `calendar` sidecars from a special backup can now be merged into this device's live messages, call log and calendar. The merge is additive, so it can create duplicates, and contacts and RCS are not supported and are reported as such.
 - VDBackup now recognises apps that keep their logins behind an Android KeyStore key (AndroidX EncryptedSharedPreferences, flutter_secure_storage, or any app that owns a KeyStore key). Such a backup is marked with a "KeyStore secrets" badge, the backup dialog flags it up front, and restoring one tells you plainly that those logins may not come back because the key that unlocks them lives in the device and cannot be backed up. This is a limitation of Android's KeyStore, not a backup failure.
 - KeyStore vault (advanced): back up and restore the device KeyStore itself, the keys behind your app logins, together with the active KeyMint backend's crypto, so those logins can survive a wipe on a software backend (TEESimulator, OhMyKeymint or TrickyStore). The vault is always passphrase-encrypted. A restore refuses if the backend changed (the keys would not decrypt), snapshots the current keystore first so it can be undone, and applies on the next reboot without ever overwriting the live keystore underneath the system.
 - Automatic KeyStore safeguards: a known-good snapshot of the keystore is kept automatically at boot (deduplicated, keep the last few), so a mistake made outside VDBackup, such as switching the KeyMint backend, can be undone by restoring the one from before it. It can be turned off with the `keystore_safeguard` setting in the module's config file.
+
+## v1.26.1
+
+The bundled command-line tools were updated to their latest versions. Nothing else changed since the previous version.
 
 ## v1.26
 

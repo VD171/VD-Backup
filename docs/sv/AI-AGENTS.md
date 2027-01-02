@@ -50,7 +50,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   överlever att anroparen/WebUI försvinner). Polla deras förlopp, de är inte klara när anropet
   returnerar.
 - `progress` och `cancel` tar **base64 av den råa opid-strängen**, inte ett JSON-objekt.
-- En slutförd återställning kan bära ett icke-fatalt `warn` jämte `ok:true`: `WARN_KEYSTORE_SECRETS` (appen har KeyStore-baserade hemligheter som en återställning inte kan ta tillbaka, användaren kan behöva logga in igen) eller `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint-backenden ändrades sedan säkerhetskopian, så dessa hemligheter är med säkerhet förlorade). Lyft fram det, behandla det inte som ett fel. `WARN_ACCESS_NOT_RESTORED` betyder att appen är tillbaka men att Android vägrade ge tillbaka dess åtkomst till aviseringar eller tillgänglighet, så användaren måste slå på den igen.
+- En slutförd återställning kan bära ett icke-fatalt `warn` jämte `ok:true`: `WARN_KEYSTORE_SECRETS` (någon KeyStore-nyckel eller något konto för appen kunde inte tas tillbaka, användaren kan behöva logga in igen) eller `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint-backenden ändrades sedan säkerhetskopian, så dessa hemligheter är med säkerhet förlorade). Lyft fram det, behandla det inte som ett fel. `WARN_ACCESS_NOT_RESTORED` betyder att appen är tillbaka men att Android vägrade ge tillbaka dess åtkomst till aviseringar eller tillgänglighet, så användaren måste slå på den igen.
 - Varje operation avslutas med ett resultat. En avbruten avslutas med `done:true`, `ok:false` och
   `ERR_CANCELLED`, och en vars worker dog (dödad av systemet, till exempel) avslutas med
   `ERR_WORKER_DIED`.
@@ -88,7 +88,7 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (återanslut efter återanslutning) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` `icon` i batch, paket utan ikon utelämnas |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadatan är förseglad, `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen). En Mirror-post bär även `dest`. Om appen har KeyStore-hemligheter rapporteras av `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadatan är förseglad, `locked` = krypterad och den här enheten kan inte ens läsa listningsstubben, t.ex. en säkerhetskopia från en annan enhet, den återställs ändå med lösenfrasen). En Mirror-post bär även `dest`. `keystore_secrets` och `keystore_backend` anger om appen har KeyStore-hemligheter och på vilken backend |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` en snabb karta över nyaste-versionCode-per-paket för märket på fliken Appar och filter, utan kostnaden för ett fullständigt `list-backups`, en mirror (ingen versionCode i katalognamnet) mappas till `0`, vilket UI:t behandlar som säkerhetskopierad, aldrig som en inaktuell version |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` anger eller rensar en säkerhetskopias egna namn (`note`) och fria `tags`, lagras i en följefil som följer med säkerhetskopian, sökbar från `list-backups`. `ref` måste ligga i det interna lagret eller på en konfigurerad lokal destination |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` fäst eller lossa en säkerhetskopia så att kvarhållning (`prune`) aldrig raderar den, en `.pinned`-markör i säkerhetskopians katalog som följer med den vid export/import, samma `ref`-regler som `note-set` |
@@ -123,7 +123,7 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` säkerhetskopiorna av /data/adb-filsystemet. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` en säkerhetskopias lagrade utförliga fillista, för återställningsträdets väljare. En krypterad säkerhetskopia förseglar även den listan, så den kräver `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` ögonblicksbild av enhetens KeyStore (`/data/misc/keystore`) + det aktiva KeyMint-backendens krypto som en enhet, ALLTID lösenfraskrypterad (rått nyckelmaterial), under `.keystore/` (frikopplat). Återställningsmaterial för enheten så att KeyStore-bundna appinloggningar kan överleva en rensning. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` återställ ett valv. Avvisar `ERR_KS_BACKEND_MISMATCH` om backenden ändrades (nycklarna skulle inte dekrypteras), tar en ögonblicksbild av nuvarande keystore för återställning, och tillämpar bytet vid NÄSTA omstart (post-fs-data, innan keystore2 öppnar databasen). Avslutas med `WARN_KS_REBOOT`. `confirm` spärrar det (frikopplat). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` återställ ett valv. Avvisar `ERR_KS_BACKEND_MISMATCH` om backenden ändrades (nycklarna skulle inte dekrypteras), tar en ögonblicksbild av nuvarande keystore för återställning, och tillämpar bytet vid NÄSTA omstart (post-fs-data, innan keystore2 öppnar databasen). Avslutas med `WARN_KS_REBOOT`. Med ett annat skärmlås eller en annan installation läggs bara de installerade apparnas nycklar tillbaka, live, och det avslutas med `WARN_KS_APPS`, eller `ERR_KS_OTHER_LOCK` när valvet inte kan skilja apparna åt. `confirm` spärrar det (frikopplat). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` de lokala valvsäkerhetskopiorna + backenden som körs nu. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` skapa en proaktiv, lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild av keystore (+ backendkrypto), deduplicerad per sha. Körs vid start av `service.sh`, välj bort via config `keystore_safeguard=false`, djup via `keystore_safeguard_keep` (standard 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` de proaktiva skyddskopiorna (nyaste först). |
@@ -147,16 +147,16 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, säkerhetskopior lagrade i Telegram-kanalen (namnen är `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` hämtar en Telegram-kopia till lokal lagring (frikopplat), den återställs sedan via det vanliga `restore`-flödet |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` tar bort en säkerhetskopia från Telegram-kanalen via `message_id` (batch: kommaseparerat) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, Full-säkerhetskopior som lagras enbart på fjärrplats på en rclone-destination (`dest` är destinations-id, `rref` är `<pkg>/<ts_vc>`). En destination utan säkerhetskopior än returnerar en tom lista, en som inte svarar returnerar `ERR_DEST_AUTH`. `timeout` anges i sekunder (standard 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, Full-säkerhetskopior som lagras enbart på fjärrplats på en rclone-destination (`dest` är destinations-id, `rref` är `<pkg>/<ts_vc>`). En Mirror där har `mode:"mirror"`, sin `user` och paketet som `rref`. En destination utan säkerhetskopior än returnerar en tom lista, en som misslyckas returnerar `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (inloggningen nekades), `ERR_DEST_DENIED` eller `ERR_DEST_PATH`. `timeout` anges i sekunder (standard 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` hämtar en rclone-säkerhetskopia som lagras enbart på fjärrplats till lokal lagring (frikopplat), den återställs sedan via det vanliga `restore`-flödet |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` tar bort en säkerhetskopia från en rclone-fjärrplats, `rref` måste vara exakt `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic-ögonblicksbilder som det här verktyget skapat på en restic-destination (`dest` är destinations-id, `snapshot` är restics korta id, `package` kommer från ögonblicksbildens tagg per paket). WebUI slår samman dessa med rclone- och Drive-listorna |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` tar bort en säkerhetskopia från en rclone-fjärrplats, `rref` måste vara exakt `<pkg>/<ts_vc>`. För att ta bort en Mirror, skicka `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` restic-ögonblicksbilder som det här verktyget skapat på en restic-destination (`dest` är destinations-id, `snapshot` är restics korta id, `package` kommer från ögonblicksbildens tagg per paket). WebUI slår samman dessa med rclone- och Drive-listorna |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Full-säkerhetskopior lagrade på en Google Drive-destination (via följeslagarappen), `rref` är `<pkg>/<ts_vc>` och `folder` är Drive-mappens id som `gdrive-pull`/`gdrive-delete` tar, eller `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (frikopplat) laddar ner en säkerhetskopia som bara finns på Drive till lokal lagring (`rref` är `<pkg>/<ts_vc>`, `folder` är Drive-mappens id från `gdrive-list`), den återställs sedan via det vanliga `restore`-flödet |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` tar bort en säkerhetskopia från en Google Drive-destination via dess Drive-`folder`-id |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | destinationshantering. `type` är `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) eller `telegram` (`path?` = kanalens namn eller id). `dests-list` returnerar `{ok,dests:[...]}`, `dest-add` returnerar `{ok,saved,removable}` (`removable:true` = ett okrypterat SD-kort eller USB-minne), `dest-test` returnerar `{ok,reachable}`, och `dest-del` vägrar ta bort en lokal destination som fortfarande innehåller app-säkerhetskopior med `ERR_DEST_HAS_BACKUPS` om inte `force:true` anges |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | hantering av rclone-fjärrplatser (skapar `rclone.conf`-posten som en `type:"rclone"`-destination pekar på), `backend` kan vara vilken rclone-backend som helst, ingen vitlista (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (motorn har redan öppnat telefonens webbläsare på den samtyckes-URL:en via en Android VIEW-intent) eller `{ok:false,code:"ERR_AUTHORIZE"}`. Kör `rclone authorize <backend>` på en lokal callback-server (`127.0.0.1:53682`) för OAuth på enheten. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (motorn har redan öppnat telefonens webbläsare på den samtyckes-URL:en via en Android VIEW-intent) eller `{ok:false,code:"ERR_AUTHORIZE"}`. Kör `rclone authorize <backend>` på en lokal callback-server (`127.0.0.1:53682`) för OAuth på enheten. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` medan den väntar, `{ok:true,done:true,token}` när användaren har samtyckt (`token` att skicka till `remote-add`), eller `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, stoppar en väntande auktorisering. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (om binärerna `rclone`/`restic` finns, om denna `lite`-utgåva kan hämta dem, nedladdningsstorlek i byte) |
@@ -168,7 +168,7 @@ destinationer (`rclone`/`restic`/ssh) kommunicerar med nätverket.
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (frikopplat) återställer många säkerhetskopior i en frikopplad op, förloppet bär `n`/`of`. Ett fel per app stoppar inte batchen. `batch_password` provas på appar vars sparade lösenfras inte fungerar, `ssaid_pkgs` listar de enda appar vars SSAID återställs. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` lagringsvolymer för mappväljaren: internt plus flyttbart SD-kort / USB. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (frikopplat) exporterar konfig, jobb, destinationer, inloggningsuppgifter och nycklar till en enda lösenfraskrypterad fil under `.export/` i säkerhetskopiekatalogen, eller på den lokala destination som anges i `dest` (en molndestination avvisas). Telegram-inloggningen ingår inte. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (frikopplat) slår samman en exporterad konfigfil med den här enheten. Poster med samma namn ersätts av de importerade, allt annat behålls. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (frikopplat) slår samman en exporterad konfigfil med den här enheten. Poster med samma namn ersätts av de importerade, allt annat behålls. Enhetens egen krypteringsnyckel finns kvar, och den importerade läggs till. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` listar de krypterade konfigfiler som är tillgängliga att importera. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` tar bort varje sparad inloggning: destinationslösenord, standardlösenfraser, rclone-fjärrarna, Telegram-sessionen och enhetens krypteringsnyckel. Destinationer, jobb och säkerhetskopior blir kvar. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` börjar om från början och kan inte ångras (WebUI ber om en uttrycklig bekräftelse). Det raderar endast modulens eget tillstånd, dess inloggningsuppgifter och lokala säkerhetskopiemappar. Det rör aldrig det som lagras i en molnfjärr. `backups:true` raderar de lokala säkerhetskopiemapparna. `config:true` raderar modulens konfig, destinationer, jobb, nycklar och inloggningsuppgifter, inklusive rclone-inloggningarna och Telegram-sessionen som lagras på den här enheten. `reset` namnger vad som rensades |
@@ -241,8 +241,9 @@ Fasetiketter inkluderar kontrollsummeförseglingsfasen **`verified`** och, för 
 }
 ```
 
-Att begära kryptering utan en lösenfras, och utan att någon standardlösenfras är sparad,
-misslyckas med `ERR_CRYPTO_PASS`. Inget skrivs i klartext.
+Att begära kryptering utan en lösenfras, och utan att någon standardlösenfras är sparad, misslyckas
+med `ERR_CRYPTO_PASS`. Inget skrivs i klartext: ett läge som inte kan krypteras avvisar jobbet med
+`ERR_MIRROR_ENC` eller `ERR_DIFF_ENC`.
 
 `restore`/`import` tar `{ref}` (en säkerhetskopiekatalog / skanningsreferens). `restore`
 accepterar också: `"items"` (en delmängd av säkerhetskopians objekttyper att återställa, utelämna
@@ -264,9 +265,12 @@ och, för en krypterad Neo-backup, `"password"`.
 En snapshot eller en mirror återställs via destination och paket, utan `ref`: skicka
 `{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (utelämna
 `snapshot` för den senaste av det paketet) eller
-`{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"` när det inte är
-ägaren. En mirror respekterar också `"items"`.
-På en delad destination har varje Android-användare en egen Mirror av appen.
+`{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"` när det inte är ägaren.
+En mirror respekterar också `"items"`. På en delad destination har varje Android-användare en egen
+Mirror av appen. `"test": true` gäller en säkerhetskopia med en `ref`, en ögonblicksbild eller
+mirror avvisar det med `ERR_INVALID_ARGS`. En återställning kontrollerar allt före sin första
+ändring: för lite utrymme ger `ERR_RESTORE_SPACE`, inget av de begärda `items` i säkerhetskopian ger
+`ERR_NO_ITEMS`, och i båda fallen är appen orörd.
 
 ### `schedule-set`-args
 
@@ -278,7 +282,7 @@ Ett schemajobb väljer **ett** mål och en **åtgärd**:
   "action": "backup",             // "backup" (standard) | "restore"
   "package": "com.example.app",   // en app   (ELLER)
   "packages": ["com.a","com.b"],  // en uppsättning appar   (ELLER)
-  "all": true,                    // alla appar, minus listan över uteslutna appar
+  "all": true,                    // alla användarinstallerade appar, minus listan över uteslutna appar
   "user": 0,                      // en Android-användare att säkerhetskopiera (standard 0, ägaren)
   "users": "all",                 // ELLER flera användare: "all" (alla användare vid körning) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -298,9 +302,14 @@ Ange exakt **ett** av `package`, `packages` eller `all` för målet. Ett `backup
 vanliga `mode`/`dest`/`keep`/`items` (utelämna `items` för allt). En app med en egen uppsättning i
 konfigkartan `app_items` använder den i stället. `keep` gallrar bara det interna lagret, så kopior
 som bara finns på en annan lokal destination eller en fjärr gallras inte. Ett `restore`-jobb
-(`action: "restore"`) återställer varje målapps **senaste** säkerhetskopia i det interna lagret
+(`action: "restore"`) återställer varje målapps **senaste** säkerhetskopia
 (eller en uttrycklig `ref`) och **skriver över appens nuvarande data vid varje körning**: det är
 avsiktligt och ett tillval, så ställ in det bara på en direkt begäran från användaren.
+
+"Senaste" söks i det interna lagret och på de inställda lokala destinationerna, och bara bland
+säkerhetskopior från den användare jobbet gäller. Med kryptering på nekas ett `mirror`-jobb med
+`ERR_MIRROR_ENC` om det inte innehåller `encrypt_data: false` och `encrypt_apk: false`, eftersom en
+Mirror är okrypterade filer. `schedule-list` märker ett sparat jobb som skulle nekas med `blocked`.
 
 Rikta in dig på **användare** med antingen `user` (ett enda Android-användar-id, standard 0, ägaren) eller `users`: en array av id:n, eller strängen `"all"` för att täcka varje användare som finns vid körning, så att en arbetsprofil som läggs till senare fortfarande säkerhetskopieras. Jobbet kör en säkerhetskopia per användare. Anger du inget av fälten används ägaren (användare 0).
 
@@ -341,6 +350,34 @@ subshell, så att en app inte kan förstöra för de andra:
   redan överstiger destinationens lediga utrymme stannar batchen i förväg med `ERR_NO_SPACE` (plus
   ett `need`-fält) i stället för att fylla disken halvvägs. Hoppas över för strömmande fjärrar.
 
+### Mappar, moln och redigering
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`path-backup` med `paths` gör en säkerhetskopia per mapp, och `keep` gallrar de äldre för var
+och en. Ett schema med `kind` `files` eller `adb` tar ingen app, och `files` nekar `/data/adb`
+med `ERR_JOB_PATH`. `restore-batch` med `cloud` laddar ned varje objekt, återställer det och
+tar bort den nedladdade kopian. Molnlistor visar säkerhetskopior av mappar och av `/data/adb`
+med `kind` `path` eller `adb` och tomt `package`. `snapshot-delete` tar hela `sid` från
+`snapshot-list` och varnar med `WARN_SNAPSHOT_SPACE` när utrymmet inte kunde frigöras.
+`remote-info` returnerar aldrig lösenord, och `edit` ändrar bara de parametrar du skickar.
+
+Med konfigurationsnyckeln `cloud_keep=true` tar `keep` också bort de äldre kopiorna i molnet eller
+i arkivet med ögonblicksbilder. Den räknar bara det som den här enheten har skickat, och avslutas
+med `WARN_CLOUD_KEEP` när något inte kunde tas bort.
+
 ### `remote-add`-args
 
 En molndestination är en `type:"rclone"`-destination som namnger en `rclone`-fjärrplats, skapa
@@ -369,10 +406,10 @@ godkänner, skicka det `token`:et till `remote-add`. `remote-authorize-cancel` (
 väntande auktorisering (`{ok:true,cancelled:true}`). Att manuellt klistra in utdata från
 `rclone authorize "<backend>"` från valfri dator stöds fortfarande som reservlösning.
 
-Google Drive har två vägar: denna `drive`-fjärrplats (inget Google Cloud-projekt behövs, använder
-rclones egen OAuth, auktorisera på enheten med `remote-authorize`, eller kör
-`rclone authorize "drive"` en gång på valfri dator och skicka in token) eller den valbara
-följeslagarappen (ditt eget OAuth-klient-id). Båda hamnar som vanliga destinationer.
+Google Drive har två vägar: denna `drive`-fjärrplats eller den valfria följeslagarappen. rclone avvecklar sin delade
+OAuth-klient, så använd användarens egen: skicka `client_id` och `client_secret` till `remote-authorize`, och samma
+två i `params` för `remote-add` tillsammans med token. En token fungerar bara med den klient som begärde den.
+Båda hamnar som vanliga destinationer.
 
 ### Nätverkspolicy
 
@@ -431,6 +468,7 @@ den över enhetsomfattande inställningar när den återställs, så den skyddas
 användarsamtycke och skrivs till granskningsspåret. Att lista kategorin räcker inte: anropet måste
 också bära `"system_settings": true`, både vid säkerhetskopiering och vid återställning, annars
 hoppas den över. Välj den aldrig som standard, endast på en direkt, avsiktlig användarbegäran.
+Det som hör till själva enheten skrivs aldrig: dess ID:n, USB-felsökning, appverifieringen och status för den första konfigurationen.
 
 ### Fristående sökvägs-säkerhetskopia
 
@@ -486,10 +524,11 @@ för storleken på en mapp vid behov).
 
 ### `keystore-*` (KeyStore-valv)
 
-Appar håller hemligheter (inloggningar, tokens) bakom Android KeyStore-nycklar vars inkapslande rot finns i KeyMint-backenden (en hårdvaru-TEE, eller en mjukvarumodul som TEESimulator/OhMyKeymint/TrickyStore), INTE i appens datakatalog, så en vanlig appsäkerhetskopia kan aldrig bära dem. På en mjukvarubackend ligger den roten på disk, så `keystore-backup` tar en ögonblicksbild av `/data/misc/keystore` + det aktiva backendens krypto som en enhet och `keystore-restore` lägger tillbaka dem på SAMMA backend för att återfå dessa inloggningar efter en rensning.
+Appar håller hemligheter (inloggningar, tokens) bakom Android KeyStore-nycklar som finns utanför appens datakatalog. En krypterad Fullständig säkerhetskopia och en Ögonblicksbild innehåller appens nycklar och konton (posttypen `login`, stängs av med konfigurationsnyckeln `app_logins=false`), och en återställning lägger tillbaka dem och provar varje nyckel. Valvet gäller hela enheten: på en mjukvarubackend (TEESimulator, OhMyKeymint, TrickyStore) tar `keystore-backup` en ögonblicksbild av `/data/misc/keystore` + den aktiva backendens krypto som en enhet och `keystore-restore` lägger tillbaka dem på SAMMA backend.
 
 - **Alltid krypterad:** valvet är rått nyckelmaterial, så `keystore-backup` vägrar utan en lösenfras och krypterar med age.
 - **Backendspärr:** `keystore-restore` avvisar `ERR_KS_BACKEND_MISMATCH` när den nuvarande backenden (se `keystore-info`) skiljer sig från den som registrerades vid säkerhetskopieringen, eftersom nycklarna inte skulle dekrypteras under en annan KeyMint-rot.
+- **Skärmlås:** keystore innehåller också nyckeln bakom skärmlåset. Hela bytet sker bara när den nyckeln är densamma i valvet och på enheten, vilket kontrolleras vid anropet och igen vid start.
 - **Reversibel + tillämpas vid start:** innan något ändras tar den en ögonblicksbild av nuvarande keystore till `.keystore_rollback/` (tas aldrig bort automatiskt), verifierar att den förberedda databasen öppnas (`PRAGMA integrity_check`), och förbereder ett byte som `post-fs-data.sh` tillämpar vid nästa start INNAN keystore2 öppnar databasen (att skriva över den live skulle korrumpera den). Operationen avslutas med `WARN_KS_REBOOT`. Starta om för att tillämpa.
   Om säkerhetskopian är krypterad krypteras återställningsbilden med samma lösenfras.
 - **Proaktiva skyddskopior:** `keystore-safeguard` (körs vid start av `service.sh`, välj bort via config `keystore_safeguard=false`) behåller en lokal, endast-root, behåll-senaste-N känt-god ögonblicksbild, deduplicerad per sha, så att ett misstag som görs UTANFÖR VDBackup (ett backendbyte) går att ångra via `keystore-safeguard-restore` utan att först ha gjort en manuell valvsäkerhetskopia. Samma doktrin som `.bak`-säkerhetskopiorna för `ssaid`/`packages.xml`, som `xml_edit` redan skriver före varje system-XML-redigering.

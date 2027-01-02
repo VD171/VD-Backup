@@ -63,8 +63,8 @@ Android-DataBackup 백업을 가져올 수 있어 사람들이 마이그레이�
 ## 개발 환경 설정
 
 - 테스트하려면 root가 적용된 장치/에뮬레이터(KernelSU, APatch 또는 Magisk)가 필요합니다.
-- 플래시 가능한 zip 빌드: `.github/scripts/build_bin.sh`(네이티브 도구)와 `dex/build.sh`(프레임워크
-  헬퍼)를 한 번 실행한 다음, `cd module && zip -r9 ../VD-Backup-dev.zip .`을 실행하고 플래시하세요.
+- 플래시 가능한 zip 빌드: `.github/scripts/build_bin.sh`(네이티브 도구,
+  Android NDK 29.0.14206865가 필요하며 `NDK`를 그 폴더로 설정해야 합니다)와 `dex/build.sh`(프레임워크 헬퍼)를 한 번 실행한 다음, `cd module && zip -r9 ../VD-Backup-dev.zip .`을 실행하고 플래시하세요.
 - WebUI는 `module/webroot/`입니다 (root 관리자에서 엽니다). 백엔드는
   `module/scripts/helper.sh` (dispatcher)와 `module/scripts/worker.sh` (detached 엔진)이며,
   공유 코드는 `module/scripts/common.sh`에 있습니다.

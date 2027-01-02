@@ -35,7 +35,8 @@ _lp="$(cat "$STATE_DIR/logs/scheduler.loop.pid" 2>/dev/null)"
 # survives a reboot and Android reuses pids, so a stale pid could belong to an unrelated process.
 _lb="$(cat "$STATE_DIR/logs/scheduler.loop.boot" 2>/dev/null)"
 _bid="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
-case "$_lp" in ''|*[!0-9]*) : ;; *) [ "$_lb" = "$_bid" ] && kill "$_lp" 2>/dev/null ;; esac
+# -9: the sh of Android only answers a plain kill when the sleep it waits for ends, up to 15 minutes later
+case "$_lp" in ''|*[!0-9]*) : ;; *) [ "$_lb" = "$_bid" ] && kill -9 "$_lp" 2>/dev/null ;; esac
 # An operation cut short leaves its work folder outside the state dir, and the sweep that drops it at boot goes away
 # with the module: drop every folder the register names, here and in a staging folder set by an older version.
 STAGEREG="$STATE_DIR/.staging"
@@ -47,6 +48,21 @@ for _m in "$STAGEREG"/*; do
   rm -rf "/data/local/tmp/.${_m##*/}" "$_sd/.${_m##*/}" "$_m" 2>/dev/null
 done
 rmdir "$STAGEREG" 2>/dev/null
+# A KeyStore restore waiting for its reboot goes too: applied by a later reinstall, it would put old keys over new ones.
+rm -f "$STATE_DIR/ksvault.pending"; rm -rf /data/misc/.vdks_staged.* /data/misc/.vdks_prev.* /data/adb/teesim/*.vdks_prev /data/adb/tricky_store/*.vdks_prev 2>/dev/null
+# An operation killed halfway may have left the Play Protect verifier off, and what puts it back at boot goes away with
+# the module. Done here once Android is up (its settings are out of reach this early), unless another tool holds it.
+MODDIR=${0%/*}; [ -f "$MODDIR/scripts/common.sh" ] || MODDIR=/data/adb/modules/vdbackup   # run by a bare name
+if [ -s /data/adb/.vdverifier/snap ] && [ -f "$MODDIR/scripts/common.sh" ]; then
+  . "$MODDIR/scripts/common.sh"   # read now: the files are gone by the time the wait ends
+  # a lock from before this boot has no living owner, and would make the attempts below give up
+  _bt="$(sed -n 's/^btime //p' /proc/stat)"; _lt="$(stat -c %Y "$VFDIR.lock" 2>/dev/null)"
+  [ -n "$_lt" ] && [ "$_lt" -lt "${_bt:-0}" ] && rm -f "$VFDIR.lock/pid" && rmdir "$VFDIR.lock" 2>/dev/null
+  ( _n=0; until [ "$(getprop sys.boot_completed)" = 1 ] || [ "$_n" -ge 120 ]; do sleep 5; _n=$((_n+1)); done
+    sleep 20; _n=0   # a few tries: Android may still refuse, or another tool may be about to let go
+    while [ -s "$VFDIR/snap" ] && [ "$_n" -lt 6 ]; do verifier_release && break; sleep 10; _n=$((_n+1)); done
+  ) </dev/null >/dev/null 2>&1 &
+fi
 rm -rf "$STATE_DIR/staging" "$STATE_DIR/iconcache" 2>/dev/null
 rm -f "$STATE_DIR/logs"/*.pid "$STATE_DIR/logs"/*.start "$STATE_DIR/logs"/scheduler.loop.boot "$STATE_DIR/logs"/*.out "$STATE_DIR/logs"/progress-*.json 2>/dev/null
 VDLU_DIR=/data/adb/vdbackup/vdlu

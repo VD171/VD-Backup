@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, naam, versie (v1.29, v1.29.1...), versionCode, auteur",
   "install: guards, seed config, set permissions": "installatie: beveiligingen, configuratie aanmaken, rechten instellen",
   "boot hook: waits for boot, starts the scheduler": "boot-hook: wacht op het opstarten, start de scheduler",
-  "early boot hook: applies a staged KeyStore vault restore": "vroege boot-hook: past een klaargezet herstel van de KeyStore-kluis toe",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "vroege boot-hook: past een klaargezet herstel van de KeyStore-kluis toe (+ SSAID)",
   "keeps user data, removes only transient state": "behoudt gebruikersgegevens, verwijdert alleen de tijdelijke staat",
   "SELinux rules (none needed yet)": "SELinux-regels (nog geen nodig)",
   "in-app updater manifest": "manifest van de in-app-updater",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "notities voor AI-agenten die aan de repo werken",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 vertalingen (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "vertaalde commentaren van deze boom, per taal",
-  "generated WebUI screenshots, per language": "gegenereerde WebUI-screenshots, per taal"
+  "generated WebUI screenshots, per language": "gegenereerde WebUI-screenshots, per taal",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "KeyStore-sleutels en accounts van een app, schermvergrendelingscontrole van de kluis"
 }

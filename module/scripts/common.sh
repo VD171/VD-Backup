@@ -86,8 +86,68 @@ err()  { printf '%s\n' "{\"ok\":false,\"code\":\"$1\",\"message\":\"$(jstr "$2")
 jget() { printf '%s' "$1" | "$JQ" -r "$2" 2>/dev/null; }
 cfg()  { "$JQ" -r "$1 | select(. != null)" "$CONFIG" 2>/dev/null; }   # not `// empty`: that drops a saved false
 valid_pkg() { case "$1" in ''|null|.*|*.|*..*|*[!A-Za-z0-9._]*) return 1 ;; *.*) return 0 ;; *) return 1 ;; esac; }
+# What an APK says of itself, read from its binary AndroidManifest.xml with no bundled tool: "package <name>", then one
+# "perm <name>" for each permission it asks for. rc 1 = not readable. The file is not trusted: its size, the length of
+# a name and the number of names are all bounded, or a few hundred bytes could keep this busy for hours.
+apk_manifest() {   # <apk> [1 = the package only]
+  [ -f "$1" ] || return 1
+  unzip -p "$1" AndroidManifest.xml 2>/dev/null | head -c 4194305 | od -An -v -tu1 2>/dev/null | awk -v only="${2:-0}" '
+    # the lines are kept whole and a byte is cut out when asked for: one array entry per byte took half a minute on a big app
+    NR==1 { wide=(length($0)==64) }
+    { L[NR-1]=$0; n+=(wide ? length($0)/4 : NF) }
+    function b(p,  q){
+      q=int(p/16); if(wide) return substr(L[q],(p-q*16)*4+1,4)+0
+      if(q!=cq || !cs0){ split(L[q],F," "); cq=q; cs0=1 }
+      return F[p-q*16+1]+0
+    }
+    function u16(p){ return b(p)+b(p+1)*256 }
+    function u32(p){ return b(p)+b(p+1)*256+b(p+2)*65536+b(p+3)*16777216 }
+    function str(i,  o,sp,len,j,s){
+      if(i>=sc) return ""
+      o=ps+ss+u32(oa+i*4); if(o>=n) return ""
+      if(o in memo) return memo[o]
+      if(++nd>4000){ bad=1; return "" }
+      sp=o; s=""
+      if(u8){
+        sp+=(b(sp)>=128)?2:1
+        if(b(sp)>=128){ len=(b(sp)-128)*256+b(sp+1); sp+=2 } else { len=b(sp); sp++ }
+        if(len<=255 && sp+len<=n) for(j=0;j<len;j++) s=s sprintf("%c",b(sp+j))
+      } else {
+        len=u16(sp); sp+=2
+        if(len<=255 && sp+2*len<=n) for(j=0;j<len;j++){ if(b(sp+2*j+1)){ s=""; break } s=s sprintf("%c",b(sp+2*j)) }
+      }
+      memo[o]=s; return s
+    }
+    # an attribute goes by its resource id: some builds leave its name empty
+    function isname(i){ return (i<rn && u32(rm+i*4)==16842755) || str(i)=="name" }
+    function val(ap,  v){ v=u32(ap+8); return str(v!=4294967295 ? v : u32(ap+16)) }
+    END{
+      if(n<36 || n>4194304 || u32(4)>n) exit 1
+      ps=8; sc=u32(ps+8); u8=(int(u32(ps+16)/256)%2==1); ss=u32(ps+20); oa=ps+u16(ps+2)
+      if(ss>n || oa+sc*4>n) exit 1
+      pos=ps+u32(ps+4)
+      while(pos<=n-8 && !bad){
+        ct=u16(pos); cs=u32(pos+4); if(cs<8) break
+        if(ct==384){ rm=pos+8; rn=int((cs-8)/4); if(rm+rn*4>n) rn=0 }
+        else if(ct==258 && pos+36<=n){
+          tag=str(u32(pos+20)); end=pos+cs; if(end>n) end=n
+          if(!got || tag ~ /^uses-permission/){
+            ab=pos+16+u16(pos+24); ac=u16(pos+28)
+            for(k=0;k<ac;k++){ ap=ab+k*20; if(ap+20>end) break
+              if(!got){ if(str(u32(ap+4))=="package"){ got=1; print "package " val(ap); if(only) exit 0; break } }
+              else if(isname(u32(ap+4))){ print "perm " val(ap); break } }
+            if(!got) exit 1
+          }
+        }
+        pos+=cs
+      }
+      exit (got && !bad ? 0 : 1)
+    }' 2>/dev/null
+}
+apk_pkgname() { apk_manifest "$1" 1 | sed -n '1s/^package //p'; }
 SMMOD=/data/adb/modules/vdsysmount
 _sysmount_seed() {
+  rm -f "$SMMOD/remove" 2>/dev/null   # marked for removal in the manager, then asked for a new mount: the later request wins
   [ -f "$SMMOD/module.prop" ] && return 0
   mkdir -p "$SMMOD"
   printf 'id=vdsysmount\nname=System app mounts\nversion=v1.0\nversionCode=1\nauthor=VD\ndescription=Systemless system-app mounts. Never changes the real /system partition.\n' > "$SMMOD/module.prop"
@@ -112,8 +172,8 @@ _sysmount_collision() {   # <pkg>
   return 1
 }
 # Cross-tool mutex for the shared vdsysmount module (VDInstaller and VDBackup both mutate it). The lock dir
-# lives OUTSIDE the mounted module so it never leaks into /system. A SIGKILLed holder cannot release it, so a
-# lock older than 30s is stolen (a reboot can power the device off, so waiting for the boot-sweep is not acceptable).
+# lives OUTSIDE the mounted module so it never leaks into /system. A SIGKILLed holder cannot release it, so
+# _lock_take takes over from a dead owner (a reboot can power the device off, so waiting for the boot-sweep is not acceptable).
 SMLOCK=/data/adb/.vdsysmount.lock
 _SM_HELD=0
 # Directory lock that names its owner, for state shared across tools and processes. It is taken over only when the
@@ -292,6 +352,8 @@ verifier_keep() {   # <adb> <consent>: the user's permanent choice. While others
 }
 # <<< COMMON SSOT <<<
 
+# A file test in the namespace of init. By the shell: not every Android has a test program where the PATH looks.
+ns_test() { exec_ns sh -c '[ "$1" "$2" ]' sh "$1" "$2"; }
 # Is the operation <opid> still running? Its pid file outlives a killed worker and Android hands the number to
 # another process soon after, so a live pid alone proves nothing: it must be the process recorded at launch
 # (<opid>.start). For an operation launched before that record existed, the process must be older than the file.
@@ -308,4 +370,96 @@ op_alive() {
     [ $(( _oab + _oan / _oah )) -le $(( _oam + 2 )) ]; return
   fi
   [ -n "$_oan" ] && [ "$_oan" = "$(cat "$LOGS/$1.start" 2>/dev/null)" ]
+}
+
+# The Drive companion is installed once, on demand. A module update can bring a newer one, and an old one does not know how
+# to list, fetch or delete: it is updated in place, which keeps its sign-in. One try per bundled file, or per day if it fails.
+companion_sync() {   # <how to call pm...>
+  _cya="$MODDIR/etc/companion.apk"; _cym="$STATE/companion.sum"; [ -f "$_cya" ] || return 0
+  _cys="$(sha256sum "$_cya" | cut -c1-64)"
+  case "$(cat "$_cym" 2>/dev/null)" in "$_cys"|"$_cys $(date +%Y%m%d)") return 0 ;; esac
+  _stage_new || return 0; _cyd="$STAGE_NEW"; cp "$_cya" "$_cyd/a.apk"; chmod 644 "$_cyd/a.apk"
+  if "$@" install -r "$_cyd/a.apk" >/dev/null 2>&1 </dev/null; then printf '%s\n' "$_cys" > "$_cym"; else printf '%s %s\n' "$_cys" "$(date +%Y%m%d)" > "$_cym"; fi
+  _stage_free "$_cyd"; return 0
+}
+
+# Kind of the active network, from `dumpsys connectivity` on stdin: wifi | mobile | other | unknown. Read as a stream
+# and kept in a file: the dump is far over what a variable can be handed to a command with. Android names the
+# transports as "Transports: WIFI" and, for a VPN, adds what it runs over.
+net_kind() {
+  _nkf="$STATE/staging/netkind.$$"; mkdir -p "$STATE/staging"; cat > "$_nkf"
+  _nki="$(sed -n 's/.*[Aa]ctive default network: *\([0-9][0-9]*\).*/\1/p' "$_nkf" | head -1)"; _nk=""
+  if [ -n "$_nki" ]; then
+    case "$(grep -E "network\\{$_nki\\}" "$_nkf" | grep -m1 -oE 'Transports: [A-Z_|]+')" in
+      *WIFI*) _nk=wifi ;; *CELLULAR*) _nk=mobile ;; *:*) _nk=other ;; esac
+  fi
+  [ -n "$_nk" ] || case "$(grep -m1 -iE 'type: (WIFI|MOBILE).*CONNECTED' "$_nkf" | grep -oiE 'type: (WIFI|MOBILE)' | head -1)" in
+    *WIFI*|*wifi*) _nk=wifi ;; *MOBILE*|*mobile*) _nk=mobile ;; esac
+  rm -f "$_nkf"
+  # last resort, the way out to the internet: Android keeps no plain default route, so ask for one
+  [ -n "$_nk" ] || case "$({ ip route get 1.1.1.1 || ip -6 route get 2606:4700:4700::1111; } 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)" in
+    wlan*) _nk=wifi ;; rmnet*|ccmni*|v4-rmnet*|pdp*) _nk=mobile ;; "") _nk=unknown ;; *) _nk=other ;; esac
+  printf '%s' "$_nk"
+}
+
+# The allowlist a privileged app needs beside it: without it the platform denies its privileged permissions, and a ROM
+# that enforces the list may not even start. A name that is not privileged is ignored there.
+privapp_xml() {   # <package>; permission names on stdin
+  printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="%s">\n' "$1"
+  while IFS= read -r _pxp; do [ -n "$_pxp" ] && printf '        <permission name="%s"/>\n' "$_pxp"; done
+  printf '    </privapp-permissions>\n</permissions>\n'; }
+
+# Move the credentials an old install kept under /data/adb to storage that only opens with the first unlock. Marked done
+# only when every file arrived whole, so a full disk just means another try.
+secrets_init() {
+  [ -f "$SECRETS/.init" ] && return 0
+  ce_ready || return 1
+  mkdir -p "$SECRETS/creds" "$SECRETS/keys" 2>/dev/null || return 1
+  _sall=1; _so=/data/adb/vdbackup
+  for _sf in "$_so"/creds/* "$_so"/keys/* "$_so/rclone.conf"; do
+    [ -f "$_sf" ] || continue; _sn="$SECRETS/${_sf#"$_so"/}"
+    if cp -a "$_sf" "$_sn" 2>/dev/null && cmp -s "$_sf" "$_sn"; then rm -f "$_sf"; else _sall=0; fi
+  done
+  rmdir "$_so/creds" "$_so/keys" 2>/dev/null
+  chmod 700 "$SECRETS" "$SECRETS/creds" "$SECRETS/keys" 2>/dev/null
+  for _sf in "$SECRETS/creds"/* "$SECRETS/keys"/* "$SECRETS/rclone.conf"; do [ -f "$_sf" ] && chmod 600 "$_sf" 2>/dev/null; done
+  restorecon -R "$SECRETS" 2>/dev/null
+  [ "$_sall" = 1 ] && : > "$SECRETS/.init"
+}
+
+# Give an app back the device ID (SSAID) it had. The caller brings audit and xml_locked. The 4th argument is the uid of
+# the app, for the boot, when its data folder cannot be read yet. 1 = nothing was changed.
+ssaid_restore() {
+  _p="$1"; _u="$2"; _val="$3"; _uid="${4:-}"
+  _pq="$(printf '%s' "$_p" | sed 's/[.]/\\./g')"   # package used as a grep/sed PATTERN: escape the dots so a name like com.x.y matches literally, not as a wildcard
+  _f="/data/system/users/$_u/settings_ssaid.xml"; [ -f "$_f" ] || { audit "ssaid no file $_p"; return 1; }
+  _sse() {  # <in-xml> <out-xml>: normalize to one <setting/> per line (the standalone converter may
+    # emit one long line), then update-or-insert this package's value so the per-package edit can
+    # never touch a neighbour's value.
+    _stag="$(grep -o '<settings[^>]*>' "$1" | head -1)"; [ -n "$_stag" ] || return 1   # not the file it should be: every other app's ID is in it
+    grep -o '<setting [^>]*>' "$1" | sed -E 's@ */?>$@ />@' > "$1.body"
+    _old="$(grep "package=\"$_pq\"" "$1.body" | grep -o 'value="[0-9a-fA-F]*"' | head -1 | sed 's/value="//;s/"//')"
+    [ -n "$_uid" ] || _uid="$(stat -c %u "/data/user/$_u/$_p" 2>/dev/null)"; case "$_uid" in *[!0-9]*) _uid="" ;; esac
+    # written as Android does for an installed app: the default equals the value, and the name is the uid the app has now
+    if grep -q "package=\"$_pq\"" "$1.body"; then
+      sed -i -E "/package=\"$_pq\"/ { s/ (value|defaultValue)=\"[^\"]*\"/ \1=\"$_val\"/g; ${_uid:+s/ name=\"[^\"]*\"/ name=\"$_uid\"/;} }" "$1.body"
+    else
+      [ -n "$_uid" ] || { rm -f "$1.body"; return 1; }
+      _nid="$(grep -o 'id="[0-9]*"' "$1.body" | grep -o '[0-9]*' | sort -n | tail -1)"; _nid=$(( ${_nid:-0} + 1 ))
+      printf '<setting id="%s" name="%s" value="%s" package="%s" defaultValue="%s" defaultSysSet="false" tag="null" />\n' \
+        "$_nid" "$_uid" "$_val" "$_p" "$_val" >> "$1.body"
+    fi
+    # Android 17 may write a second root element after </settings> (<namespaceHashes />): keep it. Pure
+    # shell on purpose: older devices ship an awk that only honours the first character of RS.
+    _tail="$(cat "$1")"; case "$_tail" in *'</settings>'*) _tail="${_tail##*</settings>}" ;; *) _tail="" ;; esac
+    { printf "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n%s\n" "$_stag"; cat "$1.body"; printf '</settings>'; printf '%s\n' "$_tail"; } > "$2"
+    rm -f "$1.body"
+  }
+  _ssv() {  # <chk-xml>: the target package must carry the new value after the ABX round trip, and what came after the list too
+    case "$_tail" in *'<namespaceHashes'*) grep -q '<namespaceHashes' "$1" || return 1 ;; esac
+    grep -o '<setting [^>]*>' "$1" 2>/dev/null | grep "package=\"$_pq\"" | grep -q "value=\"$_val\""
+  }
+  if xml_locked "$_f" _sse '<setting ' _ssv "$STATE/ssaid_backups"; then
+    audit "ssaid restored $_p old=${_old:-none} new=$_val backup=$XMLEDIT_BAK (applies after reboot)"
+  else audit "ssaid restore skipped or failed, live untouched $_p"; return 1; fi
 }

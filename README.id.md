@@ -100,19 +100,20 @@ mengimpor cadangan Neo-Backup dan Android-DataBackup yang sudah ada agar Anda bi
 - **File sistem (`/data/adb`):** backup lingkungan root itu sendiri (modul, data dan
   konfigurasinya) semuanya atau subpohon yang Anda pilih dari pohon file, dengan setiap file
   direstore ke pemilik dan konteks SELinux aslinya agar root tetap bekerja. Lanjutan, hanya yang Anda pilih.
-- **Rahasia berbasis KeyStore:** mendeteksi aplikasi yang loginnya tersimpan di balik kunci Android
-  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, atau aplikasi mana pun yang
-  memiliki kuncinya sendiri), menandainya sebelum dan sesudah pencadangan dan memperingatkan bahwa
-  kunci itu sendiri tidak dapat dicadangkan, sehingga Anda mungkin perlu masuk kembali. Sebuah
-  **brankas KeyStore** tingkat lanjut dapat mengambil snapshot dan memulihkan keystore perangkat pada
-  **backend KeyMint perangkat lunak yang sama** (TEESimulator, OhMyKeymint, TrickyStore), dengan
-  pengaman known-good otomatis saat boot.
+- **Rahasia berbasis KeyStore:** mendeteksi aplikasi yang loginnya tersimpan di balik kunci
+  Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, atau aplikasi
+  mana pun yang memiliki kuncinya sendiri), dan membawa kunci serta akun Android-nya dalam
+  cadangan terenkripsi atau Snapshot. Restore mengembalikannya tanpa reboot dan mencoba setiap
+  kunci, sehingga Anda tahu apakah perlu masuk kembali. Sebuah **brankas KeyStore** tingkat
+  lanjut dapat mengambil snapshot dan memulihkan seluruh keystore perangkat pada **backend
+  KeyMint perangkat lunak yang sama** (TEESimulator, OhMyKeymint, TrickyStore), dengan pengaman
+  known-good otomatis saat boot.
 - **Penjadwalan + otomasi:** tugas **backup atau restore** berulang yang menargetkan satu aplikasi, sekumpulan,
-  atau semua aplikasi, untuk satu atau beberapa pengguna Android (termasuk profil kerja), dengan pemangkasan keep-N, ditambah pencadangan otomatis opt-in saat pemasangan/pembaruan
+  atau semua aplikasi yang Anda instal, untuk satu atau beberapa pengguna Android (termasuk profil kerja), dengan pemangkasan keep-N, ditambah pencadangan otomatis opt-in saat pemasangan/pembaruan
   dan daftar aplikasi yang dikecualikan.
 - **Sumber pemasangan:** aplikasi yang dipulihkan melaporkan Play Store sebagai sumber pemasangannya
   secara default (dapat dialihkan), opt-in tingkat lanjut juga memalsukan paket penginisiasi dan sumbernya.
-- **Pengaitan aplikasi sistem:** kaitkan aplikasi terpasang, atau pulihkan yang telah dicadangkan,
+- **Mount aplikasi sistem:** mount aplikasi terpasang, atau pulihkan yang telah dicadangkan,
   sebagai aplikasi sistem tanpa menyentuh partisi `/system` yang asli (sub-modul overlay systemless,
   sadar-NoMount), dengan saran dan pemeriksaan untuk menyembunyikannya dengan HMA-OSS dan SUSFS.
 - **Latar belakang:** pencadangan/pemulihan berjalan terpisah dan tetap hidup setelah WebUI ditutup,
@@ -135,7 +136,7 @@ lengkap, dan [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome) untuk be
 2. Flash di manajer KernelSU / APatch / Magisk, langsung bisa dipakai, tanpa perlu reboot.
 3. Buka **WebUI** modul untuk mengonfigurasi dan menjalankan pencadangan. Selesai.
 
-**Edisi.** Setiap rilis hadir sebagai enam zip. `universal-full`: setiap arsitektur dan setiap biner tertanam (termasuk `rclone` untuk penyedia cloud dan `restic` untuk snapshot), sepenuhnya offline, tidak pernah ada yang diunduh, perangkat apa pun, terbesar. `universal-lite`: setiap arsitektur tanpa dua biner terbesar (`rclone`, `restic`), terkecil, tetap bisa membuat cadangan lokal dan Cermin lokal tanpa unduhan, dan pertama kali Anda memakai tujuan cloud (`rclone`) atau mode snapshot (`restic`) ia menawarkan untuk mengunduh addon kecil per-arsitektur itu sekali (diverifikasi dengan SHA-256) lalu menyimpannya di cache, sehingga fitur-fitur itu pun berfungsi. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): satu arsitektur dengan setiap biner tertanam, lebih kecil dari `universal-full`. Tahu arsitektur Anda -> pilih `<abi>-full`, mau yang terkecil dan tidak keberatan dengan satu kali unduhan untuk cloud atau snapshot -> `universal-lite`, mau semuanya tertanam tanpa unduhan apa pun (offline / pemulihan) -> edisi full. Lihat [Rilis](https://github.com/VD171/VD-Backup/releases).
+**Edisi.** Setiap rilis hadir sebagai enam zip. `universal-full`: setiap arsitektur dan setiap biner tertanam (termasuk `rclone` untuk penyedia cloud dan `restic` untuk snapshot), sepenuhnya offline, tidak pernah ada yang diunduh, perangkat apa pun, terbesar. `universal-lite`: setiap arsitektur tanpa dua biner terbesar (`rclone`, `restic`), yang terkecil di antara yang berfungsi di perangkat apa pun, tetap bisa membuat cadangan lokal dan Cermin lokal tanpa unduhan, dan pertama kali Anda memakai tujuan cloud (`rclone`) atau mode snapshot (`restic`) ia menawarkan untuk mengunduh addon kecil per-arsitektur itu sekali (diverifikasi dengan SHA-256) lalu menyimpannya di cache, sehingga fitur-fitur itu pun berfungsi. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): satu arsitektur dengan setiap biner tertanam, jauh lebih kecil dari `universal-full`. Tahu arsitektur Anda -> pilih `<abi>-full`, mau satu zip untuk perangkat apa pun dan tidak keberatan dengan satu kali unduhan untuk cloud atau snapshot -> `universal-lite`, mau semuanya tertanam tanpa unduhan apa pun (offline / pemulihan) -> edisi full. Lihat [Rilis](https://github.com/VD171/VD-Backup/releases).
 
 Baru di sini? [Panduan pengguna](docs/USER-GUIDE.md) memandu Anda dari pemasangan hingga pemulihan.
 
@@ -145,7 +146,7 @@ VDBackup berjalan sebagai root dan menangani data aplikasi Anda dan, secara opsi
 
 ## Pembangunan
 
-Modul ini adalah shell + WebUI ditambah biner statis per-ABI (`tar`, `zstd`,
+Modul ini adalah shell + WebUI ditambah biner statis per-ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) yang dibangun untuk `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Lihat [CONTRIBUTING.md](CONTRIBUTING.md) dan alur kerja CI.
 

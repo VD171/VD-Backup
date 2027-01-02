@@ -43,6 +43,7 @@ stammt und wie du überprüfst, dass nichts Undurchsichtiges eingeschleust wurde
   Termux-Paket-Repository (die signierten `.deb`-Dateien unter `packages.termux.dev/apt`), nie aus
   einem auf irgendeinem Telefon installierten Termux kopiert. Fehlt eines dieser Werkzeuge, bricht
   der Build ab.
+  Die Ausnahme ist das Programm `lz4`, es wird aus seinem offiziellen Quellcode kompiliert.
 - **Überprüfbar.** Jeder Build nimmt die aktuellen Upstream-Pakete und hält die exakte Version,
   Adresse und SHA-256 fest, die er verwendet hat. Hole diese erfassten Quellen erneut und die Werte
   stimmen überein, solange der Upstream diese Version verfügbar hält.
@@ -56,12 +57,14 @@ stammt und wie du überprüfst, dass nichts Undurchsichtiges eingeschleust wurde
 | `bin/<abi>/` native Werkzeuge (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ihre `lib/`-Closure | Offizielles **Termux**-apt-Repo (`packages.termux.dev/apt`), offizielle `.deb`-Pakete | `.github/scripts/build_bin.sh` lädt die `.deb`-Dateien + ihre transitiven Abhängigkeiten herunter, extrahiert sie und kopiert die Binärdateien sowie nur die gemeinsam genutzten Bibliotheken, die jede benötigt |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-Konverter-Fallback) | **rhythmcache/android-xml-converter** GitHub-Release (`ABX_RELEASE`, statisches ELF) | von `build_bin.sh` aus dem fixierten Release heruntergeladen |
 | `bin/<abi>/mtproto-store` (Telegram-Objektspeicher-CLI) | **VictorGabriel7Dev/mtproto-store** GitHub-Release (statische Go-Binärdatei, Asset pro ABI) | von `build_bin.sh` aus dem neuesten Release heruntergeladen (fixierter Fallback `MTPROTO_FALLBACK`, wenn die API nicht erreichbar ist), mit eigenem `PROVENANCE.json`-Eintrag |
+| `bin/<abi>/lz4` (lz4-Kompressionswerkzeug) | Offizielles Quellarchiv von **lz4/lz4** (<https://github.com/lz4/lz4>), Release 1.12.0, per SHA-256 fixiert. Das Programm steht unter GPL-2.0-or-later, seine Bibliothek unter BSD-2-Clause | im Release-Workflow mit dem Android NDK aus dem offiziellen Quellcode kompiliert, eine ausführbare Datei pro ABI mit statisch eingebundener eigener Bibliothek, Quell-URL und SHA-256 des Archivs sind in `PROVENANCE.json` erfasst |
 | `companion.apk` (optionaler Google-Drive-Begleiter) | **Dieses Repository**, `companion/` (Gradle/Kotlin) | von der CI aus dem Quellcode gebaut und mit dem Projektschlüssel signiert, kein vorgebauter Blob |
 | `vdbackup_helper.dex` (Framework-Helfer) | **Dieses Repository**, `dex/src/` (Java) | von der CI aus dem Quellcode mit `javac` + `d8` kompiliert |
 
 Die ersten drei Zeilen sind vorgebaute Drittanbieter-Binärdateien, die letzten beiden
 werden aus Quellcode gebaut, der in diesem Repository liegt und gelesen und neu gebaut werden
 kann.
+Die Zeile `lz4` ist Drittanbieter-Code, der aus seinem offiziellen Quellcode kompiliert wird, keine vorgebaute Binärdatei.
 
 > **Full- vs. lite-Editionen.** Die lite-Editionen lassen nur `rclone` und `restic` (die zwei
 > größten Binärdateien) weg, um klein zu bleiben, und laden sie bei Bedarf (per SHA-256 verifiziert)
@@ -78,6 +81,7 @@ Modul nur die ABI deines Geräts, sodass diese Datei auf dem Gerät unter
 
 - `sources`: jedes Upstream-`.deb` (Paket, Version, vollständige URL, SHA-256 des `.deb`) und
    das ABX-Release (URL, SHA-256 des Archivs).
+   Auch das Quellarchiv von `lz4` wird erfasst (URL, SHA-256 des Archivs).
 - `files`: jede tatsächlich unter `bin/<abi>/` mitgelieferte Datei (Pfad, Größe, SHA-256).
 
 Du kannst es in der WebUI lesen (der Tab **Über** verlinkt darauf) oder über die Agent-API:
@@ -99,8 +103,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    es und bestätige, dass die darin enthaltenen Binärdateien/Bibliotheken zu denselben
    mitgelieferten Werten hashen. Die `.deb`-Dateien im Termux-Repo werden selbst aus dem signierten
    apt-Repository von Termux ausgeliefert.
+   Bei `lz4` verweist der Eintrag auf das Quellarchiv, prüfe also die SHA-256 dieses Archivs und kompiliere es wie in Schritt 3.
 3. **Von Grund auf neu bauen.** Führe `.github/scripts/build_bin.sh` selbst aus (benötigt nur
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) und vergleiche die Ausgabe mit dem, was
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` sowie das Android NDK zum Kompilieren von `lz4`) und vergleiche die Ausgabe mit dem, was
    mitgeliefert wurde. Dateien, deren Upstream seit diesem Release auf eine neuere Version
    gewechselt ist, weichen ab.
 4. **Begleiter und dex.** Baue `companion/` und `dex/` aus dem Quellcode neu, die Signatur des

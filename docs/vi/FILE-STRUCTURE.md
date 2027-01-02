@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, tên, phiên bản (v1.29, v1.29.1...), versionCode, tác giả
 │   ├── customize.sh                # cài đặt: bảo vệ, khởi tạo config, đặt quyền
 │   ├── service.sh                  # hook khởi động: chờ khởi động, chạy bộ lập lịch
-│   ├── post-fs-data.sh             # hook khởi động sớm: áp dụng một lần khôi phục kho KeyStore đã chuẩn bị
+│   ├── post-fs-data.sh             # hook khởi động sớm: áp dụng một lần khôi phục kho KeyStore đã chuẩn bị (+ SSAID)
 │   ├── uninstall.sh                # giữ dữ liệu người dùng, chỉ xóa trạng thái tạm thời
 │   ├── sepolicy.rule               # quy tắc SELinux (chưa cần)
 │   ├── update.json                 # manifest trình cập nhật trong ứng dụng
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # backend shell (bộ điều phối + engine tách rời)
 │   │   ├── common.sh               # SSOT backend dùng chung, được nạp bởi helper + worker
 │   │   ├── helper.sh               # bộ điều phối lệnh WebUI (verb -> JSON)
+│   │   ├── login.sh                # khóa KeyStore và tài khoản của ứng dụng, kiểm tra khóa màn hình cho kho
 │   │   └── worker.sh               # engine sao lưu/khôi phục tách rời (vẫn chạy khi đóng UI)
 │   ├── META-INF/.../update-binary  # stub trình cài đặt chuẩn (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # tệp nhị phân tĩnh theo ABI (tar, zstd, rclone, ...)

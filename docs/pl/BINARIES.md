@@ -43,6 +43,7 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
   repozytorium pakietów Termux (podpisane pliki `.deb` pod `packages.termux.dev/apt`), nigdy nie
   są kopiowane z Termuksa zainstalowanego na jakimś telefonie. Jeśli brakuje któregoś z tych
   narzędzi, build się zatrzymuje.
+  Wyjątkiem jest program `lz4`, który jest kompilowany z oficjalnych źródeł.
 - **Weryfikowalne.** Każdy build bierze bieżące pakiety z upstreamu i zapisuje dokładną wersję,
   adres i SHA-256, których użył. Pobierz ponownie te zapisane źródła, a wartości będą się zgadzać,
   dopóki upstream udostępnia tę wersję.
@@ -56,11 +57,13 @@ oraz jak zweryfikować, że nie podrzucono niczego nieprzejrzystego.
 | narzędzia natywne w `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + ich domknięcie `lib/` | Oficjalne repozytorium apt **Termux** (`packages.termux.dev/apt`), oficjalne pakiety `.deb` | `.github/scripts/build_bin.sh` pobiera pliki `.deb` + ich zależności przechodnie, rozpakowuje je i kopiuje pliki binarne wraz z tylko tymi bibliotekami współdzielonymi, których każdy potrzebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (zapasowy konwerter ABX) | Wydanie na GitHubie **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statyczny ELF) | pobierane z przypiętego wydania przez `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI magazynu obiektów Telegram) | Wydanie na GitHubie **VictorGabriel7Dev/mtproto-store** (statyczny plik binarny Go, zasób per-ABI) | pobierane z najnowszego wydania (przypięty fallback `MTPROTO_FALLBACK`, gdy API jest nieosiągalne) przez `build_bin.sh`, z własnym wpisem `PROVENANCE.json` |
+| `bin/<abi>/lz4` (narzędzie kompresji lz4) | Oficjalne archiwum źródeł **lz4/lz4** (<https://github.com/lz4/lz4>), wydanie 1.12.0, przypięte przez SHA-256. Program jest na licencji GPL-2.0-or-later, a jego biblioteka na BSD-2-Clause | kompilowane z oficjalnych źródeł za pomocą Android NDK w przepływie pracy wydania, jeden plik wykonywalny na ABI ze statycznie dołączoną własną biblioteką, a URL źródeł i SHA-256 archiwum są zapisane w `PROVENANCE.json` |
 | `companion.apk` (opcjonalny companion Google Drive) | **To repozytorium**, `companion/` (Gradle/Kotlin) | budowane ze źródeł przez CI i podpisane kluczem projektu, nie jest prekompilowanym blobem |
 | `vdbackup_helper.dex` (pomocnik framework) | **To repozytorium**, `dex/src/` (Java) | kompilowane ze źródeł przez CI za pomocą `javac` + `d8` |
 
 Trzy pierwsze wiersze to prekompilowane pliki binarne osób trzecich, dwa ostatnie są budowane ze
 źródeł, które znajdują się w tym repozytorium i mogą być odczytane oraz ponownie zbudowane.
+Wiersz `lz4` to kod osób trzecich kompilowany z oficjalnych źródeł, a nie prekompilowany plik binarny.
 
 > **Edycje full kontra lite.** Edycje lite pomijają tylko `rclone` i `restic` (dwa największe
 > pliki binarne), aby pozostać małymi, i pobierają je na żądanie (zweryfikowane przez SHA-256)
@@ -77,6 +80,7 @@ zachowuje tylko ABI Twojego urządzenia, więc ten plik pozostaje na urządzeniu
 
 - `sources`: każdy upstreamowy `.deb` (pakiet, wersja, pełny URL, SHA-256 pliku `.deb`) oraz
    wydanie ABX (URL, SHA-256 archiwum).
+   Zapisywane jest też archiwum źródeł `lz4` (URL, SHA-256 archiwum).
 - `files`: każdy plik faktycznie dostarczony w `bin/<abi>/` (ścieżka, rozmiar, SHA-256).
 
 Możesz go odczytać w WebUI (zakładka **O aplikacji** do niego linkuje) lub przez API agenta:
@@ -97,8 +101,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    jego URL, potwierdź, że jego SHA-256 zgadza się z `deb_sha256`, rozpakuj go i potwierdź, że
    pliki binarne/biblioteki, które zawiera, mają te same wartości hash co dostarczone. Pliki
    `.deb` w repozytorium Termux są same serwowane z podpisanego repozytorium apt Termuksa.
+   W przypadku `lz4` wpis wskazuje na archiwum źródeł, więc sprawdź SHA-256 tego archiwum i skompiluj je jak w kroku 3.
 3. **Zbuduj od zera.** Uruchom samodzielnie `.github/scripts/build_bin.sh` (potrzebuje tylko
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) i porównaj wynik z tym, co dostarczono. Pliki,
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` oraz Android NDK do skompilowania `lz4`) i porównaj wynik z tym, co dostarczono. Pliki,
    których upstream od czasu tego wydania przeszedł na nowszą wersję, będą się różnić.
 4. **Companion i dex.** Zbuduj ponownie `companion/` i `dex/` ze źródeł, podpisem
    companion jest klucz projektu (SHA-256

@@ -30,6 +30,16 @@
 var getTheme = Shell.getTheme, applyTheme = Shell.applyTheme, effectiveTheme = Shell.effectiveTheme,
     getAccent = Shell.getAccent, applyAccent = Shell.applyAccent;
 
+// "gap" is known everywhere but does nothing between flex items on older WebViews, so measure it (see .no-gap in styles.css).
+(function () {
+  var d = document.createElement("div");
+  d.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden";
+  d.appendChild(document.createElement("div")); d.appendChild(document.createElement("div"));
+  document.documentElement.appendChild(d);
+  if (d.scrollHeight !== 1) document.documentElement.classList.add("no-gap");
+  d.parentNode.removeChild(d);
+})();
+
 var MOD = "/data/adb/modules/vdbackup";
 var COMPANION_PKG = "ru.vd171.vdbackup";
 var HMA_OSS_PKG = "org.frknkrc44.hma_oss";
@@ -92,8 +102,11 @@ function helper(verb, args, raw, timeoutMs) {
   });
 }
 
+// codes of the Telegram tool that mean the same as one of ours
+var ERR_ALIAS = { ERR_CLIENT: "ERR_DEST_UNREACH", ERR_NOT_AUTH: "ERR_TG_AUTH" };
 function errMsg(r) {
   var code = r && r.code;
+  code = ERR_ALIAS[code] || code;
   if (code && code !== "ERR_NONE") {
     var key = "msg_err_" + String(code).replace(/^ERR_/, "").toLowerCase();
     var s = I18N.t(key);
@@ -396,6 +409,7 @@ function loadUsers() {   // returns a promise that settles once the app list req
       if (!USERS.some(function (u) { return (u.id | 0) === activeUser; })) activeUser = 0;
       sel.value = activeUser;
       if (field) field.hidden = USERS.length <= 1;
+      if (curTabId() === "schedule" && !$("#job-userlist").children.length) buildJobUsers();
     }
     return loadApps().then(loadBackupIndex);
   });
@@ -498,7 +512,9 @@ function renderApps(filter) {
   if (iconObserver) Array.prototype.forEach.call(ul.querySelectorAll(".app-ic"), function (ic) { iconObserver.unobserve(ic); });   // drop only THIS list's rows, not other lists' pending icons
   ul.innerHTML = "";
   _iconQ = [];   // drop icon requests for the previous (now-removed) rows
-  visibleApps(filter).forEach(function (a) {
+  var shown = visibleApps(filter);
+  if (!shown.length) ul.appendChild(el("li", "muted", I18N.t("ui_job_no_match")));
+  shown.forEach(function (a) {
     var li = el("li", "row");
     var ic = el("div", "app-ic", (a.label || a.package).charAt(0).toUpperCase());
     ic.dataset.pkg = a.package;
@@ -570,6 +586,7 @@ function loadApps() {
     if (_appsReady) renderApps($("#search").value); else listFail($("#applist"), r);
     buildBlockPicker();   // keep the Settings "Excluded apps" picker in sync with APPS
     buildAppItemsPicker(); // and the "Per-app items and tags" picker
+    if (curTabId() === "schedule") buildJobPicker();   // opened before the list was here
   });
 }
 
@@ -615,7 +632,7 @@ function bkMatch(b, q) {
     || ((b.package || "").toLowerCase().indexOf(q) >= 0)
     || ((b.tags || []).some(function (t) { return (t || "").toLowerCase().indexOf(q) >= 0; }));
 }
-// what the list shows right now: every bulk action works on this, never on rows the search is hiding
+// what the list shows right now: "select all" ticks only these. A row ticked earlier stays ticked, and counted, when a search hides it
 function shownBackups() {
   var q = (bkQuery || "").toLowerCase().trim();
   return q ? BACKUPS.filter(function (b) { return bkMatch(b, q); }) : BACKUPS;
@@ -727,12 +744,11 @@ function startBatchDelete() {
   var size = 0, diffs = {}, started = false;
   (BACKUPS || []).forEach(function (b) { if (bkSelected[b.ref]) size += b.size || 0; if (b.mode === "differential") diffs[b.ref] = true; });
   refs.sort(function (a, b) { return (diffs[b] ? 1 : 0) - (diffs[a] ? 1 : 0); });   // differentials first, or the full one they need is still in use
-  modalConfirmAction(I18N.t(size ? "confirm_delete_n_size" : "confirm_delete_n", { n: refs.length, size: fmtSize(size) }), I18N.t("delete"), function () {
+  modalConfirmAction(I18N.t(size ? "confirm_delete_n_size" : "confirm_delete_n", { n: refs.length, size: fmtSize(size) }), I18N.t("delete"), function (left) {
     // one after the other: the order above only holds if a differential is gone before its full one is asked for
     var out = []; started = true;
     return refs.reduce(function (p, ref) {
-      return p.then(function () { return helper("delete-backup", { ref: ref }); })
-        .then(function (r) { if (r && r.ok) clearBackupIconCache(ref); out.push(r); });
+      return p.then(function () { return left() ? null : helper("delete-backup", { ref: ref }).then(function (r) { if (r && r.ok) clearBackupIconCache(ref); out.push(r); }); });
     }, Promise.resolve()).then(function () { return out; });
   }).then(function (rs) {
     if (rs === null) { if (started) loadBackups(); return; }   // left while it was running: show what is really there
@@ -792,7 +808,7 @@ function openBackupInfo(b) {
       pinBtn.disabled = true;
       helper("pin-set", { ref: b.ref, pinned: !b.pinned }).then(function (r) {
         pinBtn.disabled = false;
-        if (r && r.ok) { b.pinned = !!r.pinned; pinBtn.textContent = I18N.t(b.pinned ? "ui_unpin" : "ui_pin"); loadBackups(); }
+        if (r && r.ok) { b.pinned = !!r.pinned; if (seq === _infoSeq) pinBtn.textContent = I18N.t(b.pinned ? "ui_unpin" : "ui_pin"); loadBackups(); }
         else modalAlert(errMsg(r));
       }).catch(function () { pinBtn.disabled = false; modalAlert(errMsg()); });
     };
@@ -1245,7 +1261,7 @@ function confirmActionModal(body, title, actionFn) {
     cancel.onclick = function () { finish(null); };
     ok.onclick = function () {
       ok.disabled = true; cancel.disabled = true; ok.classList.add("busy");
-      var p; try { p = actionFn(); } catch (e) { p = Promise.reject(e); }
+      var p; try { p = actionFn(function () { return over; }); } catch (e) { p = Promise.reject(e); }
       setTimeout(function () { if (!over) cancel.disabled = false; }, 60000);   // no answer at all: leave a way out, later dialogs wait behind this one
       Promise.resolve(p).then(function (r) { finish(r); }, function () { finish(undefined); });
     };
@@ -1301,7 +1317,8 @@ function renderDests(list) {
     grow.appendChild(el("div", "pkg", d.remote || repo || d.path || ""));
     var t = el("button", "btn", I18N.t("test")); t.onclick = function () { testDest(d.id); };
     var x = el("button", "btn", I18N.t("delete")); x.onclick = function () { delDest(d.id); };
-    li.appendChild(grow); li.appendChild(t); li.appendChild(x); ul.appendChild(li);
+    var e = el("button", "btn", I18N.t("ui_edit")); e.onclick = function () { editDest(d); };
+    li.appendChild(grow); li.appendChild(t); li.appendChild(e); li.appendChild(x); ul.appendChild(li);
   });
   fillDestSelect();
 }
@@ -1325,7 +1342,9 @@ function renderRemotes() {
     li.appendChild(el("span", "grow", rm.name + "  (" + rm.type + ")"));
     var del = el("button", "btn small", I18N.t("delete"));
     del.onclick = function () { delRemote(rm.name); };
-    li.appendChild(del);
+    var ed = el("button", "btn small", I18N.t("ui_edit"));
+    ed.onclick = function () { editRemote(rm.name); };
+    li.appendChild(ed); li.appendChild(del);
     ul.appendChild(li);
   });
 }
@@ -1363,15 +1382,22 @@ function syncRemoteFields() {
   set("#r-key", be === "b2");
   set("#r-authorize-box", oauth);
   set("#r-token", oauth);
-  set("#r-drive-hint", be === "drive");
+  set("#r-drive-hint", be === "drive"); set("#r-cid", be === "drive"); set("#r-csec", be === "drive");
   set("#r-custom-box", be === "custom");
   resetAuthorizeUI();           // switching backend ends any pending authorize UI
+}
+// The user's own OAuth client for Google Drive: {} when left empty, null (and a message) when only half of it is there.
+function driveClient(be) {
+  var id = $("#r-cid").value.trim(), sec = $("#r-csec").value.trim();
+  if (be !== "drive" || (!id && !sec)) return {};
+  if (!id || !sec) { modalAlert(I18N.t("ui_r_cid_both")); return null; }
+  return { client_id: id, client_secret: sec };
 }
 function addRemote() {
   var name = $("#r-name").value.trim();
   var be = $("#r-backend").value;
   if (!name) { modalAlert(I18N.t("ui_r_name_needed")); return; }
-  var p = {}, backend = be;
+  var p = {}, backend = be, editing = EDIT.r && EDIT.r === name;
   var v = function (sel) { var e = $(sel); return e ? e.value.trim() : ""; };
   if (be === "sftp" || be === "smb" || be === "ftp") {
     p.host = v("#r-host"); if (v("#r-port")) p.port = v("#r-port");
@@ -1391,17 +1417,24 @@ function addRemote() {
   } else if (isOauthBackend(be)) {
     var tok = $("#r-token").value.trim() || _authorizedToken || "";
     if (!tok) { modalAlert(I18N.t("ui_r_auth_needed")); return; }
+    var own = driveClient(be); if (!own) return;
     if (be === "drive") p.scope = "drive";
+    if (own.client_id) { p.client_id = own.client_id; p.client_secret = own.client_secret; }
     p.token = tok;
   } else if (be === "custom") {
     backend = v("#r-custom-backend").toLowerCase();
     if (!/^[a-z0-9]+$/.test(backend)) { modalAlert(I18N.t("ui_r_custom_invalid")); return; }
     collectParamRows(p);
   }
-  helper("remote-add", { name: name, backend: backend, params: p }).then(function (r) {
+  // an edit sends only what is filled in, so the stored password stays. Signing in again replaces the whole remote.
+  var upd = editing && !p.token;
+  if (upd) Object.keys(p).forEach(function (k) { if (p[k] === "") delete p[k]; });
+  helper("remote-add", { name: name, backend: backend, params: p, edit: upd || undefined, own_client: be === "drive" && _authOwn && !p.client_id && p.token === _authorizedToken }).then(function (r) {
     if (r && r.ok) {
+      if (editing) { clearRemoteForm(); loadRemotes(); return; }
       $("#r-name").value = ""; $("#r-pass").value = ""; $("#r-skey").value = "";
       $("#r-key").value = ""; $("#r-token").value = ""; $("#r-custom-backend").value = "";
+      $("#r-cid").value = ""; $("#r-csec").value = "";
       $("#r-params").innerHTML = ""; _authorizedToken = "";
       resetAuthorizeUI();
       loadRemotes();
@@ -1430,7 +1463,7 @@ function collectParamRows(p) {
 // --- on-device OAuth (authorize in the phone browser, poll for the token) -
 // Only one poll runs at a time; the handle is cleared on cancel/done/timeout/
 // tab-switch. The engine opens the consent page via an Android VIEW intent.
-var _authTimer = null, _authDeadline = 0, _authorizedToken = "", _authActive = false;
+var _authTimer = null, _authDeadline = 0, _authorizedToken = "", _authActive = false, _authOwn = false;
 var AUTH_TIMEOUT_MS = 300000, AUTH_POLL_MS = 2000;
 function stopAuthorizePoll() { if (_authTimer) { clearInterval(_authTimer); _authTimer = null; } }
 // opening the consent page backgrounds the webview, which throttles/stops the poll.
@@ -1461,13 +1494,14 @@ function startAuthorize() {
   if (!name) { modalAlert(I18N.t("ui_r_name_needed")); return; }
   var be = $("#r-backend").value;
   if (!isOauthBackend(be)) return;
+  var own = driveClient(be); if (!own) return;
   resetAuthorizeUI();
-  _authorizedToken = "";
+  _authorizedToken = ""; _authOwn = false;
   $("#r-authorize").disabled = true;
   $("#r-auth-status").hidden = false;
   $("#r-auth-cancel").hidden = false;
   authMsg("ui_r_authorizing");
-  helper("remote-authorize", { backend: be }).then(function (r) {
+  helper("remote-authorize", { backend: be, client_id: own.client_id, client_secret: own.client_secret }).then(function (r) {
     if (!r || !r.ok) { resetAuthorizeUI(); if (!offerCloudFetch(r, startAuthorize)) $("#r-auth-err").textContent = errMsg(r); return; }
     if (r.url && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)([:\/]|$))/i.test(r.url)) {
       var link = $("#r-auth-link");
@@ -1476,7 +1510,7 @@ function startAuthorize() {
     _authActive = true;
     // persist the pending remote so we can finish it even if the webview is fully
     // reloaded while backgrounded (recoverPendingAuth() at boot picks it up).
-    try { localStorage.setItem("vdb_pending_auth", JSON.stringify({ name: name, backend: be })); } catch (e) {}
+    try { localStorage.setItem("vdb_pending_auth", JSON.stringify({ name: name, backend: be, own: !!own.client_id })); } catch (e) {}
     _authDeadline = Date.now() + AUTH_TIMEOUT_MS;
     _authTimer = setInterval(pollAuthorize, AUTH_POLL_MS);
   });
@@ -1493,7 +1527,7 @@ function recoverPendingAuth() {
     if (r.done && r.token) {
       var params = { token: r.token }; if (p.backend === "drive") params.scope = "drive";
       clearPendingAuth();
-      helper("remote-add", { name: p.name, backend: p.backend, params: params }).then(function (res) {
+      helper("remote-add", { name: p.name, backend: p.backend, params: params, own_client: !!p.own }).then(function (res) {
         if (res && res.ok) { loadRemotes(); showToast(I18N.t("ui_r_authorized")); } else modalAlert(errMsg(res));
       });
       return;
@@ -1501,6 +1535,7 @@ function recoverPendingAuth() {
     $("#r-name").value = p.name; setSel($("#r-backend"), p.backend); syncRemoteFields();
     $("#r-authorize").disabled = true; $("#r-auth-status").hidden = false; $("#r-auth-cancel").hidden = false;
     authMsg("ui_r_authorizing");
+    _authOwn = !!p.own;   // the form came back empty: the engine still has the client
     _authActive = true; _authDeadline = Date.now() + AUTH_TIMEOUT_MS; stopAuthorizePoll();
     _authTimer = setInterval(pollAuthorize, AUTH_POLL_MS);
   });
@@ -1571,8 +1606,9 @@ function destTypesForMode(mode) {
   if (mode === "differential") return ["internal"];   // needs its Full base present in the internal store, unencrypted
   return ["local", "rclone", "gdrive", "telegram"];   // full
 }
+var _destWant = null;   // what the user picked: another mode may not offer it, and going back must find it again
 function fillDestSelect() {
-  fillDestOptions($("#set-dest"), CFG.default_dest, destTypesForMode(($("#set-mode") && $("#set-mode").value) || CFG.default_mode || "full"));
+  fillDestOptions($("#set-dest"), _destWant || CFG.default_dest, destTypesForMode(($("#set-mode") && $("#set-mode").value) || CFG.default_mode || "full"));
   var c = $("#cfg-dest"); fillDestOptions(c, c && c.value, ["local"]);
 }
 function syncDestFields() {
@@ -1678,6 +1714,50 @@ function destById(id) {
   for (var i = 0; i < DESTS.length; i++) if (DESTS[i].id === id) return DESTS[i];
   return null;
 }
+// --- editing what is already saved: the same form, filled in. An empty password keeps the one stored.
+var EDIT = { d: null, r: null, job: null };
+function editMode(form, name, label) {
+  EDIT[form] = name || null;
+  var box = $("#" + form + "-editing"); box.hidden = !name; $("#" + form + "-edit-cancel").hidden = !name;
+  if (name) box.textContent = I18N.t("ui_editing", { name: label || name });
+  if (!name) return;
+  var grp = box.closest ? box.closest("details") : null; if (grp) grp.open = true;
+  if (box.scrollIntoView) box.scrollIntoView({ block: "center" });
+}
+function keepHint(sel, on, key) { var e = $(sel); if (e) e.placeholder = I18N.t(on ? "ui_keep_secret" : key); }
+function clearDestForm() {
+  ["#d-id", "#d-pass", "#d-path", "#d-repo"].forEach(function (s) { $(s).value = ""; });
+  $("#d-id").disabled = false; keepHint("#d-pass", false, "ph_dest_pass"); editMode("d", null);
+}
+function editDest(d) {
+  setSel($("#d-type"), d.type || "local"); $("#d-id").value = d.id; $("#d-id").disabled = true;
+  $("#d-path").value = d.path || ""; $("#d-repo").value = d.repo || ""; $("#d-pass").value = "";
+  if (d.remote) setSel($("#d-remote"), d.remote);
+  syncDestFields(); keepHint("#d-pass", true); editMode("d", d.id);
+}
+var REMOTE_FORM = { host: "#r-host", port: "#r-port", url: "#r-url", vendor: "#r-vendor", user: "#r-user", endpoint: "#r-endpoint",
+  region: "#r-region", access_key_id: "#r-akey", account: "#r-account", client_id: "#r-cid" };
+var REMOTE_SECRETS = { "#r-pass": "ph_remote_pass", "#r-skey": "ph_remote_skey", "#r-key": "ui_r_appkey" };
+function clearRemoteForm() {
+  Object.keys(REMOTE_FORM).forEach(function (k) { $(REMOTE_FORM[k]).value = ""; });
+  Object.keys(REMOTE_SECRETS).forEach(function (s) { $(s).value = ""; keepHint(s, false, REMOTE_SECRETS[s]); });
+  ["#r-name", "#r-token", "#r-custom-backend", "#r-csec"].forEach(function (s) { $(s).value = ""; });
+  $("#r-params").innerHTML = ""; _authorizedToken = ""; $("#r-name").disabled = false; $("#r-save").textContent = I18N.t("remote_create");
+  editMode("r", null); resetAuthorizeUI();
+}
+function editRemote(name) {
+  helper("remote-info", { name: name }).then(function (r) {
+    if (!r || !r.ok) { if (!offerCloudFetch(r, function () { editRemote(name); })) modalAlert(errMsg(r)); return; }
+    clearRemoteForm(); clearPendingAuth();
+    var known = Array.prototype.some.call($("#r-backend").options, function (o) { return o.value === r.backend; });
+    setSel($("#r-backend"), known ? r.backend : "custom"); syncRemoteFields();
+    if (!known) $("#r-custom-backend").value = r.backend;
+    $("#r-name").value = name; $("#r-name").disabled = true;
+    Object.keys(r.params || {}).forEach(function (k) { if (REMOTE_FORM[k]) $(REMOTE_FORM[k]).value = r.params[k]; });
+    Object.keys(REMOTE_SECRETS).forEach(function (s) { keepHint(s, true); });
+    $("#r-save").textContent = I18N.t("save"); editMode("r", name);
+  });
+}
 function addDest() {
   var type = $("#d-type").value;
   var d = {
@@ -1685,10 +1765,13 @@ function addDest() {
     remote: $("#d-remote").value.trim(), path: $("#d-path").value.trim(),
     repo: $("#d-repo").value.trim(), password: $("#d-pass").value
   };
-  if (!d.id) return;
+  if (!d.id) { modalAlert(I18N.t("msg_err_dest_id")); return; }
+  var editing = EDIT.d; if (editing) { if (d.id !== editing) return; d.force = true; }
   helper("dest-add", d).then(function (r) {
     if (!r || r.ok === false) { modalAlert(errMsg(r)); return; }   // a failed add looked identical to success (form cleared, no row, no error)
-    $("#d-id").value = ""; $("#d-pass").value = ""; loadDests();
+    if (editing) clearDestForm(); else { $("#d-id").value = ""; $("#d-pass").value = ""; }
+    loadDests();
+    if (editing) return;
     if (type === "gdrive") setupGdrive(d.id);
     if (type === "telegram") setupTelegram(d.id);
     // removable media (SD/USB) is plaintext at rest; warn (do not block) when the backup
@@ -1774,8 +1857,9 @@ function setupGdrive(id) {
 function setupTelegram(id) {
   return helper("telegram-check").then(function (r) {
     if (r && r.ok && r.is_auth) return true;   // check-auth reports .is_auth (bool), not a user field
-    return openTelegramLogin();
-  }).catch(function () { return openTelegramLogin(); });
+    if (r && r.ok) return openTelegramLogin();
+    modalAlert(errMsg(r)); return false;   // no answer about the login: signing in again would not help
+  });
 }
 function openTelegramLogin() {
   return new Promise(function (resolve) {
@@ -1819,7 +1903,63 @@ function openTelegramLogin() {
 // The archives are self-describing (<pkg>__<ts>_<vc>.vdb.tar), so the list is grouped per app:
 // one collapsed card per package (icon + app label, "Not installed" when it is gone) that
 // opens to one line per backup (date, size, version) with its own Pull / Delete actions.
+// Several items of a cloud list at once. An item: { key, label, when (ms), del, and restore (what the engine needs), when it
+// is an app backup: a folder or /data/adb one is fetched first and restored from its own section }.
+function cloudPicker(barSel, m, reload) {
+  var bar = $(barSel), sel = {}, btns = bar.querySelectorAll("button");
+  function list() { return Object.keys(sel).map(function (k) { return sel[k]; }); }
+  function sync() {
+    var l = list(), rest = l.filter(function (i) { return i.restore; }).length;
+    bar.hidden = !l.length; bar.querySelector("span").textContent = I18N.t("ui_selected_n", { n: l.length });
+    btns[0].disabled = !rest; btns[0].textContent = I18N.t("ui_restore_selected") + " (" + rest + ")"; btns[1].textContent = I18N.t("ui_delete_selected") + " (" + l.length + ")";
+  }
+  btns[0].onclick = function () {
+    // one per app, the newest, as in the local list
+    var newest = {}, l = list().filter(function (i) { return i.restore; });
+    l.forEach(function (i) { var p = i.restore.package; if (!newest[p] || i.when > newest[p].when) newest[p] = i; });
+    var use = Object.keys(newest).map(function (p) { return newest[p]; }), older = l.length - use.length;
+    if (!use.length) return;
+    openOpModal({ batchPassword: true, overwriteAck: true, allowSpoof: true, titleKey: "restore", confirmKey: "restore",
+                  ssaidApps: use.map(function (i) { return { ref: i.key, pkg: i.restore.package, label: i.label }; }),
+                  msg: I18N.t("confirm_restore_n", { n: use.length }) + (older ? " " + I18N.t("msg_restore_older", { n: older }) : "") }).then(function (res) {
+      if (res == null) return;
+      m.hidden = true;
+      var args = { cloud: use.map(function (i) { return i.restore; }), user: activeUser, netpolicy: res.netpolicy, spoof_installer: res.spoof_installer, deep_spoof: res.deep_spoof };
+      if (res.ssaid_pkgs) args.ssaid_pkgs = res.ssaid_pkgs;
+      if (res.batch_password) args.batch_password = res.batch_password;
+      startOp("restore-batch", args, { batch: true, kind: "restore" });
+    });
+  };
+  btns[1].onclick = function () {
+    var l = list(), snaps = {}, rest = []; if (!l.length) return;
+    l.forEach(function (i) { if (i.snap) (snaps[i.snap.dest] = snaps[i.snap.dest] || []).push(i.snap.sid); else rest.push(i); });
+    modalConfirmAction(I18N.t("msg_cloud_delete_n", { n: l.length }), I18N.t("delete"), function () {
+      var bad = null;
+      return rest.reduce(function (p, i) {
+        return p.then(function () { return i.del(); }).then(function (r) { if (!r || !r.ok) bad = r || { ok: false }; }, function () { bad = { ok: false }; });
+      }, Promise.resolve()).then(function () { return bad || { ok: true }; });
+    }).then(function (r) {
+      if (r === null) return;
+      if (!r || !r.ok) modalAlert(errMsg(r));
+      var ds = Object.keys(snaps); if (!ds.length) { reload(); return; }
+      m.hidden = true;   // a repository is cleaned in the background: it can take minutes
+      ds.forEach(function (d) { startOp("snapshot-delete", { dest: d, snapshots: snaps[d] }, {}); });
+    });
+  };
+  sync();
+  return { box: function (item) {
+    var c = el("input", "selbox"); c.type = "checkbox"; c.checked = !!sel[item.key]; c.setAttribute("aria-label", item.label);
+    c.onchange = function () { if (c.checked) sel[item.key] = item; else delete sel[item.key]; sync(); };
+    return c; } };
+}
+function stampDate(ts) {
+  var t = String(ts || "").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/);
+  return t ? new Date(Date.UTC(+t[1], +t[2] - 1, +t[3], +t[4], +t[5], +t[6])) : null;
+}
+function kindLabel(kind) { return kind === "adb" ? I18N.t("ui_adb_title") : I18N.t("ui_pathbk_badge"); }
 function tgParseName(name) {
+  var mf = (name || "").match(/^(.+)__(\d{8}T\d{6}Z)\.vdb([fa])\.tar$/);
+  if (mf) return { pkg: mf[3] === "a" ? "/data/adb" : mf[1], kind: mf[3] === "a" ? "adb" : "path", ts: mf[2], vc: "", when: stampDate(mf[2]) };
   var mt = (name || "").match(/^(.+)__([^_]+)_(-?\d+)\.vdb\.tar$/);
   if (!mt) return null;
   var ts = mt[2], d = null, tm = ts.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
@@ -1835,23 +1975,25 @@ function openTelegramBackups() {
   var m = $("#tg-backups"), box = $("#tg-backups-list"), q = $("#tg-backups-search");
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   if (q) { q.hidden = true; q.value = ""; }
+  $("#tg-backups-bar").hidden = true;
   $("#tg-backups-close").onclick = function () { m.hidden = true; };
   helper("telegram-check", undefined, false, 30000).then(function (c) {
-    if (c && c.code === "ERR_DEST_TIMEOUT") { listFail(box, c); return; }
-    if (!c || !c.ok || !c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
+    if (!c || !c.ok) { listFail(box, c); return; }
+    if (!c.is_auth) { m.hidden = true; openTelegramLogin().then(function (ok) { if (ok) openTelegramBackups(); }); return; }
     helper("telegram-list", undefined, false, 30000).then(function (r) {
       if (r && !r.ok && r.code) { listFail(box, r); return; }
-      var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb\.tar$/.test(b.name || ""); });
+      var items = ((r && r.ok && r.backups) ? r.backups : []).filter(function (b) { return /\.vdb[fa]?\.tar$/.test(b.name || ""); });
+      var pick = cloudPicker("#tg-backups-bar", m, openTelegramBackups);
       // group by package, newest backup first inside each group
       var groups = {}, order = [];
       items.forEach(function (b) {
-        var info = tgParseName(b.name), pkg = info ? info.pkg : b.name;
+        var info = tgParseName(b.name), pkg = info ? (info.kind ? info.kind + ":" : "") + info.pkg : b.name;
         if (!groups[pkg]) {
           // the archive name only carries the package: take the label from the installed app,
           // else from the upload's caption meta (newer uploads), else from a local backup of it
           var app = APPS.filter(function (a) { return a.package === pkg; })[0];
           var local = BACKUPS.filter(function (x) { return x.package === pkg && x.label; })[0];
-          groups[pkg] = { pkg: pkg, app: app, label: (app && app.label) || (local && local.label) || "", list: [] };
+          groups[pkg] = { pkg: info ? info.pkg : pkg, kind: info && info.kind, pick: pick, app: app, label: (app && app.label) || (local && local.label) || "", list: [] };
           order.push(pkg);
         }
         if (!groups[pkg].app && b.meta && b.meta.label) groups[pkg].label = b.meta.label;
@@ -1884,7 +2026,8 @@ function tgGroupCard(g, m) {
   var bits = [], newest = g.list[0].when, sub = el("div", "sub");
   if (g.list.length > 1) bits.push(I18N.t("ui_tg_n_backups", { n: g.list.length }));
   if (newest) bits.push(shortDate(newest.toISOString()));
-  if (!g.app) sub.appendChild(statusBadge("warn", I18N.t("ui_tg_not_installed")));
+  if (g.kind) sub.appendChild(statusBadge("ok", kindLabel(g.kind)));
+  else if (!g.app) sub.appendChild(statusBadge("warn", I18N.t("ui_tg_not_installed")));
   if (bits.length) sub.appendChild(el("span", null, bits.join(" \u00b7 ")));
   if (sub.childNodes.length) meta.appendChild(sub);
   head.appendChild(ic); head.appendChild(meta);
@@ -1919,6 +2062,9 @@ function tgGroupCard(g, m) {
       startOp("telegram-pull", { message_id: b.message_id, name: b.name, user: activeUser }, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_tg_pulled")); } });
     };
     acts.appendChild(del); acts.appendChild(btn);
+    row.insertBefore(g.pick.box({ key: String(b.message_id), label: g.label || g.pkg, when: e.when ? e.when.getTime() : 0,
+      restore: g.kind || !e.info ? null : { type: "telegram", message_id: String(b.message_id), name: b.name, package: g.pkg },
+      del: function () { return helper("telegram-delete", { message_id: b.message_id }); } }), txt);
     row.appendChild(acts);
     vers.appendChild(row);
   });
@@ -1929,7 +2075,7 @@ function tgGroupCard(g, m) {
 // list Full backups stored remote-only on the configured rclone destinations and let the user PULL
 // one back to local storage (the normal restore flow then handles it) or DELETE it from the remote.
 function openRcloneBackups() {
-  var m = $("#rc-backups"), box = $("#rc-backups-list");
+  var m = $("#rc-backups"), box = $("#rc-backups-list"); $("#rc-backups-bar").hidden = true; $("#rc-backups-search").hidden = true;
   box.innerHTML = "<li class='muted'>" + I18N.t("apps_loading") + "</li>"; m.hidden = false;
   $("#rc-backups-close").onclick = function () { m.hidden = true; };
   helper("dests-list").then(function (r) {
@@ -1944,6 +2090,9 @@ function openRcloneBackups() {
       helper(verb, { dest: d.id, timeout: 20 }, false, 30000).then(function (res) {
         if (res && res.ok && res.backups) {
           res.backups.forEach(function (entry) { entry.dtype = d.type; });
+          // one Mirror per Android user sits in the same place: only this user's can be restored here
+          res.backups = res.backups.filter(function (entry) {
+            return (entry.mode !== "mirror" && (d.type !== "restic" || entry.user == null)) || String(entry.user) === String(activeUser); });
           all = all.concat(res.backups);
         } else {
           fails.push({ name: d.name || d.id, code: (res && res.code) || "ERR_DEST_AUTH" });
@@ -1965,13 +2114,30 @@ function renderRcloneBackups(box, m, items, fails) {
     if (!(fails && fails.length)) box.innerHTML = "<li class='muted'>" + I18N.t("ui_rc_no_backups") + "</li>";
     return;
   }
+  var pick = cloudPicker("#rc-backups-bar", m, openRcloneBackups), q = $("#rc-backups-search"), rows = [];
   items.forEach(function (b) {
-    var li = el("li", "row"), g = el("div", "grow");
-    g.appendChild(el("div", "name", b.package || b.rref));
-    g.appendChild(el("div", "pkg", b.dest + "  (" + (b.tsvc || "") + ")"));
-    li.appendChild(g);
+    b.when = b.dtype === "restic" ? (b.tsvc ? new Date(b.tsvc.replace(" ", "T")) : null) : stampDate(b.tsvc);
+    b.ms = b.when && !isNaN(b.when.getTime()) ? b.when.getTime() : 0;
+  });
+  items.sort(function (a, b) { return b.ms - a.ms; });
+  q.value = ""; q.hidden = items.length < 6;
+  q.oninput = function () { var f = q.value.toLowerCase().trim(); rows.forEach(function (w) { w.li.hidden = !!f && w.text.indexOf(f) < 0; }); };
+  items.forEach(function (b) {
+    var li = el("li", "row"), g = el("div", "grow"), mir = b.mode === "mirror";
+    var app = APPS.filter(function (a) { return a.package === b.package; })[0], label = b.kind ? (b.kind === "adb" ? "/data/adb" : b.name) : (app && app.label) || b.package || b.rref;
+    g.appendChild(el("div", "name", label));
+    g.appendChild(el("div", "pkg", [b.kind ? kindLabel(b.kind) : app ? b.package : "", b.dest, mir ? I18N.t("opt_mode_mirror") : b.ms ? shortDate(b.when.toISOString()) : b.tsvc, b.size ? fmtSize(b.size) : ""]
+      .filter(Boolean).join(" \u00b7 ")));
+    rows.push({ li: li, text: (label + " " + (b.package || "") + " " + b.dest).toLowerCase() });
+    var del1 = function () {
+      return b.dtype === "gdrive" ? helper("gdrive-delete", { dest: b.dest, folder: b.folder })
+        : helper("rclone-delete", mir ? { dest: b.dest, rref: b.rref, mode: "mirror" } : { dest: b.dest, rref: b.rref }); };
+    if (b.dtype !== "restic" || b.sid) li.appendChild(pick.box({ key: b.dest + "|" + (b.sid || b.rref), label: label, when: b.ms, del: del1, snap: b.dtype === "restic" ? { dest: b.dest, sid: b.sid } : null,
+      restore: b.kind ? null : b.dtype === "restic" ? { type: "restic", mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package }
+        : mir ? { type: "mirror", mode: "mirror", dest: b.dest, package: b.package } : { type: b.dtype, dest: b.dest, rref: b.rref, folder: b.folder, package: b.package } }));
+    li.appendChild(g); var acts = el("div", "tgb-acts");
     if (b.dtype === "restic") {
-      // restic restores in place from the repo (no local pull step); no remote-delete here.
+      // restic restores in place from the repo (no local pull step)
       var rst = el("button", "btn small go", I18N.t("restore"));
       rst.onclick = function () {
         openOpModal({ overwriteAck: true, allowSsaid: false, titleKey: "restore", confirmKey: "restore",
@@ -1981,28 +2147,25 @@ function renderRcloneBackups(box, m, items, fails) {
           startOp("restore", { mode: "snapshot", dest: b.dest, snapshot: b.snapshot, package: b.package, user: activeUser }, { kind: "restore" });
         });
       };
-      li.appendChild(rst); box.appendChild(li); return;
+      acts.appendChild(rst); li.appendChild(acts); box.appendChild(li); return;
     }
-    var pull = el("button", "btn small go", I18N.t("ui_rc_pull"));
+    var pull = el("button", "btn small go", I18N.t(mir ? "restore" : "ui_rc_pull"));
     pull.onclick = function () {
       m.hidden = true;
+      if (mir) { startRestore(null, b.package, null, "mirror", b.dest); return; }   // restored in place, like a snapshot
       var gd = b.dtype === "gdrive", a = { dest: b.dest, rref: b.rref, user: activeUser };
       if (gd) a.folder = b.folder;
       startOp(gd ? "gdrive-pull" : "rclone-pull", a, { onDone: function (p) { if (p.ok) modalAlert(I18N.t("msg_rc_pulled")); } });
     };
     var del = el("button", "btn small danger", I18N.t("delete"));
     del.onclick = function () {
-      modalConfirmAction(I18N.t("msg_rc_delete_confirm"), I18N.t("delete"), function () {
-        return b.dtype === "gdrive"
-          ? helper("gdrive-delete", { dest: b.dest, folder: b.folder })
-          : helper("rclone-delete", { dest: b.dest, rref: b.rref });
-      }).then(function (r) {
+      modalConfirmAction(I18N.t("msg_rc_delete_confirm"), I18N.t("delete"), del1).then(function (r) {
         if (r === null) return;
         if (r && r.ok) { modalAlert(I18N.t("msg_rc_deleted")); openRcloneBackups(); }
         else modalAlert(errMsg(r));
       });
     };
-    li.appendChild(del); li.appendChild(pull); box.appendChild(li);
+    acts.appendChild(del); acts.appendChild(pull); li.appendChild(acts); box.appendChild(li);
   });
 }
 
@@ -2030,10 +2193,10 @@ function openBackupModal(pkg, label) {
     function refreshBackupMode() {
       var mode = modeSel ? modeSel.value : "full";
       fillDestOptions($("#backup-dest"), CFG.default_dest, destTypesForMode(mode));
-      // Snapshot and Mirror back up data only, never the APK: disable the APK tick off-Full so the
-      // option is never shown as available when the engine would ignore it.
-      var full = (mode === "full" || mode === "differential");
-      apk.disabled = !full; apk.checked = full && apkWant;
+      // a Snapshot always takes the APK along, so there is nothing to choose there
+      var snap = mode === "snapshot";
+      apk.disabled = snap; apk.checked = snap || apkWant;
+      syncPass();
     }
     if (modeSel) modeSel.onchange = refreshBackupMode;
     // pre-fill the item ticks: a per-app override (set in Settings) is the default here;
@@ -2044,7 +2207,7 @@ function openBackupModal(pkg, label) {
     });
     var _se = $("#backup-ssaid"); if (_se) _se.checked = !!CFG.ssaid;   // per-backup SSAID opt-in, defaults to the global setting
     apkWant = apk.checked;
-    fillPresetSelect(function () { apkWant = apk.checked; if (apk.disabled) apk.checked = false; });   // preset picker (pre-fills the item ticks); hidden when no presets exist
+    fillPresetSelect(function () { apkWant = apk.checked; if (apk.disabled) apk.checked = true; });   // preset picker (pre-fills the item ticks); hidden when no presets exist
     refreshBackupMode();   // last: sets the mode-compatible dest list and APK availability after item ticks/preset
     function done(res) {
       m.hidden = true; pass.value = ""; $("#backup-ok").onclick = null; $("#backup-cancel").onclick = null;
@@ -2052,20 +2215,30 @@ function openBackupModal(pkg, label) {
     }
     // the worker uses a stored passphrase automatically (this app's override, else the global
     // default), so when one exists we neither show the field nor require it, just note it is encrypted.
+    var stored = null;   // null until the engine has said whether a passphrase is saved
+    // a Mirror is plain files: it asks for no passphrase, and says so
+    function encHere() { return enc && !(modeSel && modeSel.value === "mirror"); }
+    function syncPass() {
+      if (stored == null) return;
+      pass.hidden = !encHere() || stored; pass._syncTwo();
+      if (passInfo) {
+        passInfo.hidden = !enc || (encHere() && !stored);
+        passInfo.textContent = I18N.t(encHere() ? "msg_backup_pass_stored" : "msg_err_mirror_enc");
+      }
+    }
     function build(havePass) {
-      pass.hidden = !enc || havePass; pass._syncTwo();
-      if (passInfo) passInfo.hidden = !(enc && havePass);
+      stored = !!havePass; syncPass();
       m.hidden = false;
       $("#backup-ok").onclick = function () {
         var items = ["apk", "data", "data_de", "obb", "external", "media"].filter(function (k) {
           var e = $("#bi-" + k); return e && e.checked;
         });
         if (!items.length) { showToast(I18N.t("msg_pick_item")); return; }
-        if (enc && !havePass && !pass.value) { pass.focus(); return; }   // require only when nothing is stored
+        if (encHere() && !havePass && !pass.value) { pass.focus(); return; }   // require only when nothing is stored
         if (!passMatches(pass)) return;
         var destSel = $("#backup-dest");
         if (destSel && !destSel.value) { modalAlert(I18N.t("msg_err_dest_incompat")); return; }   // no destination can take this mode
-        done({ items: items, password: (enc && !havePass) ? pass.value : null, dest: destSel ? destSel.value : null,
+        done({ items: items, password: (encHere() && !havePass) ? pass.value : null, dest: destSel ? destSel.value : null,
                mode: modeSel ? modeSel.value : null,
                ssaid: !!($("#backup-ssaid") && $("#backup-ssaid").checked),
                verify: $("#bi-verify").checked, dry_run: $("#bi-dryrun").checked });
@@ -2084,6 +2257,7 @@ function backupArgs(pkg, res, manual) {
   };
   if (manual) args.manual = true;   // single interactive backup: keep the user's exact ticks (skip per-app override)
   if (res.password) args.password = res.password;
+  if (args.mode === "mirror") { args.encrypt_data = false; args.encrypt_apk = false; }   // plain files, as the dialog said
   return args;
 }
 function startBackup(pkg, label) { withCfg(function () { startBackupGo(pkg, label); }); }
@@ -2182,17 +2356,23 @@ function closeCard(box) {
 }
 // Start a detached operation and follow it. ctx: kind ("backup" | "restore", for the cancel wording), batch,
 // askPass ({ titleKey, msg }: ask for the passphrase and start again when the engine wants one), onDone(result).
+var _starting = {};
 function startOp(verb, args, ctx) {
   ctx = ctx || {};
   if (!ctx.retry) ctx.retry = function () { startOp(verb, args, ctx); };
   ctx.withPass = function (pw) { startOp(verb, Object.assign({}, args, { password: pw }), Object.assign({}, ctx, { retry: null })); };
-  return helper(verb, args).then(function (r) {
+  var key = verb + JSON.stringify(args || {});
+  if (_starting[key]) return _starting[key];   // a second tap on the same button is the same request
+  return (_starting[key] = helper(verb, args).then(function (r) {
+    delete _starting[key];
     if (r && r.opid) trackOp(r.opid, ctx);
     else if (!offerCloudFetch(r, ctx.retry)) modalAlert(errMsg(r));
     return r;
-  });
+  }));
 }
-var OP_WARN = { WARN_KEYSTORE_SECRETS: "msg_warn_keystore_secrets", WARN_KEYSTORE_BACKEND_CHANGED: "msg_warn_keystore_backend", WARN_KS_REBOOT: "msg_warn_ks_reboot", WARN_ACCESS_NOT_RESTORED: "msg_warn_access" };
+var OP_WARN = { WARN_KEYSTORE_SECRETS: "msg_warn_keystore_secrets", WARN_KEYSTORE_BACKEND_CHANGED: "msg_warn_keystore_backend", WARN_KS_REBOOT: "msg_warn_ks_reboot", WARN_ACCESS_NOT_RESTORED: "msg_warn_access", WARN_SNAPSHOT_PARTIAL: "msg_warn_snapshot_partial",
+  WARN_SSAID_REBOOT: "msg_warn_ssaid_reboot", WARN_SSAID_MISSING: "msg_warn_ssaid_missing", WARN_SSAID_FAILED: "msg_warn_ssaid_failed", WARN_HMA_SERVICE: "msg_warn_hma_service",
+  WARN_SNAPSHOT_SPACE: "msg_warn_snapshot_space", WARN_CLOUD_KEEP: "msg_warn_cloud_keep", WARN_KS_APPS: "msg_warn_ks_apps" };
 function trackOp(opid, ctx) {
   var box = opCard(opid); box.innerHTML = "";
   var me = box._track = {};   // a newer tracker on the same card retires this one, with any answer still in flight
@@ -2218,7 +2398,7 @@ function trackOp(opid, ctx) {
   var missing = 0, finished = false;
   // one question at a time: the next is asked only after the answer, so a slow device never piles them up
   function later() { if (live()) box._timer = setTimeout(poll, 1000); }
-  function poll() { if (live()) helper("progress", opid, true).then(function (p) { if (live() && !finished) onProgress(p); }); }
+  function poll() { if (live()) helper("progress", opid, true, 20000).then(function (p) { if (live() && !finished) onProgress(p); }); }
   function keepOpen() {
     cancelBtn.textContent = I18N.t("ui_close"); cancelBtn.disabled = false; cancelBtn.style.display = "";
     cancelBtn.onclick = function () { closeCard(box); };
@@ -2242,7 +2422,7 @@ function trackOp(opid, ctx) {
     backupsLoaded = false; loadBackupIndex();   // the cached Backups panel reloads on its next visit, or now if it is the one showing
     if (curTabId() === "backups") { backupsLoaded = true; loadBackups(); }
     if (!p.ok && ctx) {
-      if (ctx.entry && p.code === "ERR_IMPORT_ENCRYPTED") { closeCard(box); startImport(ctx.from, ctx.entry, true); return; }
+      if (ctx.entry && (p.code === "ERR_IMPORT_ENCRYPTED" || p.code === "ERR_CRYPTO_PASS")) { closeCard(box); startImport(ctx.from, ctx.entry, true); return; }
       if (ctx.askPass && p.code === "ERR_CRYPTO_PASS") {
         closeCard(box);
         openOpModal({ needPassword: true, allowSsaid: false, titleKey: ctx.askPass.titleKey, confirmKey: "restore", msg: ctx.askPass.msg }).then(function (res) {
@@ -2258,12 +2438,14 @@ function trackOp(opid, ctx) {
   function showResult(p) {
     var stay = !p.ok && p.code !== "ERR_CANCELLED";   // a failure waits to be read, a success or a cancel does not
     if (((ctx && ctx.batch) || Array.isArray(p.failed)) && p.of > 0) {
-      label.textContent = I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });   // e.g. "148 of 150 done"
+      label.textContent = p.dry_run ? I18N.t("msg_dry_run", { size: fmtSize(p.total_bytes || 0) })
+        : I18N.t("msg_batch_done", { n: p.n || 0, of: p.of });   // e.g. "148 of 150 done"
+      if (p.dry_run) stay = true;
       // apps intentionally skipped (root manager / not installed), distinct from failures
       if (p.skipped > 0) box.appendChild(el("div", "op-skipped", I18N.t("msg_batch_skipped", { n: p.skipped })));
       if (p.failed && p.failed.length) {   // WHICH apps failed, and why
         var fl = el("div", "op-failed");
-        fl.appendChild(el("div", "op-failed-h", I18N.t(kind === "restore" ? "msg_batch_failed_restore" : "msg_batch_failed_head", { n: p.failed.length })));
+        fl.appendChild(el("div", "op-failed-h", I18N.t(kind === "restore" ? "msg_batch_failed_restore" : p.failed[0].pkg.charAt(0) === "/" ? "msg_batch_failed_items" : "msg_batch_failed_head", { n: p.failed.length })));
         p.failed.forEach(function (f) {
           var row = el("div", "op-failed-row");
           row.appendChild(el("span", "op-failed-pkg", f.pkg));
@@ -2276,8 +2458,12 @@ function trackOp(opid, ctx) {
       label.textContent = I18N.t("msg_dry_run", { size: fmtSize(p.plan.total_bytes) });
       (p.plan.items || []).forEach(function (it) { box.appendChild(el("div", "op-skipped", I18N.t("item_" + it.type) + ": " + fmtSize(it.bytes))); });
       stay = true;
+    } else if (p.ok && p.sweep) {   // the verdict is the result, also for a page that was reopened meanwhile
+      label.textContent = p.sweep.failed ? I18N.t("msg_sweep_bad", { bad: p.sweep.failed, n: p.sweep.checked }).replace(/[:：]\s*$/, "") : I18N.t("msg_sweep_ok", { n: p.sweep.checked });
+      if (p.sweep.failed) stay = true;
     } else label.textContent = p.ok ? I18N.t("op_done") : errMsg(p);
-    if (p.ok && OP_WARN[p.warn]) { box.appendChild(el("div", "op-warn", I18N.t(OP_WARN[p.warn]))); stay = true; }
+    if (p.ok || p.code === "ERR_BATCH_PARTIAL") String(p.warn || "").split(" ").forEach(function (w) {
+      if (OP_WARN[w]) { box.appendChild(el("div", "op-warn", I18N.t(OP_WARN[w]))); stay = true; } });
     box.appendChild(cancelBtn);   // stays below whatever was added
     if (stay) keepOpen(); else closeSoon();
   }
@@ -2289,6 +2475,7 @@ function reattachOps() {
     r.ops.forEach(function (o) {
       if (!o.opid || o.opid === "scheduler.loop") return;      // skip the scheduler heartbeat
       if (o.progress && o.progress.done) return;               // skip finished ops
+      if ($('#ops .op-card[data-opid="' + o.opid + '"]')) return;   // started here meanwhile: its own tracker knows more
       trackOp(o.opid);
     });
   });
@@ -2347,12 +2534,16 @@ function refreshJobs() {
     $("#jobs-empty").hidden = true; listFail($("#joblist"), r); return r || { ok: false };
   });
 }
-function fillJobDest() { var d = $("#job-dest"); fillDestOptions(d, (d && d.value) || CFG.default_dest, destTypesForMode($("#job-mode").value)); }
+function jobKind() { return $("#job-action").value === "restore" ? "apps" : $("#job-kind").value; }
+function fillJobDest() {
+  var mode = jobKind() === "apps" ? $("#job-mode").value : "full", d = $("#job-dest");
+  $("#job-mirror-warn").hidden = mode !== "mirror"; fillDestOptions(d, (d && d.value) || CFG.default_dest, destTypesForMode(mode));
+}
 // Two schedules are the same one when they do the same thing to the same apps, users and destination: saving
 // it again updates it. Anything else is a schedule of its own and never overwrites another.
 function jobKey(j) {
   var users = j.users === "all" ? "all" : (Array.isArray(j.users) ? j.users : [j.user || 0]).map(Number).sort().join(",");
-  var what = j.all ? "*" : (j.packages && j.packages.length ? j.packages : [j.package]).slice().sort().join(",");
+  var what = j.kind === "adb" ? "/data/adb" : j.kind === "files" ? (j.paths || []).slice().sort().join("\n") : j.all ? "*" : (j.packages && j.packages.length ? j.packages : [j.package]).slice().sort().join(",");
   return [j.action || "backup", what, users, (j.action || "backup") === "backup" ? (j.dest || "local") : ""].join("|");
 }
 function jobIdFor(job, base) {
@@ -2363,6 +2554,7 @@ function jobIdFor(job, base) {
   return id;
 }
 function loadSchedule() {
+  editMode("job", null); JOB_FOLDERS.set([]);
   jobSel = {};
   var sb = $("#job-app-search"); if (sb) sb.value = "";
   buildJobPicker();
@@ -2415,6 +2607,8 @@ function daysLabel(days) {
   return days.slice().sort(function (a, b) { return a - b; }).map(function (d) { return I18N.t(DAY_KEYS[d]); }).join(",");
 }
 function jobTargetLabel(j) {
+  if (j.kind === "adb") return "/data/adb";
+  if (j.kind === "files") return (j.paths || []).length === 1 ? j.paths[0] : I18N.t("job_n_folders", { n: (j.paths || []).length });
   if (j.all) return I18N.t("job_all_apps");
   if (j.packages && j.packages.length) return I18N.t("job_n_apps", { n: j.packages.length });
   return j.package || "";
@@ -2443,28 +2637,53 @@ function renderJobs(jobs) {
       badges.forEach(function (b) { gbox.appendChild(el("span", "badge", b)); });
       grow.appendChild(gbox);
     }
+    if (j.blocked) grow.appendChild(el("div", "notice", errMsg({ code: j.blocked })));   // it runs, and every run is refused
     var del = el("button", "btn danger small", I18N.t("delete"));
     del.onclick = function () { delJob(j.id); };
-    li.appendChild(grow); li.appendChild(del); ul.appendChild(li);
+    var ed = el("button", "btn small", I18N.t("ui_edit"));
+    ed.onclick = function () { editJob(j); };
+    li.appendChild(grow); li.appendChild(ed); li.appendChild(del); ul.appendChild(li);
   });
 }
 function hashStr(s) { var h = 0, i; for (i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return (h >>> 0).toString(16); }
 // show/hide the app picker (hidden when "all apps") and backup-only fields (hidden for restore)
 function updateJobForm() {
-  var all = $("#job-all").checked, restore = $("#job-action").value === "restore";
-  $("#job-app-field").style.display = all ? "none" : "";
+  var all = $("#job-all").checked, restore = $("#job-action").value === "restore", kind = jobKind(), apps = kind === "apps";
+  $("#job-kind-field").hidden = restore; $("#job-files-box").hidden = kind !== "files"; $("#job-all-row").hidden = !apps;
+  $("#job-mode-field").hidden = !apps; $("#job-users-field").hidden = !apps || USERS.length <= 1;
+  fillJobDest();
+  $("#job-app-field").style.display = all || !apps ? "none" : "";
   $("#job-backup-only").style.display = restore ? "none" : "";
   $("#job-restore-warn").hidden = !restore;
 }
+// the same form, filled with a saved schedule. Saving keeps its name, so it is that schedule that changes.
+function editJob(j) {
+  var kind = j.kind || "apps";
+  setSel($("#job-action"), j.action || "backup"); setSel($("#job-kind"), kind); $("#job-all").checked = !!j.all;
+  jobSel = {}; (j.packages && j.packages.length ? j.packages : j.package ? [j.package] : []).forEach(function (p) { jobSel[p] = true; });
+  buildJobPicker(); JOB_FOLDERS.set(j.paths);
+  setSel($("#job-cron"), j.cron || "daily"); $("#job-at").value = j.at || ""; setSel($("#job-mode"), j.mode || "full");
+  updateJobForm(); setSel($("#job-dest"), j.dest || "local"); $("#job-keep").value = j.keep || 5;
+  $("#job-wifi").checked = !!j.require_wifi; $("#job-charging").checked = !!j.require_charging; setSel($("#job-minbat"), String(j.min_battery || 0));
+  buildDayToggles(); Array.prototype.forEach.call(document.querySelectorAll("#job-days .daytoggle"), function (b) {
+    b.classList.toggle("on", (j.days || []).map(Number).indexOf(b.dataset.day | 0) >= 0); });
+  var us = Array.isArray(j.users) ? j.users.map(Number) : [j.user | 0], ua = $("#job-users-all"); if (ua) { ua.checked = j.users === "all"; ua.onchange(); }
+  Array.prototype.forEach.call(document.querySelectorAll("#job-userlist input.job-user"), function (c) { c.checked = us.indexOf(c.value | 0) >= 0; });
+  $("#job-status").textContent = ""; editMode("job", j.id, jobTargetLabel(j));
+}
 function saveJob() {
   var action = $("#job-action").value;
-  var all = $("#job-all").checked;
-  var pkgs = all ? [] : Object.keys(jobSel);
-  if (!all && !pkgs.length) { $("#job-status").textContent = I18N.t("job_need_app"); return; }
+  var all = $("#job-all").checked, kind = jobKind(), apps = kind === "apps";
+  var pkgs = all || !apps ? [] : Object.keys(jobSel), paths = [];
+  if (kind === "files") {
+    if (!JOB_FOLDERS.add()) return;
+    paths = JOB_FOLDERS.get(); if (!paths.length) { $("#job-status").textContent = I18N.t("ui_pathbk_need_path"); return; }
+  }
+  if (apps && !all && !pkgs.length) { $("#job-status").textContent = I18N.t("job_need_app"); return; }
   var job = { action: action, cron: $("#job-cron").value, at: $("#job-at").value || null };
   // user targeting: the multi-user picker on a multi-user device, else the current user. "All
   // users" schedules every user present at run time; otherwise the explicit list of checked users.
-  var uf = $("#job-users-field");
+  var uf = $("#job-users-field"), old = EDIT.job && JOBS.filter(function (j) { return j.id === EDIT.job; })[0];
   if (uf && !uf.hidden) {
     if ($("#job-users-all") && $("#job-users-all").checked) { job.users = "all"; }
     else {
@@ -2474,15 +2693,17 @@ function saveJob() {
       job.users = us;
     }
   } else {
-    job.user = activeUser;
+    job.user = old && old.user != null ? old.user : activeUser;
   }
-  if (all) job.all = true;
+  if (!apps) { job.kind = kind; if (kind === "files") job.paths = paths; }
+  else if (all) job.all = true;
   else if (pkgs.length === 1) job.package = pkgs[0];
   else job.packages = pkgs;
   if (action === "backup") {
-    job.mode = $("#job-mode").value; job.dest = $("#job-dest").value;
+    job.mode = apps ? $("#job-mode").value : "full"; job.dest = $("#job-dest").value;
     job.keep = Math.max(1, parseInt($("#job-keep").value, 10) || 5);
-    job.items = ["apk", "data", "data_de", "obb", "external", "media"];
+    if (apps) job.items = (old && old.items) || ["apk", "data", "data_de", "obb", "external", "media"];
+    if (job.mode === "mirror") { job.encrypt_data = false; job.encrypt_apk = false; }   // plain files, as the form says
   }
   // gates (optional): only sent when meaningfully set; absent/false = no constraint.
   if ($("#job-wifi").checked) job.require_wifi = true;
@@ -2491,12 +2712,13 @@ function saveJob() {
   if (minbat > 0) job.min_battery = minbat;
   var days = selectedDays();
   if (days.length) job.days = days;
-  var tgt = all ? "all" : (pkgs.length === 1 ? pkgs[0] : ("set-" + hashStr(pkgs.slice().sort().join(","))));
+  var tgt = kind === "adb" ? "data-adb" : kind === "files" ? "folders-" + hashStr(paths.slice().sort().join(",")) : all ? "all" : (pkgs.length === 1 ? pkgs[0] : ("set-" + hashStr(pkgs.slice().sort().join(","))));
   if (action === "backup" && !job.dest) { $("#job-status").textContent = I18N.t("msg_err_dest_incompat"); return; }
   refreshJobs().then(function (known) {
     if (known !== true) return known;   // without the current list a new id could land on another schedule
-    job.id = jobIdFor(job, "job-" + action + "-" + tgt); return helper("schedule-set", job); }).then(function (r) {
+    job.id = old ? old.id : jobIdFor(job, "job-" + action + "-" + tgt); return helper("schedule-set", job); }).then(function (r) {
     $("#job-status").textContent = (r && r.ok) ? I18N.t("saved") : errMsg(r);
+    if (r && r.ok && old) editMode("job", null);
     refreshJobs();
   });
 }
@@ -2811,6 +3033,7 @@ function loadSettings() {
   if ($("#set-auto"))     $("#set-auto").checked = !!CFG.auto_backup;
   if ($("#set-auto-keep")) $("#set-auto-keep").value = CFG.auto_backup_keep || 5;
   if ($("#set-manual-keep")) $("#set-manual-keep").checked = (CFG.manual_keep === true);
+  $("#set-cloud-keep").checked = CFG.cloud_keep === true; $("#set-app-logins").checked = CFG.app_logins !== false;
   if ($("#set-thermal"))  $("#set-thermal").checked = (CFG.thermal_throttle !== false);
   if ($("#set-space-preflight")) $("#set-space-preflight").checked = (CFG.space_preflight !== false);
   if ($("#set-include-cache")) $("#set-include-cache").checked = (CFG.include_cache === true);
@@ -2822,6 +3045,7 @@ function loadSettings() {
   buildBlockPicker();
   buildAppItemsPicker();
   buildPresetsList();
+  _destWant = CFG.default_dest || null;
   fillDestSelect();
   if (sel)                sel.value = CFG.language || "auto";
   if ($("#set-theme"))    $("#set-theme").value = getTheme();
@@ -2862,6 +3086,7 @@ function saveSettings() {
   if ($("#set-auto")) CFG.auto_backup = $("#set-auto").checked;
   if ($("#set-auto-keep")) { var _k = parseInt($("#set-auto-keep").value, 10) || 5; if (_k < 1) _k = 1; CFG.auto_backup_keep = _k; $("#set-auto-keep").value = _k; }   // never store keep<1 (retention would wipe)
   if ($("#set-manual-keep")) CFG.manual_keep = $("#set-manual-keep").checked;
+  CFG.cloud_keep = $("#set-cloud-keep").checked; CFG.app_logins = $("#set-app-logins").checked;
   if ($("#set-thermal")) CFG.thermal_throttle = $("#set-thermal").checked;
   if ($("#set-space-preflight")) CFG.space_preflight = $("#set-space-preflight").checked;
   if ($("#set-include-cache")) CFG.include_cache = $("#set-include-cache").checked;
@@ -2936,7 +3161,7 @@ function runConfigImport(ex) {
 function resetData() {
   var rc = $("#set-reset-config") && $("#set-reset-config").checked;
   var rb = $("#set-reset-backups") && $("#set-reset-backups").checked;
-  if (!rc && !rb) return;   // nothing selected, no-op
+  if (!rc && !rb) { modalAlert(I18N.t("msg_pick_item")); return; }
   modalConfirmAction(I18N.t("confirm_reset_data"), I18N.t("settings_reset_btn"), function () { return helper("reset-data", { config: !!rc, backups: !!rb }); }).then(function (r) {
     if (r === null) return;
     if (r && r.ok) location.reload(); else modalAlert(errMsg(r));
@@ -3285,9 +3510,9 @@ function loadSpecial() {
 }
 // list the special backups stored at the currently-selected destination (internal or a local-dir dest).
 function loadSpecialBackupsList() {
-  var dest = ($("#special-dest") && $("#special-dest").value) || "local";
-  helper("special-list", { user: activeUser, dest: dest }).then(function (r) {
-    if ((($("#special-dest") && $("#special-dest").value) || "local") !== dest) return;   // another destination was picked meanwhile
+  var dest = ($("#special-dest") && $("#special-dest").value) || "local", u = activeUser;
+  helper("special-list", { user: u, dest: dest }).then(function (r) {
+    if (u !== activeUser || (($("#special-dest") && $("#special-dest").value) || "local") !== dest) return;   // another destination was picked meanwhile
     if (r && r.backups) renderSpecialList(r.backups); else { $("#special-empty").hidden = true; listFail($("#special-list"), r); }
   });
 }
@@ -3453,12 +3678,39 @@ function openSpecialRestore(bk) {
   };
 }
 
+// A list of folders picked one by one: for a backup of several at once and for a schedule.
+function folderList(ulSel, inputSel) {
+  var items = [], ul = $(ulSel), input = $(inputSel);
+  function draw() {
+    ul.innerHTML = ""; ul.hidden = !items.length;
+    items.forEach(function (p) {
+      var li = el("li", "row"), x = el("button", "btn small", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", I18N.t("delete"));
+      x.onclick = function () { items.splice(items.indexOf(p), 1); draw(); };
+      li.appendChild(el("div", "grow pkg", p)); li.appendChild(x); ul.appendChild(li);
+    });
+  }
+  return {
+    // takes what is typed into the list. false = it is not a path
+    add: function () {
+      var p = (input.value || "").trim().replace(/(.)\/+$/, "$1"); if (!p) return true;
+      if (p.charAt(0) !== "/") { modalAlert(I18N.t("ui_pathbk_need_path")); return false; }
+      if (items.indexOf(p) < 0) items.push(p);
+      input.value = ""; draw(); return true;
+    },
+    get: function () { return items.slice(); },
+    set: function (l) { items = (l || []).slice(); input.value = ""; draw(); }
+  };
+}
+var PB_FOLDERS = null, JOB_FOLDERS = null;
+
 // --- folder / file backup (path-backup / path-restore) -------------------
 // Path backups live under .paths/ in the backups dir and are not app backups, so
 // they have their own engine verb (path-list), same contract as list-backups.
 var PATH_BACKUPS = [];
 function loadPathBackups() {
-  helper("path-list", { user: activeUser | 0 }).then(function (out) {
+  var u = activeUser;
+  helper("path-list", { user: u | 0 }).then(function (out) {
+    if (u !== activeUser) return;
     if (out && out.backups) renderPathBackups(out.backups); else { $("#pathbk-empty").hidden = true; listFail($("#pathbk-list"), out); }
   });
 }
@@ -3481,13 +3733,13 @@ function renderPathBackups(list) {
 }
 function openPathBackup() { withCfg(openPathBackupGo); }
 function openPathBackupGo() {
-  var p = ($("#pb-path").value || "").trim();
-  if (!p || p.charAt(0) !== "/") { modalAlert(I18N.t("ui_pathbk_need_path")); return; }
+  if (!PB_FOLDERS.add()) return;
+  var ps = PB_FOLDERS.get(); if (!ps.length) { modalAlert(I18N.t("ui_pathbk_need_path")); return; }
   var m = $("#pathbk-modal");
-  $("#pathbk-sub").textContent = p;
+  $("#pathbk-sub").textContent = ps.join("\n");
   var comp = $("#pb-comp"), enc = $("#pb-enc"), pass = $("#pb-pass");
   setSel(comp, CFG.compression || "zstd:10");
-  fillDestOptions($("#pb-dest"), CFG.default_dest, ["local", "rclone", "gdrive"]);
+  fillDestOptions($("#pb-dest"), CFG.default_dest, destTypesForMode("full"));
   enc.checked = !!CFG.encrypt_data; pass.value = ""; pass.hidden = !enc.checked;
   enc.onchange = function () { pass.hidden = !enc.checked; };
   m.hidden = false;
@@ -3495,10 +3747,12 @@ function openPathBackupGo() {
   $("#pb-ok").onclick = function () {
     if (enc.checked && !pass.value) { pass.focus(); return; }
     if (!passMatches(pass)) return;
-    var args = { path: p, dest: $("#pb-dest").value || "local", user: activeUser,
+    var args = { dest: $("#pb-dest").value || "local", user: activeUser,
                  compression: comp.value, encrypt_data: enc.checked };
+    if (ps.length === 1) args.path = ps[0]; else args.paths = ps;
     if (enc.checked) args.password = pass.value;
     m.hidden = true; enc.onchange = null;
+    PB_FOLDERS.set([]);
     startOp("path-backup", args, { kind: "backup", onDone: loadPathBackups });
   };
 }
@@ -3563,7 +3817,7 @@ function adbOpenBackupGo() {
   $("#adb-title").textContent = I18N.t("ui_adb_opts_title");
   $("#adb-sub").textContent = I18N.t("ui_adb_pick");
   $("#adb-bkopts").hidden = false; $("#adb-restwarn").hidden = true;
-  fillDestOptions($("#adb-dest"), CFG.default_dest, ["local", "rclone", "gdrive"]);
+  fillDestOptions($("#adb-dest"), CFG.default_dest, destTypesForMode("full"));
   $("#adb-pass").onkeydown = null;
   var enc = $("#adb-enc"); enc.checked = !!CFG.encrypt_data;
   setSel($("#adb-comp"), CFG.compression || "zstd:10");
@@ -3945,7 +4199,12 @@ function boot() {
   $("#job-all").onchange = updateJobForm;
   $("#job-mode").onchange = fillJobDest;
   if ($("#set-mode")) $("#set-mode").onchange = fillDestSelect;
-  $("#job-action").onchange = updateJobForm;
+  if ($("#set-dest")) $("#set-dest").onchange = function () { _destWant = this.value; };
+  $("#job-action").onchange = updateJobForm; $("#job-kind").onchange = updateJobForm;
+  PB_FOLDERS = folderList("#pb-folders", "#pb-path"); JOB_FOLDERS = folderList("#job-folders", "#job-path");
+  $("#pb-add").onclick = PB_FOLDERS.add; $("#job-path-add").onclick = JOB_FOLDERS.add;
+  $("#job-path-browse").onclick = function () { openDirPicker("#job-path", "both"); };
+  $("#job-edit-cancel").onclick = function () { loadSchedule(); }; $("#d-edit-cancel").onclick = clearDestForm; $("#r-edit-cancel").onclick = clearRemoteForm;
   $("#job-app-search").oninput = function () { filterJobPicker(this.value); };
   $("#log-open").onclick = function () { navTab("log"); };
   if ($("#log-export")) $("#log-export").onclick = exportLogs;
@@ -3988,6 +4247,8 @@ function boot() {
   if ($("#update-check")) $("#update-check").onclick = checkForUpdates;
   if ($("#update-banner-x")) $("#update-banner-x").onclick = function () { $("#update-banner").classList.remove("show"); };
   $("#user-sel").onchange = function () { activeUser = this.value | 0; CFG.user = activeUser; backupsLoaded = false;
+    _bkmSeq++;   // a backup dialog still being prepared was for the previous user
+    ["#backuplist", "#special-list", "#pathbk-list"].forEach(function (s) { $(s).innerHTML = ""; });
     // nothing ticked or listed for the previous user may be acted on for this one
     if (selectMode) setSelectMode(false);
     BACKUPS = []; backupIndex = {}; if (bkSelectMode) setBkSelectMode(false); loadApps().then(loadBackupIndex); loadOverview(); };
@@ -4028,7 +4289,7 @@ function boot() {
   }
   if ($("#ks-backup-open")) $("#ks-backup-open").onclick = ksBackupOpen;
   $("#r-save").onclick = addRemote;
-  $("#r-backend").onchange = function () { clearPendingAuth(); syncRemoteFields(); };
+  $("#r-backend").onchange = function () { clearPendingAuth(); _authorizedToken = ""; $("#r-token").value = ""; syncRemoteFields(); };   // a token only fits the service that gave it
   $("#r-add-param").onclick = addParamRow;
   $("#r-authorize").onclick = startAuthorize;
   $("#r-auth-cancel").onclick = cancelAuthorize;

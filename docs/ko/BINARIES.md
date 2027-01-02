@@ -42,6 +42,7 @@ VDBackup에서 프라이버시와 보안은 선택 사항이 아닙니다. 백�
 - **업스트림에서 가져오며, 기기에서는 절대 가져오지 않는다.** 네이티브 도구는 공식 Termux 패키지
   저장소 (`packages.termux.dev/apt`에 있는 서명된 `.deb` 파일)에서 가져오며, 어떤 휴대폰에 설치된
   Termux에서 복사하지 않습니다. 이 도구 중 하나라도 없으면 빌드가 멈춥니다.
+  예외는 `lz4` 프로그램으로, 공식 소스에서 컴파일됩니다.
 - **검증 가능.** 각 빌드는 현재의 업스트림 패키지를 가져오고, 사용한 정확한 버전, 주소, SHA-256을
    기록합니다. 업스트림이 그 버전을 계속 제공하는 한, 기록된 소스를 다시 가져오면 값이 일치합니다.
 - **감사 기록은 모듈과 함께 제공된다.** 이는 웹사이트에만 있는 것이 아니라, 설치된 모듈 내부,
@@ -54,11 +55,13 @@ VDBackup에서 프라이버시와 보안은 선택 사항이 아닙니다. 백�
 | `bin/<abi>/` 네이티브 도구 (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) 및 그 `lib/` 의존 클로저 | 공식 **Termux** apt 저장소 (`packages.termux.dev/apt`), 공식 `.deb` 패키지 | `.github/scripts/build_bin.sh`가 `.deb` 파일과 그 전이적 의존성을 다운로드하여 추출하고, 바이너리와 각각이 필요로 하는 공유 라이브러리만 복사합니다 |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX 변환기 폴백) | **rhythmcache/android-xml-converter** GitHub 릴리스 (`ABX_RELEASE`, 정적 ELF) | `build_bin.sh`가 고정된 릴리스에서 다운로드합니다 |
 | `bin/<abi>/mtproto-store` (Telegram 객체 저장소 CLI) | **VictorGabriel7Dev/mtproto-store** GitHub 릴리스 (정적 Go 바이너리, ABI별 에셋) | `build_bin.sh`가 최신 릴리스에서 다운로드하며(API에 도달할 수 없을 때는 고정된 폴백 `MTPROTO_FALLBACK`), 자체 `PROVENANCE.json` 항목을 가집니다 |
+| `bin/<abi>/lz4` (lz4 압축 도구) | **lz4/lz4** 공식 소스 아카이브 (<https://github.com/lz4/lz4>), 릴리스 1.12.0, SHA-256으로 고정. 프로그램은 GPL-2.0-or-later, 라이브러리는 BSD-2-Clause입니다 | 릴리스 워크플로에서 Android NDK로 공식 소스에서 컴파일합니다. ABI마다 실행 파일 하나이며 자체 라이브러리를 정적으로 링크합니다. 소스 URL과 아카이브의 SHA-256은 `PROVENANCE.json`에 기록됩니다 |
 | `companion.apk` (선택적 Google Drive 컴패니언) | **이 저장소**, `companion/` (Gradle/Kotlin) | CI가 소스에서 빌드하고 프로젝트 키로 서명합니다. 사전 빌드된 블롭이 아닙니다 |
 | `vdbackup_helper.dex` (프레임워크 헬퍼) | **이 저장소**, `dex/src/` (Java) | CI가 `javac` + `d8`로 소스에서 컴파일합니다 |
 
 처음 세 행이 사전 빌드된 서드파티 바이너리입니다. 나머지 둘은 이 저장소에 있는 소스에서
 빌드되며, 읽고 다시 빌드할 수 있습니다.
+`lz4` 행은 공식 소스에서 컴파일되는 서드파티 코드이며, 사전 빌드된 바이너리가 아닙니다.
 
 > **Full 대 lite 에디션.** lite 에디션은 크기를 작게 유지하기 위해 `rclone` 과 `restic`(가장 큰 두
 > 바이너리)만 생략하고, 클라우드 대상이나 스냅샷 모드를 처음 사용할 때 이를 필요 시 내려받습니다
@@ -74,6 +77,7 @@ ABI만 남기므로, 그 파일은 기기의 `/data/adb/modules/vdbackup/bin/<ab
 
 - `sources`: 모든 업스트림 `.deb` (패키지, 버전, 전체 URL, `.deb`의 SHA-256) 및 ABX 릴리스
    (URL, 아카이브의 SHA-256).
+   `lz4` 소스 아카이브도 기록됩니다 (URL, 아카이브의 SHA-256).
 - `files`: `bin/<abi>/` 아래에 실제로 제공된 모든 파일 (경로, 크기, SHA-256).
 
 WebUI (**정보** 탭에서 링크됨) 또는 에이전트 API를 통해 읽을 수 있습니다:
@@ -94,8 +98,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    다운로드하고, 그 SHA-256이 `deb_sha256`과 일치하는지 확인한 뒤 추출하여, 포함된
    바이너리/라이브러리가 제공된 것과 동일한 값으로 해시되는지 확인합니다. Termux 저장소의 `.deb`
    파일 자체는 Termux의 서명된 apt 저장소에서 제공됩니다.
+   `lz4`의 경우 항목이 소스 아카이브를 가리키므로, 그 아카이브의 SHA-256을 확인하고 3단계처럼 컴파일하십시오.
 3. **처음부터 다시 빌드한다.** `.github/scripts/build_bin.sh`를 직접 실행하고 (필요한 것은
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`뿐), 그 출력을 제공된 것과 비교합니다. 그 릴리스 이후 업스트림이 더 새로운 버전으로 옮겨 간 파일은 다르게 나옵니다.
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`, 그리고 `lz4`를 컴파일하기 위한 Android NDK뿐), 그 출력을 제공된 것과 비교합니다. 그 릴리스 이후 업스트림이 더 새로운 버전으로 옮겨 간 파일은 다르게 나옵니다.
 4. **컴패니언과 dex.** `companion/`와 `dex/`를 소스에서 다시 빌드합니다. 컴패니언의 서명은
    프로젝트 키 (SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`)입니다.

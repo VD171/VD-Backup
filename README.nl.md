@@ -104,14 +104,16 @@ bestaande back-ups van Neo-Backup en Android-DataBackup importeren zodat je kunt
   bestand wordt hersteld naar zijn oorspronkelijke eigenaar en SELinux-context zodat root blijft werken. Geavanceerd, alleen wat je kiest.
 - **Op KeyStore gebaseerde geheimen:** detecteert apps waarvan de logins achter een Android
   KeyStore-sleutel leven (AndroidX EncryptedSharedPreferences, flutter_secure_storage, of elke app
-  die een sleutel bezit), markeert ze voor en na een back-up en waarschuwt dat de sleutel zelf niet
-  geback-upt kan worden, dus moet je je mogelijk opnieuw aanmelden. Een geavanceerde
-  **KeyStore-kluis** kan de keystore van het apparaat snapshotten en herstellen op **dezelfde
-  software-KeyMint-backend** (TEESimulator, OhMyKeymint, TrickyStore), met automatische bekend-goede
-  veiligheidskopieën bij het opstarten.
-- **Planning + automatisering:** terugkerende **back-up- of hersteltaken** gericht op een app, een set,
-  of alle apps, voor een of meer Android-gebruikers (een werkprofiel inbegrepen), met keep-N-opschoning, plus optionele automatische back-up bij installatie/update en een
-  lijst met uitgesloten apps.
+  die een sleutel bezit) en neemt hun sleutels en hun Android-accounts mee in een versleutelde
+  back-up of een Momentopname. Een herstel zet ze terug zonder herstart en probeert elke sleutel,
+  zodat je weet of je je opnieuw moet aanmelden. Een geavanceerde **KeyStore-kluis** kan de hele
+  keystore van het apparaat snapshotten en herstellen op **dezelfde software-KeyMint-backend**
+  (TEESimulator, OhMyKeymint, TrickyStore), met automatische bekend-goede veiligheidskopieën bij het
+  opstarten.
+- **Planning + automatisering:** terugkerende **back-up- of hersteltaken** gericht op een app, een
+  set, of alle apps die je zelf hebt geïnstalleerd, voor een of meer Android-gebruikers (een
+  werkprofiel inbegrepen), met keep-N-opschoning, plus optionele automatische back-up bij
+  installatie/update en een lijst met uitgesloten apps.
 - **Installatiebron:** herstelde apps melden standaard de Play Store als hun installatiebron
   (in/uit te schakelen), een geavanceerde optionele instelling vervalst ook het initiërende pakket en de bron.
 - **System-app-aankoppeling:** koppel een geïnstalleerde app, of herstel er een waarvan een back-up is
@@ -143,15 +145,15 @@ te dragen.
 **Edities.** Zes zips per release. `universal-full`, elke architectuur en elke binary ingebouwd
 (incl. `rclone` voor cloud-providers, `restic` voor snapshots), volledig offline, er wordt nooit
 iets gedownload, elk apparaat, grootst. `universal-lite`, elke architectuur zonder de twee grootste
-binaries (`rclone`, `restic`), kleinst, doet nog steeds lokale back-ups en een lokale Spiegel zonder
-download, en de eerste keer dat je een cloud-bestemming (`rclone`) of snapshot-modus (`restic`)
-gebruikt, biedt het aan die kleine architectuurspecifieke add-on eenmalig te downloaden
-(geverifieerd met SHA-256) en te cachen, zodat die functies ook werken. `<abi>-full` (`arm64-v8a`,
-`armeabi-v7a`, `x86`, `x86_64`), één architectuur met elke binary ingebouwd, kleiner dan
-`universal-full`. Ken je je architectuur -> kies `<abi>-full`, wil je de kleinste en vind je een
-eenmalige download voor cloud of snapshots geen bezwaar -> `universal-lite`, wil je alles ingebouwd
-zonder downloads (offline / herstel) -> een full-editie. Zie
-[Releases](https://github.com/VD171/VD-Backup/releases).
+binaries (`rclone`, `restic`), de kleinste die op elk apparaat werkt, doet nog steeds lokale
+back-ups en een lokale Spiegel zonder download, en de eerste keer dat je een cloud-bestemming
+(`rclone`) of snapshot-modus (`restic`) gebruikt, biedt het aan die kleine architectuurspecifieke
+add-on eenmalig te downloaden (geverifieerd met SHA-256) en te cachen, zodat die functies ook
+werken. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), één architectuur met elke binary
+ingebouwd, veel kleiner dan `universal-full`. Ken je je architectuur -> kies `<abi>-full`, wil je
+één zip voor elk apparaat en vind je een eenmalige download voor cloud of snapshots geen bezwaar ->
+`universal-lite`, wil je alles ingebouwd zonder downloads (offline / herstel) -> een full-editie.
+Zie [Releases](https://github.com/VD171/VD-Backup/releases).
 
 Nieuw hier? De [Gebruikershandleiding](docs/USER-GUIDE.md) leidt je van installatie tot herstel.
 
@@ -167,7 +169,7 @@ beschermt. Meld een kwetsbaarheid volgens [SECURITY.md](SECURITY.md).
 
 ## Bouwen
 
-De module is shell + WebUI plus statische binaries per ABI (`tar`, `zstd`,
+De module is shell + WebUI plus statische binaries per ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) gebouwd voor `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Zie [CONTRIBUTING.md](CONTRIBUTING.md) en de CI-workflows.
 

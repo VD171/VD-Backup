@@ -63,7 +63,7 @@ AI assistants और agents यहाँ first-class योगदानकर्
 ## डेव सेटअप
 
 - टेस्ट करने के लिए आपको एक rooted device/emulator (KernelSU, APatch या Magisk) चाहिए।
-- Flashable zip बनाएं: `.github/scripts/build_bin.sh` (native tools) और `dex/build.sh` (framework helper) को एक बार चलाएं, फिर `cd module && zip -r9 ../VD-Backup-dev.zip .` चलाकर इसे flash करें।
+- Flashable zip बनाएं: `.github/scripts/build_bin.sh` (native tools, इसके लिए Android NDK 29.0.14206865 चाहिए और `NDK` उसके फ़ोल्डर पर सेट होना चाहिए) और `dex/build.sh` (framework helper) को एक बार चलाएं, फिर `cd module && zip -r9 ../VD-Backup-dev.zip .` चलाकर इसे flash करें।
 - WebUI `module/webroot/` है (इसे root manager से खोलें)। Backend `module/scripts/helper.sh`
   (dispatcher) और `module/scripts/worker.sh` (detached engine) है, और साझा code
   `module/scripts/common.sh` में है।

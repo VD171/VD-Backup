@@ -63,8 +63,8 @@ AI 助手和智能体在这里是一等的贡献者，而非事后补充。
 ## 开发环境
 
 - 你需要一台已 root 的设备/模拟器（KernelSU、APatch 或 Magisk）来测试。
-- 构建可刷入的 zip：先运行一次 `.github/scripts/build_bin.sh`（原生工具）和 `dex/build.sh`（框架辅助
-  程序），然后运行 `cd module && zip -r9 ../VD-Backup-dev.zip .` 并刷入它。
+- 构建可刷入的 zip：先运行一次 `.github/scripts/build_bin.sh`（原生工具，
+  需要 Android NDK 29.0.14206865，并把 `NDK` 设为它所在的文件夹）和 `dex/build.sh`（框架辅助程序），然后运行 `cd module && zip -r9 ../VD-Backup-dev.zip .` 并刷入它。
 - WebUI 是 `module/webroot/`（从 root 管理器中打开）。后端是
   `module/scripts/helper.sh`（分发器）和 `module/scripts/worker.sh`（分离引擎），
   共享代码在 `module/scripts/common.sh` 中。

@@ -100,13 +100,14 @@ importare i backup esistenti di Neo-Backup e Android-DataBackup così da poter m
   dati e le loro configurazioni) tutto quanto o un sottoalbero che scegli da un albero dei file, con
   ogni file ripristinato al suo proprietario e contesto SELinux originali così che root continui a funzionare. Avanzato, solo ciò che scegli.
 - **Segreti basati su KeyStore:** rileva le app i cui login risiedono dietro una chiave Android KeyStore
-  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, o qualsiasi app che possiede una chiave),
-  le segnala prima e dopo un backup e avvisa che la chiave stessa non può essere sottoposta a backup, quindi
-  potresti dover accedere di nuovo. Un **vault KeyStore** avanzato può catturare e ripristinare il
-  keystore del dispositivo sullo **stesso backend software KeyMint** (TEESimulator, OhMyKeymint,
-  TrickyStore), con salvaguardie automatiche in stato valido al boot.
+  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, o qualsiasi app che possiede una chiave)
+  e porta con sé le loro chiavi e i loro account Android in un backup cifrato o in uno Snapshot. Il
+  ripristino li rimette al loro posto senza riavvio e prova ogni chiave, così sai se devi accedere di
+  nuovo. Un **vault KeyStore** avanzato può catturare e ripristinare l'intero keystore del dispositivo
+  sullo **stesso backend software KeyMint** (TEESimulator, OhMyKeymint, TrickyStore), con salvaguardie
+  automatiche in stato valido al boot.
 - **Pianificazione + automazione:** job ricorrenti di **backup o ripristino** con bersaglio una singola app, un
-  insieme, o tutte le app, per uno o più utenti Android (incluso un profilo di lavoro), con pruning keep-N, più backup automatico opt-in all'installazione/aggiornamento e un
+  insieme, o tutte le app che hai installato, per uno o più utenti Android (incluso un profilo di lavoro), con pruning keep-N, più backup automatico opt-in all'installazione/aggiornamento e un
   elenco di app escluse.
 - **Origine di installazione:** le app ripristinate riportano il Play Store come origine di installazione per
   impostazione predefinita (commutabile), un'opzione avanzata opt-in forgia anche il pacchetto e l'origine iniziatori.
@@ -134,7 +135,7 @@ i contributi assistiti dall'IA vengono esaminati e accettati come qualsiasi altr
 2. Installalo nel gestore KernelSU / APatch / Magisk, utilizzabile subito, senza bisogno di riavviare.
 3. Apri la **WebUI** del modulo per configurare ed eseguire i backup. Tutto qui.
 
-**Edizioni.** Ogni release è distribuita come sei zip. `universal-full`, ogni architettura e ogni binario incorporato (incl. `rclone` per i provider cloud e `restic` per gli snapshot), completamente offline, non viene mai scaricato nulla, qualsiasi dispositivo, il più grande. `universal-lite`, ogni architettura senza i due binari più grandi (`rclone`, `restic`), il più piccolo, esegue ancora backup locali e un Mirror locale senza alcun download, e la prima volta che usi una destinazione cloud (`rclone`) o la modalità snapshot (`restic`) propone di scaricare una volta quel piccolo addon per-architettura (verificato con SHA-256) e lo memorizza nella cache, così anche quelle funzioni funzionano. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una singola architettura con ogni binario incorporato, più piccolo di `universal-full`. Conosci la tua architettura -> scegli `<abi>-full`, vuoi il più piccolo e non ti dispiace un download una tantum per cloud o snapshot -> `universal-lite`, vuoi tutto incorporato senza alcun download (offline / ripristino) -> un'edizione full. Vedi [Versioni](https://github.com/VD171/VD-Backup/releases).
+**Edizioni.** Ogni release è distribuita come sei zip. `universal-full`, ogni architettura e ogni binario incorporato (incl. `rclone` per i provider cloud e `restic` per gli snapshot), completamente offline, non viene mai scaricato nulla, qualsiasi dispositivo, il più grande. `universal-lite`, ogni architettura senza i due binari più grandi (`rclone`, `restic`), il più piccolo che funziona su qualsiasi dispositivo, esegue ancora backup locali e un Mirror locale senza alcun download, e la prima volta che usi una destinazione cloud (`rclone`) o la modalità snapshot (`restic`) propone di scaricare una volta quel piccolo addon per-architettura (verificato con SHA-256) e lo memorizza nella cache, così anche quelle funzioni funzionano. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una singola architettura con ogni binario incorporato, molto più piccolo di `universal-full`. Conosci la tua architettura -> scegli `<abi>-full`, vuoi un solo zip per qualsiasi dispositivo e non ti dispiace un download una tantum per cloud o snapshot -> `universal-lite`, vuoi tutto incorporato senza alcun download (offline / ripristino) -> un'edizione full. Vedi [Versioni](https://github.com/VD171/VD-Backup/releases).
 
 Sei nuovo? La [Guida utente](docs/USER-GUIDE.md) ti accompagna dall'installazione al ripristino.
 
@@ -144,7 +145,7 @@ VDBackup viene eseguito come root e gestisce i dati delle tue app e, facoltativa
 
 ## Compilazione
 
-Il modulo è shell + WebUI più binari statici per ABI (`tar`, `zstd`,
+Il modulo è shell + WebUI più binari statici per ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) compilati per `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Vedi [CONTRIBUTING.md](CONTRIBUTING.md) e i workflow di CI.
 

@@ -119,10 +119,10 @@ e degradano in modo elegante quando non sono disponibili sul tuo dispositivo.
 **Quale edizione scaricare.** Ogni release è distribuita come diverse edizioni zip flashabili, così scarichi solo ciò che ti serve. Scegline una:
 
 - **`VD-Backup-<ver>-universal-full.zip`**: ogni architettura CPU e ogni binario incorporato, inclusi `rclone` (provider cloud: Google Drive, S3 e oltre 70 altri backend rclone) e `restic` (snapshot deduplicati). Completamente offline, non viene mai scaricato nulla. Funziona su qualsiasi dispositivo. Il download più grande.
-- **`VD-Backup-<ver>-universal-lite.zip`**: ogni architettura, ma **senza** i due binari più grandi (`rclone` e `restic`). Il download più piccolo, fa comunque backup locali e un **Mirror** locale senza alcun download, con cifratura portabile `age`. La prima volta che usi una destinazione cloud (`rclone`) o la modalità snapshot (`restic`), la WebUI propone di scaricare una volta quel piccolo addon per-architettura (verificato con SHA-256) e lo memorizza nella cache, da quel momento anche quelle funzioni funzionano.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (una tra `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una singola architettura con ogni binario incorporato (le stesse funzioni di `universal-full` ma solo per l'architettura del tuo dispositivo, quindi più piccola di `universal-full`).
+- **`VD-Backup-<ver>-universal-lite.zip`**: ogni architettura, ma **senza** i due binari più grandi (`rclone` e `restic`). Lo zip più piccolo che funziona su qualsiasi dispositivo, fa comunque backup locali e un **Mirror** locale senza alcun download, con cifratura portabile `age`. La prima volta che usi una destinazione cloud (`rclone`) o la modalità snapshot (`restic`), la WebUI propone di scaricare una volta quel piccolo addon per-architettura (verificato con SHA-256) e lo memorizza nella cache, da quel momento anche quelle funzioni funzionano.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (una tra `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una singola architettura con ogni binario incorporato (le stesse funzioni di `universal-full` ma solo per l'architettura del tuo dispositivo, quindi molto più piccola). Su un telefono ARM è il download più piccolo di tutti.
 
-Se conosci l'architettura del tuo dispositivo e vuoi tutto incorporato, scegli la **`<abi>-full`** corrispondente (la maggior parte dei telefoni è **`arm64-v8a`**). Se vuoi il download più piccolo e non ti dispiace un download una tantum, verificato con SHA-256, la prima volta che usi i provider cloud (`rclone`) o gli snapshot (`restic`), scegli **`universal-lite`**. Se vuoi tutto incorporato senza alcun download (offline / ripristino) e non sei sicuro dell'architettura, scegli un'edizione **full**. All'installazione il modulo conserva solo l'architettura del tuo dispositivo, indipendentemente dall'edizione che flashi.
+Se conosci l'architettura del tuo dispositivo e vuoi tutto incorporato, scegli la **`<abi>-full`** corrispondente (la maggior parte dei telefoni è **`arm64-v8a`**). Se vuoi un solo zip che funzioni su qualsiasi dispositivo e non ti dispiace un download una tantum, verificato con SHA-256, la prima volta che usi i provider cloud (`rclone`) o gli snapshot (`restic`), scegli **`universal-lite`**. Se vuoi tutto incorporato senza alcun download (offline / ripristino) e non sei sicuro dell'architettura, scegli un'edizione **full**. All'installazione il modulo conserva solo l'architettura del tuo dispositivo, indipendentemente dall'edizione che flashi.
 
 Al primo avvio il modulo inizializza una configurazione predefinita (solo se non ne esiste ancora una), così che
 le tue impostazioni siano preservate attraverso gli aggiornamenti del modulo.
@@ -259,7 +259,8 @@ per la maggior parte delle persone.
   `rclone`/`rsync`. Mantiene la destinazione identica a ciò che è sul dispositivo in questo
   momento (i file modificati vengono copiati, i file rimossi vengono eliminati sulla destinazione). Ideale
   per: una copia veloce e sempre aggiornata, per esempio verso un remote cloud. Nota che l'APK
-  viene comunque memorizzato compresso anche in un mirror, mai grezzo.
+  viene comunque memorizzato compresso anche in un mirror, mai grezzo. Un Mirror **non è cifrato**, i suoi file
+  restano leggibili nella destinazione, quindi con la cifratura attiva viene rifiutato invece di essere scritto.
 - **Differenziale**: solo ciò che è cambiato dall'ultimo backup locale **Completo**, scritto come
   un `tar` incrementale standard, compresso come un Completo, che si apre su un PC senza restic. Un ripristino posa prima il Completo di
   base, poi applica il differenziale sopra. Ideale per: un'aggiunta rapida e piccola tra un
@@ -299,7 +300,7 @@ della cartella, così i backup restano portatili e facili da gestire.
 Per usare la cifratura, attiva **Cifra i dati** nelle Impostazioni e inserisci una passphrase quando esegui il
 backup. Se preferisci non digitarla ogni volta, memorizza una **Passphrase predefinita** nelle Impostazioni, e
 un'app può avere invece la propria (**Elementi e tag per app**). Se la cifratura è attiva e non è disponibile
-alcuna passphrase, il backup si ferma con un errore. Non viene mai scritto senza cifratura. La passphrase è ciò
+alcuna passphrase, o la modalità non può essere cifrata (Mirror e Differenziale), il backup si ferma con un errore. Non viene mai scritto senza cifratura. La passphrase è ciò
 che protegge il backup, quindi scegline una forte, non c'è chiave hardware e nessuna backdoor di recupero.
 Quando crei un backup la digiti due volte, così un errore di battitura non ti impedisce di aprirlo.
 
@@ -360,6 +361,7 @@ Proprio come SSAID (vedi la [sezione 10](#10-ssaid-android_id-del-dispositivo)),
 sensibile: ripristinarla sovrascrive le impostazioni a livello di dispositivo, quindi è disattivata a
 meno che tu non la selezioni deliberatamente, ti chiede prima di riconoscere, ed è scritta nel log di
 attività.
+Ciò che appartiene al dispositivo stesso non viene mai scritto: i suoi ID, il debug USB, la verifica delle app e lo stato della configurazione iniziale.
 
 Il ripristino di un backup speciale sovrascrive i dati di sistema in uso e richiede un riavvio, quindi è
 protetto da un riconoscimento prominente ed è affidabile sullo stesso dispositivo e sulla stessa ROM. I
@@ -379,7 +381,9 @@ cartella `.paths` nella tua directory dei backup.
 - **Scegli un percorso ed eseguine il backup.** La sorgente deve essere un percorso assoluto sotto una
   delle posizioni consentite (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, o una scheda SD o
   unità USB montata). I percorsi che
-  cercano di uscire con `..` vengono rifiutati.
+  cercano di uscire con `..` vengono rifiutati. Viene rifiutato anche un percorso che poi non si potrebbe
+  ripristinare: l'intera radice di un'archiviazione, o qualsiasi cosa sotto `/data/adb` (per quello usa
+  [File di sistema](#58-file-di-sistema-dataadb)).
 - **Il ripristino riscrive nella posizione originale**, quindi, come ogni ripristino, è distruttivo e ti
   chiede di **confermare** prima di sovrascrivere qualcosa.
 - Come i backup di app, i backup e i ripristini di percorso vengono eseguiti **staccati** con avanzamento
@@ -411,32 +415,38 @@ così da poter portare la tua configurazione root attraverso un wipe o un cambio
 ### 5.9 Segreti dell'app legati al dispositivo (KeyStore)
 
 Alcune app conservano i loro dati più sensibili, login, token, chiavi di sessione, dietro una chiave
-**Android KeyStore**. Quella chiave vive nell'hardware sicuro del dispositivo (o nel modulo che lo fornisce),
-**al di fuori della cartella dati dell'app**, e non può essere esportata, quindi **nessuno strumento di
-backup può portarla con sé**, VDBackup incluso. I dati di login cifrati sono nel backup, ma la chiave che li
-sblocca no.
+**Android KeyStore**, e alcune tengono un **account** nell'elenco di Android stesso. Entrambi si trovano
+**al di fuori della cartella dati dell'app**. Anche questi viaggiano in un **backup cifrato** e in uno
+**Snapshot**, e il ripristino li rimette al loro posto senza riavvio. Ogni chiave viene poi provata una
+volta, come la userebbe l'app stessa, quindi il risultato che vedi è dimostrato, non presunto.
 
-VDBackup rileva queste app (riconosce AndroidX EncryptedSharedPreferences, flutter_secure_storage, e
-qualsiasi app che possieda una chiave KeyStore) e contrassegna il backup con un badge **Segreti KeyStore**
-nei dettagli del backup. Quando ripristini un backup del genere, tutto viene riscritto, ma quei segreti
-specifici potrebbero non decifrarsi sull'installazione ripristinata, quindi **potresti dover accedere di
-nuovo all'app**. Questo è un limite del KeyStore di Android, non un fallimento del backup.
+Cosa un ripristino non può riportare:
 
-La chiave è persa per sempre in due casi: se l'app viene **reinstallata**, o se il **backend KeyStore
-cambia**. Su un dispositivo con root il backend può essere un modulo come TEESimulator, TrickyStore o
+- **Chiavi su un altro dispositivo.** Una chiave creata dall'hardware sicuro del dispositivo funziona
+  solo sul dispositivo che l'ha creata. VDBackup rimuove quelle che non funzionano, così l'app ne crea di
+  nuove, e ti avvisa che **potresti dover accedere di nuovo**.
+- **Chiavi legate al blocco schermo**, dopo che il dispositivo è stato formattato.
+- **Backup senza cifratura e Mirror.** Le chiavi e le password degli account non vengono mai scritte in
+  chiaro. Attiva la cifratura per includerle.
+- **I servizi propri di Google.** Le loro chiavi e i loro account appartengono alla registrazione del
+  dispositivo.
+
+VDBackup contrassegna un'app che conserva segreti nel KeyStore con un badge **Segreti KeyStore** nei
+dettagli del backup. Per lasciare chiavi e account fuori da ogni backup e ripristino, disattiva **Salva
+le credenziali delle app (chiavi e account)** nelle Impostazioni.
+
+Su un dispositivo con root il backend KeyStore può essere un modulo come TEESimulator, TrickyStore o
 OhMyKeymint. **Passare dall'uno all'altro invalida ogni chiave creata sotto il precedente**, il che
-disconnette ogni app con segreti basati su KeyStore, non solo quella che hai ripristinato. Se è successo dopo
-il backup, il ripristino lo dice chiaramente. Per mantenere questi login attraverso un wipe o un cambio di
-ROM, **fissa un backend e non cambiarlo**, e fai il backup della configurazione del backend stesso e delle
-chiavi generate insieme al keystore del dispositivo.
+disconnette ogni app con segreti basati su KeyStore, non solo quella che hai ripristinato. Se è successo
+dopo il backup, il ripristino lo dice chiaramente. Per mantenere questi login attraverso un wipe o un
+cambio di ROM, **fissa un backend e non cambiarlo**.
 
 ### 5.10 Vault KeyStore (avanzato)
 
-La sezione 5.9 spiega perché i login legati al KeyStore non sopravvivono a un ripristino ordinario: la chiave
-che li sblocca vive nel backend KeyMint del dispositivo, non nell'app. Su un backend KeyMint **software** (un
-modulo root come TEESimulator, OhMyKeymint o TrickyStore) quel materiale di chiave è su disco, quindi VDBackup
-può catturarne uno snapshot e rimetterlo. Questo è il **vault KeyStore**, nella sezione avanzata insieme
-a /data/adb.
+Le chiavi di ogni app viaggiano già con il suo backup cifrato, come spiega la sezione 5.9. Il **vault
+KeyStore** salva in una volta sola l'intero keystore del dispositivo. È pensato per un backend KeyMint
+**software** (un modulo root come TEESimulator, OhMyKeymint o TrickyStore), dove il materiale di chiave è
+su disco. Si trova nella sezione avanzata insieme a /data/adb.
 
 - **Fare il backup del vault.** Cattura uno snapshot del keystore del dispositivo
   (`/data/misc/keystore`) insieme alla crittografia del backend attivo stesso. Poiché questo è materiale di
@@ -446,7 +456,14 @@ a /data/adb.
   creato. Se il backend è cambiato, VDBackup rifiuta e te lo dice, perché le chiavi non si decifrerebbero più.
   Il ripristino **si applica al prossimo riavvio** (viene inserito prima che il sistema apra il keystore,
   così il database vivo non viene mai sovrascritto sotto), e il keystore attuale viene **catturato in uno
-  snapshot prima** così il ripristino può essere annullato.
+  snapshot prima** così il ripristino può essere annullato. Il materiale di chiave del backend torna
+  insieme a esso. Le sue impostazioni e la tua keybox restano come sono ora.
+- **Un blocco schermo diverso.** Il keystore del dispositivo contiene anche la chiave dietro il tuo
+  blocco schermo. Se da allora hai cambiato il PIN, la sequenza o la password, o hai formattato il
+  dispositivo, sostituire tutto potrebbe **chiuderti fuori dal dispositivo**. VDBackup lo controlla due
+  volte, quando lo chiedi e di nuovo al boot. In quel caso rimette solo le chiavi delle app installate,
+  subito e senza riavvio. Un vault creato prima della v1.31 non indica a quale app appartiene ogni
+  chiave, quindi viene rifiutato.
 - **Salvaguardie automatiche.** Così sei coperto anche senza un backup manuale del vault, VDBackup
   mantiene un piccolo anello di **snapshot in stato valido** del keystore, presi automaticamente al boot
   (uno nuovo solo quando è cambiato). Se un errore fuori da VDBackup, come cambiare il backend KeyMint,
@@ -536,7 +553,7 @@ Se alcuni falliscono, il risultato indica quali.
 Ogni app viene ripristinata una volta sola, dal suo backup selezionato più recente.
 
 **Eliminare un backup.** Apri i dettagli di un backup (o la cronologia di un'app) e usa **Elimina**.
-Ti viene chiesto di confermare, e l'eliminazione viene scritta nel log di attività. Puoi anche
+Ti viene chiesto di confermare, e l'eliminazione viene scritta nel registro attività. Puoi anche
 limitare quanti backup mantenere per app (retention) così che quelli vecchi nell'archiviazione interna vengano
 potati automaticamente.
 
@@ -609,12 +626,20 @@ I backup locali non sono mai interessati.
 
 **Tieni una copia locale, o vai solo-remoto.** Quando un backup va verso un remoto che VDBackup può elencare e riscaricare da solo (Telegram o un remoto rclone), è **solo-remoto per impostazione predefinita**: il backup viene caricato e sul dispositivo non resta nulla, il che fa risparmiare spazio e non lascia alcuna traccia locale. Anche un backup inviato a un'altra cartella locale, come una scheda SD, viene tenuto solo lì. Anche Google Drive tramite il compagno conserva sempre una copia locale. Attiva **"Conserva una copia locale quando un backup va a una destinazione"** nelle Impostazioni per tenere la copia anche sul dispositivo per un ripristino locale istantaneo. In entrambi i casi puoi recuperare un backup remoto con **Ripristina dal remoto cloud** nella scheda **Backup**, che elenca i tuoi backup remoti e scarica quello che scegli.
 
+**Più di uno alla volta, e modifica.** In **Ripristina dal remoto cloud** e **Ripristina da
+Telegram** puoi selezionare più backup e ripristinarli o eliminarli insieme. Anche i backup di
+cartelle e di `/data/adb` compaiono lì: scaricane uno, poi ripristinalo dalla sua sezione. Gli
+Snapshot mostrano la dimensione e si possono eliminare, il che libera anche il loro spazio nel
+repository. Destinazioni, remoti cloud e pianificazioni hanno un pulsante **Modifica**. Una
+password lasciata vuota resta com'è.
+
 **Google Drive.** Hai due modi per raggiungere Google Drive:
 
 1. **Tramite rclone**: aggiungi Drive come un remote rclone come qualsiasi altra destinazione, senza
-   app extra e **senza account Google Cloud**. Su qualsiasi computer esegui
-   `rclone authorize "drive"` una volta, accedi al tuo account Google nel browser, e
-   incolla il token che stampa nel campo token del remote Drive.
+   app extra. rclone sta ritirando l'accesso a Google condiviso da tutti i suoi utenti, quindi crea il
+   tuo **ID client** (gratis, [passaggi qui](https://rclone.org/drive/#making-your-own-client-id)) e inseriscilo con il suo secret nel modulo del
+   remote. Poi tocca **Autorizza nel browser**, oppure esegui `rclone authorize "drive" ID SECRET` su un computer e incolla il token
+   che stampa. Senza un ID client si usa l'accesso condiviso, finché funziona ancora.
 2. **Tramite il compagno opzionale**: una piccola app compagna opt-in che gestisce
    l'accesso a Google e il caricamento su Drive. Viene installata **solo quando scegli esplicitamente
    la destinazione compagna Google Drive**, mai per default, e puoi disinstallarla come
@@ -628,7 +653,7 @@ I backup locali non sono mai interessati.
 La tua stessa configurazione di VDBackup, le destinazioni, le pianificazioni, le preimpostazioni e le credenziali salvate, può essere scritta in un unico file e portata su un altro dispositivo o ripristinata dopo un'installazione pulita. In **Impostazioni**, sotto **Backup delle impostazioni**:
 
 - **Esporta impostazioni** scrive un file cifrato in `VDBackup/.export`, o nella destinazione locale che scegli lì, come una scheda SD. Chiede sempre una passphrase, perché il file contiene le tue password remote.
-- **Importa impostazioni** rilegge un tale file e lo unisce a questo dispositivo. Le voci con lo stesso nome vengono sostituite da quelle importate, tutto il resto rimane.
+- **Importa impostazioni** rilegge un tale file e lo unisce a questo dispositivo. Le voci con lo stesso nome vengono sostituite da quelle importate, tutto il resto rimane: gli altri tuoi remote cloud, i preset e le app escluse, e la chiave che apre i backup fatti su questo dispositivo.
 - **Cancella credenziali salvate** rimuove ogni accesso memorizzato in un solo passaggio: password remote, passphrase predefinite, i remoti cloud, la sessione Telegram e la chiave di cifratura del dispositivo. Le tue destinazioni, pianificazioni e backup restano al loro posto.
 
 L'accesso a Telegram non fa parte del file, quindi accedi di nuovo sul nuovo dispositivo.
@@ -640,8 +665,8 @@ L'accesso a Telegram non fa parte del file, quindi accedi di nuovo sul nuovo dis
 VDBackup può eseguire i backup, e i ripristini, automaticamente secondo una pianificazione. Nel pianificatore
 definisci un lavoro con:
 
-- un **bersaglio**: una singola app, un insieme di app, o **tutte le app** (meno la lista delle app escluse), e
-  gli items/la modalità da usare,
+- un **bersaglio**: una singola app, un insieme di app, o **tutte le app** che hai installato
+  (le app di sistema non sono incluse, e le app escluse vengono saltate), e gli items/la modalità da usare,
 - gli **utenti di cui fare backup**: su un dispositivo con più di un utente, scegli utenti specifici o
   **Tutti gli utenti** (che copre anche un utente aggiunto in seguito, come un profilo di lavoro), e il
   lavoro esegue poi un backup per utente,
@@ -659,11 +684,17 @@ dovuto viene eseguito, registra l'orario della sua ultima esecuzione così da no
 ritenzione per potare i vecchi backup. Poiché tutto viene eseguito come root in background, i
 backup pianificati non hanno bisogno che la WebUI sia aperta.
 
-**Che cosa copre la ritenzione.** Keep-N agisce sui backup in `/sdcard/VDBackup`. I backup che risiedono solo su una
-scheda SD, un remoto cloud o Telegram non vengono potati, quindi elimina tu stesso quelli vecchi da lì tramite la
-WebUI. I backup fissati vengono sempre mantenuti, così come un backup Completo di cui un Differenziale ha ancora
-bisogno. I backup che avvii a mano vengono potati solo se attivi **Applica "Conserva gli ultimi N" anche ai backup
-manuali**.
+**Che cosa copre la ritenzione.** Keep-N agisce sui backup in `/sdcard/VDBackup`. I backup che risiedono solo
+su una scheda SD, un remoto cloud o Telegram non vengono potati, quindi elimina tu stesso quelli vecchi da lì
+tramite la WebUI, oppure attiva **Applica "Conserva gli ultimi N" anche ai cloud e agli Snapshot** nelle
+Impostazioni. In questo modo i più vecchi vengono eliminati anche lì, contando solo ciò che questo dispositivo
+ha inviato dalla v1.31 in poi. I backup fissati vengono sempre mantenuti, così come un backup Completo di cui
+un Differenziale ha ancora bisogno. I backup che avvii a mano vengono potati solo se attivi **Applica
+"Conserva gli ultimi N" anche ai backup manuali**.
+
+**Cartelle e `/data/adb`.** Un'attività può salvare una o più cartelle, o `/data/adb`, al posto
+delle app. Keep-N conta allora le copie di ogni cartella, o di `/data/adb`. Anche un backup di
+cartella avviato a mano accetta più cartelle alla volta.
 
 **Condizioni di esecuzione (gate).** Un lavoro pianificato può portare condizioni che devono valere
 perché venga eseguito: solo Wi-Fi, solo in carica, un livello minimo di batteria, e giorni
@@ -671,7 +702,7 @@ specifici della settimana. Quando un lavoro è dovuto ma una condizione non è s
 **saltato e riprovato al controllo successivo**. La sua pianificazione non avanza, quindi viene
 eseguito non appena la condizione è soddisfatta. Un controllo termico integrato salta anche un
 lavoro pianificato mentre il dispositivo è troppo caldo. Ognuno di questi salti viene registrato nel
-log di attività.
+registro attività.
 
 **Il ripristino pianificato sovrascrive a ogni esecuzione.** Un lavoro **Ripristina l'ultimo** ripristina di nuovo il
 backup più recente di ogni app bersaglio ogni volta che scatta, e il ripristino è distruttivo: a ogni esecuzione
@@ -692,7 +723,7 @@ il backup automaticamente o su pianificazione, puoi aggiungerne diverse in una v
 
 **Tag delle app.** Tocca un'app nelle Impostazioni (Elementi e tag per app) per darle etichette libere, ad esempio games o work. Le tue etichette compaiono allora come chip da toccare per attivare sopra l'elenco delle app: toccane una o più per mostrare le app che ne hanno una qualsiasi, e salva l'intero gruppo in una volta. Puoi raggiungerlo anche dalla scheda App: tocca un'app, poi Elementi e tag. Nello stesso posto c'è una **Nota** a testo libero per l'app.
 
-**Log di attività.** La scheda Pianificazione ha un pulsante **Mostra registro attività** che apre una schermata completa
+**Registro attività.** La scheda Pianificazione ha un pulsante **Mostra registro attività** che apre una schermata completa
 (istantaneamente) che mostra la traccia di audit locale, backup, ripristini, eliminazioni, esecuzioni pianificate e automatiche, e potature, dalla più recente. Un'azione **Esporta registro** salva un file di log (nella cartella dei backup) che puoi allegare a una segnalazione di feedback o di bug.
 
 ## 9. Migrare: importare Neo-Backup e Android-DataBackup
@@ -721,6 +752,7 @@ tocca, quindi è gestita con cura extra:
   ripristino), e resta disattivato finché non aderisci.
 - **Si applica solo dopo un riavvio al ripristino.** Il provider delle impostazioni Android mette in cache
   questi valori, quindi un SSAID ripristinato ha effetto solo dopo aver riavviato il dispositivo.
+  Riavvia prima di aprire l'app ripristinata: aperta prima, si registra con un nuovo ID.
 - **Il valore precedente viene sempre salvato prima.** Prima di sovrascrivere qualsiasi SSAID,
   VDBackup copia il `settings_ssaid.xml` in uso byte per byte in un backup con marca temporale
   (che non viene mai eliminato automaticamente). Se quella copia di sicurezza non può essere fatta, la sovrascrittura
@@ -800,7 +832,18 @@ comuni:
   backup è stato interrotto prima di caricare qualsiasi cosa.
 - `ERR_CRYPTO_PASS`, la cifratura è attiva ma non è stata fornita né memorizzata alcuna passphrase, oppure quella
   fornita è sbagliata.
-- `ERR_DEST_AUTH`, la destinazione non ha risposto. Per una scheda SD o un'unità USB, controlla che sia inserita.
+- `ERR_DEST_AUTH`, la destinazione ha rifiutato l'accesso. Per una scheda SD o un'unità USB, controlla che sia
+  inserita.
+- `ERR_DEST_UNREACH` o `ERR_DEST_TIMEOUT`, non è stato possibile raggiungere la destinazione, oppure ha impiegato
+  troppo tempo a rispondere. Controlla la rete e l'indirizzo.
+- `ERR_DEST_DENIED` o `ERR_DEST_PATH`, l'accesso funziona, ma quella cartella non può essere usata: manca il
+  permesso, oppure non esiste.
+- `ERR_RESTORE_SPACE`, non c'è abbastanza spazio libero per il ripristino. Viene controllato per primo, quindi
+  nulla è stato modificato.
+- `ERR_NO_ITEMS`, il backup non contiene nessuno degli elementi che hai selezionato.
+- `ERR_MIRROR_ENC`, un Mirror non può essere cifrato. Usa Completo o Snapshot per un backup cifrato.
+- `ERR_DEST_EXISTS` o `ERR_REMOTE_EXISTS`, il nome è già usato da un'altra destinazione o da un altro remote.
+- `WARN_SNAPSHOT_PARTIAL`, lo snapshot è stato salvato senza alcuni file che non è stato possibile leggere.
 - `ERR_CANCELLED`, hai annullato l'operazione.
 - `ERR_WORKER_DIED`, l'operazione si è fermata prima di poter finire, spesso perché il dispositivo era a corto di
   memoria. Eseguila di nuovo.

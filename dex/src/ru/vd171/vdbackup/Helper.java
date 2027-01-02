@@ -25,6 +25,7 @@
  *     app_process -Djava.class.path=vdbackup_helper.dex /system/bin \
  *         ru.vd171.vdbackup.Helper <verb> [args...]
  *  Verbs: list-apps | label <pkg> | icon <pkg> <out.png> | notify <title> <text>
+ *         keys-check <uid> <pkg> | accounts-put <uid> <pkg>
  *  Gives the engine real app labels/icons and reliable notifications. It is the
  *  place the richer framework work (SSAID, AppOps, StorageStats, Neo decrypt) grows.
  *
@@ -328,6 +329,14 @@ public final class Helper {
                 String iv = (args.length > 5) ? args[5] : "";
                 neoDecrypt(args[1], args[2], pw, salt, iv);
                 System.out.println("{\"ok\":true,\"verb\":\"neo-decrypt\",\"out\":\"" + esc(args[2]) + "\"}");
+                System.out.flush();
+                System.exit(0);
+                return;
+            }
+
+            if ("keys-check".equals(verb) || "accounts-put".equals(verb)) {   // <uid> <pkg>; both become that app for good
+                int uid = Integer.parseInt(args[1]);
+                System.out.println("keys-check".equals(verb) ? Logins.keys(uid, args[2]) : Logins.accounts(uid, args[2]));
                 System.out.flush();
                 System.exit(0);
                 return;

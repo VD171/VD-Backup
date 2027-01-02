@@ -43,6 +43,7 @@ from, and how to verify that nothing opaque was slipped in.
   Termux package repository (the signed `.deb` files at `packages.termux.dev/apt`), never
   copied out of a Termux installed on some phone. If one of those tools is missing, the
   build stops.
+  The `lz4` program is the exception, it is compiled from its official source.
 - **Verifiable.** Each build takes the current upstream packages and records the exact
    version, address and SHA-256 it used. Fetch those recorded sources again and the values
    match, for as long as the upstream keeps that version available.
@@ -56,11 +57,13 @@ from, and how to verify that nothing opaque was slipped in.
 | `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + their `lib/` closure | Official **Termux** apt repo (`packages.termux.dev/apt`), official `.deb` packages | `.github/scripts/build_bin.sh` downloads the `.deb` files + their transitive dependencies, extracts them, and copies the binaries plus only the shared libraries each one needs |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX converter fallback) | **rhythmcache/android-xml-converter** GitHub release (`ABX_RELEASE`, static ELF) | downloaded from the pinned release by `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (Telegram object-store CLI) | **VictorGabriel7Dev/mtproto-store** GitHub release (static Go binary, per-ABI asset) | downloaded from the latest release (pinned fallback `MTPROTO_FALLBACK` when the API is unreachable) by `build_bin.sh`, with its own `PROVENANCE.json` entry |
+| `bin/<abi>/lz4` (lz4 compression tool) | Official source archive of **lz4/lz4** (<https://github.com/lz4/lz4>), release 1.12.0, pinned by SHA-256. The program is GPL-2.0-or-later, its library is BSD-2-Clause | compiled from the official source with the Android NDK in the release workflow, one executable per ABI with its own library linked in statically, with the source URL and the archive SHA-256 recorded in `PROVENANCE.json` |
 | `companion.apk` (optional Google Drive companion) | **This repository**, `companion/` (Gradle/Kotlin) | built from source by CI and signed with the project key, not a prebuilt blob |
 | `vdbackup_helper.dex` (framework helper) | **This repository**, `dex/src/` (Java) | compiled from source by CI with `javac` + `d8` |
 
 The first three rows are prebuilt third-party binaries, the last two are built from
 source that lives in this repository and can be read and rebuilt.
+The `lz4` row is third-party code compiled from its official source, not a prebuilt binary.
 
 > **Full vs lite editions.** The lite editions omit only `rclone` and `restic` (the
 > two largest binaries) to stay small and fetch them on demand (SHA-256-verified) the
@@ -77,6 +80,7 @@ keeps only your device's ABI, so that file stays on the device at
 
 - `sources`: every upstream `.deb` (package, version, full URL, SHA-256 of the `.deb`) and
    the ABX release (URL, SHA-256 of the archive).
+   The `lz4` source archive is recorded too (URL, SHA-256 of the archive).
 - `files`: every file actually shipped under `bin/<abi>/` (path, size, SHA-256).
 
 You can read it in the WebUI (the **About** tab links to it) or over the agent API:
@@ -97,8 +101,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    `.deb` from its URL, confirm its SHA-256 matches `deb_sha256`, extract it, and confirm
    the binaries/libraries it contains hash to the same values shipped. The `.deb` files in
    the Termux repo are themselves served from Termux's signed apt repository.
+   For `lz4`, the entry points to the source archive, so check the SHA-256 of that archive and compile it as in step 3.
 3. **Rebuild from scratch.** Run `.github/scripts/build_bin.sh` yourself (needs only
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) and compare the output to what shipped.
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`, plus the Android NDK to compile `lz4`) and compare the output to what shipped.
    Files whose upstream has moved to a newer version since that release will differ.
 4. **Companion and dex.** Rebuild `companion/` and `dex/` from source, the companion's
    signature is the project key (SHA-256

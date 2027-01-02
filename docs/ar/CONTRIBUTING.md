@@ -34,7 +34,7 @@
 
 ## المشروع في لمحة
 
-VDBackup هو **وحدة WebUI لـ KernelSU/APatch/Magisk**: نصوص صدفية + واجهة
+‏VDBackup هو **وحدة WebUI لـ KernelSU/APatch/Magisk**: نصوص صدفية + واجهة
 WebUI بـ vanilla-JS + ملفات تنفيذية ساكنة لكل ABI. لا حاجة إلى تطبيق للميزات الأساسية. انظر
 [ARCHITECTURE.md](ARCHITECTURE.md) و[docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 
@@ -63,7 +63,7 @@ Android-DataBackup**: اتحاد ميزاتها تحت رخصة AGPLv3، مع ا
 ## إعداد التطوير
 
 - تحتاج إلى جهاز/محاكي مروَّت (KernelSU أو APatch أو Magisk) للاختبار.
-- ابن الملف المضغوط القابل للفلاش: شغّل `.github/scripts/build_bin.sh` (الأدوات الأصيلة) و`dex/build.sh` (مساعد إطار العمل) مرة واحدة، ثم `cd module && zip -r9 ../VD-Backup-dev.zip .` وافلشه.
+- ابن الملف المضغوط القابل للفلاش: شغّل `.github/scripts/build_bin.sh` (الأدوات الأصيلة، ويحتاج إلى Android NDK 29.0.14206865 وإلى ضبط `NDK` على مجلده) و`dex/build.sh` (مساعد إطار العمل) مرة واحدة، ثم `cd module && zip -r9 ../VD-Backup-dev.zip .` وافلشه.
 - واجهة WebUI موجودة في `module/webroot/` (افتحها من مدير الجذر). الخلفية هي
   `module/scripts/helper.sh` (الموزع) و`module/scripts/worker.sh` (المحرك المنفصل)، والشيفرة
   المشتركة في `module/scripts/common.sh`.

@@ -62,9 +62,9 @@ Asystenci i agenci AI są tu pełnoprawnymi współtwórcami, a nie dodatkiem na
 ## Konfiguracja dla deweloperów
 
 - Potrzebujesz zrootowanego urządzenia/emulatora (KernelSU, APatch lub Magisk) do testów.
-- Zbuduj flashowalny zip: uruchom raz `.github/scripts/build_bin.sh` (narzędzia natywne) i
-  `dex/build.sh` (pomocnik frameworka), potem `cd module && zip -r9 ../VD-Backup-dev.zip .` i go
-  sflashuj.
+- Zbuduj flashowalny zip: uruchom raz `.github/scripts/build_bin.sh` (narzędzia natywne, wymaga
+  Android NDK 29.0.14206865 i zmiennej `NDK` wskazującej jego folder) i `dex/build.sh` (pomocnik
+  frameworka), potem `cd module && zip -r9 ../VD-Backup-dev.zip .` i go sflashuj.
 - WebUI to `module/webroot/` (otwórz je z menedżera roota). Backend to `module/scripts/helper.sh`
   (dispatcher) i `module/scripts/worker.sh` (odłączony silnik), ze wspólnym kodem w
   `module/scripts/common.sh`.

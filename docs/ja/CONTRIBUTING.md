@@ -63,7 +63,8 @@ AI アシスタントやエージェントは、ここでは後付けではな�
 ## 開発環境のセットアップ
 
 - テストにはルート化されたデバイス/エミュレータ（KernelSU、APatch、Magisk）が必要です。
-- フラッシュ可能な zip をビルド：`.github/scripts/build_bin.sh`（ネイティブツール）と `dex/build.sh`
+- フラッシュ可能な zip をビルド：`.github/scripts/build_bin.sh`（ネイティブツール。
+  Android NDK 29.0.14206865 が必要で、`NDK` にそのフォルダを設定します）と `dex/build.sh`
   （フレームワークヘルパー）を一度実行し、次に `cd module && zip -r9 ../VD-Backup-dev.zip .` を実行してフラッシュします。
 - WebUI は `module/webroot/`（ルートマネージャから開きます）です。バックエンドは
   `module/scripts/helper.sh`（ディスパッチャ）と `module/scripts/worker.sh`（デタッチエンジン）で、

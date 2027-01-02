@@ -3,7 +3,7 @@ auto_on_reboot=1
 source=https://vd171.github.io/VD-Modules/VD-Backup
 channel=stable
 profile=hardened
-allow_metered=0
+net_policy=any
 # At boot the network is not up yet: keep trying, in the background, for this many minutes of awake time.
 boot_retry_minutes=1440
 pubkey_dir=keyring

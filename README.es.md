@@ -104,12 +104,13 @@ importar copias de seguridad existentes de Neo-Backup y Android-DataBackup para 
   a su propietario original y contexto SELinux para que root siga funcionando. Avanzado, solo lo que elijas.
 - **Secretos respaldados por KeyStore:** detecta apps cuyos inicios de sesión viven detrás de una clave
   del Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage o cualquier app que
-  posea una clave), las marca antes y después de una copia y avisa de que la clave en sí no se puede
-  respaldar, así que puede que tengas que volver a iniciar sesión. Una **bóveda KeyStore** avanzada puede
-  capturar y restaurar el keystore del dispositivo en el **mismo backend KeyMint por software**
-  (TEESimulator, OhMyKeymint, TrickyStore), con salvaguardas automáticas de estado bueno conocido en el arranque.
+  posea una clave) y lleva sus claves y sus cuentas de Android en una copia cifrada o en un Snapshot. La
+  restauración las devuelve sin reiniciar y prueba cada clave, así sabes si tienes que volver a iniciar
+  sesión. Una **bóveda KeyStore** avanzada puede capturar y restaurar el keystore completo del
+  dispositivo en el **mismo backend KeyMint por software** (TEESimulator, OhMyKeymint, TrickyStore), con
+  salvaguardas automáticas de estado bueno conocido en el arranque.
 - **Programación + automatización:** trabajos recurrentes de **copia o restauración** que apuntan a una
-  app, un conjunto o todas las apps, para uno o más usuarios de Android (un perfil de trabajo incluido), con poda keep-N, además de copia automática opt-in al
+  app, un conjunto o todas las apps que instalaste, para uno o más usuarios de Android (un perfil de trabajo incluido), con poda keep-N, además de copia automática opt-in al
   instalar/actualizar y una lista de apps excluidas.
 - **Origen de instalación:** las apps restauradas indican Play Store como su origen de instalación de
   forma predeterminada (conmutable), una opción avanzada opt-in también falsifica el paquete iniciador y el origen.
@@ -137,7 +138,7 @@ las contribuciones asistidas por IA se revisan y aceptan como cualquier otra. Un
 2. Instálalo en el gestor KernelSU / APatch / Magisk, utilizable al instante, sin necesidad de reiniciar.
 3. Abre la **WebUI** del módulo para configurar y ejecutar las copias. Eso es todo.
 
-**Ediciones.** Cada release viene como seis zips. `universal-full`, todas las arquitecturas y todos los binarios integrados (incl. `rclone` para proveedores de nube y `restic` para instantáneas), totalmente sin conexión, nunca se descarga nada, cualquier dispositivo, el más grande. `universal-lite`, todas las arquitecturas sin los dos binarios más grandes (`rclone`, `restic`), el más pequeño, sigue haciendo copias locales y un Espejo local sin ninguna descarga, y la primera vez que uses un destino en la nube (`rclone`) o el modo de instantáneas (`restic`) ofrece descargar ese pequeño complemento específico de la arquitectura una sola vez (verificado por SHA-256) y lo guarda en caché, de modo que esas funciones también funcionan. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una sola arquitectura con todos los binarios integrados, más pequeño que `universal-full`. ¿Conoces tu arquitectura? -> elige `<abi>-full`, ¿quieres el más pequeño y no te importa una descarga única para la nube o las instantáneas? -> `universal-lite`, ¿quieres todo integrado sin ninguna descarga (sin conexión / recuperación)? -> una edición full. Ve [Versiones](https://github.com/VD171/VD-Backup/releases).
+**Ediciones.** Cada release viene como seis zips. `universal-full`, todas las arquitecturas y todos los binarios integrados (incl. `rclone` para proveedores de nube y `restic` para instantáneas), totalmente sin conexión, nunca se descarga nada, cualquier dispositivo, el más grande. `universal-lite`, todas las arquitecturas sin los dos binarios más grandes (`rclone`, `restic`), el más pequeño que funciona en cualquier dispositivo, sigue haciendo copias locales y un Espejo local sin ninguna descarga, y la primera vez que uses un destino en la nube (`rclone`) o el modo de instantáneas (`restic`) ofrece descargar ese pequeño complemento específico de la arquitectura una sola vez (verificado por SHA-256) y lo guarda en caché, de modo que esas funciones también funcionan. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), una sola arquitectura con todos los binarios integrados, mucho más pequeño que `universal-full`. ¿Conoces tu arquitectura? -> elige `<abi>-full`, ¿quieres un solo zip para cualquier dispositivo y no te importa una descarga única para la nube o las instantáneas? -> `universal-lite`, ¿quieres todo integrado sin ninguna descarga (sin conexión / recuperación)? -> una edición full. Ve [Versiones](https://github.com/VD171/VD-Backup/releases).
 
 ¿Recién llegas? La [Guía de usuario](docs/USER-GUIDE.md) te lleva desde la instalación hasta la restauración.
 
@@ -147,7 +148,7 @@ VDBackup se ejecuta como root y maneja los datos de tus apps y, opcionalmente, t
 
 ## Compilación
 
-El módulo es shell + WebUI más binarios estáticos por ABI (`tar`, `zstd`,
+El módulo es shell + WebUI más binarios estáticos por ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) compilados para `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Mira [CONTRIBUTING.md](CONTRIBUTING.md) y los workflows de CI.
 

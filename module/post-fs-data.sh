@@ -23,18 +23,22 @@
 # ======================================================================
 #
 # Runs in the post-fs-data boot stage (synchronous, before most services and
-# HALs start). The ONLY job here is to apply a staged KeyStore vault swap
+# HALs start). It puts restored device IDs (SSAID) back, and applies a staged KeyStore vault swap
 # BEFORE keystore2 opens /data/misc/keystore: overwriting that db once the
 # daemon holds it open would corrupt it, so the swap must land this early.
-# No-op unless a restore armed it ($STATE/ksvault.pending). Everything else
+# No-op unless a restore armed one of them ($STATE/ssaid.pending, $STATE/ksvault.pending). Everything else
 # the module does at boot stays in service.sh (which runs much later).
 
 umask 022   # the root manager starts module scripts with umask 0
 d="${0%/*}"; [ "$d" = "$0" ] && d="."; MODDIR="$(cd "$d" 2>/dev/null && pwd || echo "$d")"
 
 # fast path: nothing staged -> do not even source the helper
-[ -f /data/adb/vdbackup/ksvault.pending ] || exit 0
+_ss=""; for _f in /data/adb/vdbackup/ssaid.pending/*; do [ -f "$_f" ] && { _ss=1; break; }; done
+[ -n "$_ss" ] || [ -f /data/adb/vdbackup/ksvault.pending ] || exit 0
 
-[ -x "$MODDIR/scripts/helper.sh" ] && "$MODDIR/scripts/helper.sh" keystore-vault-apply >/dev/null 2>&1
+[ -f "$MODDIR/scripts/helper.sh" ] || exit 0
+# the device IDs restored since the last boot: Android reads their list once, and may have written over it meanwhile
+[ -n "$_ss" ] && timeout 15 sh "$MODDIR/scripts/helper.sh" ssaid-apply >/dev/null 2>&1
+[ -f /data/adb/vdbackup/ksvault.pending ] && sh "$MODDIR/scripts/helper.sh" keystore-vault-apply >/dev/null 2>&1
 
 exit 0

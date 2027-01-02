@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, nazwa, wersja (v1.29, v1.29.1...), versionCode, autor
 │   ├── customize.sh                # instalacja: zabezpieczenia, wstępna konfiguracja, ustawienie uprawnień
 │   ├── service.sh                  # hook rozruchu: czeka na uruchomienie systemu, uruchamia harmonogram
-│   ├── post-fs-data.sh             # wczesny hook rozruchu: stosuje przygotowane przywracanie sejfu KeyStore
+│   ├── post-fs-data.sh             # wczesny hook rozruchu: stosuje przygotowane przywracanie sejfu KeyStore (+ SSAID)
 │   ├── uninstall.sh                # zachowuje dane użytkownika, usuwa tylko stan przejściowy
 │   ├── sepolicy.rule               # reguły SELinux (na razie żadne nie są potrzebne)
 │   ├── update.json                 # manifest aktualizatora w aplikacji
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # backend powłoki (dispatcher + odłączony silnik)
 │   │   ├── common.sh               # współdzielony SSOT backendu, dołączany przez helper + worker
 │   │   ├── helper.sh               # dyspozytor poleceń WebUI (czasownik -> JSON)
+│   │   ├── login.sh                # klucze KeyStore i konta aplikacji, kontrola blokady ekranu sejfu
 │   │   └── worker.sh               # odłączony silnik kopii/przywracania (przeżywa zamknięcie UI)
 │   ├── META-INF/.../update-binary  # standardowy stub instalatora (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # statyczne pliki binarne na ABI (tar, zstd, rclone, ...)

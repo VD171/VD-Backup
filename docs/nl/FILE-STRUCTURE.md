@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, naam, versie (v1.29, v1.29.1...), versionCode, auteur
 │   ├── customize.sh                # installatie: beveiligingen, configuratie aanmaken, rechten instellen
 │   ├── service.sh                  # boot-hook: wacht op het opstarten, start de scheduler
-│   ├── post-fs-data.sh             # vroege boot-hook: past een klaargezet herstel van de KeyStore-kluis toe
+│   ├── post-fs-data.sh             # vroege boot-hook: past een klaargezet herstel van de KeyStore-kluis toe (+ SSAID)
 │   ├── uninstall.sh                # behoudt gebruikersgegevens, verwijdert alleen de tijdelijke staat
 │   ├── sepolicy.rule               # SELinux-regels (nog geen nodig)
 │   ├── update.json                 # manifest van de in-app-updater
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell-backend (dispatcher + losgekoppelde engine)
 │   │   ├── common.sh               # gedeelde backend-SSOT, ingeladen door helper + worker
 │   │   ├── helper.sh               # WebUI-commando-dispatcher (werkwoord -> JSON)
+│   │   ├── login.sh                # KeyStore-sleutels en accounts van een app, schermvergrendelingscontrole van de kluis
 │   │   └── worker.sh               # losgekoppelde back-up-/herstel-engine (overleeft het sluiten van de UI)
 │   ├── META-INF/.../update-binary  # standaard installer-stub (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # statische binaries per ABI (tar, zstd, rclone, ...)

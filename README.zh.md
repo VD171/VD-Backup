@@ -93,10 +93,11 @@ VDBackup 是一个 root **WebUI 模块**，用于备份和恢复你的应用及�
 - **系统文件 (`/data/adb`):** 备份 root 环境本身（模块、它们的数据和配置）全部，或你从文件树中挑选的一个子树，每个文件都以其原始所有者和 SELinux 上下文恢复，让 root 继续工作。高级，仅限你所选择的内容。
 - **基于 KeyStore 的机密:** 检测哪些应用的登录藏在 Android KeyStore 密钥之后
   (AndroidX EncryptedSharedPreferences、flutter_secure_storage，或任何拥有密钥的应用)，
-  在备份前后把它们标记出来，并警告密钥本身无法被备份，因此你可能需要重新登录。一个高级的
-  **KeyStore 保险库** 可以在**同一个软件 KeyMint 后端** (TEESimulator、OhMyKeymint、
-  TrickyStore) 上给设备 keystore 做快照并恢复，并在启动时自动保留已知良好的保护副本。
-- **调度 + 自动化:** 针对单个应用、一组应用或所有应用、面向一个或多个 Android 用户（包括工作资料）的周期性**备份或恢复**任务，以 keep-N 修剪，外加选择加入的安装/更新时自动备份和一份排除应用列表。
+  并把它们的密钥和 Android 账号一起放进加密备份或快照。恢复时无需重启即可放回，并逐个试用每个密钥，
+  让你知道是否需要重新登录。一个高级的 **KeyStore 保险库** 可以在**同一个软件 KeyMint 后端**
+  (TEESimulator、OhMyKeymint、TrickyStore) 上给整个设备 keystore 做快照并恢复，并在启动时自动保留
+  已知良好的保护副本。
+- **调度 + 自动化:** 针对单个应用、一组应用或你安装的所有应用、面向一个或多个 Android 用户（包括工作资料）的周期性**备份或恢复**任务，以 keep-N 修剪，外加选择加入的安装/更新时自动备份和一份排除应用列表。
 - **安装来源:** 恢复的应用默认把 Play Store 报告为其安装来源 (可切换)，一个高级的选择加入项还会伪造发起方软件包和来源。
 - **系统应用挂载:** 无需触碰真实的 `/system` 分区，即可把已安装的应用（或把已备份的应用恢复）挂载为系统应用 (systemless 叠加子模块，支持 NoMount)，并附带用 HMA-OSS 和 SUSFS 将其隐藏的建议和检查。
 - **后台:** 备份/恢复以分离方式运行，关闭 WebUI 后仍会继续，并在开始和完成时发送通知。
@@ -116,7 +117,7 @@ VDBackup 的构建目标是不仅欢迎人，也欢迎 AI 助手和代理。引�
 2. 在 KernelSU / APatch / Magisk 管理器中刷入，立即可用，无需重启。
 3. 打开模块的 **WebUI** 进行配置并运行备份。就这么简单。
 
-**版本。** 每个发行版包含六个 zip。`universal-full`：所有架构和全部二进制文件均已内置（含用于云服务商的 `rclone`、用于快照的 `restic`），完全离线，永不下载任何内容，任何设备可用，体积最大。`universal-lite`：所有架构，但去掉两个最大的二进制文件（`rclone`、`restic`），体积最小，仍可进行本地备份和本地镜像而无需下载，首次使用云端目标（`rclone`）或快照模式（`restic`）时，它会提示下载对应架构的小型附加组件一次（通过 SHA-256 校验）并缓存，之后这些功能也可使用。`<abi>-full`（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`）：单一架构含全部内置二进制文件，比 `universal-full` 小。知道自己的架构 -> 选 `<abi>-full`，想要最小且不介意为云端或快照进行一次性下载 -> `universal-lite`，想要全部内置且零下载（离线 / 恢复） -> full 版本。参见 [发布](https://github.com/VD171/VD-Backup/releases)。
+**版本。** 每个发行版包含六个 zip。`universal-full`：所有架构和全部二进制文件均已内置（含用于云服务商的 `rclone`、用于快照的 `restic`），完全离线，永不下载任何内容，任何设备可用，体积最大。`universal-lite`：所有架构，但去掉两个最大的二进制文件（`rclone`、`restic`），是适用于任何设备的最小版本，仍可进行本地备份和本地镜像而无需下载，首次使用云端目标（`rclone`）或快照模式（`restic`）时，它会提示下载对应架构的小型附加组件一次（通过 SHA-256 校验）并缓存，之后这些功能也可使用。`<abi>-full`（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`）：单一架构含全部内置二进制文件，比 `universal-full` 小得多。知道自己的架构 -> 选 `<abi>-full`，想要一个适用于任何设备的 zip 且不介意为云端或快照进行一次性下载 -> `universal-lite`，想要全部内置且零下载（离线 / 恢复） -> full 版本。参见 [发布](https://github.com/VD171/VD-Backup/releases)。
 
 初次使用？[用户指南](docs/USER-GUIDE.md) 将带你从安装一路走到恢复。
 
@@ -127,7 +128,7 @@ VDBackup 以 root 身份运行，处理你的应用数据，并可选地处理�
 ## 构建
 
 模块由 shell + WebUI 以及为 `armeabi-v7a`、`arm64-v8a`、`x86`、`x86_64` 构建的各 ABI 静态二进制
-(`tar`、`zstd`、`rclone`、`rsync`、ssh、`restic`) 组成。请参阅
+(`tar`、`zstd`、`lz4`、`rclone`、`rsync`、ssh、`restic`) 组成。请参阅
 [CONTRIBUTING.md](CONTRIBUTING.md) 和 CI 工作流。
 
 ## 可移植性
@@ -164,7 +165,7 @@ VDBackup 附带 **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate) (VDLU)**
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: 你的 Google 服务（RCS、Wallet、Play Integrity 认证），在设备上通过 root 读取。
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: 一款顺畅的 root 侧载安装器，支持单个、批量和分割 APK，带 Play Protect 验证器开关和安装来源伪装。
 - **[VDInfos](https://github.com/VD171/VD-Infos)**: 一款设备方法调试器，用每一种能读取某项数据的方法读取它，并将结果并排比较。
-- **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: 一个嵌入 KernelSU、APatch 和 Magisk 模块的免刷机增量自更新引擎。
+- **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: 一个嵌入 KernelSU、APatch 和 Magisk 模块、无需刷入的增量自更新引擎。
 - **[VDModules](https://github.com/VD171/VD-Modules)**: VD171 的 Android 生态系统的家园与目录。
 - **[@VictorGabriel7Dev/build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: 一个 Pixel `build.prop` 指纹数据集（[@T3SL4](https://github.com/0x11DFE) 的分支）。
 - **[@VictorGabriel7Dev/mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: 通过一个小巧的 Go CLI 把 Telegram 用作对象存储。

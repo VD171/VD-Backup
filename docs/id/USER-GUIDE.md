@@ -119,10 +119,10 @@ dan mereka merosot dengan mulus saat tidak tersedia di perangkat Anda.
 **Edisi mana yang diunduh.** Setiap rilis hadir sebagai beberapa edisi zip yang bisa di-flash, jadi Anda hanya mengunduh yang Anda butuhkan. Pilih salah satu:
 
 - **`VD-Backup-<ver>-universal-full.zip`**: setiap arsitektur CPU dan setiap biner tertanam, termasuk `rclone` (penyedia cloud: Google Drive, S3 dan 70+ backend rclone lainnya) dan `restic` (snapshot terdeduplikasi). Sepenuhnya offline, tidak pernah ada yang diunduh. Berfungsi di perangkat mana pun. Unduhan terbesar.
-- **`VD-Backup-<ver>-universal-lite.zip`**: setiap arsitektur, tetapi **tanpa** dua biner terbesar (`rclone` dan `restic`). Unduhan terkecil, tetap bisa backup lokal dan **Cermin** lokal tanpa unduhan, dengan enkripsi portabel `age`. Pertama kali Anda memakai tujuan cloud (`rclone`) atau mode snapshot (`restic`), WebUI menawarkan untuk mengunduh addon kecil per-arsitektur itu sekali (diverifikasi dengan SHA-256) lalu menyimpannya di cache. Setelah itu fitur-fitur tersebut pun berfungsi.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (salah satu dari `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), satu arsitektur dengan setiap biner tertanam (fitur yang sama dengan `universal-full` tetapi hanya untuk arsitektur perangkat Anda, jadi lebih kecil dari `universal-full`).
+- **`VD-Backup-<ver>-universal-lite.zip`**: setiap arsitektur, tetapi **tanpa** dua biner terbesar (`rclone` dan `restic`). Zip terkecil yang berfungsi di perangkat apa pun, tetap bisa backup lokal dan **Cermin** lokal tanpa unduhan, dengan enkripsi portabel `age`. Pertama kali Anda memakai tujuan cloud (`rclone`) atau mode snapshot (`restic`), WebUI menawarkan untuk mengunduh addon kecil per-arsitektur itu sekali (diverifikasi dengan SHA-256) lalu menyimpannya di cache. Setelah itu fitur-fitur tersebut pun berfungsi.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (salah satu dari `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), satu arsitektur dengan setiap biner tertanam (fitur yang sama dengan `universal-full` tetapi hanya untuk arsitektur perangkat Anda, jadi jauh lebih kecil). Di ponsel ARM, inilah unduhan terkecil dari semuanya.
 
-Jika Anda tahu arsitektur perangkat Anda dan ingin semuanya tertanam, pilih **`<abi>-full`** yang cocok (kebanyakan ponsel adalah **`arm64-v8a`**). Jika Anda ingin unduhan terkecil dan tidak keberatan dengan satu kali unduhan terverifikasi SHA-256 saat pertama kali memakai penyedia cloud (`rclone`) atau snapshot (`restic`), pilih **`universal-lite`**. Jika Anda ingin semuanya tertanam tanpa unduhan apa pun (offline / pemulihan) dan tidak yakin dengan arsitekturnya, pilih edisi **full**. Saat dipasang, modul hanya menyimpan arsitektur perangkat Anda terlepas dari edisi yang Anda flash.
+Jika Anda tahu arsitektur perangkat Anda dan ingin semuanya tertanam, pilih **`<abi>-full`** yang cocok (kebanyakan ponsel adalah **`arm64-v8a`**). Jika Anda ingin satu zip yang berfungsi di perangkat apa pun dan tidak keberatan dengan satu kali unduhan terverifikasi SHA-256 saat pertama kali memakai penyedia cloud (`rclone`) atau snapshot (`restic`), pilih **`universal-lite`**. Jika Anda ingin semuanya tertanam tanpa unduhan apa pun (offline / pemulihan) dan tidak yakin dengan arsitekturnya, pilih edisi **full**. Saat dipasang, modul hanya menyimpan arsitektur perangkat Anda terlepas dari edisi yang Anda flash.
 
 Pada jalankan pertama modul menanamkan konfigurasi default (hanya jika belum ada), jadi
 pengaturan Anda terjaga melintasi pembaruan modul.
@@ -256,7 +256,8 @@ untuk kebanyakan orang.
   `rclone`/`rsync`. Ia menjaga tujuan identik dengan apa yang ada di perangkat saat
   ini (file yang berubah disalin, file yang dihapus dihapus di tujuan). Terbaik
   untuk: salinan cepat yang selalu-terkini, misalnya ke remote cloud. Perhatikan bahwa APK
-  tetap disimpan terkompresi bahkan dalam mirror, tidak pernah mentah.
+  tetap disimpan terkompresi bahkan dalam mirror, tidak pernah mentah. Cermin **tidak dienkripsi**, berkasnya tetap dapat
+  dibaca di tujuan, jadi saat enkripsi aktif, mode ini ditolak dan tidak ditulis.
 - **Diferensial**: hanya yang berubah sejak backup **Penuh** lokal terakhir, ditulis
   sebagai `tar` inkremental standar, dikompresi seperti Penuh, yang terbuka di PC tanpa restic. Sebuah restore meletakkan Penuh basis
   terlebih dahulu, lalu menerapkan diferensial di atasnya. Terbaik untuk: top-up yang cepat dan
@@ -296,7 +297,7 @@ aplikasi yang tetap terlihat di nama folder, jadi backup tetap portabel dan muda
 Untuk memakai enkripsi, aktifkan **Enkripsi data** di Pengaturan dan masukkan passphrase saat Anda membackup. Jika tidak
 ingin mengetiknya setiap kali, simpan **Frasa sandi bawaan** di Pengaturan, dan sebuah aplikasi bisa punya passphrase
 sendiri sebagai gantinya (**Item dan tag per aplikasi**). Jika enkripsi aktif dan tidak ada passphrase yang tersedia,
-backup berhenti dengan error. Ia tidak pernah ditulis tanpa enkripsi. Passphrase itulah yang melindungi
+atau modenya tidak bisa dienkripsi (Cermin dan Diferensial), backup berhenti dengan error. Ia tidak pernah ditulis tanpa enkripsi. Passphrase itulah yang melindungi
 backup, jadi pilih yang kuat, tidak ada kunci perangkat keras dan tidak ada backdoor pemulihan.
 Saat membuat cadangan, frasa ini diketik dua kali agar salah ketik tidak membuat Anda terkunci.
 
@@ -356,6 +357,7 @@ ditulis, sehingga Anda punya salinan lintas-perangkat yang bisa dibaca di PC tan
 SSAID (lihat [bagian 10](#10-ssaid-android_id-perangkat)), kategori **Pengaturan sistem** adalah yang paling sensitif:
 merestorenya menimpa pengaturan di seluruh perangkat Anda, jadi ia mati kecuali Anda sengaja memilihnya,
 meminta Anda mengakui terlebih dahulu, dan ditulis ke log aktivitas.
+Yang menjadi milik perangkat itu sendiri tidak pernah ditulis: ID-nya, debugging USB, pemverifikasi aplikasi, dan status penyiapan awal.
 
 Merestore backup khusus menimpa data sistem yang live dan butuh reboot, jadi ia dibatasi di balik
 pemberitahuan yang menonjol dan andal pada perangkat dan ROM yang sama. Restore bersifat **idempoten**:
@@ -372,7 +374,8 @@ mengenkripsinya. Backup path ini disimpan terpisah, di bawah folder `.paths` di 
 
 - **Pilih sebuah path dan backup.** Sumbernya harus sebuah path absolut di bawah salah satu lokasi
   yang diizinkan (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, atau kartu SD atau drive USB yang ter-mount). Path yang mencoba keluar
-  dengan `..` ditolak.
+  dengan `..` ditolak. Begitu juga path yang nantinya tidak bisa direstore: seluruh root penyimpanan, atau
+  apa pun di bawah `/data/adb` (untuk itu, gunakan [File sistem](#58-file-sistem-dataadb)).
 - **Merestore menulis kembali ke lokasi asli**, jadi, seperti restore mana pun, ia merusak dan meminta
   Anda **mengonfirmasi** sebelum menimpa apa pun.
 - Seperti backup aplikasi, backup dan restore path berjalan **terlepas** dengan kemajuan live, memakai
@@ -404,41 +407,53 @@ sebagian, sehingga Anda dapat membawa setup root Anda melintasi wipe atau pengga
 ### 5.9 Rahasia aplikasi yang terikat ke perangkat (KeyStore)
 
 Beberapa aplikasi menyimpan data mereka yang paling sensitif, login, token, kunci sesi, di balik sebuah
-kunci **Android KeyStore**. Kunci itu berada di dalam perangkat keras aman perangkat (atau di modul yang
-menyediakannya), **di luar folder data aplikasi**, dan tidak dapat diekspor, sehingga **tidak ada alat
-backup yang bisa membawanya**, termasuk VDBackup. Data login terenkripsi ada di dalam backup, tetapi kunci
-yang membukanya tidak.
+kunci **Android KeyStore**, dan beberapa menyimpan **akun** di daftar milik Android sendiri. Keduanya berada
+**di luar folder data aplikasi**. **Backup terenkripsi** dan **Snapshot** juga membawanya, dan restore
+mengembalikannya tanpa reboot. Setiap kunci lalu dicoba satu kali, seperti cara aplikasi itu sendiri
+memakainya, jadi hasil yang Anda lihat sudah terbukti, bukan dugaan.
 
-VDBackup mendeteksi aplikasi-aplikasi ini (ia mengenali AndroidX EncryptedSharedPreferences,
-flutter_secure_storage, dan aplikasi apa pun yang memiliki kunci KeyStore) dan menandai backup dengan lencana
-**rahasia KeyStore** di detail backup. Saat Anda merestore backup semacam itu, semuanya ditulis kembali,
-tetapi rahasia-rahasia spesifik tersebut mungkin tidak terdekripsi pada instalasi yang dipulihkan, jadi
-**Anda mungkin perlu masuk ke aplikasi lagi**. Ini adalah keterbatasan KeyStore Android, bukan kegagalan
-backup.
+Yang tidak dapat dikembalikan oleh restore:
 
-Kunci itu hilang selamanya dalam dua kasus: jika aplikasi **dipasang ulang**, atau jika **backend KeyStore
-berubah**. Pada perangkat yang di-root, backend bisa berupa modul seperti TEESimulator, TrickyStore, atau
+- **Kunci di perangkat lain.** Kunci yang dibuat oleh perangkat keras aman hanya berfungsi di perangkat yang
+  membuatnya. VDBackup menghapus kunci yang tidak berfungsi agar aplikasi membuat yang baru, dan memberi
+  tahu bahwa **Anda mungkin perlu masuk lagi**.
+- **Kunci yang terikat ke kunci layar**, setelah perangkat diformat.
+- **Backup tanpa enkripsi, dan Cermin.** Kunci dan kata sandi akun tidak pernah ditulis sebagai teks biasa.
+  Aktifkan enkripsi untuk menyertakannya.
+- **Layanan milik Google sendiri.** Kunci dan akunnya terkait dengan pendaftaran perangkat.
+
+VDBackup menandai aplikasi yang menyimpan rahasia di KeyStore dengan lencana **Rahasia KeyStore** di detail
+backup. Agar kunci dan akun tidak disertakan dalam setiap backup dan restore, matikan **Simpan info masuk
+aplikasi (kunci dan akun)** di Pengaturan.
+
+Pada perangkat yang di-root, backend KeyStore bisa berupa modul seperti TEESimulator, TrickyStore, atau
 OhMyKeymint. **Beralih di antaranya membatalkan setiap kunci yang dibuat di bawah backend sebelumnya**, yang
 me-logout setiap aplikasi dengan rahasia berbasis KeyStore, bukan hanya yang Anda restore. Jika itu terjadi
 sejak backup, restore akan mengatakannya dengan jelas. Untuk mempertahankan login-login ini melintasi wipe
-atau penggantian ROM, **patok satu backend dan jangan menggantinya**, dan backup konfigurasi backend itu
-sendiri dan kunci-kunci yang dihasilkannya bersama dengan keystore perangkat.
+atau penggantian ROM, **patok satu backend dan jangan menggantinya**.
 
 ### 5.10 Brankas KeyStore (lanjutan)
 
-Bagian 5.9 menjelaskan mengapa login yang terikat ke KeyStore tidak bertahan dari restore biasa: kunci yang
-membukanya berada di backend KeyMint perangkat, bukan di aplikasi. Pada backend KeyMint **perangkat lunak**
-(modul root seperti TEESimulator, OhMyKeymint atau TrickyStore) materi kunci itu ada di disk, jadi VDBackup
-bisa mengambil snapshot-nya dan mengembalikannya. Itulah **brankas KeyStore**, di bawah bagian lanjutan
-bersama /data/adb.
+Kunci setiap aplikasi sudah ikut dalam backup terenkripsinya, seperti dijelaskan bagian 5.9. **Brankas
+KeyStore** menyimpan seluruh keystore perangkat sekaligus. Ia ditujukan untuk backend KeyMint **perangkat
+lunak** (modul root seperti TEESimulator, OhMyKeymint atau TrickyStore), yang materi kuncinya ada di disk.
+Letaknya di bawah bagian lanjutan bersama /data/adb.
 
 - **Backup brankas.** Ia mengambil snapshot keystore perangkat (`/data/misc/keystore`) bersama kripto milik
   backend aktif. Karena ini materi kunci mentah, brankas **selalu dienkripsi** dengan frasa-sandi yang Anda
   pilih. Panel menampilkan **backend aktif** agar Anda tahu brankas bergantung pada apa.
 - **Restore brankas.** Hanya bekerja pada **backend yang sama** tempat brankas dibuat. Jika backend berubah,
-  VDBackup menolak dan memberi tahu Anda, karena kunci tidak akan terdekripsi lagi. Restore **diterapkan pada
-  reboot berikutnya** (ia ditukar masuk sebelum sistem membuka keystore, jadi basis data hidup tidak pernah
-  ditimpa di bawahnya), dan keystore saat ini **di-snapshot lebih dulu** agar restore dapat dibatalkan.
+  VDBackup menolak dan memberi tahu Anda, karena kunci tidak akan terdekripsi lagi. Restore **diterapkan
+  pada reboot berikutnya** (ia ditukar masuk sebelum sistem membuka keystore, jadi basis data hidup tidak
+  pernah ditimpa di bawahnya), dan keystore saat ini **di-snapshot lebih dulu** agar restore dapat
+  dibatalkan. Materi kunci backend ikut dikembalikan bersamanya. Setelan backend dan keybox Anda tetap
+  seperti sekarang.
+- **Kunci layar yang berbeda.** Keystore perangkat juga menyimpan kunci enkripsi di balik kunci layar Anda. Jika
+  sejak itu Anda mengganti PIN, pola atau kata sandi, atau memformat perangkat, mengganti semuanya dapat
+  membuat Anda **terkunci dari perangkat**. VDBackup memeriksanya dua kali, saat Anda memintanya dan sekali
+  lagi saat boot. Dalam kasus itu ia hanya mengembalikan kunci aplikasi yang terpasang, saat itu juga dan
+  tanpa reboot. Brankas yang dibuat sebelum v1.31 tidak mencatat setiap kunci milik aplikasi mana, jadi
+  brankas itu ditolak.
 - **Pengaman otomatis.** Agar Anda tetap terlindungi bahkan tanpa backup brankas manual, VDBackup menjaga
   cincin kecil berisi **snapshot yang diketahui-baik** dari keystore, diambil otomatis saat boot (yang baru
   hanya ketika ia berubah). Jika kesalahan di luar VDBackup, seperti mengganti backend KeyMint, membuat
@@ -510,11 +525,11 @@ Opsi restore yang berguna:
   tampak terpasang-dari-Play, ia mengedit basis data paket sistem (dibackup terlebih dahulu) dan berlaku
   setelah reboot.
 - **Pulihkan sebagai aplikasi sistem**: untuk aplikasi yang dulunya aplikasi sistem, centang **Pulihkan
-  sebagai aplikasi sistem** di layar restore. Alih-alih menginstalnya ke `/data`, VDBackup mengaitkan APK yang
+  sebagai aplikasi sistem** di layar restore. Alih-alih menginstalnya ke `/data`, VDBackup me-mount APK yang
   dicadangkan (dan split-nya) di bawah `/system`, sehingga sistem mengenalinya sebagai aplikasi sistem asli
   pada **reboot berikutnya**, dan datanya diterapkan saat itu. Satu reboot diperlukan, dan data backup yang
-  terenkripsi dipulihkan secara manual setelah reboot itu. Seperti aplikasi apa pun yang dikaitkan sebagai
-  sistem, pertimbangkan menyembunyikannya dengan **HMA-OSS** dan jalur kaitannya dengan **SUSFS**.
+  terenkripsi dipulihkan secara manual setelah reboot itu. Seperti aplikasi apa pun yang di-mount sebagai
+  sistem, pertimbangkan menyembunyikannya dengan **HMA-OSS** dan jalur mount-nya dengan **SUSFS**.
 
 **Restore massal.** Tab **Cadangan** punya mode **Pilih**, sama seperti yang dimiliki tab **Aplikasi** untuk backup
 massal. Aktifkan **Pilih**, centang backup yang Anda inginkan dengan kotak centangnya, dan restore semuanya
@@ -528,14 +543,14 @@ Anda diminta mengonfirmasi, dan penghapusan dicatat ke log aktivitas. Anda juga 
 berapa banyak backup yang disimpan per aplikasi (retensi) sehingga yang lama di penyimpanan internal dipangkas
 secara otomatis.
 
-**Mengaitkan aplikasi terpasang sebagai aplikasi sistem.** Dari riwayat backup sebuah aplikasi, **Kaitkan sebagai
+**Me-mount aplikasi terpasang sebagai aplikasi sistem.** Dari riwayat backup sebuah aplikasi, **Mount sebagai
 sistem** menempatkan APK aplikasi ke dalam sub-modul overlay VDBackup sehingga manajer root
 menyajikannya dari `/system/app` (atau `/system/priv-app`), partisi `/system` yang asli tidak pernah
 disentuh. Aplikasi berhak istimewa juga mendapatkan daftar izin privapp-permissions-nya ditulis secara otomatis, sehingga izin istimewanya diberikan pada ROM yang menegakkannya. Dengan **NoMount** pada KernelSU ia berlaku live, jika tidak, ia berlaku setelah reboot.
-Ini tidak pernah bergantung pada NoMount terpasang. Daftar **Aplikasi sistem yang dikaitkan** pada tab **Cadangan**
-menampilkan setiap aplikasi yang dikaitkan dengan cara ini, memungkinkan Anda memakai **Lepas kaitan** pada salah satunya, dan
-memeriksa apakah masing-masing benar-benar disembunyikan di HMA-OSS. Setelah pengaitan, VDBackup menyarankan
-menyembunyikan aplikasi dengan **HMA-OSS** dan jalur kaitannya dengan **SUSFS**, sehingga aplikasi sistem
+Ini tidak pernah bergantung pada NoMount terpasang. Daftar **Aplikasi sistem yang di-mount** pada tab **Cadangan**
+menampilkan setiap aplikasi yang di-mount dengan cara ini, memungkinkan Anda memakai **Lepas mount** pada salah satunya, dan
+memeriksa apakah masing-masing benar-benar disembunyikan di HMA-OSS. Setelah mount, VDBackup menyarankan
+menyembunyikan aplikasi dengan **HMA-OSS** dan jalur mount-nya dengan **SUSFS**, sehingga aplikasi sistem
 yang Anda tambahkan tidak mengungkap root.
 
 **Menyetel atau membersihkan sumber pemasangan aplikasi terpasang.** Dari riwayat backup sebuah
@@ -545,7 +560,7 @@ petunjuk yang membongkar: aplikasi sistem yang masih membawa installer toko, yan
 aplikasi sistem sungguhan mana pun. Anda bisa **membersihkan** sumbernya (sehingga tampak seperti
 aplikasi sistem sungguhan) atau **menyetelnya ke Play Store** (sehingga tampak terpasang dari
 toko). Basis data paket dibackup terlebih dahulu dan perubahannya berlaku setelah reboot.
-Membersihkan sumbernya adalah tindak lanjut alami dari mengaitkan aplikasi sebagai aplikasi sistem.
+Membersihkan sumbernya adalah tindak lanjut alami dari me-mount aplikasi sebagai aplikasi sistem.
 
 ## 7. Tujuan: lokal dan remote
 
@@ -598,12 +613,20 @@ Backup lokal tidak pernah terpengaruh.
 
 **Simpan satu salinan lokal, atau sepenuhnya jarak jauh.** Ketika sebuah cadangan menuju remote yang bisa didaftar dan ditarik kembali sendiri oleh VDBackup (Telegram atau remote rclone), secara default cadangan itu **hanya jarak jauh**: cadangan diunggah dan tidak ada yang disimpan di perangkat ini, yang menghemat ruang dan tidak meninggalkan jejak lokal. Cadangan yang dikirim ke folder lokal lain, seperti kartu SD, juga hanya disimpan di sana. Google Drive melalui pendamping selalu menyimpan salinan lokal juga. Aktifkan **"Simpan salinan lokal saat cadangan menuju suatu tujuan"** di Pengaturan untuk juga menyimpan salinannya di perangkat demi restore lokal seketika. Bagaimanapun, Anda bisa mengambil kembali cadangan jarak jauh dengan **Pulihkan dari remote cloud** di tab Cadangan, yang mendaftar cadangan jarak jauh Anda dan menarik yang Anda pilih.
 
+**Beberapa sekaligus, dan mengedit.** Di **Pulihkan dari remote cloud** dan **Pulihkan dari
+Telegram** Anda dapat mencentang beberapa cadangan lalu memulihkan atau menghapusnya
+bersama-sama. Cadangan folder dan `/data/adb` juga tercantum di sana: unduh satu, lalu pulihkan
+dari bagiannya sendiri. Snapshot menampilkan ukurannya dan dapat dihapus, yang juga membebaskan
+ruangnya di repositori. Tujuan, remote cloud, dan jadwal memiliki tombol **Edit**. Kata sandi
+yang dibiarkan kosong tidak berubah.
+
 **Google Drive.** Anda punya dua cara untuk menjangkau Google Drive:
 
-1. **Via rclone**: tambahkan Drive sebagai remote rclone seperti tujuan lainnya, tanpa
-   aplikasi tambahan dan **tanpa akun Google Cloud**. Di komputer mana pun jalankan
-   `rclone authorize "drive"` sekali, masuk ke akun Google Anda di peramban, dan
-   tempel token yang dicetaknya ke field token remote Drive.
+1. **Via rclone**: tambahkan Drive sebagai remote rclone seperti tujuan lainnya, tanpa aplikasi
+   tambahan. rclone menghentikan akses Google yang dipakai bersama oleh semua penggunanya, jadi buat
+   **ID klien** Anda sendiri (gratis, [langkahnya di sini](https://rclone.org/drive/#making-your-own-client-id)) lalu isikan bersama rahasianya di
+   formulir remote. Setelah itu ketuk **Otorisasi di browser**, atau jalankan `rclone authorize "drive" ID SECRET` di komputer dan
+   tempel token yang dicetaknya. Tanpa ID klien, akses bersama yang dipakai selama masih berfungsi.
 2. **Via pendamping opsional**: aplikasi pendamping kecil yang opt-in yang menangani
    sign-in Google dan unggah Drive. Ia dipasang **hanya saat Anda secara eksplisit memilih
    tujuan pendamping Google Drive**, tidak pernah secara default, dan Anda bisa mencopotnya
@@ -617,7 +640,7 @@ Backup lokal tidak pernah terpengaruh.
 Penyiapan VDBackup itu sendiri, yaitu tujuan, jadwal, prasetel, dan kredensial tersimpan, dapat ditulis ke satu berkas dan dibawa ke perangkat lain atau dipulihkan setelah pemasangan bersih. Di **Pengaturan**, pada **Cadangan pengaturan**:
 
 - **Ekspor pengaturan** menulis berkas terenkripsi ke `VDBackup/.export`, atau ke tujuan lokal yang Anda pilih di sana, seperti kartu SD. Ia selalu meminta frasa sandi, karena berkas berisi kata sandi remote Anda.
-- **Impor pengaturan** membaca kembali berkas semacam itu dan menggabungkannya ke perangkat ini. Entri dengan nama yang sama diganti oleh yang diimpor, yang lainnya tetap ada.
+- **Impor pengaturan** membaca kembali berkas semacam itu dan menggabungkannya ke perangkat ini. Entri dengan nama yang sama diganti oleh yang diimpor, yang lainnya tetap ada: remote cloud Anda yang lain, prasetel dan aplikasi yang dikecualikan, serta kunci yang membuka backup yang dibuat di perangkat ini.
 - **Hapus kredensial tersimpan** menghapus setiap info masuk tersimpan dalam satu langkah: kata sandi remote, frasa sandi bawaan, remote cloud, sesi Telegram, dan kunci enkripsi perangkat. Tujuan, jadwal, dan cadangan Anda tetap di tempatnya.
 
 Info masuk Telegram bukan bagian dari berkas ini, jadi masuklah lagi di perangkat baru.
@@ -630,8 +653,8 @@ atau keduanya, sesuai yang Anda centang. Ini tidak dapat dibatalkan. Menyetel ul
 VDBackup bisa menjalankan backup, dan restore, secara otomatis sesuai jadwal. Di penjadwal Anda menetapkan
 sebuah pekerjaan dengan:
 
-- sebuah **target**: satu aplikasi, sekumpulan aplikasi, atau **semua aplikasi** (dikurangi daftar
-  aplikasi-yang-dikecualikan), dan item/mode yang dipakai,
+- sebuah **target**: satu aplikasi, sekumpulan aplikasi, atau **semua aplikasi** yang Anda instal
+  (aplikasi sistem tidak termasuk, dan aplikasi yang dikecualikan dilewati), dan item/mode yang dipakai,
 - **pengguna yang akan dibackup**: pada perangkat dengan lebih dari satu pengguna, pilih pengguna
   tertentu atau **Semua pengguna** (yang juga mencakup pengguna yang ditambahkan kemudian, seperti
   profil kerja), dan pekerjaan itu lalu menjalankan satu backup per pengguna,
@@ -649,10 +672,16 @@ jatuh tempo ia berjalan, mencatat waktu jalankan-terakhirnya agar tidak memicu d
 retensi untuk memangkas backup lama. Karena semuanya berjalan sebagai root di latar belakang,
 backup terjadwal tidak butuh WebUI terbuka.
 
-**Apa yang dicakup retensi.** Keep-N bekerja pada backup di `/sdcard/VDBackup`. Backup yang hanya ada di kartu SD, remote
-cloud, atau Telegram tidak dipangkas, jadi hapus sendiri yang lama di sana dari WebUI. Backup yang disematkan selalu
-disimpan, begitu juga backup Penuh yang masih dibutuhkan sebuah Diferensial. Backup yang Anda mulai secara manual hanya
-dipangkas jika Anda mengaktifkan **Terapkan "Simpan N terakhir" juga ke pencadangan manual**.
+**Apa yang dicakup retensi.** Keep-N bekerja pada backup di `/sdcard/VDBackup`. Backup yang hanya ada di kartu SD,
+remote cloud, atau Telegram tidak dipangkas, jadi hapus sendiri yang lama di sana dari WebUI, atau aktifkan **Terapkan
+"Simpan N terakhir" juga ke cloud dan Snapshot** di Pengaturan. Yang lama di sana lalu ikut dihapus, dan yang dihitung
+hanya kiriman perangkat ini sejak v1.31. Backup yang disematkan selalu disimpan, begitu juga backup Penuh yang masih
+dibutuhkan sebuah Diferensial. Backup yang Anda mulai secara manual hanya dipangkas jika Anda mengaktifkan **Terapkan
+"Simpan N terakhir" juga ke pencadangan manual**.
+
+**Folder dan `/data/adb`.** Sebuah tugas dapat mencadangkan satu atau beberapa folder, atau
+`/data/adb`, sebagai ganti aplikasi. Keep-N lalu menghitung salinan setiap folder, atau salinan
+`/data/adb`. Cadangan folder yang Anda mulai sendiri juga menerima beberapa folder sekaligus.
 
 **Kondisi jalan (gerbang).** Sebuah pekerjaan terjadwal dapat membawa kondisi yang harus terpenuhi agar
 ia berjalan: hanya Wi-Fi, hanya mengisi daya, level baterai minimum, dan hari-hari tertentu dalam
@@ -708,6 +737,7 @@ disentuhnya, jadi ia ditangani dengan kehati-hatian ekstra:
   restore), dan ia tetap mati hingga Anda ikut serta.
 - **Ia berlaku hanya setelah reboot saat restore.** Penyedia pengaturan Android men-cache
   nilai-nilai ini, jadi SSAID yang direstore berlaku hanya setelah Anda reboot perangkat.
+  Mulai ulang sebelum membuka aplikasi yang dipulihkan: jika dibuka lebih dulu, aplikasi mendaftar dengan ID baru.
 - **Nilai sebelumnya selalu dibackup terlebih dahulu.** Sebelum menimpa SSAID mana pun,
   VDBackup menyalin `settings_ssaid.xml` yang live byte-demi-byte ke backup bertanda-waktu
   (yang tidak pernah dihapus-otomatis). Jika salinan pengaman itu tidak bisa dibuat, penimpaan
@@ -786,7 +816,17 @@ umum:
   dihentikan sebelum mengunggah apa pun.
 - `ERR_CRYPTO_PASS`, enkripsi aktif tetapi tidak ada passphrase yang diberikan atau tersimpan, atau yang
   diberikan salah.
-- `ERR_DEST_AUTH`, tujuan tidak menjawab. Untuk kartu SD atau drive USB, periksa apakah sudah terpasang.
+- `ERR_DEST_AUTH`, tujuan menolak login. Untuk kartu SD atau drive USB, periksa apakah sudah terpasang.
+- `ERR_DEST_UNREACH` atau `ERR_DEST_TIMEOUT`, tujuan tidak dapat dijangkau, atau terlalu lama merespons.
+  Periksa jaringan dan alamatnya.
+- `ERR_DEST_DENIED` atau `ERR_DEST_PATH`, login berhasil, tetapi folder itu tidak dapat dipakai: tidak ada
+  izin, atau foldernya tidak ada.
+- `ERR_RESTORE_SPACE`, ruang kosong tidak cukup untuk merestore. Ini diperiksa lebih dulu, jadi tidak ada
+  yang berubah.
+- `ERR_NO_ITEMS`, backup tidak memiliki satu pun item yang Anda pilih.
+- `ERR_MIRROR_ENC`, Cermin tidak dapat dienkripsi. Gunakan Penuh atau Snapshot untuk backup terenkripsi.
+- `ERR_DEST_EXISTS` atau `ERR_REMOTE_EXISTS`, nama itu sudah dipakai oleh tujuan atau remote lain.
+- `WARN_SNAPSHOT_PARTIAL`, snapshot disimpan tanpa beberapa file yang tidak dapat dibaca.
 - `ERR_CANCELLED`, Anda membatalkan operasi itu.
 - `ERR_WORKER_DIED`, operasi berhenti sebelum sempat selesai, sering kali karena perangkat kehabisan memori.
   Jalankan lagi.

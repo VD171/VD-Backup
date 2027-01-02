@@ -63,9 +63,9 @@ AI-assistenten en -agenten zijn hier eersteklas bijdragers, geen bijzaak.
 ## Dev-opzet
 
 - Je hebt een geroot apparaat/emulator nodig (KernelSU, APatch of Magisk) om te testen.
-- Bouw de flashbare zip: voer één keer `.github/scripts/build_bin.sh` (native tools) en
-  `dex/build.sh` (framework-helper) uit, daarna `cd module && zip -r9 ../VD-Backup-dev.zip .`, en
-  flash hem.
+- Bouw de flashbare zip: voer één keer `.github/scripts/build_bin.sh` (native tools, vereist de
+  Android NDK 29.0.14206865 en `NDK` ingesteld op de map ervan) en `dex/build.sh` (framework-helper)
+  uit, daarna `cd module && zip -r9 ../VD-Backup-dev.zip .`, en flash hem.
 - De WebUI is `module/webroot/` (open hem vanuit de rootmanager). De backend is
   `module/scripts/helper.sh` (dispatcher) en `module/scripts/worker.sh` (losgekoppelde engine), met
   gedeelde code in `module/scripts/common.sh`.

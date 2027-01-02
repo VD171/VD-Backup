@@ -50,7 +50,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   **detached** चलती हैं (कॉल करने वाले/WebUI के चले जाने पर भी वे जीवित रहती हैं)। उनकी प्रगति
   को poll करें, जब कॉल लौटता है तब वे पूरी नहीं हुई होतीं।
 - `progress` और `cancel` एक JSON ऑब्जेक्ट नहीं, बल्कि **कच्चे opid स्ट्रिंग का base64** लेते हैं।
-- एक पूर्ण हुई restore `ok:true` के साथ एक गैर-घातक `warn` ला सकती है: `WARN_KEYSTORE_SECRETS` (ऐप KeyStore-आधारित सीक्रेट्स रखता है जिन्हें restore वापस नहीं ला सकता, उपयोगकर्ता को शायद दोबारा साइन इन करना पड़े) या `WARN_KEYSTORE_BACKEND_CHANGED` (बैकअप के बाद से KeyStore/KeyMint बैकएंड बदल गया, इसलिए वे सीक्रेट्स निश्चित रूप से खो गए हैं)। इसे दिखाएँ, इसे विफलता न मानें। `WARN_ACCESS_NOT_RESTORED` का अर्थ है कि ऐप वापस आ गया, लेकिन Android ने उसकी सूचना या सुलभता की पहुँच लौटाने से मना कर दिया, इसलिए उपयोगकर्ता को उसे फिर से चालू करना होगा।
+- एक पूर्ण हुई restore `ok:true` के साथ एक गैर-घातक `warn` ला सकती है: `WARN_KEYSTORE_SECRETS` (ऐप की कोई KeyStore key या खाता वापस नहीं लाया जा सका, उपयोगकर्ता को शायद दोबारा साइन इन करना पड़े) या `WARN_KEYSTORE_BACKEND_CHANGED` (बैकअप के बाद से KeyStore/KeyMint बैकएंड बदल गया, इसलिए वे सीक्रेट्स निश्चित रूप से खो गए हैं)। इसे दिखाएँ, इसे विफलता न मानें। `WARN_ACCESS_NOT_RESTORED` का अर्थ है कि ऐप वापस आ गया, लेकिन Android ने उसकी सूचना या सुलभता की पहुँच लौटाने से मना कर दिया, इसलिए उपयोगकर्ता को उसे फिर से चालू करना होगा।
 - हर कार्रवाई एक परिणाम के साथ समाप्त होती है। रद्द की गई कार्रवाई `done:true`, `ok:false` और
   `ERR_CANCELLED` के साथ समाप्त होती है, और जिसका worker मर गया (जैसे सिस्टम ने उसे बंद कर दिया) वह
   `ERR_WORKER_DIED` के साथ।
@@ -88,7 +88,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (पुनः कनेक्ट होने के बाद reattach) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` `icon` का बैच रूप, बिना आइकन वाले पैकेज छोड़ दिए जाते हैं |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = मेटाडेटा सील किया गया है, `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है)। Mirror प्रविष्टि में `dest` भी होता है। ऐप KeyStore सीक्रेट्स रखता है या नहीं, यह `backup-info` बताता है |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = मेटाडेटा सील किया गया है, `locked` = एन्क्रिप्टेड है और यह डिवाइस listing stub तक नहीं पढ़ सकता, उदा. किसी दूसरे डिवाइस का बैकअप, यह फिर भी पासफ़्रेज़ से रिस्टोर होता है)। Mirror प्रविष्टि में `dest` भी होता है। `keystore_secrets` और `keystore_backend` बताते हैं कि ऐप KeyStore सीक्रेट्स रखता है या नहीं और किस बैकएंड पर |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` Apps टैब के बैज और फ़िल्टर के लिए एक तेज़ प्रति-पैकेज-नवीनतम-versionCode मैप, पूरे `list-backups` की लागत के बिना, एक mirror (जिसके dir नाम में कोई versionCode नहीं) `0` से मैप होता है, जिसे UI बैकअप-किया-हुआ मानता है, कभी एक पुराना संस्करण नहीं |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` किसी बैकअप का कस्टम नाम (`note`) और मुक्त `tags` सेट करता या हटाता है, एक सहायक फ़ाइल में संग्रहीत जो बैकअप के साथ चलती है, `list-backups` से खोजी जा सकती है। `ref` आंतरिक स्टोर या किसी कॉन्फ़िगर किए गए स्थानीय गंतव्य में होना चाहिए |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` किसी बैकअप को पिन या अनपिन करें ताकि retention (`prune`) उसे कभी न हटाए, बैकअप dir में एक `.pinned` मार्कर जो export/import पर उसके साथ चलता है, `note-set` जैसे ही `ref` नियम |
@@ -123,7 +123,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` /data/adb फ़ाइल-सिस्टम के backups। |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` किसी backup की संग्रहीत विस्तृत फ़ाइल सूची, restore ट्री picker के लिए। एन्क्रिप्टेड बैकअप इस सूची को भी सील करता है, इसलिए उसे `password` चाहिए। |
 | `keystore-backup` | `{password}` | `{ok,opid}` डिवाइस KeyStore (`/data/misc/keystore`) + सक्रिय KeyMint बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है, हमेशा पासफ़्रेज़ से एन्क्रिप्टेड (कच्चा key material), `.keystore/` के अंतर्गत (detached)। डिवाइस रिकवरी सामग्री ताकि KeyStore से बंधे ऐप लॉगिन किसी wipe को बचा सकें। |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` एक वॉल्ट restore करता है। यदि बैकएंड बदल गया (keys डिक्रिप्ट नहीं होतीं) तो `ERR_KS_BACKEND_MISMATCH` से मना करता है, rollback के लिए वर्तमान keystore का snapshot लेता है, और स्वैप को अगले रीबूट पर लागू करता है (post-fs-data, keystore2 द्वारा db खोलने से पहले)। `WARN_KS_REBOOT` के साथ समाप्त होता है। `confirm` इसे गेट करता है (detached)। |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` एक वॉल्ट restore करता है। यदि बैकएंड बदल गया (keys डिक्रिप्ट नहीं होतीं) तो `ERR_KS_BACKEND_MISMATCH` से मना करता है, rollback के लिए वर्तमान keystore का snapshot लेता है, और स्वैप को अगले रीबूट पर लागू करता है (post-fs-data, keystore2 द्वारा db खोलने से पहले)। `WARN_KS_REBOOT` के साथ समाप्त होता है। स्क्रीन लॉक या इंस्टॉलेशन अलग होने पर केवल इंस्टॉल किए गए ऐप्स की keys वापस जाती हैं, चलते सिस्टम पर ही, और यह `WARN_KS_APPS` के साथ समाप्त होता है, या `ERR_KS_OTHER_LOCK` के साथ जब वॉल्ट से ऐप्स का पता न चल सके। `confirm` इसे गेट करता है (detached)। |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` स्थानीय वॉल्ट backups + अभी चल रहा बैकएंड। |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ बैकएंड crypto) का एक सक्रिय, स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot बनाता है, sha द्वारा deduped। `service.sh` द्वारा बूट पर चलाया जाता है, config `keystore_safeguard=false` से ऑप्ट-आउट, गहराई `keystore_safeguard_keep` से (डिफ़ॉल्ट 3)। |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` सक्रिय safeguards (नवीनतम पहले)। |
@@ -147,16 +147,16 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, टेलीग्राम चैनल में संग्रहीत बैकअप (नाम `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` टेलीग्राम से एक बैकअप स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` `message_id` से टेलीग्राम चैनल से एक बैकअप हटाता है (बैच: अल्पविराम से अलग) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, किसी rclone गंतव्य पर केवल-remote संग्रहीत Full बैकअप (`dest` गंतव्य id है, `rref` है `<pkg>/<ts_vc>`)। जिस गंतव्य में अभी कोई बैकअप नहीं है वह खाली सूची लौटाता है, और जो उत्तर नहीं देता वह `ERR_DEST_AUTH`। `timeout` सेकंड में है (default 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, किसी rclone गंतव्य पर केवल-remote संग्रहीत Full बैकअप (`dest` गंतव्य id है, `rref` है `<pkg>/<ts_vc>`)। वहाँ मौजूद मिरर `mode:"mirror"`, अपने `user` और `rref` में पैकेज नाम के साथ आता है। जिस गंतव्य में अभी कोई बैकअप नहीं है वह खाली सूची लौटाता है, और जो विफल होता है वह `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (लॉगिन अस्वीकृत), `ERR_DEST_DENIED` या `ERR_DEST_PATH` लौटाता है। `timeout` सेकंड में है (default 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` केवल-remote संग्रहीत एक rclone बैकअप को स्थानीय संग्रहण में डाउनलोड करता है (detached), फिर सामान्य `restore` प्रवाह से पुनर्स्थापित होता है |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` किसी rclone remote से एक बैकअप हटाता है, `rref` बिल्कुल `<pkg>/<ts_vc>` होना चाहिए |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` इस टूल ने किसी restic गंतव्य पर बनाए restic snapshots (`dest` गंतव्य id है, `snapshot` restic short id है, `package` snapshot के प्रति-पैकेज टैग से आता है)। WebUI इन्हें rclone और Drive सूचियों के साथ मिला देता है |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` किसी rclone remote से एक बैकअप हटाता है, `rref` बिल्कुल `<pkg>/<ts_vc>` होना चाहिए। मिरर हटाने के लिए `{dest,rref:"<pkg>",mode:"mirror",user?}` भेजें |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` इस टूल ने किसी restic गंतव्य पर बनाए restic snapshots (`dest` गंतव्य id है, `snapshot` restic short id है, `package` snapshot के प्रति-पैकेज टैग से आता है)। WebUI इन्हें rclone और Drive सूचियों के साथ मिला देता है |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` किसी Google Drive गंतव्य पर संग्रहीत Full बैकअप (साथी ऐप के ज़रिए), `rref` है `<pkg>/<ts_vc>` और `folder` वह Drive folder id है जिसे `gdrive-pull`/`gdrive-delete` लेते हैं, या `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) किसी Drive केवल-remote बैकअप को स्थानीय स्टोरेज में डाउनलोड करें (`rref` है `<pkg>/<ts_vc>`, `folder` `gdrive-list` से Drive folder id है), फिर यह सामान्य `restore` प्रवाह के ज़रिए रिस्टोर होता है |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` किसी Google Drive गंतव्य से एक बैकअप उसके Drive `folder` id से हटाएँ |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | गंतव्य प्रबंधन। `type` है `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) या `telegram` (`path?` = चैनल का नाम या id)। `dests-list` `{ok,dests:[...]}` लौटाता है, `dest-add` `{ok,saved,removable}` लौटाता है (`removable:true` = बिना एन्क्रिप्शन वाला SD कार्ड या USB ड्राइव), `dest-test` `{ok,reachable}` लौटाता है, और `dest-del` ऐसे स्थानीय गंतव्य को, जिसमें अब भी ऐप बैकअप हैं, `ERR_DEST_HAS_BACKUPS` के साथ अस्वीकार करता है, जब तक `force:true` न हो |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote प्रबंधन (वह `rclone.conf` प्रविष्टि बनाता है जिसकी ओर `type:"rclone"` dest इशारा करता है), `backend` कोई भी rclone backend हो सकता है, कोई श्वेतसूची नहीं (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (इंजन पहले ही Android VIEW intent के ज़रिए फ़ोन का ब्राउज़र उस सहमति URL पर खोल चुका है) या `{ok:false,code:"ERR_AUTHORIZE"}`। ऑन-डिवाइस OAuth के लिए एक स्थानीय callback सर्वर (`127.0.0.1:53682`) पर `rclone authorize <backend>` चलाता है। |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (इंजन पहले ही Android VIEW intent के ज़रिए फ़ोन का ब्राउज़र उस सहमति URL पर खोल चुका है) या `{ok:false,code:"ERR_AUTHORIZE"}`। ऑन-डिवाइस OAuth के लिए एक स्थानीय callback सर्वर (`127.0.0.1:53682`) पर `rclone authorize <backend>` चलाता है। |
 | `remote-authorize-poll` | `{}` | प्रतीक्षा के दौरान `{ok:true,done:false,url}`, उपयोगकर्ता की सहमति मिलने पर `{ok:true,done:true,token}` (वह `token` जो `remote-add` को भेजना है), या `{ok:false,code:"ERR_AUTHORIZE"}`। |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, किसी लंबित प्राधिकरण को रोकता है। |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (क्या `rclone`/`restic` बाइनरी मौजूद हैं, क्या यह `lite` संस्करण उन्हें ला सकता है, डाउनलोड आकार बाइट में) |
@@ -168,7 +168,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) कई बैकअप को एक ही अलग ऑपरेशन में पुनर्स्थापित करता है, प्रगति में `n`/`of` रहता है। प्रति-ऐप विफलता बैच को नहीं रोकती। `batch_password` उन ऐप्स पर आज़माया जाता है जिनका संग्रहीत पासफ़्रेज़ काम नहीं करता, `ssaid_pkgs` केवल उन ऐप्स की सूची है जिनका SSAID पुनर्स्थापित होता है। |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` फ़ोल्डर चयनकर्ता के लिए स्टोरेज वॉल्यूम: आंतरिक और हटाने योग्य SD कार्ड / USB। |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) कॉन्फ़िग, जॉब, गंतव्य, क्रेडेंशियल्स और कुंजियों को एक पासफ़्रेज़-एन्क्रिप्टेड फ़ाइल में निर्यात करता है, बैकअप फ़ोल्डर में `.export/` के अंतर्गत, या `dest` में दिए गए स्थानीय गंतव्य में (क्लाउड वाला अस्वीकार होता है)। टेलीग्राम लॉगिन शामिल नहीं होता। |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) निर्यात की गई कॉन्फ़िग फ़ाइल को इस डिवाइस में वापस मर्ज करता है। समान नाम वाली प्रविष्टियाँ आयातित प्रविष्टियों से बदल दी जाती हैं, बाकी सब बना रहता है। |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) निर्यात की गई कॉन्फ़िग फ़ाइल को इस डिवाइस में वापस मर्ज करता है। समान नाम वाली प्रविष्टियाँ आयातित प्रविष्टियों से बदल दी जाती हैं, बाकी सब बना रहता है। इस डिवाइस की अपनी एन्क्रिप्शन कुंजी बनी रहती है, और आयातित कुंजी उसमें जोड़ दी जाती है। |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` आयात के लिए उपलब्ध एन्क्रिप्टेड कॉन्फ़िग फ़ाइलें सूचीबद्ध करता है। |
 | `wipe-credentials` | `{}` | `{ok,wiped}` हर संग्रहीत लॉगिन हटाता है: गंतव्यों के पासवर्ड, डिफ़ॉल्ट पासफ़्रेज़, rclone remotes, टेलीग्राम सत्र और डिवाइस एन्क्रिप्शन कुंजी। गंतव्य, जॉब और बैकअप बने रहते हैं। |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` नए सिरे से शुरू करता है, और इसे पूर्ववत नहीं किया जा सकता (WebUI एक स्पष्ट पुष्टि माँगती है)। यह केवल मॉड्यूल की अपनी state, क्रेडेंशियल और स्थानीय बैकअप फ़ोल्डर हटाता है। यह किसी क्लाउड remote में संग्रहीत चीज़ों को कभी नहीं छूता। `backups:true` स्थानीय बैकअप फ़ोल्डर हटाता है। `config:true` इस मॉड्यूल की config, गंतव्य, कार्य, keys और क्रेडेंशियल हटाता है, इस डिवाइस पर संग्रहीत rclone लॉगिन और टेलीग्राम सत्र सहित। `reset` बताता है कि क्या साफ़ हुआ |
@@ -238,7 +238,8 @@ rclone ट्रांसफर `rate`/`eta` भरते हैं (percent rcl
 ```
 
 बिना पासफ़्रेज़ के, और कोई डिफ़ॉल्ट संग्रहीत न होने पर, एन्क्रिप्शन माँगना `ERR_CRYPTO_PASS` के साथ विफल
-होता है। कुछ भी बिना एन्क्रिप्शन के नहीं लिखा जाता।
+होता है। कुछ भी बिना एन्क्रिप्शन के नहीं लिखा जाता: जिस मोड को एन्क्रिप्ट नहीं किया जा सकता, वह कार्य को
+`ERR_MIRROR_ENC` या `ERR_DIFF_ENC` के साथ अस्वीकार कर देता है।
 
 `restore`/`import` `{ref}` लेते हैं (एक backup निर्देशिका / scan ref)। `restore` यह भी स्वीकार करता है:
 `"items"` (बैकअप के आइटम प्रकारों का एक उपसमुच्चय जिसे पुनर्स्थापित करना है, सभी के लिए छोड़ दें, खाली सूची `ERR_RESTORE` के साथ अस्वीकार होती है), `"test": true`
@@ -254,6 +255,9 @@ rclone ट्रांसफर `rate`/`eta` भरते हैं (percent rcl
 सबसे नए के लिए `snapshot` छोड़ दें) या
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, साथ में `"user"` जब वह स्वामी न हो।
 Mirror `"items"` का भी पालन करता है। साझा गंतव्य पर हर Android उपयोगकर्ता के लिए ऐप का अलग Mirror होता है।
+`"test": true` उस बैकअप के लिए है जिसका `ref` हो, snapshot या mirror इसे `ERR_INVALID_ARGS` के साथ अस्वीकार करता है।
+Restore अपने पहले बदलाव से पहले सब कुछ जाँचता है: जगह न होने पर `ERR_RESTORE_SPACE`, और बैकअप में माँगे गए `items` में से
+कोई भी न होने पर `ERR_NO_ITEMS` के साथ विफल होता है, और दोनों स्थितियों में ऐप अछूता रहता है।
 
 ### `schedule-set` के args
 
@@ -265,7 +269,7 @@ Mirror `"items"` का भी पालन करता है। साझा 
   "action": "backup",             // "backup" (default) | "restore"
   "package": "com.example.app",   // एक ऐप   (या)
   "packages": ["com.a","com.b"],  // ऐप्स का एक समूह   (या)
-  "all": true,                    // सभी ऐप्स, बहिष्कृत-ऐप्स सूची को छोड़कर
+  "all": true,                    // उपयोगकर्ता के इंस्टॉल किए सभी ऐप्स, बहिष्कृत-ऐप्स सूची को छोड़कर
   "user": 0,                      // बैकअप के लिए एक Android उपयोगकर्ता (डिफ़ॉल्ट 0, स्वामी)
   "users": "all",                 // या कई उपयोगकर्ता: "all" (रन टाइम पर हर उपयोगकर्ता) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -285,9 +289,15 @@ Mirror `"items"` का भी पालन करता है। साझा 
 `mode`/`dest`/`keep`/`items` बनाए रखता है (सब कुछ के लिए `items` छोड़ दें)। जिस ऐप का config मैप
 `app_items` में अपना सेट है वह उसी सेट का उपयोग करता है। `keep` केवल आंतरिक स्टोर को छाँटता है,
 इसलिए जो प्रतियाँ केवल किसी दूसरे स्थानीय गंतव्य या remote पर हैं वे नहीं छाँटी जातीं। एक
-`restore` कार्य (`action: "restore"`) हर लक्षित ऐप का आंतरिक स्टोर में **सबसे हाल का** backup
+`restore` कार्य (`action: "restore"`) हर लक्षित ऐप का **सबसे हाल का** backup
 (या एक स्पष्ट `ref`) restore करता है और **हर रन पर ऐप के वर्तमान डेटा को अधिलेखित करता है**: यह
 जानबूझकर और opt-in है, इसलिए इसे केवल उपयोगकर्ता के सीधे अनुरोध पर ही सेट करें।
+
+"सबसे हाल का" backup आंतरिक स्टोर और कॉन्फ़िगर किए गए स्थानीय गंतव्यों में खोजा जाता है, और केवल उन
+backup में जो उसी उपयोगकर्ता के हैं जिसके लिए कार्य है। एन्क्रिप्शन चालू होने पर `mirror` कार्य
+`ERR_MIRROR_ENC` के साथ अस्वीकार होता है, जब तक उसमें `encrypt_data: false` और `encrypt_apk: false` न हों,
+क्योंकि Mirror बिना एन्क्रिप्शन की फ़ाइलें है। जो सहेजा गया कार्य अस्वीकार होगा, उसे `schedule-list`
+`blocked` से चिह्नित करता है।
 
 लक्षित उपयोगकर्ताओं को या तो `user` (एक एकल Android उपयोगकर्ता id, डिफ़ॉल्ट 0, स्वामी) से या `users` से
 निर्दिष्ट करें: ids का एक array, या स्ट्रिंग `"all"` जो रन टाइम पर मौजूद हर उपयोगकर्ता को कवर करती है, ताकि
@@ -322,6 +332,35 @@ Mirror `"items"` का भी पालन करता है। साझा 
 - **थर्मल पेसिंग** (कॉन्फ़िग `thermal_throttle`, डिफ़ॉल्ट चालू): ऐप्स के बीच जब डिवाइस गर्म होता है तो वर्कर ठंडा होने के लिए रुकता है, `cooling` प्रगति चरण भेजते हुए, ताकि लंबा रन डिवाइस को ज़्यादा गर्म न करे।
 - **रन से पहले जगह का अनुमान** (कॉन्फ़िग `space_preflight`, डिफ़ॉल्ट चालू): स्थानीय गंतव्य की ओर बैच से पहले, चुनी गई ऐप्स के बिना संपीड़ित ऐप डेटा का आकार जोड़ा जाता है, यदि यह पहले से ही गंतव्य की खाली जगह से अधिक है, तो बैच डिस्क को आधा भरने के बजाय पहले ही `ERR_NO_SPACE` (साथ में एक `need` फ़ील्ड) के साथ रुक जाता है। स्ट्रीमिंग रिमोट के लिए छोड़ दिया जाता है।
 
+### फ़ोल्डर, क्लाउड और संपादन
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`paths` के साथ `path-backup` हर फ़ोल्डर का एक बैकअप बनाता है, और `keep` हर एक के पुराने बैकअप
+हटाता है। `kind` `files` या `adb` वाला शेड्यूल कोई ऐप नहीं लेता, और `files` `/data/adb` को
+`ERR_JOB_PATH` से अस्वीकार करता है। `cloud` के साथ `restore-batch` हर आइटम डाउनलोड करता है,
+रीस्टोर करता है और डाउनलोड की गई प्रति हटा देता है। क्लाउड सूचियाँ फ़ोल्डर और `/data/adb` के
+बैकअप `kind` `path` या `adb` और खाली `package` के साथ दिखाती हैं। `snapshot-delete`
+`snapshot-list` का पूरा `sid` लेता है, और जगह खाली न हो पाने पर `WARN_SNAPSHOT_SPACE` से
+चेतावनी देता है। `remote-info` कभी पासवर्ड नहीं लौटाता, और `edit` केवल भेजे गए पैरामीटर बदलता
+है।
+
+config key `cloud_keep=true` के साथ, `keep` क्लाउड या स्नैपशॉट रिपॉज़िटरी की पुरानी प्रतियाँ भी
+हटाता है। यह केवल वही गिनता है जो इस डिवाइस ने भेजा है, और कुछ न हट पाने पर `WARN_CLOUD_KEEP`
+के साथ समाप्त होता है।
+
 ### `remote-add` के args
 
 एक क्लाउड गंतव्य एक `type:"rclone"` dest है जो किसी `rclone` remote का नाम देता है, उस
@@ -349,9 +388,9 @@ OneDrive, Box, pCloud) उन्हें किसी डेस्कटॉप 
 `remote-authorize-cancel` (`{}`) किसी लंबित प्राधिकरण को रोकता है (`{ok:true,cancelled:true}`)। किसी भी
 कंप्यूटर से `rclone authorize "<backend>"` के आउटपुट को हाथ से चिपकाना अब भी फ़ॉलबैक के रूप में समर्थित है।
 
-Google Drive के दो रास्ते हैं: यह `drive` remote (किसी Google Cloud प्रोजेक्ट की ज़रूरत नहीं, rclone के
-अपने OAuth का उपयोग करता है, ऑन-डिवाइस `remote-authorize` से प्राधिकृत करें, या किसी भी कंप्यूटर पर एक
-बार `rclone authorize "drive"` चलाएँ और token भेजें) या opt-in साथी ऐप (आपका अपना OAuth client id)।
+Google Drive के दो रास्ते हैं: यह `drive` remote या वैकल्पिक साथी ऐप। rclone अपना साझा OAuth client बंद कर रहा है,
+इसलिए उपयोगकर्ता का अपना client इस्तेमाल करें: `client_id` और `client_secret` को `remote-authorize` में दें, और वही दोनों
+token के साथ `remote-add` के `params` में भी दें। token केवल उसी client के साथ काम करता है जिसने उसे माँगा था।
 दोनों अंततः सामान्य गंतव्य बन जाते हैं।
 
 ### नेटवर्क नीति
@@ -411,6 +450,7 @@ sync, remote `restic` snapshot backup/restore, Mirror restore) पहले स�
 पीछे गेट किया गया है और audit trail में लिखा जाता है। श्रेणी को सूची में डालना काफ़ी नहीं है:
 कॉल में backup और restore दोनों पर `"system_settings": true` भी होना चाहिए, वरना इसे छोड़ दिया
 जाता है। इसे कभी default रूप से न चुनें, केवल किसी सीधे, जानबूझकर किए गए उपयोगकर्ता अनुरोध पर।
+जो डिवाइस का अपना है वह कभी नहीं लिखा जाता: उसकी ID, USB डीबगिंग, ऐप सत्यापक और शुरुआती सेटअप की स्थिति।
 
 ### स्वतंत्र पथ backup
 
@@ -465,10 +505,11 @@ backup और restore करते हैं, एक lazy ट्री picker �
 
 ### `keystore-*` (KeyStore वॉल्ट)
 
-ऐप सीक्रेट्स (लॉगिन, टोकन) को Android KeyStore keys के पीछे रखते हैं जिनकी रैपिंग रूट KeyMint बैकएंड में रहती है (एक हार्डवेयर TEE, या TEESimulator/OhMyKeymint/TrickyStore जैसा कोई सॉफ़्टवेयर मॉड्यूल), ऐप के डेटा dir में नहीं, इसलिए एक साधारण ऐप backup उन्हें कभी नहीं ले जा सकता। किसी सॉफ़्टवेयर बैकएंड पर वह रूट डिस्क पर होती है, इसलिए `keystore-backup` `/data/misc/keystore` + सक्रिय बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है और `keystore-restore` उन्हें उसी बैकएंड पर वापस रखता है ताकि किसी wipe के बाद वे लॉगिन recover हो सकें।
+ऐप सीक्रेट्स (लॉगिन, टोकन) को Android KeyStore keys के पीछे रखते हैं जो ऐप के डेटा dir के बाहर रहती हैं। एक एन्क्रिप्टेड पूर्ण backup और एक स्नैपशॉट ऐप की keys और खाते साथ ले जाते हैं (item प्रकार `login`, config key `app_logins=false` से बंद), और restore उन्हें वापस रखता है और हर key को आज़माता है। वॉल्ट पूरे डिवाइस के लिए है: किसी सॉफ़्टवेयर बैकएंड (TEESimulator, OhMyKeymint, TrickyStore) पर `keystore-backup` `/data/misc/keystore` + सक्रिय बैकएंड की crypto का एक इकाई के रूप में snapshot लेता है और `keystore-restore` उन्हें उसी बैकएंड पर वापस रखता है।
 
 - **हमेशा एन्क्रिप्टेड:** वॉल्ट कच्चा key material है, इसलिए `keystore-backup` बिना पासफ़्रेज़ के मना करता है और age से एन्क्रिप्ट करता है।
 - **बैकएंड गेट:** `keystore-restore` तब `ERR_KS_BACKEND_MISMATCH` से मना करता है जब वर्तमान बैकएंड (`keystore-info` देखें) backup के समय दर्ज किए गए से भिन्न हो, क्योंकि keys एक भिन्न KeyMint रूट के तहत डिक्रिप्ट नहीं होतीं।
+- **स्क्रीन लॉक:** keystore में स्क्रीन लॉक के पीछे की key भी रहती है। पूरा स्वैप केवल तभी होता है जब वह key वॉल्ट और डिवाइस पर एक ही हो, इसकी जाँच कॉल के समय और फिर बूट पर होती है।
 - **प्रतिवर्ती + बूट पर लागू:** कुछ भी बदलने से पहले यह वर्तमान keystore का `.keystore_rollback/` में snapshot लेता है (कभी भी स्वतः नहीं हटाया जाता), जाँचता है कि तैयार की गई db खुलती है (`PRAGMA integrity_check`), और एक स्वैप आर्म करता है जिसे `post-fs-data.sh` अगले बूट पर keystore2 द्वारा db खोलने से पहले लागू करता है (इसे live अधिलेखित करना इसे दूषित कर देगा)। कार्रवाई `WARN_KS_REBOOT` के साथ समाप्त होती है। लागू करने के लिए रीबूट करें।
   यदि बैकअप एन्क्रिप्टेड है, तो रोलबैक स्नैपशॉट भी उसी पासफ़्रेज़ से एन्क्रिप्ट होता है।
 - **सक्रिय safeguards:** `keystore-safeguard` (`service.sh` द्वारा बूट पर चलाया जाता है, config `keystore_safeguard=false` से ऑप्ट-आउट) एक स्थानीय, केवल-root, keep-last-N ज्ञात-अच्छा snapshot रखता है, sha द्वारा deduped, ताकि VDBackup के बाहर की गई कोई गलती (बैकएंड स्विच) बिना पहले मैनुअल वॉल्ट backup बनाए `keystore-safeguard-restore` के ज़रिए पूर्ववत की जा सके। वही सिद्धांत जो `ssaid`/`packages.xml` की `.bak` सुरक्षा प्रतियों का है, जिन्हें `xml_edit` हर सिस्टम-XML संपादन से पहले पहले ही लिखता है।
@@ -477,7 +518,7 @@ backup और restore करते हैं, एक lazy ट्री picker �
 
 `update-check` बताता है कि मॉड्यूल का कोई नया संस्करण प्रकाशित हुआ है या नहीं, ताकि कोई एजेंट
 (या WebUI) उसे दिखा सके। यह एक **तुरंत लौटने वाला read verb** है, यह **detached नहीं** है, इसलिए
-poll करने के लिए कोई `opid` नहीं होता। WebUI इसे **अपडेट जांचें** से और खुलने पर अपने आप, घंटे
+poll करने के लिए कोई `opid` नहीं होता। WebUI इसे **अपडेट जाँचें** से और खुलने पर अपने आप, घंटे
 में अधिकतम एक बार, कॉल करती है। यह बंडल किए गए `curl` से, या उसके विफल होने पर `rclone` से,
 root-साइड HTTP अनुरोध के ज़रिए मॉड्यूल का प्रकाशित अपडेट मैनिफ़ेस्ट (`module.prop` में से
 `updateJson` URL) लाता है, यह WebView के बाहर चलता है, इसलिए WebUI की CSP के अधीन नहीं है, और

@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, nama, versi (v1.29, v1.29.1...), versionCode, penulis
 │   ├── customize.sh                # instalasi: penjaga, seed config, atur izin
 │   ├── service.sh                  # hook boot: menunggu boot, memulai penjadwal
-│   ├── post-fs-data.sh             # hook boot awal: menerapkan pemulihan brankas KeyStore yang sudah disiapkan
+│   ├── post-fs-data.sh             # hook boot awal: menerapkan pemulihan brankas KeyStore yang sudah disiapkan (+ SSAID)
 │   ├── uninstall.sh                # menyimpan data pengguna, menghapus hanya status sementara
 │   ├── sepolicy.rule               # aturan SELinux (belum ada yang diperlukan)
 │   ├── update.json                 # manifest pembaru dalam aplikasi
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # backend shell (dispatcher + engine terlepas)
 │   │   ├── common.sh               # SSOT backend bersama, di-source oleh helper + worker
 │   │   ├── helper.sh               # dispatcher perintah WebUI (verb -> JSON)
+│   │   ├── login.sh                # kunci KeyStore dan akun aplikasi, pemeriksaan kunci layar untuk brankas
 │   │   └── worker.sh               # engine pencadangan/pemulihan terlepas (bertahan saat UI ditutup)
 │   ├── META-INF/.../update-binary  # stub pemasang standar (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # biner statis per ABI (tar, zstd, rclone, ...)

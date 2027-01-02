@@ -90,7 +90,7 @@ lz4 -d data.tar.lz4 data.tar
 tar -xf data.tar
 ```
 
-`.tar` (دون ضغط):
+‏`.tar` (دون ضغط):
 
 ```
 tar -xf data.tar

@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id、名称、版本（v1.29, v1.29.1...）、versionCode、作者
 │   ├── customize.sh                # 安装：守卫检查、初始化配置、设置权限
 │   ├── service.sh                  # 启动钩子：等待启动，然后启动调度器
-│   ├── post-fs-data.sh             # 早期启动钩子：应用已暂存的 KeyStore 保险库恢复
+│   ├── post-fs-data.sh             # 早期启动钩子：应用已暂存的 KeyStore 保险库恢复 (+ SSAID)
 │   ├── uninstall.sh                # 保留用户数据，仅移除临时状态
 │   ├── sepolicy.rule               # SELinux 规则（目前尚不需要）
 │   ├── update.json                 # 应用内更新器清单
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell 后端（分发器 + 分离的引擎）
 │   │   ├── common.sh               # 共享后端 SSOT，由 helper + worker 引入
 │   │   ├── helper.sh               # WebUI 命令分发器（verb -> JSON）
+│   │   ├── login.sh                # 应用的 KeyStore 密钥和账户，保险库的屏幕锁检查
 │   │   └── worker.sh               # 分离的备份/恢复引擎（关闭 UI 后仍继续运行）
 │   ├── META-INF/.../update-binary  # 标准安装器桩（Magisk/KernelSU/APatch）
 │   ├── bin/<abi>/                  # 按 ABI 分的静态二进制文件（tar, zstd, rclone, ...）

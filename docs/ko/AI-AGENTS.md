@@ -50,7 +50,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   사라져도 살아남습니다). 그 진행 상황을 폴링하세요. 호출이 반환되었다고 해서 끝난 것이 아닙니다.
 - `progress`와 `cancel`은 JSON 객체가 아니라 **원시 opid 문자열의 base64**를 받습니다.
 - 완료된 restore는 `ok:true`와 함께 치명적이지 않은 `warn`을 담을 수 있습니다: `WARN_KEYSTORE_SECRETS`
-  (앱이 restore로는 되돌릴 수 없는 KeyStore 기반 비밀을 보관하고 있어, 사용자가 다시 로그인해야 할 수
+  (앱의 KeyStore 키나 계정 중 일부를 되돌리지 못해, 사용자가 다시 로그인해야 할 수
   있음) 또는 `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint 백엔드가 백업 이후 바뀌어 그 비밀은 확실히
   손실됨). 이를 표시하고, 실패로 취급하지 마세요.
   `WARN_ACCESS_NOT_RESTORED`는 앱은 돌아왔지만 Android가 알림 접근 또는 접근성 권한을 되돌려주지 않았다는 뜻이므로, 사용자가 다시 켜야 합니다.
@@ -90,7 +90,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (재연결 후 다시 붙기) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` 일괄 `icon`, 아이콘이 없는 패키지는 제외됩니다 |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음. 예를 들어 다른 기기의 백업이며, 그래도 암호 문구로 복원됩니다). Mirror 항목에는 `dest`도 포함됩니다. 앱이 KeyStore 비밀을 보관하는지는 `backup-info`가 보고합니다 |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = 메타데이터가 봉인됨, `locked` = 암호화되어 있고 이 기기가 목록 스텁조차 읽을 수 없음. 예를 들어 다른 기기의 백업이며, 그래도 암호 문구로 복원됩니다). Mirror 항목에는 `dest`도 포함됩니다. `keystore_secrets`와 `keystore_backend`는 앱이 KeyStore 비밀을 보관하는지, 어떤 백엔드에 보관하는지 알려 줍니다 |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` 앱 탭의 배지와 필터를 위한, 전체 `list-backups`의 비용 없이 패키지별 최신 versionCode를 빠르게 매핑합니다. mirror(디렉터리 이름에 versionCode 없음)는 `0`으로 매핑되며 UI는 이를 백업됨으로 취급하고 결코 오래된 버전으로 보지 않음 |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 백업의 사용자 지정 이름(`note`)과 자유 `tags`를 설정하거나 지웁니다. 백업과 함께 이동하는 사이드카에 저장되며 `list-backups`에서 검색할 수 있습니다. `ref`는 내부 저장소나 구성된 로컬 대상 안에 있어야 합니다 |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` 보존(`prune`)이 결코 삭제하지 않도록 백업을 고정하거나 해제합니다. 백업 디렉터리의 `.pinned` 마커가 내보내기/가져오기 시 함께 이동합니다. `ref` 규칙은 `note-set`과 같습니다 |
@@ -125,7 +125,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` /data/adb 파일 시스템 백업. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` 백업의 저장된 상세 파일 목록, 복원 트리 선택기용. 암호화된 백업은 이 목록도 봉인하므로 `password`가 필요합니다. |
 | `keystore-backup` | `{password}` | `{ok,opid}` 기기의 KeyStore (`/data/misc/keystore`) + 활성 KeyMint 백엔드의 크립토를 한 단위로 스냅샷, 항상 암호 문구로 암호화 (원시 키 자료), `.keystore/` 아래 (detached). 와이프 후에도 KeyStore에 묶인 앱 로그인이 살아남도록 하는 기기 복구 자료. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 보관함을 복원합니다. 백엔드가 바뀌었으면 키가 복호화되지 않으므로 `ERR_KS_BACKEND_MISMATCH`로 거부합니다. 롤백을 위해 현재 keystore를 스냅샷하고, 교체는 다음 재부팅에 적용합니다 (post-fs-data, keystore2가 db를 열기 전). `WARN_KS_REBOOT`로 종료합니다. `confirm`이 있어야 실행됩니다 (detached). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 보관함을 복원합니다. 백엔드가 바뀌었으면 키가 복호화되지 않으므로 `ERR_KS_BACKEND_MISMATCH`로 거부합니다. 롤백을 위해 현재 keystore를 스냅샷하고, 교체는 다음 재부팅에 적용합니다 (post-fs-data, keystore2가 db를 열기 전). `WARN_KS_REBOOT`로 종료합니다. 화면 잠금이나 설치가 다르면 설치된 앱의 키만 실행 중에 바로 되돌리고 `WARN_KS_APPS`로 종료하며, 보관함으로 앱을 구분할 수 없으면 `ERR_KS_OTHER_LOCK`으로 종료합니다. `confirm`이 있어야 실행됩니다 (detached). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` 로컬 보관함 백업 + 지금 실행 중인 백엔드. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore (+ 백엔드 크립토)의 선제적이고 로컬이며 root 전용인 keep-last-N 양호-상태 스냅샷을 만들며, sha로 중복을 제거합니다. `service.sh`가 부팅 시 실행합니다. config `keystore_safeguard=false`로 비활성화, 깊이는 `keystore_safeguard_keep` (기본 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 선제적 보호 스냅샷 (최신 순). |
@@ -149,16 +149,16 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, Telegram 채널에 저장된 백업 (이름은 `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` Telegram 백업을 로컬 저장소로 다운로드(detached), 이후 일반 `restore` 흐름으로 복원 |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` `message_id`로 Telegram 채널에서 백업 삭제 (일괄: 쉼표 구분) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, rclone 대상에 리모트 전용으로 저장된 Full 백업 (`dest`는 대상 id, `rref`는 `<pkg>/<ts_vc>`). 아직 백업이 없는 대상은 빈 목록을 반환하고, 응답하지 않는 대상은 `ERR_DEST_AUTH`를 반환합니다. `timeout`은 초 단위입니다 (기본 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, rclone 대상에 리모트 전용으로 저장된 Full 백업 (`dest`는 대상 id, `rref`는 `<pkg>/<ts_vc>`). 그곳에 있는 Mirror에는 `mode:"mirror"`와 해당 `user`가 붙고, `rref`는 패키지 이름입니다. 아직 백업이 없는 대상은 빈 목록을 반환하고, 실패한 대상은 `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH`(로그인 거부), `ERR_DEST_DENIED` 또는 `ERR_DEST_PATH`를 반환합니다. `timeout`은 초 단위입니다 (기본 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` 리모트 전용으로 저장된 rclone 백업을 로컬 저장소로 다운로드(detached), 이후 일반 `restore` 흐름으로 복원 |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone 리모트에서 백업 하나 삭제, `rref`는 정확히 `<pkg>/<ts_vc>`여야 함 |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` 이 도구가 restic 대상에 만든 restic 스냅샷 (`dest`는 대상 id, `snapshot`은 restic 짧은 id, `package`는 스냅샷의 패키지별 태그에서 가져옴). WebUI는 이것들을 rclone 및 Drive 목록과 병합 |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone 리모트에서 백업 하나 삭제, `rref`는 정확히 `<pkg>/<ts_vc>`여야 함. Mirror를 삭제하려면 `{dest,rref:"<pkg>",mode:"mirror",user?}`를 보냄 |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` 이 도구가 restic 대상에 만든 restic 스냅샷 (`dest`는 대상 id, `snapshot`은 restic 짧은 id, `package`는 스냅샷의 패키지별 태그에서 가져옴). WebUI는 이것들을 rclone 및 Drive 목록과 병합 |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Google Drive 대상에 저장된 Full 백업(컴패니언 앱 경유), `rref`는 `<pkg>/<ts_vc>`이고 `folder`는 `gdrive-pull`/`gdrive-delete`가 받는 Drive 폴더 id, 또는 `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) Drive 리모트 전용 백업을 로컬 저장소로 다운로드 (`rref`는 `<pkg>/<ts_vc>`, `folder`는 `gdrive-list`의 Drive 폴더 id), 이후 일반 `restore` 흐름으로 복원 |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` Google Drive 대상에서 Drive `folder` id로 백업 하나 삭제 |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | 대상 관리. `type`은 `local`(`path`), `rclone`(`remote`, `path?`), `restic`(`repo`, `password`), `gdrive`(`path?`), `telegram`(`path?` = 채널 이름 또는 id) 중 하나입니다. `dests-list`는 `{ok,dests:[...]}`를, `dest-add`는 `{ok,saved,removable}`(`removable:true` = 암호화되지 않은 SD 카드나 USB 드라이브)을, `dest-test`는 `{ok,reachable}`을 반환합니다. `dest-del`은 앱 백업이 아직 남아 있는 로컬 대상을 `ERR_DEST_HAS_BACKUPS`로 거부합니다(`force:true`를 준 경우 제외) |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 리모트 관리 (`type:"rclone"` 대상이 가리키는 `rclone.conf` 항목을 생성). `backend`는 임의의 rclone backend일 수 있으며 화이트리스트가 없음 (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (엔진이 Android VIEW 인텐트를 통해 해당 동의 URL을 이미 휴대폰 브라우저에서 열었음) 또는 `{ok:false,code:"ERR_AUTHORIZE"}`. 기기 내 OAuth를 위해 로컬 콜백 서버(`127.0.0.1:53682`)에서 `rclone authorize <backend>`를 실행. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (엔진이 Android VIEW 인텐트를 통해 해당 동의 URL을 이미 휴대폰 브라우저에서 열었음) 또는 `{ok:false,code:"ERR_AUTHORIZE"}`. 기기 내 OAuth를 위해 로컬 콜백 서버(`127.0.0.1:53682`)에서 `rclone authorize <backend>`를 실행. |
 | `remote-authorize-poll` | `{}` | 대기 중에는 `{ok:true,done:false,url}`, 사용자가 동의하면 `{ok:true,done:true,token}`(`remote-add`에 전달할 `token`), 또는 `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, 대기 중인 인가를 중지. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (`rclone`/`restic` 바이너리가 있는지, 이 `lite` 에디션이 그것들을 가져올 수 있는지, 다운로드 크기(바이트)) |
@@ -170,7 +170,7 @@ SSH-to-root 설정)을 통해 그 명령을 실행하세요. 모듈은 바이너
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) 여러 백업을 하나의 분리된 작업으로 복원합니다. 진행 상태에 `n`/`of`가 포함됩니다. 앱별 실패가 배치를 멈추지 않습니다. `batch_password`는 저장된 암호 문구가 통하지 않는 앱에 시도됩니다. `ssaid_pkgs`에는 SSAID를 복원할 앱만 나열합니다. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` 폴더 선택기용 저장소 볼륨: 내부 및 이동식 SD 카드/USB. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) 구성, 작업, 대상, 자격 증명, 키를 암호 문구로 암호화된 파일 하나로 내보냅니다. 위치는 백업 디렉터리의 `.export/` 아래이거나 `dest`에 지정한 로컬 대상입니다(클라우드 대상은 거부됨). Telegram 로그인은 포함되지 않습니다. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) 내보낸 구성 파일을 이 기기에 다시 병합합니다. 이름이 같은 항목은 가져온 것으로 교체되고, 나머지는 모두 유지됩니다. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) 내보낸 구성 파일을 이 기기에 다시 병합합니다. 이름이 같은 항목은 가져온 것으로 교체되고, 나머지는 모두 유지됩니다. 이 기기 자체의 암호화 키는 그대로 남고, 가져온 키가 여기에 추가됩니다. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` 가져올 수 있는 암호화된 구성 파일을 나열합니다. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 저장된 로그인을 모두 제거합니다: 대상 비밀번호, 기본 암호 문구, rclone 리모트, Telegram 세션, 기기 암호화 키. 대상, 작업, 백업은 유지됩니다. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` 처음부터 다시 시작하며, 되돌릴 수 없습니다(WebUI가 명시적 확인을 요청합니다). 모듈 자신의 상태, 자격 증명, 로컬 백업 폴더만 삭제합니다. 클라우드 리모트에 저장된 내용은 결코 건드리지 않습니다. `backups:true`는 로컬 백업 폴더를 삭제합니다. `config:true`는 이 모듈의 구성, 대상, 작업, 키, 자격 증명을 이 기기에 저장된 rclone 리모트 로그인과 Telegram 세션까지 포함해 삭제합니다. `reset`은 무엇이 지워졌는지 알려 줍니다 |
@@ -238,7 +238,9 @@ rclone 전송은 `rate`/`eta`를 채웁니다(percent는 rclone에서 옴). 로�
 ```
 
 암호 문구 없이 암호화를 요청했는데 저장된 기본 암호 문구도 없으면 `ERR_CRYPTO_PASS`로 실패합니다.
-평문으로는 아무것도 기록되지 않습니다.
+평문으로는 아무것도 기록되지 않습니다. 암호화할 수 없는 모드는 `ERR_MIRROR_ENC` 또는
+`ERR_DIFF_ENC`로 작업을 거부합니다.
+
 `restore`/`import`는 `{ref}`(백업 디렉터리 / 스캔 ref)를 받습니다. `restore`는 추가로 다음도
 받습니다: `"items"`(복원할 백업 항목 유형의 부분집합, 전부면 생략, 빈 목록은 `ERR_RESTORE`로 거부),
 `"test": true`(임시 디렉터리로 추출해 검증하며, 실제 앱은 건드리지 않음), 암호화된 백업을 위한
@@ -258,6 +260,9 @@ rclone 전송은 `rate`/`eta`를 채웁니다(percent는 rclone에서 옴). 로�
 스냅샷이면 `snapshot` 생략) 또는
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`를 보내고, 소유자가 아니면 `"user"`도
 추가하세요. 미러는 `"items"`도 따릅니다. 공유 대상에서는 Android 사용자마다 앱의 Mirror가 따로 있습니다.
+`"test": true`는 `ref`가 있는 백업에만 쓸 수 있으며, 스냅샷이나 미러는 `ERR_INVALID_ARGS`로 거부합니다.
+복원은 첫 변경을 하기 전에 모든 것을 확인합니다. 공간이 부족하면 `ERR_RESTORE_SPACE`로, 요청한 `items`가
+백업에 하나도 없으면 `ERR_NO_ITEMS`로 실패하며, 두 경우 모두 앱은 건드리지 않습니다.
 
 ### `schedule-set` 인자
 
@@ -269,7 +274,7 @@ rclone 전송은 `rate`/`eta`를 채웁니다(percent는 rclone에서 옴). 로�
   "action": "backup",             // "backup" (기본값) | "restore"
   "package": "com.example.app",   // 단일 앱   (또는)
   "packages": ["com.a","com.b"],  // 앱 집합   (또는)
-  "all": true,                    // 모든 앱, 제외 앱 목록 제외
+  "all": true,                    // 사용자가 설치한 모든 앱, 제외 앱 목록 제외
   "user": 0,                      // 백업할 Android 사용자 1명 (기본값 0, 소유자)
   "users": "all",                 // 또는 여러 사용자: "all" (실행 시점의 모든 사용자) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -288,9 +293,14 @@ rclone 전송은 `rate`/`eta`를 채웁니다(percent는 rclone에서 옴). 로�
 대상으로 `package`, `packages`, `all` 중 정확히 **하나**를 지정하세요. `backup` 작업은 평소의
 `mode`/`dest`/`keep`/`items`를 유지합니다(전부면 `items` 생략). config 맵 `app_items`에 자체 집합이
 있는 앱은 그 집합을 대신 사용합니다. `keep`은 내부 저장소만 정리하므로, 다른 로컬 대상이나 리모트에만
-있는 사본은 정리되지 않습니다. `restore` 작업(`action: "restore"`)은 각 대상 앱의 내부 저장소에 있는
+있는 사본은 정리되지 않습니다. `restore` 작업(`action: "restore"`)은 각 대상 앱의
 **가장 최근** 백업(또는 명시적 `ref`)을 복원하며 **매 실행마다 앱의 현재 데이터를 덮어씁니다**.
 이는 의도적이고 옵트인이므로, 사용자의 직접 요청이 있을 때만 설정하세요.
+
+"가장 최근"은 내부 저장소와 설정된 로컬 대상에서, 작업 대상 사용자에게서 만든 백업 중에서만 찾습니다.
+암호화가 켜져 있으면 `mirror` 작업은 `encrypt_data: false`와 `encrypt_apk: false`를 담지 않는 한
+`ERR_MIRROR_ENC`로 거부됩니다. Mirror는 암호화되지 않은 파일이기 때문입니다. 거부될 저장된 작업에는
+`schedule-list`가 `blocked`를 표시합니다.
 
 사용자는 `user`(단일 Android 사용자 id, 기본값 0, 소유자) 또는 `users`(id의 배열, 또는 실행 시점에 존재하는
 모든 사용자를 포함하는 문자열 `"all"`)로 지정합니다. 그래서 나중에 추가된 직장 프로필도 여전히 백업됩니다.
@@ -324,6 +334,31 @@ rclone 전송은 `rate`/`eta`를 채웁니다(percent는 rclone에서 옴). 로�
 - **열 페이싱**(설정 `thermal_throttle`, 기본 켜짐): 앱 사이에 기기가 뜨거우면 워커가 식히기 위해 일시정지하고 `cooling` 진행 단계를 내보내므로, 긴 실행이 기기를 과열시키지 않습니다.
 - **실행 전 공간 추정**(설정 `space_preflight`, 기본 켜짐): 로컬 대상으로의 배치 전에 선택한 앱의 비압축 앱 데이터가 합산됩니다. 이미 대상의 여유 공간을 초과하면 배치는 디스크를 절반만 채우는 대신 `ERR_NO_SPACE`(그리고 `need` 필드)로 미리 멈춥니다. 스트리밍 리모트 대상에서는 건너뜁니다.
 
+### 폴더, 클라우드, 편집
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`paths`를 지정한 `path-backup`은 폴더마다 백업을 하나씩 만들고, `keep`은 각 폴더의 오래된 백업을 정리합니다. `kind`가 `files` 또는
+`adb`인 예약은 앱을 받지 않으며, `files`는 `/data/adb`를 `ERR_JOB_PATH`로 거부합니다. `cloud`를 지정한
+`restore-batch`는 각 항목을 내려받아 복원하고 내려받은 사본을 제거합니다. 클라우드 목록은 폴더와 `/data/adb` 백업을 `kind` `path` 또는
+`adb`와 빈 `package`로 표시합니다. `snapshot-delete`는 `snapshot-list`의 전체 `sid`를 받고, 공간을 비우지 못하면
+`WARN_SNAPSHOT_SPACE`로 경고합니다. `remote-info`는 비밀번호를 반환하지 않으며, `edit`는 보낸 매개변수만 변경합니다.
+
+config 키 `cloud_keep=true`를 설정하면 `keep`은 클라우드나 스냅샷 저장소에 있는 오래된 사본도 삭제합니다. 이 기기가
+보낸 것만 세며, 삭제하지 못한 것이 있으면 `WARN_CLOUD_KEEP`으로 종료합니다.
+
 ### `remote-add` 인자
 
 클라우드 대상은 `rclone` 리모트를 지정하는 `type:"rclone"` 대상입니다. 먼저 `remote-add`로 그
@@ -351,10 +386,10 @@ Box, pCloud)는 데스크톱이나 수동으로 붙여넣는 token이 필요 없
 컴퓨터에서나 `rclone authorize "<backend>"`의 출력을 수동으로 붙여넣는 방법도 폴백으로 계속
 지원됩니다.
 
-Google Drive에는 두 가지 경로가 있습니다: 이 `drive` 리모트(Google Cloud 프로젝트가 필요 없고
-rclone 자체 OAuth를 사용, `remote-authorize`로 기기에서 인가하거나, 아무 컴퓨터에서
-`rclone authorize "drive"`를 한 번 실행하고 토큰을 전달)이나, 옵트인 방식의 컴패니언 앱(당신
-소유의 OAuth client id). 둘 다 결국 평범한 대상으로 귀결됩니다.
+Google Drive에는 두 가지 경로가 있습니다: 이 `drive` 리모트 또는 선택형 컴패니언 앱. rclone은 공유 OAuth 클라이언트를
+종료하고 있으므로 사용자 자신의 것을 쓰세요. `client_id`와 `client_secret`을 `remote-authorize`에 넘기고, 같은 두 값을
+토큰과 함께 `remote-add`의 `params`에도 넘깁니다. 토큰은 그것을 요청한 클라이언트에서만 작동합니다. 둘 다 결국 평범한
+대상으로 귀결됩니다.
 
 ### 네트워크 정책
 
@@ -410,6 +445,7 @@ config 필드 `network_policy`는 클라우드 전송이 어떤 연결을 사용
 범주를 나열하는 것만으로는 충분하지 않습니다. 백업과 복원 모두에서 호출에 `"system_settings": true`도
 있어야 하며, 없으면 건너뜁니다. 절대 기본으로 선택하지 말고, 직접적이고 신중한 사용자 요청이 있을 때만
 선택하세요.
+기기 자체에 속한 값은 절대 쓰지 않습니다. 기기 ID, USB 디버깅, 앱 검증, 초기 설정 상태가 여기에 해당합니다.
 
 ### 독립형 경로 백업
 
@@ -463,15 +499,17 @@ config 필드 `network_policy`는 클라우드 전송이 어떤 연결을 사용
 
 ### `keystore-*` (KeyStore 보관함)
 
-앱은 래핑 루트가 KeyMint 백엔드(하드웨어 TEE, 또는 TEESimulator/OhMyKeymint/TrickyStore 같은 소프트웨어 모듈)에
-있는 Android KeyStore 키 뒤에 비밀(로그인, 토큰)을 보관합니다. 그것은 앱 데이터 디렉터리에 **없으므로**, 일반적인
-앱 백업으로는 결코 가져올 수 없습니다. 소프트웨어 백엔드에서는 그 루트가 디스크에 있으므로, `keystore-backup`은
-`/data/misc/keystore` + 활성 백엔드의 크립토를 한 단위로 스냅샷하고, `keystore-restore`는 와이프 후 그 로그인들을
-복구하기 위해 그것들을 같은 백엔드에 되돌려 놓습니다.
+앱은 앱 데이터 디렉터리 바깥에 있는 Android KeyStore 키 뒤에 비밀(로그인, 토큰)을 보관합니다. 암호화된 전체 백업과
+스냅샷은 앱의 키와 계정을 함께 담으며(항목 유형 `login`, config 키 `app_logins=false`로 끔), 복원은 그것들을
+되돌려 놓고 각 키를 시험합니다. 보관함은 기기 전체를 위한 것입니다. 소프트웨어 백엔드(TEESimulator, OhMyKeymint,
+TrickyStore)에서 `keystore-backup`은 `/data/misc/keystore` + 활성 백엔드의 크립토를 한 단위로 스냅샷하고,
+`keystore-restore`는 그것들을 **같은** 백엔드에 되돌려 놓습니다.
 
 - **항상 암호화:** 보관함은 원시 키 자료이므로, `keystore-backup`은 암호 문구 없이는 거부하고 age로 암호화합니다.
 - **백엔드 게이트:** `keystore-restore`는 현재 백엔드(`keystore-info` 참고)가 백업 시점에 기록된 것과 다를 때
   `ERR_KS_BACKEND_MISMATCH`로 거부합니다. 다른 KeyMint 루트 아래에서는 키가 복호화되지 않기 때문입니다.
+- **화면 잠금:** keystore에는 화면 잠금 뒤에 있는 키도 들어 있습니다. 전체 교체는 그 키가 보관함과 기기에서 같을 때만
+  이루어지며, 호출할 때와 부팅할 때 다시 확인합니다.
 - **되돌릴 수 있음 + 부팅 시 적용:** 무언가 바뀌기 전에 현재 keystore를 `.keystore_rollback/`에 스냅샷하고(자동으로
   삭제되지 않음), 준비된 db가 열리는지 검증하며(`PRAGMA integrity_check`), `post-fs-data.sh`가 다음 부팅 때
   keystore2가 db를 열기 **전에** 적용하는 교체를 장전합니다(실행 중에 덮어쓰면 손상됩니다). 작업은 `WARN_KS_REBOOT`로

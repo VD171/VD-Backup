@@ -49,7 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   `{ok,opid}`) تجيب بـ `{"ok":true,"opid":"..."}` فورا وتعمل **منفصلة** (تبقى حية حتى لو اختفى
   المستدعي أو الـ WebUI). استطلع تقدمها، فهي لم تنتهِ عندما يعود النداء.
 - يأخذ `progress` و`cancel` قيمة **base64 لسلسلة opid الخام**، لا كائن JSON.
-- قد تحمل استعادة منتهية `warn` غير قاتل إلى جانب `ok:true`: `WARN_KEYSTORE_SECRETS` (يحتفظ التطبيق بأسرار مستندة إلى KeyStore لا تستطيع الاستعادة إرجاعها، وقد يحتاج المستخدم إلى تسجيل الدخول من جديد) أو `WARN_KEYSTORE_BACKEND_CHANGED` (تغيّرت واجهة KeyStore/KeyMint الخلفية منذ النسخة الاحتياطية، فتلك الأسرار مفقودة حتماً). أظهِره، ولا تعامله كإخفاق. يعني `WARN_ACCESS_NOT_RESTORED` أن التطبيق عاد، لكن أندرويد رفض إعادة وصوله إلى الإشعارات أو إمكانية الوصول، فعلى المستخدم تفعيله من جديد.
+- قد تحمل استعادة منتهية `warn` غير قاتل إلى جانب `ok:true`: `WARN_KEYSTORE_SECRETS` (تعذّر إرجاع بعض مفاتيح KeyStore أو حسابات التطبيق، وقد يحتاج المستخدم إلى تسجيل الدخول من جديد) أو `WARN_KEYSTORE_BACKEND_CHANGED` (تغيّرت واجهة KeyStore/KeyMint الخلفية منذ النسخة الاحتياطية، فتلك الأسرار مفقودة حتماً). أظهِره، ولا تعامله كإخفاق. يعني `WARN_ACCESS_NOT_RESTORED` أن التطبيق عاد، لكن أندرويد رفض إعادة وصوله إلى الإشعارات أو إمكانية الوصول، فعلى المستخدم تفعيله من جديد.
 - كل عملية تنتهي بنتيجة. العملية المُلغاة تنتهي بـ `done:true` و`ok:false` و`ERR_CANCELLED`، والتي
   مات عاملها (أنهاه النظام مثلا) تنتهي بـ `ERR_WORKER_DIED`.
 
@@ -86,7 +86,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (إعادة الارتباط بعد إعادة الاتصال) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` نسخة الدفعات من `icon`، وتُحذف الحزم التي لا أيقونة لها |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = البيانات الوصفية محكمة الإغلاق، `locked` = مشفّرة وهذا الجهاز لا يستطيع قراءة حتى ملخص السرد، مثل نسخة احتياطية من جهاز آخر، وتظل قابلة للاستعادة بعبارة المرور). ويحمل إدخال Mirror أيضا `dest`. أما احتفاظ التطبيق بأسرار KeyStore فيبلّغ عنه `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = البيانات الوصفية محكمة الإغلاق، `locked` = مشفّرة وهذا الجهاز لا يستطيع قراءة حتى ملخص السرد، مثل نسخة احتياطية من جهاز آخر، وتظل قابلة للاستعادة بعبارة المرور). ويحمل إدخال Mirror أيضا `dest`. ويبيّن `keystore_secrets` و`keystore_backend` هل يحتفظ التطبيق بأسرار KeyStore وعلى أي واجهة خلفية |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` خريطة سريعة لأحدث versionCode لكل حزمة، لشارة علامة تبويب التطبيقات ومرشّحها، دون تكلفة `list-backups` كاملة، المرآة (لا versionCode في اسم مجلدها) تُربَط بـ `0`، الذي تعامله الواجهة كمنسوخ احتياطيا، لا كإصدار قديم أبدا |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` يضبط أو يمسح الاسم المخصّص لنسخة احتياطية (`note`) و`tags` الحرة، مُخزَّنة في ملف جانبي يرافق النسخة الاحتياطية، وقابلة للبحث من `list-backups`. يجب أن يقع `ref` في المخزن الداخلي أو في وجهة محلية مُهيّأة |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` تثبيت أو إلغاء تثبيت نسخة احتياطية كي لا يحذفها الاستبقاء (`prune`) أبدا، علامة `.pinned` في مجلد النسخة ترافقها عند التصدير/الاستيراد، بنفس قواعد `ref` الخاصة بـ `note-set` |
@@ -121,19 +121,19 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` نسخ نظام ملفات /data/adb الاحتياطية. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` قائمة الملفات المسهبة المخزّنة لنسخة، لمنتقي شجرة الاستعادة. النسخة المشفّرة تحكم إغلاق هذه القائمة أيضا، فتحتاج إلى `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` يأخذ لقطة من KeyStore الجهاز (`/data/misc/keystore`) + تشفير الواجهة الخلفية KeyMint النشطة كوحدة واحدة، مُشفّرة دائما بعبارة مرور (مادة مفاتيح خام)، تحت `.keystore/` (منفصل). مادة استرداد للجهاز كي تنجو تسجيلات دخول التطبيقات المرتبطة بـ KeyStore من المسح. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` يستعيد خزنة. يرفض بـ `ERR_KS_BACKEND_MISMATCH` إذا تغيّرت الواجهة الخلفية (لن تُفكّ المفاتيح)، يأخذ لقطة من مخزن المفاتيح الحالي للتراجع، ويطبّق التبديل عند إعادة التشغيل التالية (post-fs-data، قبل أن يفتح keystore2 قاعدة البيانات db). ينتهي بـ `WARN_KS_REBOOT`. `confirm` يفعّله (منفصل). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` يستعيد خزنة. يرفض بـ `ERR_KS_BACKEND_MISMATCH` إذا تغيّرت الواجهة الخلفية (لن تُفكّ المفاتيح)، يأخذ لقطة من مخزن المفاتيح الحالي للتراجع، ويطبّق التبديل عند إعادة التشغيل التالية (post-fs-data، قبل أن يفتح keystore2 قاعدة البيانات db). ينتهي بـ `WARN_KS_REBOOT`. مع قفل شاشة مختلف أو تثبيت مختلف، تعود مفاتيح التطبيقات المثبّتة فقط، مباشرة أثناء التشغيل، وينتهي بـ `WARN_KS_APPS`، أو بـ `ERR_KS_OTHER_LOCK` عندما لا تستطيع الخزنة تمييز التطبيقات. `confirm` يفعّله (منفصل). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` نسخ الخزنة المحلية + الواجهة الخلفية العاملة الآن. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` يصنع لقطة استباقية محلية بصلاحية الجذر فقط keep-last-N بحالة جيدة معروفة لمخزن المفاتيح (+ تشفير الواجهة الخلفية)، مُزال التكرار بـ sha. يُشغّل عند الإقلاع بواسطة `service.sh`، إلغاء الاشتراك عبر الإعداد `keystore_safeguard=false`، والعمق عبر `keystore_safeguard_keep` (الافتراضي 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` اللقطات الاستباقية (الأحدث أولا). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` يستعيد لقطة استباقية (نفس حاجز الواجهة الخلفية + التراجع + التطبيق عند الإقلاع مثل `keystore-restore`). ينتهي بـ `WARN_KS_REBOOT` (منفصل). |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` فحص مسبق للقراءة فقط: ما إذا كان تطبيق مثبّت يحتفظ بأسرار مستندة إلى KeyStore (علامة `shared_prefs` أو مفتاح `keystore2` لـ uid الخاص به)، حتى يتمكّن حوار النسخ الاحتياطي من التحذير قبل النسخ، لا في تفاصيل النسخة بعده فقط. |
-| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = الوحدة الفوقية النشطة للتركيب، فارغة إن لم يُعثر على أي منها) |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | تركيب تطبيق مثبّت كتطبيق نظام (وحدة فرعية systemless، حي عبر NoMount وإلا في الإقلاع التالي)، `priv:true` يخدمه من `/system/priv-app` ويكتب تلقائيا قائمة سماح privapp-permissions الخاصة به. يُرجع `sysmount-add` الكائن `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` ويمسح أيضا مصدر التثبيت المسجّل للتطبيق. ويُرجع `ERR_SYSMOUNT_BUSY` أثناء تغيير تركيب آخر، و`ERR_ALREADY_MOUNTED` (مع `by` و`sub`) حين تكون الحزمة مُركَّبة بالفعل في الحاوية المشتركة، مرّر `force:true` لاستبدالها. يزيل `sysmount-del` تركيبا واحدا، وإن كان الأخير دمّرت حاوية التركيب الفارغة نفسها (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
-| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` صحة كل تركيب (الكل أو واحد): `ctx_ok` هو تسمية SELinux `system_file` التي يحتاجها PMS، و`mounted_system` هو ما إذا كان PMS يخدمه بالفعل من `/system`، و`reboot_pending` هو انتظار إعادة الإقلاع. مصدر التثبيت (العلامة الكاشفة) يُفحَص عبر `install-source-status` |
-| `sysmount-gc` | `{}` | `{ok,container_removed}` إصلاح ذاتي: إزالة حاوية التركيب إذا لم يبقَ أي تركيب (مثلا حذف المستخدم التطبيقات المركَّبة يدويا). يعمل عند الإقلاع وقابل للاستدعاء من الواجهة |
+| `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = الوحدة الفوقية النشطة للضمّ، فارغة إن لم يُعثر على أي منها) |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | ضمّ تطبيق مثبّت كتطبيق نظام (وحدة فرعية systemless، حي عبر NoMount وإلا في الإقلاع التالي)، `priv:true` يخدمه من `/system/priv-app` ويكتب تلقائيا قائمة سماح privapp-permissions الخاصة به. يُرجع `sysmount-add` الكائن `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` ويمسح أيضا مصدر التثبيت المسجّل للتطبيق. ويُرجع `ERR_SYSMOUNT_BUSY` أثناء تنفيذ تغيير ضمّ آخر، و`ERR_ALREADY_MOUNTED` (مع `by` و`sub`) حين تكون الحزمة مضمومة بالفعل في الحاوية المشتركة، مرّر `force:true` لاستبدالها. يزيل `sysmount-del` ضمًّا واحدا، وإن كان الأخير دمّرت حاوية الضمّ الفارغة نفسها (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
+| `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` صحة كل ضمّ (الكل أو واحد): `ctx_ok` هو تسمية SELinux `system_file` التي يحتاجها PMS، و`mounted_system` هو ما إذا كان PMS يخدمه بالفعل من `/system`، و`reboot_pending` هو انتظار إعادة الإقلاع. مصدر التثبيت (العلامة الكاشفة) يُفحَص عبر `install-source-status` |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` إصلاح ذاتي: إزالة حاوية الضمّ إذا لم يبقَ أي تطبيق مضموم (مثلا إذا حذف المستخدم التطبيقات المضمومة يدويا). يعمل عند الإقلاع وقابل للاستدعاء من الواجهة |
 | `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` للقراءة فقط: هل الحزم المعطاة مُهيّأة لتُخفى في HMA-OSS؟ تكون الحزمة `hidden` إذا كانت في `appList` لقالب قائمة سوداء أو في أي `extraAppList` خاص بهدف ضمن الإعداد الحي. لا يغيّر HMA-OSS أبدا (الإخفاء يبقى مهمة المستخدم)، يُستخدم للتحقق والتنبيه لا للتصرّف |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` مرة واحدة وغير متكرّر الأثر: نقل التركيبات من الوحدة القديمة الخاصة بكل أداة إلى وحدة الأسطول المشتركة `vdsysmount` (كلتا وحدتَي VD تركّبان هنا). تحوّلات NoMount حية، وحدة التراكب الوصفية تأخذ إعادة الإقلاع التالية (الوحدة القديمة موسومة للإزالة). يعمل عند الإقلاع |
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | تركيب ملف APK مُحمَّل جانبيا مباشرة كتطبيق نظام دون تثبيته أولا (`splits` مصفوفة مسارات APK المقسَّمة تُركَّب بجانب الأساس، `force:true` يستبدل تركيبا موجودا وإلا يُرجِع `ERR_ALREADY_MOUNTED` مع `by` و`sub`) (بلا pm-install، بلا إدخال في /data)، تركيب جديد لا يسجّل أي مصدر تثبيت فيبدو مدمجا، `priv:true` يخدمه من `/system/priv-app` لكنه لا يُولّد تلقائيا قائمة سماح privapp-permissions (الحزمة غير مثبَّتة أولا)، يُسمّى مجلد التركيب باسم `package` حين يُعطى وإلا باسم ملف APK الأساسي. يُرجِع `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`، `hide_hint` يطلب من الواجهة اقتراح إخفاء تطبيق النظام الجديد عبر HMA-OSS ومسار تركيبه عبر SUSFS |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` مرة واحدة وغير متكرّر الأثر: نقل عمليات الضمّ من الوحدة القديمة الخاصة بكل أداة إلى وحدة الأسطول المشتركة `vdsysmount` (كلتا وحدتَي VD تضمّان هنا). تحوّلات NoMount حية، وحدة التراكب الوصفية تأخذ إعادة الإقلاع التالية (الوحدة القديمة موسومة للإزالة). يعمل عند الإقلاع |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | ضمّ ملف APK من خارج المتجر مباشرة كتطبيق نظام دون تثبيته أولا (`splits` مصفوفة مسارات APK المقسَّمة تُضَمّ بجانب الأساس، `force:true` يستبدل ضمًّا موجودا وإلا يُرجِع `ERR_ALREADY_MOUNTED` مع `by` و`sub`) (بلا pm-install، بلا إدخال في /data)، والضمّ الجديد لا يسجّل أي مصدر تثبيت فيبدو مدمجا، `priv:true` يخدمه من `/system/priv-app` لكنه لا يُولّد تلقائيا قائمة سماح privapp-permissions (الحزمة غير مثبَّتة أولا)، يُسمّى مجلد الضمّ باسم `package` حين يُعطى وإلا باسم ملف APK الأساسي. يُرجِع `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`، `hide_hint` يطلب من الواجهة اقتراح إخفاء تطبيق النظام الجديد عبر HMA-OSS ومسار ضمّه عبر SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` مصدر التثبيت الحي لتطبيق وما إذا كان علامة كاشفة (تطبيق نظام لا يزال يحمل مثبِّت متجر)، للقراءة فقط، واحد لكل المستخدمين |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` تعيين أو مسح مصدر التثبيت المسجَّل لتطبيق مثبَّت (منفصل). `clear` يجعله يبدو كتطبيق نظام، و`store` يضبط المثبِّت والحزمة المُبادِرة على متجر Play. تُنسَخ قاعدة بيانات الحزم احتياطيا أولا، يسري بعد إعادة التشغيل |
 | `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` تقرير للقراءة فقط عن إعدادات مُدقّق وقت التثبيت، تكون `is_tell` صحيحة حين يكون المقبض القديم `package_verifier_enable` موجودا وليس `1` (علامة أمانة قد يتركها بناء أقدم)، قابل للتنظيف إلى حالة الغياب القياسية |
@@ -145,16 +145,16 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`، النسخ المخزّنة في قناة تيليجرام (الأسماء `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` يُنزّل نسخة من تيليجرام إلى التخزين المحلي (detached)، ثم تُستعاد عبر مسار `restore` المعتاد |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` يحذف نسخة من قناة تيليجرام عبر `message_id` (دُفعة: مفصولة بفواصل) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`، نسخ Full المخزَّنة عن بُعد فقط على وجهة rclone (‏`dest` هو معرّف الوجهة، و`rref` هو `<pkg>/<ts_vc>`). الوجهة التي لا نسخ فيها بعد تُرجع قائمة فارغة، والتي لا تستجيب تُرجع `ERR_DEST_AUTH`. و`timeout` بالثواني (الافتراضي 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`، نسخ Full المخزَّنة عن بُعد فقط على وجهة rclone (‏`dest` هو معرّف الوجهة، و`rref` هو `<pkg>/<ts_vc>`). وتأتي المرآة الموجودة هناك مع `mode:"mirror"` و`user` الخاص بها، واسم الحزمة في `rref`. الوجهة التي لا نسخ فيها بعد تُرجع قائمة فارغة، والتي تفشل تُرجع `ERR_DEST_UNREACH` أو `ERR_DEST_TIMEOUT` أو `ERR_DEST_AUTH` (رُفض تسجيل الدخول) أو `ERR_DEST_DENIED` أو `ERR_DEST_PATH`. و`timeout` بالثواني (الافتراضي 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` يُنزّل نسخة rclone مخزَّنة عن بُعد فقط إلى التخزين المحلي (detached)، ثم تُستعاد عبر مسار `restore` المعتاد |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` يحذف نسخة واحدة من جهاز rclone بعيد، يجب أن يكون `rref` بالضبط `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` لقطات restic التي صنعتها هذه الأداة على وجهة restic (‏`dest` هو معرّف الوجهة، و`snapshot` هو المعرّف القصير لـ restic، و`package` يأتي من وسم اللقطة لكل حزمة). تدمج الـ WebUI هذه مع قوائم rclone وDrive |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` يحذف نسخة واحدة من جهاز rclone بعيد، يجب أن يكون `rref` بالضبط `<pkg>/<ts_vc>`. ولحذف مرآة، أرسل `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` لقطات restic التي صنعتها هذه الأداة على وجهة restic (‏`dest` هو معرّف الوجهة، و`snapshot` هو المعرّف القصير لـ restic، و`package` يأتي من وسم اللقطة لكل حزمة). تدمج الـ WebUI هذه مع قوائم rclone وDrive |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` نسخ Full المخزَّنة على وجهة Google Drive (عبر تطبيق المرافق)، `rref` هو `<pkg>/<ts_vc>` و`folder` هو معرّف مجلد Drive الذي يأخذه `gdrive-pull`/`gdrive-delete`، أو `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (منفصل) يُنزّل نسخة Drive مخزَّنة عن بُعد فقط إلى التخزين المحلي (‏`rref` هو `<pkg>/<ts_vc>`، و`folder` هو معرّف مجلد Drive من `gdrive-list`)، ثم تُستعاد عبر مسار `restore` المعتاد |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` يحذف نسخة واحدة من وجهة Google Drive عبر معرّف مجلد Drive `folder` الخاص بها |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | إدارة الوجهات. `type` هو `local` (`path`) أو `rclone` (`remote`، `path?`) أو `restic` (`repo`، `password`) أو `gdrive` (`path?`) أو `telegram` (`path?` = اسم القناة أو معرّفها). يُرجع `dests-list` الكائن `{ok,dests:[...]}`، ويُرجع `dest-add` الكائن `{ok,saved,removable}` (`removable:true` = بطاقة SD أو محرك USB غير مشفّر)، ويُرجع `dest-test` الكائن `{ok,reachable}`، ويرفض `dest-del` حذف وجهة محلية ما زالت تحوي نسخ تطبيقات بـ `ERR_DEST_HAS_BACKUPS` ما لم تُمرَّر `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | إدارة أجهزة rclone البعيدة (تنشئ إدخال `rclone.conf` الذي تشير إليه وجهة من نوع `type:"rclone"`)، قد يكون `backend` أي backend من rclone، بلا قائمة سماح (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (فتح المحرك بالفعل متصفح الهاتف على عنوان الموافقة ذاك عبر نية Android VIEW) أو `{ok:false,code:"ERR_AUTHORIZE"}`. يشغّل `rclone authorize <backend>` على خادم رد نداء محلي (`127.0.0.1:53682`) من أجل OAuth على الجهاز. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (فتح المحرك بالفعل متصفح الهاتف على عنوان الموافقة ذاك عبر نية Android VIEW) أو `{ok:false,code:"ERR_AUTHORIZE"}`. يشغّل `rclone authorize <backend>` على خادم رد نداء محلي (`127.0.0.1:53682`) من أجل OAuth على الجهاز. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` أثناء الانتظار، و`{ok:true,done:true,token}` بمجرد موافقة المستخدم (الـ `token` الذي يُمرَّر إلى `remote-add`)، أو `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`، يوقف عملية تفويض معلّقة. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (هل الملفان الثنائيان `rclone`/`restic` موجودان، هل تستطيع هذه النسخة `lite` جلبهما، وحجم التنزيل بالبايت) |
@@ -166,7 +166,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (منفصل) يستعيد نسخًا كثيرة في عملية منفصلة واحدة، يحمل التقدم `n`/`of`. فشل تطبيق واحد لا يوقف الدفعة. تُجرَّب `batch_password` على التطبيقات التي لا تعمل عبارة مرورها المخزّنة، وتسرد `ssaid_pkgs` التطبيقات الوحيدة التي يُستعاد SSAID الخاص بها. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` وحدات التخزين لمنتقي المجلدات: الداخلي بالإضافة إلى بطاقة SD / USB القابلة للإزالة. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (منفصل) يصدّر الإعدادات والمهام والوجهات وبيانات الاعتماد والمفاتيح إلى ملف واحد مشفَّر بعبارة مرور تحت `.export/` في مجلد النسخ، أو في الوجهة المحلية المذكورة في `dest` (تُرفض الوجهة السحابية). لا يُضمَّن تسجيل الدخول إلى تيليجرام. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (منفصل) يدمج ملف إعدادات مُصدَّرًا في هذا الجهاز. تُستبدل الإدخالات التي تحمل الاسم نفسه بالمستوردة، ويبقى كل ما عداها. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (منفصل) يدمج ملف إعدادات مُصدَّرًا في هذا الجهاز. تُستبدل الإدخالات التي تحمل الاسم نفسه بالمستوردة، ويبقى كل ما عداها. ويبقى مفتاح التشفير الخاص بهذا الجهاز، ويُضاف إليه المفتاح المستورد. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` يسرد ملفات الإعدادات المشفَّرة المتاحة للاستيراد. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` يزيل كل بيانات الدخول المخزّنة: كلمات مرور الوجهات وعبارات المرور الافتراضية ووجهات rclone البعيدة وجلسة تيليجرام ومفتاح تشفير الجهاز. تبقى الوجهات والمهام والنسخ. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` يبدأ من جديد، ولا يمكن التراجع عنه (تطلب الـ WebUI تأكيدا صريحا). لا يحذف إلا حالة الوحدة نفسها وبيانات اعتمادها ومجلدات نسخها الاحتياطية المحلية. ولا يمسّ أبدا ما هو مخزَّن في وجهة سحابية بعيدة. `backups:true` يحذف مجلدات النسخ الاحتياطية المحلية. و`config:true` يحذف إعداد هذه الوحدة ووجهاتها ومهامها ومفاتيحها وبيانات اعتمادها، بما فيها بيانات الدخول إلى rclone وجلسة تيليجرام المخزّنة على هذا الجهاز. و`reset` يسمّي ما مُسح |
@@ -178,7 +178,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `boot-sweep` | `{}` | `{ok,reaped}` يجمع البقايا من نسخة احتياطية قوطعت أو أُنهيت بالقوة (تستدعيه خدمة الإقلاع)، أما النسخة الاحتياطية التي تفشل أو تُلغى فيتولى عاملها الخاص تنظيفها بالفعل. |
 | `sysrestore-sweep` / `keystore-vault-apply` | لا شيء | خطافا إقلاع، لا يُقصد أن يستدعيهما وكيل: الأول يطبّق بيانات استعادة-كتطبيق-نظام معلّقة، والثاني يبدّل إلى خزنة KeyStore جهّزها `keystore-restore` |
 
-> تركيبات تطبيقات النظام تعيش في وحدة الأسطول المشتركة `/data/adb/modules/vdsysmount` (وحدة حمولة محايدة تُزرَع متطابقة بايتا ببايت من قِبل أي وحدة VD تُركّب أولا). يُحفَظ مصدر كل تركيب تحت `vdsysmount/.vdmeta/<sub>/<pkg>` (خارج شجرة `system/` المتراكبة)، وتدمّر الوحدة نفسها بمجرد ألا يبقى أي تركيب، من أي من الأداتين.
+> عمليات ضمّ تطبيقات النظام تعيش في وحدة الأسطول المشتركة `/data/adb/modules/vdsysmount` (وحدة حمولة محايدة تُزرَع متطابقة بايتا ببايت من قِبل أي وحدة VD تضمّ أولا). يُحفَظ مصدر كل ضمّ تحت `vdsysmount/.vdmeta/<sub>/<pkg>` (خارج شجرة `system/` المتراكبة)، وتدمّر الوحدة نفسها بمجرد ألا يبقى أي تطبيق مضموم، من أي من الأداتين.
 
 ### حقول `progress`
 
@@ -235,7 +235,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 ```
 
 طلب التشفير دون عبارة مرور، ودون عبارة افتراضية مخزّنة، يفشل بـ `ERR_CRYPTO_PASS`. ولا يُكتب شيء
-دون تشفير.
+دون تشفير: الوضع الذي لا يمكن تشفيره يرفض المهمة بـ `ERR_MIRROR_ENC` أو `ERR_DIFF_ENC`.
 
 يأخذ `restore`/`import` قيمة `{ref}` (دليل نسخة احتياطية / مرجع مسح). كما يقبل
 `restore`: `"items"` (مجموعة فرعية من أنواع عناصر النسخة الاحتياطية المراد استعادتها،
@@ -243,7 +243,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 و`"password"` لنسخة احتياطية مشفرة،
 و`"ssaid"` و`"netpolicy"` (كلاهما باختيار صريح)، وخياري مصدر التثبيت `"spoof_installer"` (افتراضيه من الإعداد،
 يضبط المثبّت على متجر Play وقت التثبيت) و`"deep_spoof": true` (متقدم باختيار صريح، يزيّف
-أيضا الحزمة المُبادِرة ومصدر الحزمة بتحرير قاعدة بيانات الحزم، ويُطبَّق بعد إعادة التشغيل)، و`"as_system": true` (تركيب ملف/ملفات APK المنسوخة احتياطيا كتطبيق نظام بدلا من تثبيتها، فيصير التطبيق تطبيق نظام عند إعادة التشغيل التالية، حين يطبّق خطاف إقلاع البيانات المنسوخة احتياطيا بوصفها استعادة بيانات-فقط، أما البيانات المشفرة فلا تؤجَّل وتُستعاد يدويا بعد إعادة التشغيل)، و`"data_only": true` (استعادة البيانات فقط إلى تطبيق موجود بالفعل، يستخدمها خطاف الإقلاع ذاك). و`sysrestore-sweep` هو خطاف الإقلاع نفسه (يُشغَّل من service.sh عند الإقلاع، مطبّقا كل استعادة-كنظام معلّقة بمجرد أن يحصل التطبيق على uid).
+أيضا الحزمة المُبادِرة ومصدر الحزمة بتحرير قاعدة بيانات الحزم، ويُطبَّق بعد إعادة التشغيل)، و`"as_system": true` (ضمّ ملف/ملفات APK المنسوخة احتياطيا كتطبيق نظام بدلا من تثبيتها، فيصير التطبيق تطبيق نظام عند إعادة التشغيل التالية، حين يطبّق خطاف إقلاع البيانات المنسوخة احتياطيا بوصفها استعادة بيانات-فقط، أما البيانات المشفرة فلا تؤجَّل وتُستعاد يدويا بعد إعادة التشغيل)، و`"data_only": true` (استعادة البيانات فقط إلى تطبيق موجود بالفعل، يستخدمها خطاف الإقلاع ذاك). و`sysrestore-sweep` هو خطاف الإقلاع نفسه (يُشغَّل من service.sh عند الإقلاع، مطبّقا كل استعادة-كنظام معلّقة بمجرد أن يحصل التطبيق على uid).
 ويأخذ `import` القيمة `"from": "neo" | "databackup"`، ومن أجل نسخة Neo مشفرة، القيمة
 `"password"`.
 
@@ -252,6 +252,9 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 `snapshot` لأخذ أحدث لقطة لتلك الحزمة) أو
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`، مع `"user"` عندما لا يكون المستخدم
 هو المالك. وتراعي المرآة أيضا `"items"`. في وجهة مشتركة يكون لكل مستخدم Android نسخة Mirror منفصلة من التطبيق.
+`"test": true` مخصص لنسخة احتياطية لها `ref`، وترفضه اللقطة أو المرآة بـ `ERR_INVALID_ARGS`.
+تتحقق الاستعادة من كل شيء قبل أول تغيير: يفشل نقص المساحة بـ `ERR_RESTORE_SPACE`، ويفشل خلوّ النسخة من كل
+`items` المطلوبة بـ `ERR_NO_ITEMS`، وفي الحالتين يبقى التطبيق دون مساس.
 
 ### وسائط `schedule-set`
 
@@ -263,7 +266,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
   "action": "backup",             // "backup" (الافتراضي) | "restore"
   "package": "com.example.app",   // تطبيق واحد   (أو)
   "packages": ["com.a","com.b"],  // مجموعة تطبيقات   (أو)
-  "all": true,                    // كل التطبيقات، ما عدا قائمة التطبيقات المستبعَدة
+  "all": true,                    // كل التطبيقات التي ثبّتها المستخدم، ما عدا قائمة التطبيقات المستبعَدة
   "user": 0,                      // مستخدم Android واحد للنسخ الاحتياطي (الافتراضي 0، المالك)
   "users": "all",                 // أو عدة مستخدمين: "all" (كل مستخدم وقت التشغيل) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -283,9 +286,14 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 `mode`/`dest`/`keep`/`items` (احذف `items` لكل شيء). والتطبيق الذي له مجموعته الخاصة في خريطة
 الإعداد `app_items` يستخدم تلك المجموعة بدلا منها. ولا يقلّم `keep` إلا المخزن الداخلي، فالنسخ
 الموجودة فقط في وجهة محلية أخرى أو في وجهة بعيدة لا تُقلَّم. أما مهمة `restore`
-(‏`action: "restore"`) فتستعيد **أحدث** نسخة احتياطية لكل تطبيق هدف في المخزن الداخلي (أو `ref`
+(‏`action: "restore"`) فتستعيد **أحدث** نسخة احتياطية لكل تطبيق هدف (أو `ref`
 صريحا) و**تكتب فوق البيانات الحالية للتطبيق في كل تشغيل**: وهي متعمَّدة وباختيار صريح، فاضبطها
 فقط بناء على طلب مباشر من المستخدم.
+
+يُبحث عن «الأحدث» في المخزن الداخلي وفي الوجهات المحلية المضبوطة، وبين النسخ المأخوذة من المستخدم الذي
+تخصه المهمة فقط. وعند تفعيل التشفير تُرفض مهمة `mirror` بالرمز `ERR_MIRROR_ENC` ما لم تحمل
+`encrypt_data: false` و`encrypt_apk: false`، لأن المرآة ملفات غير مشفّرة. ويضع `schedule-list` الحقل
+`blocked` على المهمة المحفوظة التي ستُرفض.
 
 حدِّد المستخدمين إما عبر `user` (معرِّف مستخدم Android واحد، الافتراضي 0، المالك) أو `users`: مصفوفة
 من المعرِّفات، أو السلسلة `"all"` لتغطية كل مستخدم موجود وقت التشغيل، حتى يبقى ملف العمل المضاف لاحقا
@@ -313,11 +321,38 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 
 تُشغّل الدُفعة (`backup-batch` مع `packages`، و`restore-batch` مع `refs`) كل تطبيق في الصدفة الفرعية الخاصة به، بحيث لا يستطيع تطبيق واحد إفساد البقية:
 
-- **`batch_app_timeout`** (إعداد، ثوانٍ، الافتراضي `1800`، و`0` يعطّله): إذا استغرق تطبيق وقتًا أطول، تُنهى شجرة عملياته، ويُسجَّل بوصفه `ERR_TIMEOUT`، وتستمر الدُفعة، بحيث لا يُجمّد تطبيق عالق قطّ التشغيل بأكمله.
+- **‏`batch_app_timeout`** (إعداد، ثوانٍ، الافتراضي `1800`، و`0` يعطّله): إذا استغرق تطبيق وقتًا أطول، تُنهى شجرة عملياته، ويُسجَّل بوصفه `ERR_TIMEOUT`، وتستمر الدُفعة، بحيث لا يُجمّد تطبيق عالق قطّ التشغيل بأكمله.
 - **نتيجة جزئية**: تحمل الكتابة النهائية `ok`، و`n` من `of`، وإحصاء `fails` بصيغة `{code:count}` (مثل `{"ERR_NO_SPACE":24}`)، و`failed` (`[{pkg,code}]`، أي التطبيقات فشلت ولماذا)، و`skipped` (عدد ما استُبعد عمدا، مثل مدير الجذر)، و`free` (البايتات المتبقية في نظام ملفات النسخ الاحتياطية). الدُفعة الجزئية هي `ERR_BATCH_PARTIAL`، وليست خطأً أعمى أبدًا.
 - **إعادة محاولة واحدة**: التطبيق الذي يفشل لسبب عابر (كتابة غير مكتملة، نقل انقطع) يُجرَّب مرة أخرى قبل أن يُحسب فاشلا.
 - **التنظيم الحراري** (إعداد `thermal_throttle`، مُفعّل افتراضيًا): بين التطبيقات يتوقف العامل مؤقتًا للتبريد عندما يكون الجهاز ساخنًا، باعثًا مرحلة تقدّم `cooling`، بحيث لا يُفرِط تشغيل طويل في تسخين الجهاز.
 - **تقدير المساحة قبل التشغيل** (إعداد `space_preflight`، مُفعّل افتراضيًا): قبل دفعة إلى وجهة محلية، يُجمع حجم بيانات التطبيقات المحدّدة غير المضغوطة، وإن كان يتجاوز بالفعل المساحة الحرة في الوجهة، تتوقّف الدفعة مسبقًا بـ `ERR_NO_SPACE` (مع حقل `need`) بدلاً من ملء القرص في منتصف الطريق. يُتخطّى للوجهات البعيدة المتدفّقة.
+
+### المجلدات والسحابة والتعديل
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+ينشئ `path-backup` مع `paths` نسخة احتياطية لكل مجلد، ويقلّم `keep` الأقدم من كل منها. الجدول
+الذي قيمة `kind` فيه `files` أو `adb` لا يأخذ تطبيقًا، ويرفض `files` المسار `/data/adb` بالرمز
+`ERR_JOB_PATH`. ينزّل `restore-batch` مع `cloud` كل عنصر ويستعيده ثم يزيل النسخة المنزّلة. تعرض
+قوائم السحابة نسخ المجلدات و`/data/adb` بقيمة `kind` هي `path` أو `adb` و`package` فارغ. يأخذ
+`snapshot-delete` قيمة `sid` الكاملة من `snapshot-list`، وينبّه بالرمز `WARN_SNAPSHOT_SPACE`
+عندما يتعذّر تحرير المساحة. لا يعيد `remote-info` كلمات المرور أبدًا، ولا يغيّر `edit` إلا
+المعاملات التي ترسلها.
+
+مع مفتاح الإعداد `cloud_keep=true`، يحذف `keep` أيضًا النسخ الأقدم في السحابة أو في مستودع اللقطات.
+ولا يحسب إلا ما أرسله هذا الجهاز، وينتهي بالرمز `WARN_CLOUD_KEEP` عندما يتعذّر حذف شيء منها.
 
 ### وسائط `remote-add`
 
@@ -336,7 +371,7 @@ s3     : provider, access_key_id, secret_access_key, endpoint, region
 drive  : token, scope                     (token = output of `rclone authorize "drive"`)
 ```
 
-**OAuth على الجهاز (بلا حاسوب).** الواجهات الخلفية التي تحتاج تسجيل دخول عبر المتصفح
+**‏OAuth على الجهاز (بلا حاسوب).** الواجهات الخلفية التي تحتاج تسجيل دخول عبر المتصفح
 (Google Drive، Dropbox، OneDrive، Box، pCloud) لا تحتاج حاسوبا مكتبيا ولا رمزا يُلصق
 يدويا. استدعِ `remote-authorize` مع `{backend}`: يشغّل المحرك `rclone authorize <backend>`
 مقابل خادم رد نداء محلي (`127.0.0.1:53682`) ويفتح متصفح الهاتف نفسه على صفحة موافقة
@@ -346,10 +381,9 @@ drive  : token, scope                     (token = output of `rclone authorize "
 يوقف `remote-authorize-cancel` (`{}`) عملية تفويض معلّقة (`{ok:true,cancelled:true}`).
 ولا يزال لصق مخرجات `rclone authorize "<backend>"` يدويا من أي حاسوب مدعوما كحل بديل.
 
-لـ Google Drive مساران: جهاز `drive` البعيد هذا (لا يحتاج مشروع Google Cloud،
-يستخدم نظام OAuth الخاص بـ rclone، فوّض على الجهاز بـ `remote-authorize`، أو شغّل
-`rclone authorize "drive"` مرة واحدة على أي حاسوب ومرّر الرمز) أو التطبيق المرافق
-الاختياري (معرّف عميل OAuth الخاص بك). كلاهما ينتهي بوصفه وجهات عادية.
+لـ Google Drive مساران: جهاز `drive` البعيد هذا أو التطبيق المرافق الاختياري. يوقف rclone عميل OAuth المشترك،
+لذا استخدم عميل المستخدم نفسه: مرّر `client_id` و`client_secret` إلى `remote-authorize`، ومرّرهما أيضًا في
+`params` الخاصة بـ `remote-add` مع الرمز. ولا يعمل الرمز إلا مع العميل الذي طلبه. كلاهما ينتهي بوصفه وجهات عادية.
 
 ### سياسة الشبكة
 
@@ -400,10 +434,11 @@ drive  : token, scope                     (token = output of `rclone authorize "
 | `dns` | وضع DNS الخاص ومحدِّده، مقروءين من الإعدادات | `settings put` عديم التأثير المتكرر |
 | `system_settings` | التفريغ الكامل لإعدادات system/global/secure | **اختياري**، `settings put` عديم التأثير المتكرر، يكتب فوق إعدادات الجهاز |
 
-**`system_settings` اختياري بصرامة ومدمّر عند الاستعادة.** مثل `ssaid`، يكتب فوق إعدادات الجهاز
+**‏`system_settings` اختياري بصرامة ومدمّر عند الاستعادة.** مثل `ssaid`، يكتب فوق إعدادات الجهاز
 بأكملها حين يُستعاد، فيُحجَب خلف موافقة صريحة من المستخدم ويُكتَب في سجل التدقيق. ولا يكفي إدراج
 الفئة: يجب أن يحمل النداء أيضا `"system_settings": true`، عند النسخ وعند الاستعادة، وإلا
 تُخطّيت. لا تختره افتراضيا أبدا، فقط بناء على طلب مباشر ومتعمَّد من المستخدم.
+ما يخص الجهاز نفسه لا يُكتب أبدًا: معرّفاته وتصحيح أخطاء USB ومدقّق التطبيقات وحالة الإعداد الأولي.
 
 ### نسخ احتياطي مستقل لمسار
 
@@ -454,10 +489,11 @@ drive  : token, scope                     (token = output of `rclone authorize "
 
 ### `keystore-*` (خزنة KeyStore)
 
-تحتفظ التطبيقات بالأسرار (تسجيلات الدخول والرموز) خلف مفاتيح Android KeyStore التي يعيش جذر تغليفها في الواجهة الخلفية KeyMint (عتاد TEE، أو وحدة برمجية مثل TEESimulator/OhMyKeymint/TrickyStore)، لا في مجلد بيانات التطبيق، لذا لا تستطيع نسخة احتياطية عادية للتطبيق حملها أبدا. على واجهة خلفية برمجية يكون ذلك الجذر على القرص، لذا يأخذ `keystore-backup` لقطة من `/data/misc/keystore` + تشفير الواجهة الخلفية النشطة كوحدة واحدة، ويعيدها `keystore-restore` إلى الواجهة الخلفية نفسها لاسترداد تلك التسجيلات بعد المسح.
+تحتفظ التطبيقات بالأسرار (تسجيلات الدخول والرموز) خلف مفاتيح Android KeyStore تعيش خارج مجلد بيانات التطبيق. تحمل النسخة الكاملة المشفّرة واللقطة مفاتيح التطبيق وحساباته (نوع العنصر `login`، ويُوقَف بمفتاح الإعداد `app_logins=false`)، وتعيدها الاستعادة وتجرّب كل مفتاح. أما الخزنة فهي للجهاز كله: على واجهة خلفية برمجية (TEESimulator أو OhMyKeymint أو TrickyStore) يأخذ `keystore-backup` لقطة من `/data/misc/keystore` + تشفير الواجهة الخلفية النشطة كوحدة واحدة، ويعيدها `keystore-restore` إلى الواجهة الخلفية **نفسها**.
 
 - **مُشفّرة دائما:** الخزنة مادة مفاتيح خام، لذا يرفض `keystore-backup` دون عبارة مرور ويُشفّر بـ age.
 - **حاجز الواجهة الخلفية:** يرفض `keystore-restore` بـ `ERR_KS_BACKEND_MISMATCH` عندما تختلف الواجهة الخلفية الحالية (انظر `keystore-info`) عن المسجّلة وقت النسخ، لأن المفاتيح لن تُفكّ تحت جذر KeyMint مختلف.
+- **قفل الشاشة:** يحتوي مخزن المفاتيح أيضا على المفتاح الذي يقف خلف قفل الشاشة. لا يحدث التبديل الكامل إلا عندما يكون ذلك المفتاح نفسه في الخزنة وعلى الجهاز، ويُتحقَّق من ذلك عند الاستدعاء ثم مرة أخرى عند الإقلاع.
 - **قابل للتراجع + يُطبّق عند الإقلاع:** قبل أن يتغيّر أي شيء يأخذ لقطة من مخزن المفاتيح الحالي إلى `.keystore_rollback/` (لا يُحذف تلقائيا أبدا)، ويتحقّق من أن قاعدة البيانات db المُجهّزة تفتح (`PRAGMA integrity_check`)، ويُسلّح تبديلا يطبّقه `post-fs-data.sh` عند الإقلاع التالي قبل أن يفتح keystore2 قاعدة البيانات db (الكتابة فوقها حيّة ستفسدها). تنتهي العملية بـ `WARN_KS_REBOOT`. أعد التشغيل للتطبيق.
   إذا كانت النسخة الاحتياطية مشفّرة، تُشفَّر لقطة التراجع بعبارة المرور نفسها.
 - **لقطات استباقية:** يحتفظ `keystore-safeguard` (يُشغّل عند الإقلاع بواسطة `service.sh`، إلغاء الاشتراك بالإعداد `keystore_safeguard=false`) بلقطة محلية بصلاحية الجذر فقط keep-last-N بحالة جيدة معروفة، مُزال التكرار بـ sha، كي يكون خطأ ارتُكب خارج VDBackup (تبديل الواجهة الخلفية) قابلا للتراجع عبر `keystore-safeguard-restore` دون أن تكون قد صنعت نسخة خزنة يدوية أولا. نفس مبدأ النسخ الأمينة `.bak` لـ `ssaid`/`packages.xml`، التي يكتبها `xml_edit` بالفعل قبل كل تعديل على XML النظام.
@@ -495,7 +531,7 @@ drive  : token, scope                     (token = output of `rclone authorize "
 
 ## حواجز الأمان التي يجب أن يحترمها وكيلك
 
-- **`ssaid` اختياري بصرامة (مُعطَّل افتراضيا).** يأخذ نسخة احتياطية من / يستعيد
+- **‏`ssaid` اختياري بصرامة (مُعطَّل افتراضيا).** يأخذ نسخة احتياطية من / يستعيد
   مُعرّف ANDROID_ID للجهاز بإعادة كتابة ملف نظام، ولا تُطبَّق الاستعادة إلا بعد
   إعادة التشغيل، والملف السابق يُحفظ دائما أولا من أجل التراجع. أرسل
   `"ssaid": true` فقط بناء على طلب مباشر ومتعمَّد من المستخدم، لا تلقائيا أبدا.

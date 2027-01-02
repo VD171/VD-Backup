@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, nome, versão (v1.29, v1.29.1...), versionCode, autor
 │   ├── customize.sh                # instalação: guardas, semeia a config, define permissões
 │   ├── service.sh                  # gancho de boot: espera o boot, inicia o agendador
-│   ├── post-fs-data.sh             # gancho do início do boot: aplica uma restauração do cofre KeyStore já preparada
+│   ├── post-fs-data.sh             # gancho do início do boot: aplica uma restauração do cofre KeyStore já preparada (+ SSAID)
 │   ├── uninstall.sh                # mantém os dados do usuário, remove só o estado transiente
 │   ├── sepolicy.rule               # regras SELinux (nenhuma necessária ainda)
 │   ├── update.json                 # manifesto do atualizador in-app
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # backend shell (dispatcher + engine desacoplado)
 │   │   ├── common.sh               # SSOT do backend compartilhado, sourceado por helper + worker
 │   │   ├── helper.sh               # dispatcher de comandos da WebUI (verbo -> JSON)
+│   │   ├── login.sh                # chaves do KeyStore e contas de um app, conferência do bloqueio de tela do cofre
 │   │   └── worker.sh               # engine de backup/restauração desacoplado (sobrevive ao fechar a UI)
 │   ├── META-INF/.../update-binary  # stub instalador padrão (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # binários estáticos por-ABI (tar, zstd, rclone, ...)

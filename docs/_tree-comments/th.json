@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, ชื่อ, เวอร์ชัน (v1.29, v1.29.1...), versionCode, ผู้เขียน",
   "install: guards, seed config, set permissions": "ติดตั้ง: การ์ด, สร้างคอนฟิกเริ่มต้น, ตั้งค่าสิทธิ์",
   "boot hook: waits for boot, starts the scheduler": "บูตฮุก: รอการบูต แล้วเริ่มตัวจัดกำหนดการ",
-  "early boot hook: applies a staged KeyStore vault restore": "ฮุกช่วงต้นของการบูต: ใช้การกู้คืนวอลต์ KeyStore ที่เตรียมไว้",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "ฮุกช่วงต้นของการบูต: ใช้การกู้คืนวอลต์ KeyStore ที่เตรียมไว้ (+ SSAID)",
   "keeps user data, removes only transient state": "เก็บข้อมูลผู้ใช้ไว้ ลบเฉพาะสถานะชั่วคราว",
   "SELinux rules (none needed yet)": "กฎ SELinux (ยังไม่จำเป็นต้องมี)",
   "in-app updater manifest": "มานิเฟสต์ตัวอัปเดตในแอป",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "บันทึกสำหรับ AI agent ที่ทำงานกับ repo",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 คำแปล (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "คำแปลคอมเมนต์ของแผนผังนี้ ต่อภาษา",
-  "generated WebUI screenshots, per language": "สกรีนช็อต WebUI ที่สร้างขึ้น, ต่อภาษา"
+  "generated WebUI screenshots, per language": "สกรีนช็อต WebUI ที่สร้างขึ้น, ต่อภาษา",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "คีย์ KeyStore และบัญชีของแอป การตรวจสอบล็อกหน้าจอของวอลต์"
 }

@@ -124,23 +124,23 @@ zodat je alleen downloadt wat je nodig hebt. Kies er een:
   `restic` (gededupliceerde snapshots). Volledig offline, er wordt nooit iets gedownload.
   Werkt op elk apparaat. Grootste download.
 - **`VD-Backup-<ver>-universal-lite.zip`**: elke architectuur, maar **zonder** de twee grootste
-  binaries (`rclone` en `restic`). Kleinste download, doet nog steeds lokale back-ups en een lokale
-  **Spiegel** zonder download, met overdraagbare `age`-versleuteling. De eerste keer dat je een
-  cloud-bestemming (`rclone`) of snapshot-modus (`restic`) gebruikt, biedt de WebUI aan die kleine
-  architectuurspecifieke add-on eenmalig te downloaden (geverifieerd met SHA-256) en te cachen.
-  Daarna werken die functies ook.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (een van `arm64-v8a`, `armeabi-v7a`, `x86`,
-  `x86_64`), één enkele architectuur met elke binary ingebouwd (dezelfde functies als
-  `universal-full` maar alleen voor de architectuur van jouw apparaat, dus kleiner dan
-  `universal-full`).
+  binaries (`rclone` en `restic`). De kleinste zip die op elk apparaat werkt, doet nog steeds lokale
+  back-ups en een lokale **Spiegel** zonder download, met overdraagbare `age`-versleuteling. De
+  eerste keer dat je een cloud-bestemming (`rclone`) of snapshot-modus (`restic`) gebruikt, biedt de
+  WebUI aan die kleine architectuurspecifieke add-on eenmalig te downloaden (geverifieerd met
+  SHA-256) en te cachen. Daarna werken die functies ook.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (een van `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), één
+  enkele architectuur met elke binary ingebouwd (dezelfde functies als `universal-full` maar alleen
+  voor de architectuur van jouw apparaat, dus veel kleiner). Op een ARM-telefoon is dit de kleinste
+  download van allemaal.
 
 Als je de architectuur van je apparaat kent en alles ingebouwd wilt, kies dan de bijpassende
-**`<abi>-full`** (de meeste telefoons zijn **`arm64-v8a`**). Als je de kleinste download wilt
-en een eenmalige, met SHA-256 geverifieerde download bij het eerste gebruik van cloudproviders
-(`rclone`) of snapshots (`restic`) geen bezwaar vindt, kies dan **`universal-lite`**. Als je
-alles ingebouwd wilt zonder downloads (offline / herstel) en niet zeker bent van de
-architectuur, kies dan een **full**-editie. Bij installatie houdt de module alleen
-de architectuur van jouw apparaat over, ongeacht de editie die je flasht.
+**`<abi>-full`** (de meeste telefoons zijn **`arm64-v8a`**). Als je één zip wilt die op elk apparaat
+werkt en een eenmalige, met SHA-256 geverifieerde download bij het eerste gebruik van cloudproviders
+(`rclone`) of snapshots (`restic`) geen bezwaar vindt, kies dan **`universal-lite`**. Als je alles
+ingebouwd wilt zonder downloads (offline / herstel) en niet zeker bent van de architectuur, kies dan
+een **full**-editie. Bij installatie houdt de module alleen de architectuur van jouw apparaat over,
+ongeacht de editie die je flasht.
 
 Bij de eerste keer draaien zet de module een standaardconfiguratie neer (alleen als er nog
 geen bestaat), zodat je instellingen behouden blijven over module-updates heen.
@@ -292,10 +292,12 @@ juiste keuze is.
   veranderd is en dedupliceert over snapshots heen. Het best voor: een lopende geschiedenis van
   een app bijhouden zonder bij elke keer de volle grootte te betalen.
 - **Spiegel**: een 1:1-synchronisatie van de live-gegevens naar de bestemming, ondersteund door
-  `rclone`/`rsync`. Het houdt de bestemming identiek aan wat er op dit moment op het apparaat
-  staat (gewijzigde bestanden worden gekopieerd, verwijderde bestanden worden op de bestemming
-  verwijderd). Het best voor: een snelle, altijd actuele kopie, bijvoorbeeld naar een
-  cloud-remote. Merk op dat het APK ook in een mirror gecomprimeerd wordt opgeslagen, nooit ruw.
+  `rclone`/`rsync`. Het houdt de bestemming identiek aan wat er op dit moment op het apparaat staat
+  (gewijzigde bestanden worden gekopieerd, verwijderde bestanden worden op de bestemming
+  verwijderd). Het best voor: een snelle, altijd actuele kopie, bijvoorbeeld naar een cloud-remote.
+  Merk op dat het APK ook in een mirror gecomprimeerd wordt opgeslagen, nooit ruw. Een Spiegel is
+  **niet versleuteld**, de bestanden blijven leesbaar op de bestemming, dus met versleuteling aan
+  wordt hij geweigerd in plaats van geschreven.
 - **Differentieel**: alleen wat er sinds de laatste **Volledige** lokale back-up is veranderd,
   geschreven als een standaard incrementele `tar`, gecomprimeerd zoals een Volledige, die op een pc opent zonder restic. Een herstel legt eerst de
   basis-Volledige neer en past daarna het differentieel eroverheen toe. Het best voor: een snelle,
@@ -338,10 +340,10 @@ Om versleuteling te gebruiken, zet je **Gegevens versleutelen** aan in Instellin
 wachtwoordzin in wanneer je een back-up maakt. Wil je die niet elke keer typen, sla dan een
 **Standaardwachtwoordzin** op in Instellingen, en een app kan in plaats daarvan een eigen
 wachtwoordzin hebben (**Items en tags per app**). Staat versleuteling aan en is er geen
-wachtwoordzin beschikbaar, dan stopt de back-up met een fout. Hij wordt nooit onversleuteld
-geschreven. De wachtwoordzin is wat de back-up beschermt, kies er dus een sterke, er is geen
-hardwaresleutel en geen herstelachterdeur.
-Bij het maken van een back-up typ je hem twee keer, zodat een typefout je niet buitensluit.
+wachtwoordzin beschikbaar, of kan de modus niet versleuteld worden (Spiegel en Differentieel), dan
+stopt de back-up met een fout. Hij wordt nooit onversleuteld geschreven. De wachtwoordzin is wat de
+back-up beschermt, kies er dus een sterke, er is geen hardwaresleutel en geen herstelachterdeur. Bij
+het maken van een back-up typ je hem twee keer, zodat een typefout je niet buitensluit.
 
 **De APK-regel (belangrijk):**
 
@@ -386,7 +388,7 @@ zijn:
 |-----------|-----------|
 | **Berichten (SMS/MMS)** | Je tekstberichten. |
 | **RCS-chat (Google Messages)** | Je RCS-chats uit Google Messages, als ruwe kopie (wordt op hetzelfde apparaat teruggezet) plus een leesbare export. |
-| **Contacten en belgeschiedenis** | Je contacten en belgeschiedenis. |
+| **Contacten en oproeplog** | Je contacten en belgeschiedenis. |
 | **Wi-Fi-netwerken** | Je opgeslagen Wi-Fi-netwerken. |
 | **Bluetooth** | Je Bluetooth-koppelingen. |
 | **Agenda** | De agenda-provider (app en gegevens). Er wordt ook een **overdraagbare `calendar.json`** geschreven, zodat je afspraken zonder de module op een pc leesbaar zijn. |
@@ -402,6 +404,7 @@ pc kunt lezen.
 SSAID (zie [sectie 10](#10-ssaid-apparaat-android_id)) is de categorie **Systeeminstellingen** de gevoeligste: het
 herstellen ervan overschrijft je apparaatbrede instellingen, dus het staat uit tenzij je het
 bewust selecteert, vraagt je eerst om erkenning en wordt naar het activiteitenlogboek geschreven.
+Wat bij het apparaat zelf hoort, wordt nooit geschreven: de ID's, USB-foutopsporing, de appverificatie en de status van de eerste installatie.
 
 Het herstellen van een speciale back-up overschrijft live systeemgegevens en vereist een
 herstart, dus het is afgeschermd achter een prominente erkenning en is betrouwbaar op hetzelfde
@@ -421,7 +424,10 @@ RECOVERY-notitie wanneer je het versleutelt. Deze pad-back-ups worden apart bewa
 
 - **Kies een pad en back-up het.** De bron moet een absoluut pad zijn onder een van de toegestane
   locaties (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, of een aangekoppelde SD-kaart of
-  USB-station). Paden die met `..` naar buiten proberen te klimmen worden geweigerd.
+  USB-station). Paden die met `..` naar buiten proberen te klimmen worden geweigerd. Dat geldt ook
+  voor een pad dat later niet hersteld zou kunnen worden: de volledige hoofdmap van een
+  opslagruimte, of alles onder `/data/adb` (gebruik daarvoor
+  [Systeembestanden](#58-systeembestanden-dataadb)).
 - **Herstellen schrijft terug naar de oorspronkelijke locatie**, dus, zoals elk herstel, is het
   destructief en vraagt het je om **bevestiging** voordat het iets overschrijft.
 - Net als app-back-ups draaien pad-back-ups en -herstelbewerkingen **losgekoppeld** met live
@@ -453,33 +459,41 @@ zodat je je root-setup kunt meenemen over een wipe of een ROM-wissel heen.
 
 ### 5.9 App-geheimen gebonden aan het apparaat (KeyStore)
 
-Sommige apps bewaren hun meest gevoelige gegevens, logins, tokens, sessiesleutels, achter een **Android
-KeyStore**-sleutel. Die sleutel leeft in de beveiligde hardware van het apparaat (of in de module die deze
-levert), **buiten de datamap van de app**, en kan niet worden geëxporteerd, dus **geen enkel back-uphulpmiddel
-kan hem meenemen**, VDBackup inbegrepen. De versleutelde login-gegevens staan in de back-up, maar de sleutel
-die ze ontgrendelt niet.
+Sommige apps bewaren hun meest gevoelige gegevens, logins, tokens, sessiesleutels, achter een
+**Android KeyStore**-sleutel, en sommige hebben een **account** in de lijst van Android zelf. Beide
+staan **buiten de datamap van de app**. Een **versleutelde back-up** en een **Momentopname** nemen
+ze ook mee, en een herstel zet ze terug zonder herstart. Daarna wordt elke sleutel één keer
+geprobeerd, zoals de app die zelf zou gebruiken, dus het resultaat dat je ziet is bewezen, niet
+aangenomen.
 
-VDBackup detecteert deze apps (het herkent AndroidX EncryptedSharedPreferences, flutter_secure_storage, en
-elke app die een KeyStore-sleutel bezit) en markeert de back-up met een **KeyStore-geheimen**-badge in de
-details van de back-up. Wanneer je zo'n back-up herstelt, wordt alles teruggeschreven, maar die specifieke
-geheimen ontsleutelen mogelijk niet op de herstelde installatie, dus **moet je je misschien opnieuw bij de
-app aanmelden**. Dit is een beperking van Android's KeyStore, geen mislukte back-up.
+Wat een herstel niet kan terughalen:
 
-De sleutel is voorgoed verloren in twee gevallen: als de app opnieuw wordt **geïnstalleerd**, of als de
-**KeyStore-backend verandert**. Op een geroot apparaat kan de backend een module zijn zoals TEESimulator,
-TrickyStore of OhMyKeymint. **Tussen deze wisselen maakt elke sleutel die onder de vorige is gemaakt
-ongeldig**, wat elke app met op KeyStore gebaseerde geheimen uitlogt, niet alleen degene die je hebt hersteld.
-Als dat sinds de back-up is gebeurd, zegt de restore dat ronduit. Om deze logins te behouden over een wipe of
-ROM-wissel heen, **leg één backend vast en wissel niet**, en maak een back-up van de configuratie van de
-backend zelf en de gegenereerde sleutels samen met de keystore van het apparaat.
+- **Sleutels op een ander apparaat.** Een sleutel die door de beveiligde hardware van het apparaat
+  is gemaakt, werkt alleen op het apparaat dat hem heeft gemaakt. VDBackup verwijdert de sleutels
+  die niet werken, zodat de app nieuwe maakt, en vertelt je dat **je je misschien opnieuw moet
+  aanmelden**.
+- **Sleutels die aan de schermvergrendeling gebonden zijn**, nadat het apparaat is geformatteerd.
+- **Back-ups zonder versleuteling, en Spiegels.** Sleutels en accountwachtwoorden worden nooit
+  onversleuteld weggeschreven. Zet versleuteling aan om ze mee te nemen.
+- **De eigen diensten van Google.** Hun sleutels en accounts horen bij de registratie van het
+  apparaat.
+
+VDBackup markeert een app die geheimen in de KeyStore bewaart met een **KeyStore-geheimen**-badge in
+de details van de back-up. Wil je sleutels en accounts buiten elke back-up en elk herstel houden,
+zet dan **App-aanmeldingen bewaren (sleutels en accounts)** uit in Instellingen.
+
+Op een geroot apparaat kan de KeyStore-backend een module zijn zoals TEESimulator, TrickyStore of
+OhMyKeymint. **Tussen deze wisselen maakt elke sleutel die onder de vorige is gemaakt ongeldig**,
+wat elke app met op KeyStore gebaseerde geheimen uitlogt, niet alleen degene die je hebt hersteld.
+Als dat sinds de back-up is gebeurd, zegt de restore dat ronduit. Om deze logins te behouden over
+een wipe of ROM-wissel heen, **leg één backend vast en wissel niet**.
 
 ### 5.10 KeyStore-kluis (geavanceerd)
 
-Sectie 5.9 legt uit waarom aan KeyStore gebonden logins een gewoon herstel niet overleven: de sleutel die ze
-ontgrendelt leeft in de KeyMint-backend van het apparaat, niet in de app. Op een **software**-KeyMint-backend
-(een root-module zoals TEESimulator, OhMyKeymint of TrickyStore) staat dat sleutelmateriaal op schijf, dus kan
-VDBackup er een momentopname van maken en het terugzetten. Dat is de **KeyStore-kluis**, onder de geavanceerde
-sectie bij /data/adb.
+De sleutels van elke app gaan al mee met de versleutelde back-up ervan, zoals sectie 5.9 uitlegt. De
+**KeyStore-kluis** bewaart de hele keystore van het apparaat in één keer. Hij is bedoeld voor een
+**software**-KeyMint-backend (een root-module zoals TEESimulator, OhMyKeymint of TrickyStore), waar
+het sleutelmateriaal op schijf staat. Je vindt hem onder de geavanceerde sectie bij /data/adb.
 
 - **Back-up van de kluis maken.** Het maakt een momentopname van de keystore van het apparaat
   (`/data/misc/keystore`) samen met de eigen crypto van de actieve backend. Omdat dit ruw sleutelmateriaal is,
@@ -489,7 +503,14 @@ sectie bij /data/adb.
   backend veranderde, weigert VDBackup en vertelt het je, omdat de sleutels niet meer zouden ontcijferen. Het
   herstel **wordt bij de volgende herstart toegepast** (het wordt ingewisseld voordat het systeem de keystore
   opent, zodat de live database er nooit onder wordt overschreven), en van de huidige keystore wordt **eerst
-  een momentopname gemaakt** zodat het herstel ongedaan kan worden gemaakt.
+  een momentopname gemaakt** zodat het herstel ongedaan kan worden gemaakt. Het sleutelmateriaal van
+  de backend gaat mee terug. De instellingen ervan en je keybox blijven zoals ze nu zijn.
+- **Een andere schermvergrendeling.** De keystore van het apparaat bevat ook de sleutel achter je
+  schermvergrendeling. Als je sindsdien de pincode, het patroon of het wachtwoord hebt gewijzigd, of
+  het apparaat hebt geformatteerd, kan alles vervangen **je buitensluiten**. VDBackup controleert
+  dit twee keer, wanneer je erom vraagt en opnieuw bij het opstarten. In dat geval zet het alleen de
+  sleutels van de geïnstalleerde apps terug, meteen en zonder herstart. Een kluis van vóór v1.31
+  vermeldt niet bij welke app elke sleutel hoort en wordt daarom geweigerd.
 - **Automatische veiligheidskopieën.** Zodat je gedekt bent zelfs zonder een handmatige
   kluis-back-up, bewaart VDBackup een kleine ring van **bekend-goede momentopnamen** van de
   keystore, automatisch genomen bij het opstarten (een nieuwe alleen wanneer hij veranderde). Als
@@ -672,12 +693,20 @@ gaat"** aan in Instellingen om de kopie ook op het apparaat te houden voor een o
 herstel. Hoe dan ook kun je een externe back-up terugkrijgen met **Herstellen van cloud-remote** op
 het tabblad **Back-ups**, dat je externe back-ups opsomt en de door jou gekozen back-up terughaalt.
 
+**Meerdere tegelijk, en bewerken.** In **Herstellen van cloud-remote** en **Herstellen uit
+Telegram** kun je meerdere back-ups aanvinken en ze samen herstellen of verwijderen. Back-ups
+van mappen en van `/data/adb` staan er ook: haal er een op en herstel die daarna vanuit zijn
+eigen sectie. Momentopnamen tonen hun grootte en kunnen worden verwijderd, wat ook hun ruimte in de
+repository vrijmaakt. Bestemmingen, cloudremotes en schema's hebben een knop **Bewerken**. Een
+leeg gelaten wachtwoord blijft zoals het is.
+
 **Google Drive.** Je hebt twee manieren om Google Drive te bereiken:
 
-1. **Via rclone**: voeg Drive toe als een rclone-remote zoals elke andere bestemming, zonder
-   extra app en **zonder Google Cloud-account**. Draai op een willekeurige computer eenmaal
-   `rclone authorize "drive"`, log in op je Google-account in de browser en plak de token die
-   het afdrukt in het tokenveld van de Drive-remote.
+1. **Via rclone**: voeg Drive toe als een rclone-remote zoals elke andere bestemming, zonder extra
+   app. rclone stopt met de Google-toegang die al zijn gebruikers delen, dus maak je eigen
+   **client-ID** (gratis, [stappen hier](https://rclone.org/drive/#making-your-own-client-id)) en vul die met het geheim in het formulier van de
+   remote in. Tik daarna op **Autoriseren in browser**, of voer `rclone authorize "drive" ID SECRET` uit op een computer en plak de
+   token die het afdrukt. Zonder client-ID wordt de gedeelde toegang gebruikt, zolang die nog werkt.
 2. **Via de optionele begeleider**: een piepkleine, opt-in-begeleidingsapp die de Google-aanmelding
    en de Drive-upload afhandelt. Het wordt **alleen geïnstalleerd wanneer je expliciet de Google
    Drive-begeleidingsbestemming kiest**, nooit standaard, en je kunt het net als elke andere app
@@ -697,7 +726,9 @@ Je VDBackup-configuratie zelf, de bestemmingen, planningen, voorinstellingen en 
   lokale bestemming die je daar kiest, zoals een SD-kaart. Het vraagt altijd om een wachtwoordzin,
   omdat het bestand de wachtwoorden van je remotes bevat.
 - **Instellingen importeren** leest zo'n bestand terug en voegt het samen met dit apparaat.
-  Vermeldingen met dezelfde naam worden vervangen door de geïmporteerde, al het andere blijft.
+  Vermeldingen met dezelfde naam worden vervangen door de geïmporteerde, al het andere blijft: je
+  andere cloud-remotes, voorinstellingen en uitgesloten apps, en de sleutel die de op dit apparaat
+  gemaakte back-ups opent.
 - **Opgeslagen inloggegevens wissen** verwijdert elke opgeslagen login in één stap: externe
   wachtwoorden, standaardwachtwoordzinnen, de cloud-remotes, de Telegram-sessie en de
   versleutelingssleutel van het apparaat. Je bestemmingen, planningen en back-ups blijven op hun
@@ -715,8 +746,7 @@ resetten van de instellingen verwijdert ook de cloud-aanmeldingen die op dit app
 VDBackup kan back-ups, en herstelbewerkingen, automatisch volgens een schema uitvoeren. In de
 planner definieer je een taak met:
 
-- een **doel**: een enkele app, een set apps, of **alle apps** (minus de uitgesloten-apps-lijst),
-  en de te gebruiken items/modus,
+- een **doel**: een enkele app, een set apps, of **alle apps** die je zelf hebt geïnstalleerd (systeem-apps vallen erbuiten en uitgesloten apps worden overgeslagen), en de te gebruiken items/modus,
 - de **gebruikers om te back-uppen**: op een apparaat met meer dan één gebruiker kies je specifieke
   gebruikers of **Alle gebruikers** (wat ook een later toegevoegde gebruiker dekt, zoals een werkprofiel),
   en de taak draait dan één back-up per gebruiker,
@@ -734,11 +764,17 @@ verschuldigd is draait het, legt zijn laatste-looptijd vast zodat het niet twee 
 past retentie toe om oude back-ups te snoeien. Omdat alles als root op de achtergrond draait,
 hebben geplande back-ups niet nodig dat de WebUI open is.
 
-**Wat retentie omvat.** Keep-N werkt op de back-ups in `/sdcard/VDBackup`. Back-ups die alleen op
-een SD-kaart, een cloud-remote of Telegram staan worden niet gesnoeid, verwijder oude daar dus zelf
-via de WebUI. Vastgemaakte back-ups blijven altijd behouden, en ook een Volledige back-up die een
+**Wat retentie omvat.** Keep-N werkt op de back-ups in `/sdcard/VDBackup`. Back-ups die alleen op een
+SD-kaart, een cloud-remote of Telegram staan worden niet gesnoeid, verwijder oude daar dus zelf via de
+WebUI, of zet **Pas "Laatste N behouden" ook toe op clouds en Momentopnamen** aan in Instellingen. De
+oudere worden dan ook daar verwijderd, waarbij alleen meetelt wat dit apparaat vanaf v1.31 heeft
+verstuurd. Vastgemaakte back-ups blijven altijd behouden, en ook een Volledige back-up die een
 Differentiële nog nodig heeft. Back-ups die je met de hand start worden alleen gesnoeid als je **Pas
 "Laatste N behouden" ook toe op handmatige back-ups** aanzet.
+
+**Mappen en `/data/adb`.** Een taak kan in plaats van apps een of meer mappen, of `/data/adb`,
+back-uppen. Keep-N telt dan de kopieën van elke map, of van `/data/adb`. Een mapback-up die je
+zelf start, accepteert ook meerdere mappen tegelijk.
 
 **Uitvoeringsvoorwaarden (gates).** Een geplande taak kan voorwaarden dragen waaraan voldaan moet
 zijn voordat hij draait: alleen Wi-Fi, alleen opladen, een minimum accuniveau en specifieke
@@ -806,6 +842,7 @@ aanraakt, dus het wordt met extra zorg behandeld:
 - **Het wordt bij herstel pas na een herstart toegepast.** De Android-instellingenprovider
   cachet deze waarden, zodat een hersteld SSAID pas van kracht wordt nadat je het apparaat
   herstart.
+  Herstart voordat je de herstelde app opent: eerder geopend registreert hij zich met een nieuwe ID.
 - **De vorige waarde wordt altijd eerst geback-upt.** Voordat een SSAID wordt overschreven,
   kopieert VDBackup de live `settings_ssaid.xml` byte-voor-byte naar een back-up met tijdstempel
   (die nooit automatisch wordt verwijderd). Als die veiligheidskopie niet kan worden gemaakt,
@@ -888,8 +925,21 @@ veelvoorkomende:
   werd gestopt voordat er iets werd geüpload.
 - `ERR_CRYPTO_PASS`, versleuteling staat aan maar er is geen wachtwoordzin opgegeven of opgeslagen,
   of de opgegeven wachtwoordzin is onjuist.
-- `ERR_DEST_AUTH`, de bestemming antwoordde niet. Controleer bij een SD-kaart of USB-station of die
-  is geplaatst.
+- `ERR_DEST_AUTH`, de bestemming weigerde de login. Controleer bij een SD-kaart of USB-station of
+  die is geplaatst.
+- `ERR_DEST_UNREACH` of `ERR_DEST_TIMEOUT`, de bestemming was niet bereikbaar of deed er te lang
+  over om te antwoorden. Controleer het netwerk en het adres.
+- `ERR_DEST_DENIED` of `ERR_DEST_PATH`, de login werkt, maar die map is niet bruikbaar: geen
+  toestemming, of ze bestaat niet.
+- `ERR_RESTORE_SPACE`, er is niet genoeg vrije ruimte om te herstellen. Dit wordt als eerste
+  gecontroleerd, dus er is niets gewijzigd.
+- `ERR_NO_ITEMS`, de back-up bevat geen van de items die je hebt geselecteerd.
+- `ERR_MIRROR_ENC`, een Spiegel kan niet versleuteld worden. Gebruik Volledig of Momentopname voor
+  een versleutelde back-up.
+- `ERR_DEST_EXISTS` of `ERR_REMOTE_EXISTS`, de naam is al in gebruik door een andere bestemming of
+  remote.
+- `WARN_SNAPSHOT_PARTIAL`, de momentopname is opgeslagen zonder enkele bestanden die niet gelezen
+  konden worden.
 - `ERR_CANCELLED`, je hebt de operatie geannuleerd.
 - `ERR_WORKER_DIED`, de operatie stopte voordat ze klaar kon zijn, vaak omdat het apparaat weinig
   geheugen had. Voer haar opnieuw uit.

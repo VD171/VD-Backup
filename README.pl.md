@@ -104,14 +104,17 @@ importować istniejące kopie zapasowe Neo-Backup i Android-DataBackup, abyś m�
   konfiguracji) całości albo poddrzewa, które wybierzesz z drzewa plików, przy czym każdy plik jest
   przywracany do swojego pierwotnego właściciela i kontekstu SELinux, tak aby root dalej działał. Zaawansowane, tylko to, co wybierzesz.
 - **Sekrety oparte na KeyStore:** wykrywa aplikacje, których dane logowania są chronione kluczem
-  Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage lub dowolna aplikacja
-  posiadająca własny klucz), oznacza je przed kopią i po niej oraz ostrzega, że samego klucza nie da
-  się zarchiwizować, więc możesz musieć zalogować się ponownie. Zaawansowany **sejf KeyStore** potrafi
-  wykonać migawkę i przywrócić keystore urządzenia na **tym samym programowym backendzie KeyMint**
-  (TEESimulator, OhMyKeymint, TrickyStore), z automatycznymi kopiami zabezpieczającymi (znany dobry stan) przy rozruchu.
+  Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage lub dowolna
+  aplikacja posiadająca własny klucz), i przenosi ich klucze oraz konta Androida w zaszyfrowanej
+  kopii lub migawce. Przywracanie wgrywa je z powrotem bez ponownego uruchamiania i sprawdza każdy
+  klucz, więc wiesz, czy musisz zalogować się ponownie. Zaawansowany **sejf KeyStore** potrafi
+  wykonać migawkę i przywrócić cały keystore urządzenia na **tym samym programowym backendzie
+  KeyMint** (TEESimulator, OhMyKeymint, TrickyStore), z automatycznymi kopiami zabezpieczającymi
+  (znany dobry stan) przy rozruchu.
 - **Harmonogram + automatyzacja:** cykliczne zadania **kopii lub przywracania** wymierzone w jedną
-  aplikację, zestaw lub wszystkie aplikacje, dla jednego lub więcej użytkowników Androida (z profilem służbowym włącznie), z przycinaniem keep-N, a także opcjonalna automatyczna kopia
-  przy instalacji/aktualizacji i lista wykluczonych aplikacji.
+  aplikację, zestaw lub wszystkie zainstalowane przez ciebie aplikacje, dla jednego lub więcej
+  użytkowników Androida (z profilem służbowym włącznie), z przycinaniem keep-N, a także opcjonalna
+  automatyczna kopia przy instalacji/aktualizacji i lista wykluczonych aplikacji.
 - **Źródło instalacji:** przywrócone aplikacje domyślnie zgłaszają Sklep Play jako swoje źródło
   instalacji (przełączalne), zaawansowana opcja fałszuje też pakiet inicjujący i źródło.
 - **Montowanie jako aplikacja systemowa:** zamontuj zainstalowaną aplikację lub przywróć aplikację z kopii
@@ -143,15 +146,16 @@ modułu bezgłowo przez to samo API, którego używa WebUI. Pełną powierzchni�
 **Edycje.** Sześć plików zip na wydanie. `universal-full`: każda architektura i każdy plik binarny
 wbudowany (w tym `rclone` dla dostawców chmury i `restic` dla migawek), w pełni offline, nic nigdy
 nie jest pobierane, dowolne urządzenie, największy. `universal-lite`: każda architektura bez dwóch
-największych plików binarnych (`rclone`, `restic`), najmniejszy, nadal obsługuje kopie lokalne i
-lokalną Kopię lustrzaną bez pobierania, a przy pierwszym użyciu miejsca docelowego w chmurze
-(`rclone`) lub trybu migawek (`restic`) proponuje jednorazowe pobranie tego małego dodatku dla
-danej architektury (zweryfikowanego przez SHA-256) i zapisuje go w pamięci podręcznej, więc te
-funkcje też działają. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): pojedyncza
-architektura z każdym plikiem binarnym wbudowanym, mniejszy niż `universal-full`. Znasz swoją
-architekturę -> wybierz `<abi>-full`, chcesz najmniejszy i nie przeszkadza ci jednorazowe pobranie
-dla chmury lub migawek -> `universal-lite`, chcesz wszystko wbudowane bez pobierania (offline /
-odzyskiwanie) -> edycja full. Zobacz [Wydania](https://github.com/VD171/VD-Backup/releases).
+największych plików binarnych (`rclone`, `restic`), najmniejszy z działających na każdym urządzeniu,
+nadal obsługuje kopie lokalne i lokalną Kopię lustrzaną bez pobierania, a przy pierwszym użyciu
+miejsca docelowego w chmurze (`rclone`) lub trybu migawek (`restic`) proponuje jednorazowe pobranie
+tego małego dodatku dla danej architektury (zweryfikowanego przez SHA-256) i zapisuje go w pamięci
+podręcznej, więc te funkcje też działają. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`,
+`x86_64`): pojedyncza architektura z każdym plikiem binarnym wbudowanym, znacznie mniejszy niż
+`universal-full`. Znasz swoją architekturę -> wybierz `<abi>-full`, chcesz jeden zip na każde
+urządzenie i nie przeszkadza ci jednorazowe pobranie dla chmury lub migawek -> `universal-lite`,
+chcesz wszystko wbudowane bez pobierania (offline / odzyskiwanie) -> edycja full. Zobacz
+[Wydania](https://github.com/VD171/VD-Backup/releases).
 
 Jesteś tu nowy? [Przewodnik użytkownika](docs/USER-GUIDE.md) przeprowadzi Cię od instalacji do przywracania.
 
@@ -166,7 +170,7 @@ chroni zaszyfrowaną kopię. Zgłoś lukę w zabezpieczeniach zgodnie z [SECURIT
 
 ## Budowanie
 
-Moduł to shell + WebUI oraz statyczne pliki binarne dla każdej ABI (`tar`, `zstd`,
+Moduł to shell + WebUI oraz statyczne pliki binarne dla każdej ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) zbudowane dla `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md) oraz przepływy pracy CI.
 

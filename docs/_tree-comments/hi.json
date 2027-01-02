@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, नाम, संस्करण (v1.29, v1.29.1...), versionCode, लेखक",
   "install: guards, seed config, set permissions": "इंस्टॉल: गार्ड, कॉन्फ़िग सीड करना, अनुमतियाँ सेट करना",
   "boot hook: waits for boot, starts the scheduler": "बूट हुक: बूट का इंतज़ार करता है, शेड्यूलर शुरू करता है",
-  "early boot hook: applies a staged KeyStore vault restore": "शुरुआती बूट हुक: तैयार रखी गई KeyStore वॉल्ट पुनर्स्थापना लागू करता है",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "शुरुआती बूट हुक: तैयार रखी गई KeyStore वॉल्ट पुनर्स्थापना लागू करता है (+ SSAID)",
   "keeps user data, removes only transient state": "उपयोगकर्ता डेटा रखता है, केवल क्षणिक स्थिति हटाता है",
   "SELinux rules (none needed yet)": "SELinux नियम (अभी किसी की ज़रूरत नहीं)",
   "in-app updater manifest": "इन-ऐप अपडेटर मैनिफ़ेस्ट",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "repo पर काम कर रहे AI एजेंट्स के लिए नोट्स",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 अनुवाद (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "इस ट्री की अनूदित टिप्पणियाँ, प्रति भाषा",
-  "generated WebUI screenshots, per language": "जनरेट किए गए WebUI स्क्रीनशॉट, प्रति भाषा"
+  "generated WebUI screenshots, per language": "जनरेट किए गए WebUI स्क्रीनशॉट, प्रति भाषा",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "ऐप की KeyStore कुंजियाँ और खाते, वॉल्ट के लिए स्क्रीन लॉक की जाँच"
 }

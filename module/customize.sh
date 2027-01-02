@@ -84,7 +84,7 @@ if [ -d "$OLD_BK" ]; then
   if [ -n "$(ls -A "$OLD_BK" 2>/dev/null)" ]; then
     ui_print "- Migrating old backups to /data/media/0/VDBackup"
     mkdir -p /data/media/0/VDBackup
-    cp -a "$OLD_BK"/. /data/media/0/VDBackup/ 2>/dev/null
+    cp -a "$OLD_BK"/. /data/media/0/VDBackup/ 2>/dev/null || { ui_print "! Could not copy all of them (no space?). The originals stay in $OLD_BK"; OLD_BK="$STATE_DIR/.none"; }
     restorecon -R /data/media/0/VDBackup 2>/dev/null   # sanitize (below) heals ownership
   fi
   rm -rf "$OLD_BK"
@@ -98,23 +98,7 @@ fi
 # not, and then the module migrates them at runtime on the first unlock (secrets_init).
 SECRETS_DIR=/data/misc_ce/0/vdbackup
 if [ "$(getprop sys.user.0.ce_available)" = true ]; then
-  mkdir -p "$SECRETS_DIR/creds" "$SECRETS_DIR/keys"
-  for _s in creds keys; do
-    [ -d "$STATE_DIR/$_s" ] || continue
-    if [ -n "$(ls -A "$STATE_DIR/$_s" 2>/dev/null)" ]; then
-      ui_print "- Moving $_s to credential-encrypted storage"
-      cp -a "$STATE_DIR/$_s/." "$SECRETS_DIR/$_s/" 2>/dev/null || continue   # copy failed: keep source
-      _ok=1; for _g in "$STATE_DIR/$_s"/*; do [ -e "$_g" ] && { [ -e "$SECRETS_DIR/$_s/$(basename "$_g")" ] || _ok=0; }; done
-      [ "$_ok" = 1 ] && rm -rf "$STATE_DIR/$_s"
-    else rm -rf "$STATE_DIR/$_s"; fi
-  done
-  if [ -f "$STATE_DIR/rclone.conf" ]; then
-    cp -a "$STATE_DIR/rclone.conf" "$SECRETS_DIR/rclone.conf" 2>/dev/null && [ -f "$SECRETS_DIR/rclone.conf" ] && rm -f "$STATE_DIR/rclone.conf"
-  fi
-  chmod 700 "$SECRETS_DIR" "$SECRETS_DIR/creds" "$SECRETS_DIR/keys"
-  for _f in "$SECRETS_DIR/creds"/* "$SECRETS_DIR/keys"/* "$SECRETS_DIR/rclone.conf"; do [ -f "$_f" ] && chmod 600 "$_f" 2>/dev/null; done
-  restorecon -R "$SECRETS_DIR" 2>/dev/null
-  : > "$SECRETS_DIR/.init"
+  ( SECRETS="$SECRETS_DIR"; ce_ready() { return 0; }; . "$MODPATH/scripts/common.sh"; secrets_init )
 fi
 
 # --- seed persistent state (only if absent) -----------------------------
@@ -180,27 +164,16 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 [ -d "$MODPATH/vdlu/verify" ] && set_perm_recursive "$MODPATH/vdlu/verify" 0 0 0755 0755
 
 # --- ready without a reboot --------------------------------------------
-# VDBackup is self-contained (WebUI + helper + bundled binaries live under the
-# module dir); it needs no magic mount, Zygisk or sepolicy. Managers stage modules
-# under modules_update/ and only activate them on reboot, but since we have nothing
-# to mount, copy ourselves into the active modules/ dir so the WebUI works NOW.
-MID="${MODID:-vdbackup}"
-ACTIVE="/data/adb/modules/$MID"
-if [ "$BOOTMODE" = "true" ] && [ "$MODPATH" != "$ACTIVE" ]; then
-  ui_print "- Activating without reboot"
-  mkdir -p "$ACTIVE"
-  cp -afT "$MODPATH" "$ACTIVE" 2>/dev/null || cp -af "$MODPATH"/. "$ACTIVE"/ 2>/dev/null
-  chmod 0755 "$ACTIVE"/*.sh "$ACTIVE"/scripts/*.sh "$ACTIVE"/bin/*/* 2>/dev/null
-  chmod 0755 "$ACTIVE"/vdlu/update.sh "$ACTIVE"/vdlu/vdlu-verify "$ACTIVE"/vdlu/verify/*/* 2>/dev/null
-  # the manager writes an "update" marker AFTER customize.sh returns; clear it (and
-  # kick the scheduler) from a detached job so the module shows as active, not pending.
-  setsid sh -c "sleep 4; rm -f '$ACTIVE/update' '$ACTIVE/remove' '$ACTIVE/disable'; '$ACTIVE/scripts/helper.sh' sanitize; '$ACTIVE/scripts/helper.sh' scheduler-tick" >/dev/null 2>&1 &
-else
-  # reboot-flashed (no reboot-free activation): heal existing backup perms now.
-  "$MODPATH/scripts/helper.sh" sanitize >/dev/null 2>&1
-fi
-
+# Nothing here needs a boot: the WebUI opens now and the schedules start now.
+. "$MODPATH/.vd/activate-now.sh"
+ACTIVE="/data/adb/modules/${MODID:-vdbackup}"
 ui_print ""
-ui_print "- Ready to use NOW, no reboot needed."
+if vd_activate_now; then
+  (setsid sh -c 'sh "$1/scripts/helper.sh" sanitize; [ -e "$1/disable" ] || sh "$1/service.sh" --live' vd "$ACTIVE" </dev/null >/dev/null 2>&1 &)
+  ui_print "- Ready to use NOW, no reboot needed."
+else
+  sh "$MODPATH/scripts/helper.sh" sanitize >/dev/null 2>&1   # heal the modes of existing backups
+  ui_print "- Reboot to use the module."
+fi
 ui_print "  Open the VDBackup WebUI from your root manager to run backups."
 ui_print ""

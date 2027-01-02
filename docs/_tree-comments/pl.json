@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, nazwa, wersja (v1.29, v1.29.1...), versionCode, autor",
   "install: guards, seed config, set permissions": "instalacja: zabezpieczenia, wstępna konfiguracja, ustawienie uprawnień",
   "boot hook: waits for boot, starts the scheduler": "hook rozruchu: czeka na uruchomienie systemu, uruchamia harmonogram",
-  "early boot hook: applies a staged KeyStore vault restore": "wczesny hook rozruchu: stosuje przygotowane przywracanie sejfu KeyStore",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "wczesny hook rozruchu: stosuje przygotowane przywracanie sejfu KeyStore (+ SSAID)",
   "keeps user data, removes only transient state": "zachowuje dane użytkownika, usuwa tylko stan przejściowy",
   "SELinux rules (none needed yet)": "reguły SELinux (na razie żadne nie są potrzebne)",
   "in-app updater manifest": "manifest aktualizatora w aplikacji",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "notatki dla agentów AI pracujących nad repozytorium",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 tłumaczeń (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "przetłumaczone komentarze tego drzewa, dla każdego języka",
-  "generated WebUI screenshots, per language": "wygenerowane zrzuty ekranu WebUI, na język"
+  "generated WebUI screenshots, per language": "wygenerowane zrzuty ekranu WebUI, na język",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "klucze KeyStore i konta aplikacji, kontrola blokady ekranu sejfu"
 }

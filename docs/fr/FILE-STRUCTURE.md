@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, nom, version (v1.29, v1.29.1...), versionCode, auteur
 │   ├── customize.sh                # installation : garde-fous, amorce de la configuration, définition des permissions
 │   ├── service.sh                  # hook de démarrage : attend le démarrage, lance le planificateur
-│   ├── post-fs-data.sh             # hook de démarrage précoce : applique une restauration de coffre KeyStore en attente
+│   ├── post-fs-data.sh             # hook de démarrage précoce : applique une restauration de coffre KeyStore en attente (+ SSAID)
 │   ├── uninstall.sh                # conserve les données utilisateur, ne retire que l'état transitoire
 │   ├── sepolicy.rule               # règles SELinux (aucune nécessaire pour l'instant)
 │   ├── update.json                 # manifeste de l'outil de mise à jour intégré à l'application
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # backend shell (dispatcher + moteur détaché)
 │   │   ├── common.sh               # SSOT du backend partagé, importé par helper + worker
 │   │   ├── helper.sh               # dispatcher de commandes de la WebUI (verbe -> JSON)
+│   │   ├── login.sh                # clés KeyStore et comptes d'une application, contrôle du verrouillage d'écran du coffre
 │   │   └── worker.sh               # moteur de sauvegarde/restauration détaché (survit à la fermeture de l'UI)
 │   ├── META-INF/.../update-binary  # stub d'installateur standard (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # binaires statiques par ABI (tar, zstd, rclone, ...)

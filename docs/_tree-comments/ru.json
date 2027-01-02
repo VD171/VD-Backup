@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, имя, версия (v1.29, v1.29.1...), versionCode, автор",
   "install: guards, seed config, set permissions": "установка: проверки, начальная config, настройка прав",
   "boot hook: waits for boot, starts the scheduler": "хук загрузки: ждёт загрузку, запускает планировщик",
-  "early boot hook: applies a staged KeyStore vault restore": "ранний хук загрузки: применяет подготовленное восстановление хранилища KeyStore",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "ранний хук загрузки: применяет подготовленное восстановление хранилища KeyStore (+ SSAID)",
   "keeps user data, removes only transient state": "сохраняет данные пользователя, удаляет только временное состояние",
   "SELinux rules (none needed yet)": "правила SELinux (пока не требуются)",
   "in-app updater manifest": "манифест встроенного обновления",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "заметки для ИИ-агентов, работающих с репозиторием",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 перевод (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "переведённые комментарии этого дерева, по языкам",
-  "generated WebUI screenshots, per language": "сгенерированные скриншоты WebUI, по языкам"
+  "generated WebUI screenshots, per language": "сгенерированные скриншоты WebUI, по языкам",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "ключи KeyStore и аккаунты приложения, проверка блокировки экрана для хранилища"
 }

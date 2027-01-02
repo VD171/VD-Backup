@@ -35,13 +35,21 @@
 #  copy the wanted binaries, then copy ONLY the shared-library closure each
 #  binary needs (resolved with readelf) into bin/<abi>/lib.
 #
-#  Requirements (CI/ubuntu): curl, ar (binutils), tar, xz, zstd, readelf.
-#  Runs unprivileged; no NDK, no toolchain.
+#  lz4 is COMPILED here from its official source archive, pinned by SHA-256, with
+#  the Android NDK pinned below: the Termux zstd is built without lz4 support.
+#
+#  Requirements (CI/ubuntu): curl, ar (binutils), tar, xz, zstd, readelf, and the
+#  Android NDK (set NDK or ANDROID_NDK_HOME to its path). Runs unprivileged.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT_BASE="$ROOT/module/bin"
 WORK="${WORK:-$(mktemp -d)}"
+
+NDK_REV="29.0.14206865"
+NDK="${NDK:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+[ -n "$NDK" ] || { echo "::error::set NDK or ANDROID_NDK_HOME to Android NDK $NDK_REV" >&2; exit 1; }
+[ "$(sed -n 's/^Pkg.Revision *= *//p' "$NDK/source.properties")" = "$NDK_REV" ] || { echo "::error::this build is pinned to NDK $NDK_REV" >&2; exit 1; }
 REPO="${TERMUX_REPO:-https://packages.termux.dev/apt/termux-main}"
 
 # ABI -> Termux arch
@@ -74,7 +82,7 @@ write_provenance() {
     printf '{\n'
     printf '  "abi": "%s",\n' "$abi"
     printf '  "generated_utc": "%s",\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf '  "policy": "All files are fetched at build time from the official upstream listed below, never from a device. Audit: re-fetch the pinned sources, extract, and compare the file sha256 values.",\n'
+    printf '  "policy": "Every file is fetched, or compiled from source, at build time from the official upstream listed below, never from a device. Audit: re-fetch the pinned sources, extract or compile with the recorded toolchain and flags, and compare the file sha256 values.",\n'
     printf '  "sources": [\n'
     [ -s "$w/src.jsonl" ] && sed -e 's/^/    /' -e '$!s/$/,/' "$w/src.jsonl"
     printf '  ],\n'
@@ -113,14 +121,18 @@ build_abi() {
   # download + extract every resolved package (recording provenance for each .deb)
   : > "$w/src.jsonl"
   for pkg in $seen; do
-    local fn ver; fn="$(pkgfield "$pkg" Filename "$idx")"; [ -n "$fn" ] || continue
-    curl -fsSL "$REPO/$fn" -o "$w/deb/$pkg.deb"
+    local fn ver want; fn="$(pkgfield "$pkg" Filename "$idx")"; [ -n "$fn" ] || continue
+    curl -fsSL --retry 3 "$REPO/$fn" -o "$w/deb/$pkg.deb"
+    # what arrived must be what the index names: cut short or changed on the way, it stops the build
+    want="$(pkgfield "$pkg" SHA256 "$idx")"
+    [ -n "$want" ] && [ "$(sha "$w/deb/$pkg.deb")" = "$want" ] || { echo "::error::$abi: $pkg.deb does not match the repository index" >&2; exit 1; }
     ver="$(pkgfield "$pkg" Version "$idx")"
     printf '{"type": "termux-deb", "package": "%s", "version": "%s", "url": "%s", "deb_sha256": "%s"}\n' \
       "$pkg" "$ver" "$REPO/$fn" "$(sha "$w/deb/$pkg.deb")" >> "$w/src.jsonl"
-    ( cd "$w/deb" && ar p "$pkg.deb" data.tar.xz 2>/dev/null | tar -xJ -C "$prefix" 2>/dev/null \
-      || ar p "$pkg.deb" data.tar.gz 2>/dev/null | tar -xz -C "$prefix" 2>/dev/null \
-      || ar p "$pkg.deb" data.tar.zst 2>/dev/null | tar --zstd -x -C "$prefix" 2>/dev/null ) || true
+    local member; member="$(ar t "$w/deb/$pkg.deb" | grep '^data\.tar' | head -1)"
+    ar p "$w/deb/$pkg.deb" "$member" > "$w/deb/$member"
+    tar -xf "$w/deb/$member" -C "$prefix" || { echo "::error::$abi: could not unpack $pkg.deb ($member)" >&2; exit 1; }
+    rm -f "$w/deb/$member"
   done
   local U="$prefix/data/data/com.termux/files/usr"
 
@@ -142,7 +154,7 @@ build_abi() {
     for n in $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
       case " $BIONIC " in *" $n "*) continue ;; esac
       case " $seenlib " in *" $n "*) continue ;; esac
-      [ -f "$U/lib/$n" ] || continue
+      [ -f "$U/lib/$n" ] || { echo "::error::$abi: ${f##*/} needs $n, which no package brought" >&2; exit 1; }
       seenlib="$seenlib $n"; cp "$U/lib/$n" "$out/lib/$n"; lqueue="$lqueue $out/lib/$n"
     done
   done
@@ -163,23 +175,21 @@ fetch_abx() {
   aarch="$(abx_arch "$abi")"; out="$OUT_BASE/$abi"
   tgz="$WORK/$abi/abx.tgz"
   url="https://github.com/rhythmcache/android-xml-converter/releases/download/$ABX_RELEASE/abx-tools-android-$aarch.tar.gz"
-  if curl -fsSL "$url" -o "$tgz" 2>/dev/null; then
+  curl -fsSL --retry 3 "$url" -o "$tgz" || { echo "::error::$abi: could not download $url" >&2; exit 1; }
     printf '{"type": "abx-tool", "project": "rhythmcache/android-xml-converter", "release": "%s", "url": "%s", "archive_sha256": "%s"}\n' \
       "$ABX_RELEASE" "$url" "$(sha "$tgz")" >> "$WORK/$abi/src.jsonl"
-    tar -xzf "$tgz" -C "$WORK/$abi" 2>/dev/null || return 0
+    tar -xzf "$tgz" -C "$WORK/$abi"
     for b in abx2xml xml2abx; do [ -f "$WORK/$abi/$b" ] && { cp "$WORK/$abi/$b" "$out/$b"; chmod 0755 "$out/$b"; }; done
     echo "  abx fallback: $(ls "$out"/abx2xml "$out"/xml2abx 2>/dev/null | wc -l)/2"
-  else
-    echo "  abx fallback: skipped (download failed)"
-  fi
 }
 
 # mtproto-store: static Go binary (Telegram as a backup destination via MTProto), fetched from its GitHub
 # release. Tracks the LATEST release automatically, the same model as the Termux bins: build_bin resolves the
 # newest tag, the provenance records package/version so the lock catches a change, and bin-refresh does a
-# .patch bump on its own. No manual pin bump when mtproto-store ships a new version. MTPROTO_FALLBACK is the
-# floor used only when the GitHub API is unreachable at build time.
-MTPROTO_FALLBACK="v1.4.2"
+# .patch bump on its own. No manual pin bump when mtproto-store ships a new version. With the GitHub API out of
+# reach (it limits shared runners) the releases page answers the same question; failing that, the newer of
+# MTPROTO_FALLBACK and the last version shipped is used, so a build never goes back to an older one.
+MTPROTO_FALLBACK="v1.5.1"
 mtproto_latest() {
   local url="https://api.github.com/repos/VictorGabriel7Dev/mtproto-store/releases/latest"
   if [ -n "${GITHUB_TOKEN:-}" ]; then
@@ -188,23 +198,59 @@ mtproto_latest() {
     curl -fsSL "$url" 2>/dev/null
   fi | sed -n 's/.*"tag_name"[: ]*"\([^"]*\)".*/\1/p' | head -1
 }
-MTPROTO_RELEASE="$(mtproto_latest || true)"; [ -n "$MTPROTO_RELEASE" ] || MTPROTO_RELEASE="$MTPROTO_FALLBACK"   # || true: a rate-limited/offline API must fall back, never kill the build under set -e
+MTPROTO_RELEASE="$(mtproto_latest || true)"
+[ -n "$MTPROTO_RELEASE" ] || MTPROTO_RELEASE="$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest 2>/dev/null | sed -n 's#.*/releases/tag/##p' || true)"
+[ -n "$MTPROTO_RELEASE" ] || MTPROTO_RELEASE="$( { echo "$MTPROTO_FALLBACK"; sed -n 's/^mtproto-store=//p' "$ROOT/.github/bin-versions.lock" 2>/dev/null; } | sort -V | tail -1)"
 mtproto_asset() { case "$1" in arm64-v8a) echo linux-arm64 ;; armeabi-v7a) echo linux-armv7 ;; x86) echo linux-386 ;; x86_64) echo linux-amd64 ;; esac; }
 fetch_mtproto() {
   local abi="$1" asset out bin url
   asset="$(mtproto_asset "$abi")"; [ -n "$asset" ] || return 0
   out="$OUT_BASE/$abi"; bin="$WORK/$abi/mtproto-store"
   url="https://github.com/VictorGabriel7Dev/mtproto-store/releases/download/$MTPROTO_RELEASE/mtproto-store-$asset"
-  if curl -fsSL "$url" -o "$bin" 2>/dev/null; then
+  curl -fsSL --retry 3 "$url" -o "$bin" || { echo "::error::$abi: could not download $url" >&2; exit 1; }
     printf '{"type": "mtproto-store", "package": "mtproto-store", "version": "%s", "project": "VictorGabriel7Dev/mtproto-store", "release": "%s", "url": "%s", "archive_sha256": "%s"}\n' \
       "$MTPROTO_RELEASE" "$MTPROTO_RELEASE" "$url" "$(sha "$bin")" >> "$WORK/$abi/src.jsonl"
     cp "$bin" "$out/mtproto-store"; chmod 0755 "$out/mtproto-store"
     echo "  mtproto-store: fetched ($asset)"
-  else
-    echo "  mtproto-store: skipped (download failed)"
-  fi
 }
 
-for abi in $ABIS; do build_abi "$abi"; fetch_abx "$abi"; fetch_mtproto "$abi"; write_provenance "$abi"; done
+# lz4: compiled from the official source archive. One executable with its own library inside, linked only
+# against the Android C library. Built from inside the source directory with relative names, so no build
+# path leaks into it and the same source, flags and NDK give the same bytes. API = the module's minimum:
+# above it the NDK packs relocations in a format (RELR) that the Android 8 linker cannot apply.
+LZ4_VERSION="1.12.0"
+LZ4_URL="https://github.com/lz4/lz4/releases/download/v$LZ4_VERSION/lz4-$LZ4_VERSION.tar.gz"
+LZ4_SHA256="90da509d3f0e5d4c6457ab1046a32c986a8e0785ab899086df1cffbcc2220954"
+LZ4_API=26
+LZ4_CFLAGS="-O3 -ffunction-sections -fdata-sections -Wl,--gc-sections -Ilib -Iprograms -DXXH_NAMESPACE=LZ4_ -DLZ4IO_MULTITHREAD -DLZ4F_MULTITHREAD=1"
+ndk_triple() { case "$1" in
+  arm64-v8a) echo aarch64-linux-android ;; armeabi-v7a) echo armv7a-linux-androideabi ;;
+  x86) echo i686-linux-android ;; x86_64) echo x86_64-linux-android ;;
+esac; }
+fetch_lz4_source() {
+  curl -fsSL "$LZ4_URL" -o "$WORK/lz4.tar.gz"
+  [ "$(sha "$WORK/lz4.tar.gz")" = "$LZ4_SHA256" ] || { echo "::error::lz4 source sha256 mismatch: $(sha "$WORK/lz4.tar.gz")" >&2; exit 1; }
+  tar -xzf "$WORK/lz4.tar.gz" -C "$WORK"
+}
+build_lz4() {
+  local abi="$1" out="$OUT_BASE/$1" tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  # shellcheck disable=SC2086
+  ( cd "$WORK/lz4-$LZ4_VERSION" && "$tc/$(ndk_triple "$abi")$LZ4_API-clang" $LZ4_CFLAGS -o "$out/lz4" lib/*.c programs/*.c )
+  "$tc/llvm-strip" "$out/lz4"; chmod 0755 "$out/lz4"
+  if "$tc/llvm-readelf" -d "$out/lz4" | grep -q RELR; then echo "::error::lz4 $abi: RELR relocations need a newer Android than API $LZ4_API" >&2; exit 1; fi
+  printf '{"type": "source-build", "package": "lz4", "version": "%s", "url": "%s", "archive_sha256": "%s", "toolchain": "Android NDK %s clang, api %s", "cflags": "%s", "command": "clang $cflags -o lz4 lib/*.c programs/*.c; llvm-strip lz4"}\n' \
+    "$LZ4_VERSION" "$LZ4_URL" "$LZ4_SHA256" "$NDK_REV" "$LZ4_API" "$LZ4_CFLAGS" >> "$WORK/$abi/src.jsonl"
+  echo "  lz4: compiled ($(stat -c%s "$out/lz4") bytes)"
+}
+
+# Every tool the module calls, in every ABI: one missing here would only be noticed on a user's device.
+require_all() {
+  local b miss=""
+  for b in $WANT_BINS lz4 abx2xml xml2abx mtproto-store; do [ -s "$OUT_BASE/$1/$b" ] || miss="$miss $b"; done
+  [ -z "$miss" ] || { echo "::error::$1: missing after the build:$miss" >&2; exit 1; }
+}
+
+fetch_lz4_source
+for abi in $ABIS; do build_abi "$abi"; build_lz4 "$abi"; fetch_abx "$abi"; fetch_mtproto "$abi"; require_all "$abi"; write_provenance "$abi"; done
 echo "done. binaries + libs under $OUT_BASE/<abi>/ (engine sets LD_LIBRARY_PATH=bin/<abi>/lib)"
 echo "each bin/<abi>/ carries PROVENANCE.json (source + sha256 of every shipped file)"

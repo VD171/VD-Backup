@@ -44,6 +44,7 @@ buram yang diselipkan.
   repositori paket Termux resmi (berkas `.deb` bertanda tangan di `packages.termux.dev/apt`),
   tidak pernah disalin dari sebuah Termux yang terpasang di suatu ponsel. Jika salah satu
   alat itu tidak ada, build berhenti.
+  Program `lz4` adalah pengecualian, ia dikompilasi dari sumber resminya.
 - **Dapat diverifikasi.** Setiap build mengambil paket upstream terkini dan mencatat versi, alamat, dan
    SHA-256 persis yang dipakainya. Ambil lagi sumber yang tercatat itu dan nilainya akan cocok, selama
    upstream masih menyediakan versi tersebut.
@@ -57,11 +58,13 @@ buram yang diselipkan.
 | `bin/<abi>/` alat native (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + penutupan `lib/` miliknya | Repo apt **Termux** resmi (`packages.termux.dev/apt`), paket `.deb` resmi | `.github/scripts/build_bin.sh` mengunduh berkas `.deb` + dependensi transitifnya, mengekstraknya, dan menyalin biner beserta hanya pustaka bersama yang dibutuhkan masing-masing |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (fallback konverter ABX) | Rilis GitHub **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF statis) | diunduh dari rilis yang disematkan oleh `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI object-store Telegram) | Rilis GitHub **VictorGabriel7Dev/mtproto-store** (biner Go statis, aset per-ABI) | diunduh dari rilis terbaru (fallback yang disematkan `MTPROTO_FALLBACK` saat API tak terjangkau) oleh `build_bin.sh`, dengan entri `PROVENANCE.json` miliknya sendiri |
+| `bin/<abi>/lz4` (alat kompresi lz4) | Arsip sumber resmi **lz4/lz4** (<https://github.com/lz4/lz4>), rilis 1.12.0, disematkan dengan SHA-256. Programnya berlisensi GPL-2.0-or-later, pustakanya BSD-2-Clause | dikompilasi dari sumber resmi dengan Android NDK dalam alur kerja rilis, satu berkas yang dapat dieksekusi per ABI dengan pustakanya sendiri ditautkan secara statis, dengan URL sumber dan SHA-256 arsip tercatat di `PROVENANCE.json` |
 | `companion.apk` (pendamping Google Drive opsional) | **Repositori ini**, `companion/` (Gradle/Kotlin) | dibangun dari sumber oleh CI dan ditandatangani dengan kunci proyek, bukan blob prabangun |
 | `vdbackup_helper.dex` (helper framework) | **Repositori ini**, `dex/src/` (Java) | dikompilasi dari sumber oleh CI dengan `javac` + `d8` |
 
 Tiga baris pertama merupakan biner pihak ketiga prabangun, dua terakhir dibangun
 dari sumber yang berada di repositori ini dan dapat dibaca serta dibangun ulang.
+Baris `lz4` adalah kode pihak ketiga yang dikompilasi dari sumber resminya, bukan biner prabangun.
 
 > **Edisi Full vs lite.** Edisi lite hanya menghilangkan `rclone` dan `restic` (dua biner terbesar) agar tetap kecil dan mengambilnya sesuai permintaan (diverifikasi dengan SHA-256) saat pertama kali Anda memakai tujuan cloud atau mode snapshot, `rsync` dan `ssh`/`sftp` tetap disertakan, dan setiap biner lain yang tercantum di atas juga hadir. Edisi Full menyertakan `rclone` (penyedia cloud) dan `restic` (snapshot) secara tertanam, sehingga tidak pernah ada yang diunduh.
 
@@ -73,10 +76,11 @@ hanya menyimpan ABI perangkat Anda, jadi berkas itu tetap ada di perangkat pada
 
 - `sources`: setiap `.deb` upstream (paket, versi, URL lengkap, SHA-256 dari `.deb`) dan
    rilis ABX (URL, SHA-256 dari arsip).
+   Arsip sumber `lz4` juga dicatat (URL, SHA-256 dari arsip).
 - `files`: setiap berkas yang benar-benar dikirim di bawah `bin/<abi>/` (jalur, ukuran,
   SHA-256).
 
-Anda dapat membacanya di WebUI (tab **About** menautkannya) atau melalui API agen:
+Anda dapat membacanya di WebUI (tab **Tentang** menautkannya) atau melalui API agen:
 
 ```sh
 sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
@@ -94,8 +98,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    pastikan biner/pustaka yang dikandungnya menghasilkan hash dengan nilai yang sama dengan
    yang dikirim. Berkas `.deb` di repo Termux sendiri disajikan dari repositori apt Termux
    yang bertanda tangan.
+   Untuk `lz4`, entrinya menunjuk ke arsip sumber, jadi periksa SHA-256 arsip itu dan kompilasi seperti pada langkah 3.
 3. **Bangun ulang dari awal.** Jalankan sendiri `.github/scripts/build_bin.sh` (hanya butuh
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) dan bandingkan keluarannya dengan yang
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`, ditambah Android NDK untuk mengompilasi `lz4`) dan bandingkan keluarannya dengan yang
    dikirim. Berkas yang upstream-nya sudah beralih ke versi lebih baru sejak rilis itu akan berbeda.
 4. **Pendamping dan dex.** Bangun ulang `companion/` dan `dex/` dari sumber, tanda tangan
    pendamping adalah kunci proyek (SHA-256

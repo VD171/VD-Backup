@@ -105,14 +105,16 @@ Neo-Backup ve Android-DataBackup yedeklerini içe aktarabilir.
   Gelişmiş, yalnızca seçtikleriniz.
 - **KeyStore destekli sırlar:** oturumları bir Android KeyStore anahtarının arkasında yaşayan
   uygulamaları (AndroidX EncryptedSharedPreferences, flutter_secure_storage ya da bir anahtara
-  sahip herhangi bir uygulama) algılar, onları bir yedekten önce ve sonra işaretler ve anahtarın
-  kendisinin yedeklenemeyeceği, bu yüzden yeniden oturum açmanız gerekebileceği konusunda uyarır.
-  Gelişmiş bir **KeyStore kasası**, cihaz anahtar deposunu **aynı yazılım KeyMint arka ucunda**
+  sahip herhangi bir uygulama) algılar ve anahtarlarını ve Android hesaplarını şifreli bir yedekte
+  veya anlık görüntüde taşır. Geri yükleme bunları yeniden başlatma olmadan yerine koyar ve her
+  anahtarı dener, böylece yeniden oturum açmanız gerekip gerekmediğini bilirsiniz. Gelişmiş bir
+  **KeyStore kasası**, cihazın tüm anahtar deposunu **aynı yazılım KeyMint arka ucunda**
   (TEESimulator, OhMyKeymint, TrickyStore) anlık görüntüleyip geri yükleyebilir, önyüklemede
   otomatik bilinen-iyi korumalarla.
-- **Zamanlama + otomasyon:** tek bir uygulamayı, bir kümeyi veya tüm uygulamaları, bir veya daha fazla Android kullanıcısı için (bir iş profili dahil), hedefleyen
-  **yedekleme veya geri yükleme** için yinelenen işler, keep-N budamayla, ayrıca
-  kurulum/güncellemede katılımlı otomatik yedekleme ve bir hariç tutulan uygulamalar listesi.
+- **Zamanlama + otomasyon:** tek bir uygulamayı, bir kümeyi veya yüklediğiniz tüm uygulamaları, bir
+  veya daha fazla Android kullanıcısı için (bir iş profili dahil), hedefleyen **yedekleme veya geri
+  yükleme** için yinelenen işler, keep-N budamayla, ayrıca kurulum/güncellemede katılımlı otomatik
+  yedekleme ve bir hariç tutulan uygulamalar listesi.
 - **Kurulum kaynağı:** geri yüklenen uygulamalar varsayılan olarak kurulum kaynağı olarak
   Play Store'u bildirir (açılıp kapatılabilir), gelişmiş bir katılımlı seçenek ayrıca başlatan
   paketi ve kaynağı sahteler.
@@ -140,7 +142,7 @@ diğerleri gibi incelenip kabul edilir. Bir aracı, WebUI'nin kullandığı ayn�
 2. KernelSU / APatch / Magisk yöneticisinde flaşlayın, hemen kullanılabilir, yeniden başlatma gerekmez.
 3. Yedeklemeleri yapılandırmak ve çalıştırmak için modülün **WebUI**'sini açın. Hepsi bu.
 
-**Sürüm çeşitleri.** Her sürüm altı zip halinde gelir. `universal-full`: her mimari ve her ikili gömülü halde (bulut sağlayıcıları için `rclone` ve anlık görüntüler için `restic` dahil), tamamen çevrimdışı, hiçbir şey asla indirilmez, her cihaz, en büyüğü. `universal-lite`: her mimari, ancak en büyük iki ikili (`rclone`, `restic`) çıkarılmış, en küçüğü, yine de yerel yedeklemeleri ve yerel bir Aynayı indirme olmadan yapar ve bir bulut hedefini (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığınızda o küçük mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır, böylece o özellikler de çalışır. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): her ikili gömülü halde tek bir mimari, `universal-full`'dan küçük. Mimarinizi biliyorsanız -> `<abi>-full` seçin, en küçüğünü istiyor ve bulut ya da anlık görüntüler için tek seferlik bir indirmeye aldırmıyorsanız -> `universal-lite`, her şeyi gömülü halde ve hiçbir indirme olmadan istiyorsanız (çevrimdışı / kurtarma) -> bir full sürüm. Bkz. [Sürümler](https://github.com/VD171/VD-Backup/releases).
+**Sürüm çeşitleri.** Her sürüm altı zip halinde gelir. `universal-full`: her mimari ve her ikili gömülü halde (bulut sağlayıcıları için `rclone` ve anlık görüntüler için `restic` dahil), tamamen çevrimdışı, hiçbir şey asla indirilmez, her cihaz, en büyüğü. `universal-lite`: her mimari, ancak en büyük iki ikili (`rclone`, `restic`) çıkarılmış, her cihazda çalışanların en küçüğü, yine de yerel yedeklemeleri ve yerel bir Aynayı indirme olmadan yapar ve bir bulut hedefini (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığınızda o küçük mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır, böylece o özellikler de çalışır. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): her ikili gömülü halde tek bir mimari, `universal-full`'dan çok daha küçük. Mimarinizi biliyorsanız -> `<abi>-full` seçin, her cihaz için tek bir zip istiyor ve bulut ya da anlık görüntüler için tek seferlik bir indirmeye aldırmıyorsanız -> `universal-lite`, her şeyi gömülü halde ve hiçbir indirme olmadan istiyorsanız (çevrimdışı / kurtarma) -> bir full sürüm. Bkz. [Sürümler](https://github.com/VD171/VD-Backup/releases).
 
 Yeni misiniz? [Kullanıcı kılavuzu](docs/USER-GUIDE.md) sizi kurulumdan geri yüklemeye kadar adım adım götürür.
 
@@ -151,7 +153,7 @@ VDBackup root olarak çalışır ve uygulama verilerinizi ve isteğe bağlı ola
 ## Derleme
 
 Modül, shell + WebUI'nin yanı sıra `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64` için derlenmiş
-ABI başına statik ikili dosyalardan (`tar`, `zstd`, `rclone`, `rsync`, ssh, `restic`) oluşur.
+ABI başına statik ikili dosyalardan (`tar`, `zstd`, `lz4`, `rclone`, `rsync`, ssh, `restic`) oluşur.
 [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına ve CI iş akışlarına bakın.
 
 ## Taşınabilirlik

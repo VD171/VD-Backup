@@ -119,15 +119,15 @@ a degradují elegantně, když nejsou na vašem zařízení dostupné.
 **Kterou edici stáhnout.** Každé vydání je dodáváno jako několik flashovatelných zip edic, takže si stáhnete jen to, co potřebujete. Vyberte jednu:
 
 - **`VD-Backup-<ver>-universal-full.zip`**: každá architektura CPU a každá binárka zabudovaná, včetně `rclone` (cloudoví poskytovatelé: Google Drive, S3 a 70+ dalších rclone backendů) a `restic` (deduplikované snapshoty). Plně offline, nikdy se nic nestahuje. Funguje na jakémkoli zařízení. Největší stahování.
-- **`VD-Backup-<ver>-universal-lite.zip`**: každá architektura, ale **bez** dvou největších
-  binárek (`rclone` a `restic`). Nejmenší stahování, stále zvládá lokální zálohy a lokální
-  **Zrcadlo** bez jakéhokoli stahování, s přenositelným šifrováním `age`. Při prvním použití
-  cloudového cíle (`rclone`) nebo režimu snapshotů (`restic`) nabídne WebUI jednorázové stažení
-  onoho malého doplňku pro danou architekturu (ověřeného přes SHA-256) a uloží jej do mezipaměti.
-  Poté fungují i tyto funkce.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (jedna z `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), jediná architektura s každou binárkou zabudovanou (stejné funkce jako `universal-full`, ale jen pro architekturu vašeho zařízení, takže menší než `universal-full`).
+- **`VD-Backup-<ver>-universal-lite.zip`**: každá architektura, ale **bez** dvou největších binárek
+  (`rclone` a `restic`). Nejmenší zip, který funguje na jakémkoli zařízení, stále zvládá lokální
+  zálohy a lokální **Zrcadlo** bez jakéhokoli stahování, s přenositelným šifrováním `age`. Při
+  prvním použití cloudového cíle (`rclone`) nebo režimu snapshotů (`restic`) nabídne WebUI
+  jednorázové stažení onoho malého doplňku pro danou architekturu (ověřeného přes SHA-256) a uloží
+  jej do mezipaměti. Poté fungují i tyto funkce.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (jedna z `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), jediná architektura s každou binárkou zabudovanou (stejné funkce jako `universal-full`, ale jen pro architekturu vašeho zařízení, takže mnohem menší). Na telefonu s procesorem ARM je to nejmenší stahování ze všech.
 
-Pokud znáte architekturu svého zařízení a chcete vše zabudované, vyberte odpovídající **`<abi>-full`** (většina telefonů je **`arm64-v8a`**). Pokud chcete nejmenší stahování a nevadí vám jednorázové stažení ověřené přes SHA-256 při prvním použití cloudových poskytovatelů (`rclone`) nebo snapshotů (`restic`), vyberte **`universal-lite`**. Pokud chcete vše zabudované bez jakéhokoli stahování (offline / obnova) a nejste si jisti architekturou, vyberte edici **full**. Při instalaci si modul ponechá pouze architekturu vašeho zařízení bez ohledu na to, kterou edici flashnete.
+Pokud znáte architekturu svého zařízení a chcete vše zabudované, vyberte odpovídající **`<abi>-full`** (většina telefonů je **`arm64-v8a`**). Pokud chcete jeden zip, který funguje na jakémkoli zařízení, a nevadí vám jednorázové stažení ověřené přes SHA-256 při prvním použití cloudových poskytovatelů (`rclone`) nebo snapshotů (`restic`), vyberte **`universal-lite`**. Pokud chcete vše zabudované bez jakéhokoli stahování (offline / obnova) a nejste si jisti architekturou, vyberte edici **full**. Při instalaci si modul ponechá pouze architekturu vašeho zařízení bez ohledu na to, kterou edici flashnete.
 
 Při prvním spuštění modul nasadí výchozí konfiguraci (pouze pokud ještě žádná neexistuje), takže
 vaše nastavení jsou zachována napříč aktualizacemi modulu.
@@ -268,11 +268,12 @@ pro většinu lidí.
   bodový snapshot do repozitáře, ukládá pouze to, co se změnilo, a
   deduplikuje napříč snapshoty. Nejlepší pro: udržování běžící historie aplikace
   bez placení plnou velikostí při každém spuštění.
-- **Zrcadlo**: 1:1 synchronizace živých dat do cíle, podporovaná
-  `rclone`/`rsync`. Udržuje cíl identický s tím, co je na zařízení právě
-  teď (změněné soubory jsou kopírovány, odebrané soubory jsou smazány v cíli). Nejlepší
-  pro: rychlou, vždy aktuální kopii, například do cloudového remotu. Všimněte si, že APK
-  je stále uloženo komprimované i v mirroru, nikdy surové.
+- **Zrcadlo**: 1:1 synchronizace živých dat do cíle, podporovaná `rclone`/`rsync`. Udržuje cíl
+  identický s tím, co je na zařízení právě teď (změněné soubory jsou kopírovány, odebrané soubory
+  jsou smazány v cíli). Nejlepší pro: rychlou, vždy aktuální kopii, například do cloudového remotu.
+  Všimněte si, že APK je stále uloženo komprimované i v mirroru, nikdy surové. Zrcadlo **není
+  šifrované**, jeho soubory zůstávají v cíli čitelné, takže se při zapnutém šifrování odmítne, místo
+  aby se zapsalo.
 - **Rozdílová**: jen to, co se změnilo od poslední místní zálohy **Úplná**, zapsané jako
   standardní přírůstkový `tar`, komprimovaný stejně jako Úplná, který se na PC otevře i bez restic. Obnova nejprve položí základní Úplnou
   a poté na ni aplikuje rozdíl. Nejlepší pro: rychlé, malé doplnění mezi Úplnými zálohami.
@@ -310,11 +311,12 @@ heslo. Ve jménu složky zůstává viditelný pouze název balíčku aplikace, 
 zůstávají přenositelné a snadno spravovatelné.
 
 Chcete-li použít šifrování, zapněte v Nastavení **Šifrovat data** a při zálohování zadejte heslo.
-Pokud je nechcete psát pokaždé, uložte si v Nastavení **Výchozí heslo**, přičemž aplikace může mít
-místo něj vlastní heslo (**Položky a štítky podle aplikace**). Je-li šifrování zapnuté a žádné
-heslo není k dispozici, záloha se zastaví s chybou. Nikdy se nezapíše nešifrovaná. Heslo je to, co
-chrání zálohu, takže zvolte silné, není žádný hardwarový klíč a žádná zadní vrátka pro obnovu.
-Při vytváření zálohy ho zadáváte dvakrát, aby vám překlep nezabránil zálohu otevřít.
+Pokud je nechcete psát pokaždé, uložte si v Nastavení **Výchozí heslo šifrování**, přičemž aplikace
+může mít místo něj vlastní heslo (**Položky a štítky podle aplikace**). Je-li šifrování zapnuté a
+žádné heslo není k dispozici, nebo režim nelze šifrovat (Zrcadlo a Rozdílová), záloha se zastaví s
+chybou. Nikdy se nezapíše nešifrovaná. Heslo je to, co chrání zálohu, takže zvolte silné, není žádný
+hardwarový klíč a žádná zadní vrátka pro obnovu. Při vytváření zálohy ho zadáváte dvakrát, aby vám
+překlep nezabránil zálohu otevřít.
 
 **Pravidlo APK (důležité):**
 
@@ -371,6 +373,7 @@ takže máte kopii napříč zařízeními, kterou si přečtete na PC bez modul
 SSAID (viz [sekce 10](#10-ssaid-android_id-zařízení)) je kategorie **Systémová nastavení** tou nejcitlivější: její obnova
 přepíše celosystémová nastavení vašeho zařízení, takže je vypnutá, dokud ji záměrně nevyberete,
 nejprve vás požádá o potvrzení a je zapsána do protokolu aktivity.
+Co patří samotnému zařízení, se nikdy nezapisuje: jeho identifikátory, ladění přes USB, ověřování aplikací a stav prvotního nastavení.
 
 Obnova speciální zálohy přepíše živá systémová data a vyžaduje restart, proto je chráněna výrazným
 potvrzením a je spolehlivá na stejném zařízení a ROM. Obnovy jsou **idempotentní**: surové kategorie
@@ -389,7 +392,9 @@ vašem adresáři záloh.
 
 - **Vyberte cestu a zazálohujte ji.** Zdroj musí být absolutní cesta pod jedním z povolených
   umístění (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` nebo připojená SD karta či USB
-  disk). Cesty, které se pokoušejí uniknout pomocí `..`, jsou odmítnuty.
+  disk). Cesty, které se pokoušejí uniknout pomocí `..`, jsou odmítnuty. Stejně tak cesta, kterou by
+  později nešlo obnovit: celý kořen úložiště nebo cokoli pod `/data/adb` (k tomu použijte
+  [Systémové soubory](#58-systémové-soubory-dataadb)).
 - **Obnova zapisuje zpět na původní umístění**, takže je, jako každá obnova, destruktivní a před
   přepsáním čehokoli vás požádá o **potvrzení**.
 - Jako zálohy aplikací běží zálohy a obnovy cest **oddělené** s živým průběhem, používají vámi
@@ -417,26 +422,41 @@ svou root sestavu přenesete přes vymazání nebo změnu ROM.
 
 ### 5.9 Tajemství aplikací vázaná na zařízení (KeyStore)
 
-Některé aplikace drží svá nejcitlivější data, přihlášení, tokeny, klíče relací, za klíčem **Android KeyStore**. Ten klíč žije v zabezpečeném hardwaru zařízení (nebo v modulu, který ho poskytuje), **mimo datovou složku aplikace**, a nelze ho exportovat, takže **jej žádný zálohovací nástroj nedokáže přenést**, VDBackup nevyjímaje. Šifrovaná přihlašovací data jsou v záloze, ale klíč, který je odemkne, nikoli.
+Některé aplikace drží svá nejcitlivější data, přihlášení, tokeny, klíče relací, za klíčem **Android KeyStore** a některé mají **účet** ve vlastním seznamu Androidu. Obojí žije **mimo datovou složku aplikace**. **Šifrovaná záloha** a **Snímek** přenesou i je a obnova je vrátí zpět bez restartu. Každý klíč se pak jednou vyzkouší tak, jak by ho použila sama aplikace, takže výsledek, který vidíte, je ověřený, ne předpokládaný.
 
-VDBackup takové aplikace rozpozná (rozpozná AndroidX EncryptedSharedPreferences, flutter_secure_storage a jakoukoli aplikaci, která vlastní klíč KeyStore) a označí zálohu odznakem **Tajemství KeyStore** v detailech zálohy. Když takovou zálohu obnovíte, vše se zapíše zpět, ale tato konkrétní tajemství se na obnovené instalaci nemusí dešifrovat, takže **se možná budete muset do aplikace znovu přihlásit**. To je omezení androidího KeyStore, nikoli selhání zálohy.
+Co obnova vrátit nedokáže:
 
-Klíč je nenávratně ztracen ve dvou případech: pokud je aplikace **přeinstalována**, nebo pokud se **změní backend KeyStore**. Na rootnutém zařízení může být backendem modul jako TEESimulator, TrickyStore nebo OhMyKeymint. **Přepnutí mezi nimi zneplatní každý klíč vytvořený pod tím předchozím**, což odhlásí každou aplikaci s tajemstvími uloženými v KeyStore, nejen tu, kterou jste obnovili. Pokud se to od zálohy stalo, obnova to řekne jasně. Chcete-li si tato přihlášení udržet přes wipe nebo změnu ROM, **zafixujte jeden backend a nepřepínejte ho**, a zálohujte vlastní konfiguraci backendu a jím vygenerované klíče spolu s úložištěm klíčů zařízení.
+- **Klíče na jiném zařízení.** Klíč vytvořený zabezpečeným hardwarem zařízení funguje jen na zařízení, které ho vytvořilo. VDBackup odstraní ty, které nefungují, aby si aplikace vytvořila nové, a řekne vám, že **se možná budete muset znovu přihlásit**.
+- **Klíče vázané na zámek obrazovky** poté, co bylo zařízení zformátováno.
+- **Zálohy bez šifrování a Zrcadla.** Klíče a hesla účtů se nikdy nezapisují v čitelné podobě. Chcete-li je zahrnout, zapněte šifrování.
+- **Vlastní služby Googlu.** Jejich klíče a účty patří k registraci zařízení.
+
+VDBackup označí aplikaci, která drží tajemství v KeyStore, odznakem **Tajemství KeyStore** v detailech zálohy. Chcete-li klíče a účty vynechat z každé zálohy a obnovy, vypněte **Ukládat přihlášení aplikací (klíče a účty)** v Nastavení.
+
+Na rootnutém zařízení může být backendem KeyStore modul jako TEESimulator, TrickyStore nebo OhMyKeymint. **Přepnutí mezi nimi zneplatní každý klíč vytvořený pod tím předchozím**, což odhlásí každou aplikaci s tajemstvími uloženými v KeyStore, nejen tu, kterou jste obnovili. Pokud se to od zálohy stalo, obnova to řekne jasně. Chcete-li si tato přihlášení udržet přes wipe nebo změnu ROM, **zafixujte jeden backend a nepřepínejte ho**.
 
 ### 5.10 Trezor KeyStore (pokročilé)
 
-Oddíl 5.9 vysvětluje, proč přihlášení vázaná na KeyStore nepřežijí běžnou obnovu: klíč, který je odemyká, žije
-v backendu KeyMint zařízení, ne v aplikaci. Na **softwarovém** backendu KeyMint (root modul jako TEESimulator,
-OhMyKeymint nebo TrickyStore) je tento klíčový materiál na disku, takže ho VDBackup dokáže zazálohovat
-snapshotem a vrátit zpět. To je **trezor KeyStore**, v pokročilé sekci spolu s /data/adb.
+Klíče každé aplikace už jsou součástí její šifrované zálohy, jak vysvětluje oddíl 5.9. **Trezor
+KeyStore** uloží najednou celý keystore zařízení. Je určen pro **softwarový** backend KeyMint
+(root modul jako TEESimulator, OhMyKeymint nebo TrickyStore), kde je klíčový materiál na disku.
+Najdete ho v pokročilé sekci spolu s /data/adb.
 
 - **Zálohovat trezor.** Pořídí snapshot keystore zařízení (`/data/misc/keystore`) spolu s vlastním krypto
   aktivního backendu. Protože jde o surový klíčový materiál, je trezor **vždy šifrovaný** heslem, které
   si zvolíte. Panel zobrazuje **aktivní backend**, abyste věděli, na čem trezor závisí.
-- **Obnovit trezor.** Funguje to jen na **stejném backendu**, pod kterým byl trezor vytvořen. Pokud se backend
-  změnil, VDBackup to odmítne a řekne vám to, protože klíče by se už nedešifrovaly. Obnova **se uplatní při
-  příštím restartu** (vymění se předtím, než systém otevře keystore, takže se databáze nikdy nepřepíše, když se
-  používá), a aktuální keystore se **nejdřív uloží snapshotem**, aby šla obnova vrátit.
+- **Obnovit trezor.** Funguje to jen na **stejném backendu**, pod kterým byl trezor vytvořen.
+  Pokud se backend změnil, VDBackup to odmítne a řekne vám to, protože klíče by se už
+  nedešifrovaly. Obnova **se uplatní při příštím restartu** (vymění se předtím, než systém otevře
+  keystore, takže se databáze nikdy nepřepíše, když se používá), a aktuální keystore se **nejdřív
+  uloží snapshotem**, aby šla obnova vrátit. Spolu s ním se vrátí i klíčový materiál backendu.
+  Jeho nastavení a váš keybox zůstanou tak, jak jsou teď.
+- **Jiný zámek obrazovky.** Keystore zařízení obsahuje i klíč, který stojí za vaším zámkem
+  obrazovky. Pokud jste od té doby změnili PIN, gesto nebo heslo, nebo zařízení zformátovali,
+  nahrazení všeho by vám mohlo **znemožnit přístup do zařízení**. VDBackup to kontroluje dvakrát,
+  když o obnovu požádáte a znovu při startu. V takovém případě vrátí jen klíče nainstalovaných
+  aplikací, hned a bez restartu. Trezor vytvořený před v1.31 neuvádí, ke které aplikaci který klíč
+  patří, takže se odmítne.
 - **Automatické pojistky.** Abyste byli krytí i bez ruční zálohy trezoru, VDBackup udržuje malý
   okruh **snapshotů v známém dobrém stavu** keystore, pořizovaných automaticky při startu (nový
   jen tehdy, když se změnil). Pokud chyba mimo VDBackup, jako přepnutí backendu KeyMint, odhlásí
@@ -597,12 +617,19 @@ zařízení pro okamžitou místní obnovu. Tak či tak můžete vzdálenou zál
 **Obnovit z cloudového úložiště** v záložce Zálohy, která vylistuje vaše vzdálené zálohy a stáhne
 tu, kterou zvolíte.
 
+**Několik najednou a úpravy.** V **Obnovit z cloudového úložiště** a **Obnovit z Telegramu**
+můžete zaškrtnout několik záloh a společně je obnovit nebo smazat. Jsou tam i zálohy složek a
+`/data/adb`: jednu stáhněte a pak ji obnovte z její vlastní sekce. Snímky ukazují svou
+velikost a lze je smazat, čímž se uvolní i jejich místo v repozitáři. Cíle, cloudové vzdálené
+servery a plány mají tlačítko **Upravit**. Heslo ponechané prázdné se nemění.
+
 **Google Drive.** Máte dva způsoby, jak se dostat ke Google Drive:
 
-1. **Přes rclone**: přidejte Drive jako rclone remote jako jakýkoli jiný cíl, bez
-   extra aplikace a **bez účtu Google Cloud**. Na jakémkoli počítači spusťte
-   `rclone authorize "drive"` jednou, přihlaste se ke svému účtu Google v prohlížeči, a
-   vložte token, který vytiskne, do pole tokenu Drive remotu.
+1. **Přes rclone**: přidejte Drive jako rclone remote jako jakýkoli jiný cíl, bez extra
+   aplikace. rclone ukončuje přístup ke Googlu, který sdílejí všichni jeho uživatelé, proto si
+   vytvořte vlastní **ID klienta** (zdarma, [postup zde](https://rclone.org/drive/#making-your-own-client-id)) a zadejte ho i s tajným klíčem do
+   formuláře remotu. Potom klepněte na **Autorizovat v prohlížeči**, nebo spusťte `rclone authorize "drive" ID SECRET` na počítači a
+   vložte token, který vypíše. Bez ID klienta se použije sdílený přístup, dokud ještě funguje.
 2. **Přes volitelnou doprovodnou aplikaci**: malá, opt-in aplikace, která zajišťuje přihlášení
    Google a nahrávání na Drive. Instaluje se **pouze když explicitně zvolíte cíl Google Drive s
    doprovodnou aplikací**, nikdy ve výchozím stavu, a jakmile ji přestanete používat, můžete ji
@@ -622,7 +649,8 @@ Samotné nastavení VDBackup, tedy cíle, plány, předvolby a uložené přihla
   který tam zvolíte, například na SD kartu. Vždy vyžaduje heslo, protože soubor obsahuje vaše
   vzdálená hesla.
 - **Importovat nastavení** takový soubor načte zpět a sloučí jej s tímto zařízením. Položky se
-  stejným názvem se nahradí importovanými, vše ostatní zůstává.
+  stejným názvem se nahradí importovanými, vše ostatní zůstává: vaše další cloudové remoty,
+  předvolby a vyloučené aplikace i klíč, který otevírá zálohy vytvořené na tomto zařízení.
 - **Vymazat uložené přihlašovací údaje** odstraní v jednom kroku každé uložené přihlášení:
   vzdálená hesla, výchozí hesla, cloudové remoty, relaci Telegramu a šifrovací klíč zařízení. Vaše
   cíle, plány a zálohy zůstanou na místě.
@@ -638,8 +666,7 @@ cloudová přihlášení uložená v tomto zařízení. Toho, co je uloženo v c
 VDBackup může spouštět zálohy, i obnovy, automaticky podle rozvrhu. V plánovači
 definujete úlohu s:
 
-- **cílem úlohy**: jednou aplikací, sadou aplikací nebo **všemi aplikacemi** (bez seznamu
-  vyloučených aplikací), a položkami/režimem k použití,
+- **cílem úlohy**: jednou aplikací, sadou aplikací nebo **všemi aplikacemi**, které jste si nainstalovali (systémové aplikace nejsou zahrnuty a vyloučené aplikace se přeskočí), a položkami/režimem k použití,
 - **uživateli k záloze**: na zařízení s více než jedním uživatelem vyberte konkrétní uživatele
   nebo **Všichni uživatelé** (což pokrývá i uživatele přidaného později, například pracovní
   profil) a úloha pak spustí jednu zálohu na uživatele,
@@ -659,9 +686,14 @@ naplánované zálohy nepotřebují, aby bylo WebUI otevřené.
 
 **Co retence zahrnuje.** Keep-N pracuje se zálohami v `/sdcard/VDBackup`. Zálohy, které existují
 jen na SD kartě, na cloudovém remotu nebo v Telegramu, se neprořezávají, takže staré tam mažte
-sami z WebUI. Připnuté zálohy se vždy ponechávají a stejně tak Úplná záloha, kterou ještě potřebuje
-Rozdílová. Zálohy spuštěné ručně se prořezávají, jen pokud zapnete **Použít "Ponechat posledních
-N" i na ruční zálohy**.
+sami z WebUI, nebo zapněte **Použít "Ponechat posledních N" i na cloudy a snímky** v Nastavení.
+Starší se pak mažou i tam a počítá se jen to, co toto zařízení odeslalo od v1.31. Připnuté zálohy
+se vždy ponechávají a stejně tak Úplná záloha, kterou ještě potřebuje Rozdílová. Zálohy spuštěné
+ručně se prořezávají, jen pokud zapnete **Použít "Ponechat posledních N" i na ruční zálohy**.
+
+**Složky a `/data/adb`.** Úloha může místo aplikací zálohovat jednu nebo více složek, nebo
+`/data/adb`. Keep-N pak počítá kopie každé složky, nebo `/data/adb`. Záloha složky spuštěná
+ručně také přijme několik složek najednou.
 
 **Podmínky spuštění (brány).** Naplánovaná úloha může nést podmínky, které musí být splněny, aby
 se spustila: jen Wi-Fi, jen nabíjení, minimální úroveň baterie a konkrétní dny v týdnu. Když je
@@ -724,6 +756,7 @@ dotýká, takže je zpracována s extra péčí:
   restore), a zůstává vypnuté, dokud se nepřihlásíte.
 - **Při obnově se uplatní až po restartu.** Android settings provider cachuje
   tyto hodnoty, takže obnovené SSAID nabude účinnosti až po restartu zařízení.
+  Před otevřením obnovené aplikace restartujte zařízení: otevřená dříve se zaregistruje s novým ID.
 - **Předchozí hodnota je vždy nejprve zálohována.** Před přepsáním jakéhokoli SSAID
   VDBackup zkopíruje živý `settings_ssaid.xml` byte-za-bytem do zálohy s časovým razítkem
   (která není nikdy automaticky smazána). Pokud tuto bezpečnostní kopii nelze vytvořit, přepsání
@@ -799,9 +832,19 @@ běžící operaci a ukáže aktuální průběh.
   zapsáno.
 - `ERR_QUOTA`, cloudový remote neměl dost volného místa pro nahrávání Úplné zálohy, záloha byla
   zastavena dřív, než se cokoli nahrálo.
-- `ERR_CRYPTO_PASS`, šifrování je zapnuté, ale heslo nebylo zadáno ani uloženo, nebo je zadané
-  heslo chybné.
-- `ERR_DEST_AUTH`, cíl neodpověděl. U SD karty nebo USB disku zkontrolujte, zda jsou vložené.
+- `ERR_CRYPTO_PASS`, šifrování je zapnuté, ale heslo nebylo zadáno ani uloženo, nebo je zadané heslo
+  chybné.
+- `ERR_DEST_AUTH`, cíl odmítl přihlášení. U SD karty nebo USB disku zkontrolujte, zda jsou vložené.
+- `ERR_DEST_UNREACH` nebo `ERR_DEST_TIMEOUT`, cíl je nedostupný, nebo mu odpověď trvala příliš
+  dlouho. Zkontrolujte síť a adresu.
+- `ERR_DEST_DENIED` nebo `ERR_DEST_PATH`, přihlášení funguje, ale danou složku nelze použít: chybí
+  oprávnění, nebo složka neexistuje.
+- `ERR_RESTORE_SPACE`, pro obnovu není dost volného místa. Kontroluje se to jako první, takže se nic
+  nezměnilo.
+- `ERR_NO_ITEMS`, záloha neobsahuje žádnou z položek, které jste vybrali.
+- `ERR_MIRROR_ENC`, Zrcadlo nelze šifrovat. Pro šifrovanou zálohu použijte režim Úplná nebo Snímek.
+- `ERR_DEST_EXISTS` nebo `ERR_REMOTE_EXISTS`, tento název už používá jiný cíl nebo remote.
+- `WARN_SNAPSHOT_PARTIAL`, snímek byl uložen bez některých souborů, které se nepodařilo přečíst.
 - `ERR_CANCELLED`, operaci jste zrušili.
 - `ERR_WORKER_DIED`, operace se zastavila dříve, než mohla doběhnout, často proto, že zařízení
   docházela paměť. Spusťte ji znovu.

@@ -306,6 +306,8 @@ html:has(.modal:not([hidden])) { overflow: hidden; }
 /* the generic confirm/alert always opens on top of another modal (e.g. delete from
    the backup-info dialog), so it must stack above every other modal. */
 #msg-modal { z-index: 70; }
+/* so does the restore dialog, opened from the lists of a cloud */
+#pw-modal { z-index: 65; }
 .modal-card {
   width: 100%; max-width: 440px; overflow: auto; overscroll-behavior: contain;
   /* 86vh is a hard fallback so the card fits even where the webview reports no
@@ -357,6 +359,10 @@ html:has(.modal:not([hidden])) { overflow: hidden; }
 
 /* batch selection + activity log (Wave 4) */
 .batchbar { align-items: center; }
+.cloud-bar { flex: none; margin-top: 10px; }
+.folder-list { margin-top: 8px; }
+.folder-list .pkg { word-break: break-all; }
+#pathbk-sub { white-space: pre-line; word-break: break-all; }
 .row.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* custom select box: a rounded Material-style checkbox (no native "Windows" look),
    filling with the accent and drawing an animated check when selected. */
@@ -722,7 +728,11 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
 
 /* Restore from Telegram: one collapsible card per app, one line per backup inside it. The lines wrap
    their actions under the date on narrow screens instead of letting the buttons overlap. */
-#tg-backups .modal-card { overflow: hidden; }
+#tg-backups .modal-card, #rc-backups .modal-card { overflow: hidden; }
+#rc-backups .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 2px; }
+#rc-backups .list .row { flex: none; flex-wrap: wrap; }
+#rc-backups .list .row > .grow { flex: 1 1 60%; }
+#rc-backups .list .row .pkg, #rc-backups .list .row .name { white-space: normal; }
 #tg-backups .tgb-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: 10px; padding-right: 2px; }
 .tgb-card { flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .tgb-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
@@ -766,3 +776,32 @@ details.grp[open] > summary.section-head::after { transform: rotate(180deg); col
   @keyframes needsack { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30%, 70% { box-shadow: 0 0 0 3px var(--restore); } }
   @keyframes remoteflash { 0%, 100% { background: transparent; box-shadow: none; } 18% { background: var(--surface-2); box-shadow: 0 0 0 1px var(--accent); } }
 }
+
+/* The WebView that ships with Android 11 has no gap between flex items and glues them together. scripts.js marks it
+   (html.no-gap) and the same distances come from margins there. Current WebViews never match these rules. */
+.no-gap .bento > * + *, .no-gap .remote-auth > * + *, .no-gap #r-custom-box > * + * { margin-top: 10px; }
+.no-gap .modal-card > * + *, .no-gap #appitems-modal .modal-scroll > * + * { margin-top: 12px; }
+.no-gap .checks > * + *, .no-gap .tile > * + * { margin-top: 2px; }
+.no-gap .tab > * + *, .no-gap .links.stack a > * + * { margin-top: 3px; }
+.no-gap .banner .banner-main > * + * { margin-top: 4px; }
+.no-gap #log-export-result > * + * { margin-top: 6px; }
+.no-gap .info-note > * + *, .no-gap .info-body > * + *, .no-gap .field > * + *, .no-gap .storage > * + *, .no-gap #r-params > * + * { margin-top: 8px; }
+.no-gap .notice > * + * { margin-top: 9px; }
+.no-gap .list > * + * { margin-top: var(--gap); }
+.no-gap .info-body .kv > * + *, .no-gap .op-card.collapsed > * + *, .no-gap .ks-backend > * + *, .no-gap .op-failed-row > * + *, .no-gap .section-head > * + *, .no-gap .remote-auth-status > * + *, .no-gap .log-loading > * + *, .no-gap #tg-backups .tgb-list > * + * { margin-inline-start: 10px; }
+.no-gap .topbar > * + *, .no-gap .checks label > * + *, .no-gap .check > * + *, .no-gap .banner > * + *, .no-gap .tgb-head > * + * { margin-inline-start: 12px; }
+.no-gap .row > * + * { margin-inline-start: 13px; }
+.no-gap .about-hero > * + *, .no-gap .density-row > * + * { margin-inline-start: 14px; }
+.no-gap .tabs > * + * { margin-inline-start: 2px; }
+.no-gap .badge > * + *, .no-gap .tag-chip > * + * { margin-inline-start: 5px; }
+.no-gap .kv.copyable .v > * + * { margin-inline-start: 7px; }
+.no-gap .tags-add > * + *, .no-gap .btn > * + *, .no-gap #refresh > * + *, .no-gap .inline-chk > * + *, .no-gap .param-row > * + *, .no-gap .adb-row > * + *, .no-gap .tgb-acts > * + * { margin-inline-start: 8px; }
+.no-gap .brand > * + * { margin-inline-start: 9px; }
+.no-gap .toolbar > *, .no-gap .notice .notice-toggle > *, .no-gap .modal-actions > *, .no-gap .log-bar > *, .no-gap .adb-toolbar > * { margin-inline-end: 10px; margin-bottom: 10px; }
+.no-gap .links a > * { margin-inline-end: 12px; }
+.no-gap .row .tags > * { margin-inline-end: 4px; margin-bottom: 4px; }
+.no-gap .tgb-head .sub > * { margin-inline-end: 8px; margin-bottom: 4px; }
+.no-gap .tags-chips > *, .no-gap .vol-chips > *, .no-gap .daytoggles > *, .no-gap .row .gates > *, .no-gap .badge-row > *, .no-gap .adb-total-lab > *, .no-gap .tgb-date > * { margin-inline-end: 6px; margin-bottom: 6px; }
+.no-gap .tgb-ver > * { margin-inline-end: 12px; margin-bottom: 8px; }
+.no-gap .tag-filter > *, .no-gap .swatches > * { margin-inline-end: 8px; margin-bottom: 8px; }
+.no-gap .topbar > .spacer, .no-gap .row > .btn, .no-gap .row > .tag, .no-gap .row .tag { margin-inline-start: auto; }

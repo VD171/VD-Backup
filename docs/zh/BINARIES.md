@@ -40,6 +40,7 @@
 - **从上游获取，绝不从设备获取。** 原生工具来自官方 Termux 软件包仓库（`packages.termux.dev/apt`
   上经过签名的 `.deb` 文件），绝不从某部手机上安装的 Termux 复制而来。如果缺少其中任何一个工具，构建就会
   停止。
+  `lz4` 程序是例外，它由官方源代码编译而成。
 - **可验证。** 每次构建都取用当前的上游软件包，并记录所使用的确切版本、地址和 SHA-256。只要上游仍提供
    该版本，重新获取这些记录的源，数值就会匹配。
 - **审计记录随模块一同发布。** 它不仅存在于网站上，还随安装的模块一起，位于你的设备上，因此你
@@ -52,10 +53,12 @@
 | `bin/<abi>/` 原生工具（`tar`、`zstd`、`gzip`、`jq`、`rclone`、`restic`、`rsync`、`ssh`/`sftp`、`age`、`age-keygen`、`script`、`sqlite3`、`curl`、`openssl`）及其 `lib/` 依赖闭包 | 官方 **Termux** apt 仓库（`packages.termux.dev/apt`），官方 `.deb` 软件包 | `.github/scripts/build_bin.sh` 下载 `.deb` 文件及其传递依赖，解包，并只复制二进制文件以及每个文件所需的共享库 |
 | `bin/<abi>/abx2xml`、`bin/<abi>/xml2abx`（ABX 转换器回退） | **rhythmcache/android-xml-converter** GitHub 发行版（`ABX_RELEASE`，静态 ELF） | 由 `build_bin.sh` 从固定的发行版下载 |
 | `bin/<abi>/mtproto-store`（Telegram 对象存储 CLI） | **VictorGabriel7Dev/mtproto-store** GitHub 发行版（静态 Go 二进制文件，按 ABI 的资产） | 由 `build_bin.sh` 从最新发行版下载（当 API 不可达时使用固定的回退 `MTPROTO_FALLBACK`），并带有自己的 `PROVENANCE.json` 条目 |
+| `bin/<abi>/lz4`（lz4 压缩工具） | **lz4/lz4** 官方源代码归档（<https://github.com/lz4/lz4>），1.12.0 版本，以 SHA-256 固定。程序采用 GPL-2.0-or-later 许可，其库采用 BSD-2-Clause 许可 | 在发布工作流中使用 Android NDK 从官方源代码编译，每个 ABI 一个可执行文件，并静态链接其自身的库，源代码 URL 和归档的 SHA-256 记录在 `PROVENANCE.json` 中 |
 | `companion.apk`（可选的 Google Drive 配套应用） | **本仓库**，`companion/`（Gradle/Kotlin） | 由 CI 从源代码构建并用项目密钥签名，不是预构建的二进制块 |
 | `vdbackup_helper.dex`（框架辅助程序） | **本仓库**，`dex/src/`（Java） | 由 CI 使用 `javac` + `d8` 从源代码编译 |
 
 前三行是预构建的第三方二进制文件，后两者是从本仓库内的源代码构建的，可供阅读和重新构建。
+`lz4` 一行是从官方源代码编译的第三方代码，不是预构建的二进制文件。
 
 > **Full 版与 lite 版。** lite 版为保持小巧，仅省略 `rclone` 和 `restic`（两个最大的二进制文件），
 > 并在你首次使用云端目标或快照模式时按需获取它们（通过 SHA-256 校验），`rsync` 和 `ssh`/`sftp`
@@ -68,6 +71,7 @@
 
 - `sources`：每个上游 `.deb`（软件包、版本、完整 URL、`.deb` 的 SHA-256）以及 ABX 发行版
    （URL、归档的 SHA-256）。
+   `lz4` 的源代码归档也会被记录（URL、归档的 SHA-256）。
 - `files`：`bin/<abi>/` 下实际随附的每个文件（路径、大小、SHA-256）。
 
 你可以在 WebUI（**关于** 标签页链接到它）中或通过代理 API 读取它：
@@ -87,8 +91,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
 2. **将文件与上游核对。** 对每个 `sources[]` 条目，从其 URL 下载所记录的 `.deb`，确认其 SHA-256 与
    `deb_sha256` 匹配，解包，并确认其中包含的二进制文件/库哈希为与随附相同的值。Termux 仓库中的
    `.deb` 文件本身由 Termux 经过签名的 apt 仓库提供。
+   对于 `lz4`，条目指向源代码归档，因此请核对该归档的 SHA-256，并按第 3 步进行编译。
 3. **从零重新构建。** 自己运行 `.github/scripts/build_bin.sh`（只需 `curl`、`ar`、`tar`、`xz`、
-   `zstd`、`readelf`），并将输出与随附的内容比较。自该发行版以来上游已升级到更新版本的文件会有所不同。
+   `zstd`、`readelf`，以及用于编译 `lz4` 的 Android NDK），并将输出与随附的内容比较。自该发行版以来上游已升级到更新版本的文件会有所不同。
 4. **配套应用与 dex。** 从源代码重新构建 `companion/` 和 `dex/`，配套应用的签名是项目密钥
    （SHA-256
    `F3:F8:2B:B9:2F:2C:69:A1:75:90:1D:40:BD:65:DD:A6:8F:2B:B5:88:69:77:F5:EA:8B:BA:AA:51:40:E5:25:2B`）。

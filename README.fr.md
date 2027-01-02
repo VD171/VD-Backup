@@ -107,13 +107,15 @@ importer les sauvegardes existantes de Neo-Backup et d'Android-DataBackup pour q
   fonctionner. Avancé, seulement ce que vous choisissez.
 - **Secrets adossés à KeyStore :** détecte les applications dont les connexions vivent derrière une
   clé Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, ou toute
-  application qui possède une clé), les signale avant et après une sauvegarde et avertit que la clé
-  elle-même ne peut pas être sauvegardée, vous devrez donc peut-être vous reconnecter. Un **coffre
-  KeyStore** avancé peut prendre un instantané du keystore de l'appareil et le restaurer sur le
-  **même backend KeyMint logiciel** (TEESimulator, OhMyKeymint, TrickyStore), avec des garde-fous
-  automatiques de bon état connu au démarrage.
+  application qui possède une clé) et emporte leurs clés et leurs comptes Android dans une
+  sauvegarde chiffrée ou un Instantané. La restauration les remet en place sans redémarrage et
+  essaie chaque clé, vous savez donc si vous devez vous reconnecter. Un **coffre KeyStore** avancé
+  peut prendre un instantané du keystore entier de l'appareil et le restaurer sur le **même backend
+  KeyMint logiciel** (TEESimulator, OhMyKeymint, TrickyStore), avec des garde-fous automatiques de
+  bon état connu au démarrage.
 - **Planification + automatisation :** tâches récurrentes de **sauvegarde ou de restauration**
-  ciblant une seule application, un ensemble, ou toutes les applications, pour un ou plusieurs
+  ciblant une seule application, un ensemble, ou toutes les applications que vous avez
+  installées, pour un ou plusieurs
   utilisateurs Android (un profil professionnel inclus), avec élagage keep-N, plus une sauvegarde
   automatique opt-in à l'installation/mise à jour et une liste d'applications exclues.
 - **Source d'installation :** les applications restaurées indiquent le Play Store comme source
@@ -150,13 +152,13 @@ WebUI. Voir **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** pour la surface de contr�
 tous les binaires intégrés (dont `rclone` pour les fournisseurs cloud et `restic` pour les
 instantanés), entièrement hors ligne, rien n'est jamais téléchargé, n'importe quel appareil, le plus
 gros. `universal-lite`, toutes les architectures sans les deux plus gros binaires (`rclone`,
-`restic`), le plus petit, gère toujours les sauvegardes locales et un Miroir local sans aucun
+`restic`), le plus petit qui fonctionne sur n'importe quel appareil, gère toujours les sauvegardes locales et un Miroir local sans aucun
 téléchargement, et la première fois que vous utilisez une destination cloud (`rclone`) ou le mode
 instantané (`restic`), il propose de télécharger une seule fois ce petit module complémentaire
 propre à l'architecture (vérifié par SHA-256) et le met en cache, de sorte que ces fonctions
 marchent aussi. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), une seule architecture
-avec tous les binaires intégrés, plus petit que `universal-full`. Vous connaissez votre architecture
--> choisissez `<abi>-full`, vous voulez le plus petit et un téléchargement unique pour le cloud ou
+avec tous les binaires intégrés, bien plus petit que `universal-full`. Vous connaissez votre architecture
+-> choisissez `<abi>-full`, vous voulez un seul zip pour n'importe quel appareil et un téléchargement unique pour le cloud ou
 les instantanés ne vous dérange pas -> `universal-lite`, vous voulez tout intégré sans aucun
 téléchargement (hors ligne / récupération) -> une édition full. Voir
 [Versions](https://github.com/VD171/VD-Backup/releases).
@@ -176,7 +178,7 @@ qui protège une sauvegarde chiffrée. Signalez une vulnérabilité conformémen
 
 ## Compilation
 
-Le module, c'est du shell + WebUI plus des binaires statiques par ABI (`tar`, `zstd`,
+Le module, c'est du shell + WebUI plus des binaires statiques par ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) compilés pour `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Voir [CONTRIBUTING.md](CONTRIBUTING.md) et les workflows de CI.
 

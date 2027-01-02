@@ -61,6 +61,11 @@ jobs:
           done
           if [ -n "$acc" ]; then sh "$acc" .; else echo "i18n-accents: not vendored here; enforced in the local pre-push ritual"; fi
 
+      # Translated comments of the FILE-STRUCTURE tree: every language page must match its map in
+      # docs/_tree-comments/ and the English tree.
+      - name: FILE-STRUCTURE comments guard
+        run: python3 .github/scripts/tree-comments.py --check-dir .
+
       # a11y guard: the WebUI's own custom controls must keep complete WAI-ARIA
       # (role=dialog+aria-modal+label, role=tab+aria-selected, role=button+tabindex) and carry no bare
       # inline onclick. GATING since the fleet converged (2026-12-24, all 5 WebUI modules pass). Self-
@@ -148,19 +153,18 @@ jobs:
           [ "$ran" = 0 ] && echo "no vendored guard exposes --self-test here (nothing to prove)"
           exit $rc
 
-      # NOTE: the 4-ABI gate (tooling/abi-lint.sh) and the zip weight / lite-cap report
-      # (tooling/size-report.sh) run in release.yml against the BUILT output (the pruned per-variant
-      # trees and the final flashable zips), not here - this job stays cheap and build-free.
+      # NOTE: the 4-ABI gate and the zip weight report need the BUILT output (the per-variant trees and
+      # the final zips), so they run on the release files, not here. This job stays cheap and build-free.
 
       # Module-specific sanity build (JDK/SDK, helper dex, zip smoke test).
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: ''          # the obsolete 'tools' default fails; we install exactly what we need below
 
@@ -177,7 +181,7 @@ jobs:
         run: |
           cd module && zip -r9 ../VD-Backup-ci.zip . -x 'bin/*/.gitkeep'
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: VD-Backup-ci
           path: VD-Backup-ci.zip

@@ -64,7 +64,8 @@ KI-Assistenten und -Agenten sind hier erstklassige Mitwirkende, kein nachträgli
 ## Dev-Setup
 
 - Du brauchst ein gerootetes Gerät/einen Emulator (KernelSU, APatch oder Magisk) zum Testen.
-- Baue das flashbare Zip: führe einmal `.github/scripts/build_bin.sh` (native Werkzeuge) und
+- Baue das flashbare Zip: führe einmal `.github/scripts/build_bin.sh` (native Werkzeuge,
+  benötigt das Android NDK 29.0.14206865 und `NDK` mit dem Pfad zu dessen Ordner) und
   `dex/build.sh` (Framework-Helfer) aus, dann `cd module && zip -r9 ../VD-Backup-dev.zip .`, und
   flashe es.
 - Die WebUI ist `module/webroot/` (öffne sie aus dem Root-Manager). Das Backend ist

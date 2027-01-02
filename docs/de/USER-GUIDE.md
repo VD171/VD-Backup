@@ -122,14 +122,15 @@ sie degradieren elegant, wenn sie auf deinem Gerät nicht verfügbar sind.
 
 - **`VD-Backup-<ver>-universal-full.zip`**: jede CPU-Architektur und jede Binärdatei eingebettet, einschließlich `rclone` (Cloud-Anbieter: Google Drive, S3 und 70+ weitere rclone-Backends) und `restic` (deduplizierte Snapshots). Vollständig offline, nie wird etwas heruntergeladen. Funktioniert auf jedem Gerät. Größter Download.
 - **`VD-Backup-<ver>-universal-lite.zip`**: jede Architektur, aber **ohne** die zwei größten
-  Binärdateien (`rclone` und `restic`). Kleinster Download, erledigt weiterhin lokale Backups und
+  Binärdateien (`rclone` und `restic`). Das kleinste Zip, das auf jedem Gerät
+  läuft, erledigt weiterhin lokale Backups und
   einen lokalen **Spiegel** ohne jeden Download, mit portabler `age`-Verschlüsselung. Beim ersten
   Mal, wenn du ein Cloud-Ziel (`rclone`) oder den Snapshot-Modus (`restic`) nutzt, bietet die WebUI
   an, dieses kleine, architekturspezifische Add-on einmalig herunterzuladen (per SHA-256
   verifiziert) und zwischenzuspeichern. Danach laufen auch diese Funktionen.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (eine von `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), eine einzige Architektur mit jeder Binärdatei eingebettet (dieselben Funktionen wie `universal-full`, aber nur für die Architektur deines Geräts, also kleiner als `universal-full`).
+- **`VD-Backup-<ver>-<abi>-full.zip`** (eine von `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), eine einzige Architektur mit jeder Binärdatei eingebettet (dieselben Funktionen wie `universal-full`, aber nur für die Architektur deines Geräts, also viel kleiner). Auf einem ARM-Telefon ist es der kleinste Download von allen.
 
-Wenn du die Architektur deines Geräts kennst und alles eingebettet willst, wähle die passende **`<abi>-full`** (die meisten Telefone sind **`arm64-v8a`**). Wenn du den kleinsten Download willst und nichts gegen einen einmaligen, per SHA-256 verifizierten Download beim ersten Nutzen von Cloud-Anbietern (`rclone`) oder Snapshots (`restic`) hast, wähle **`universal-lite`**. Wenn du alles eingebettet ohne jeden Download (offline / Wiederherstellung) willst und dir bei der Architektur nicht sicher bist, wähle eine **full**-Edition. Bei der Installation behält das Modul unabhängig von der geflashten Edition nur die Architektur deines Geräts.
+Wenn du die Architektur deines Geräts kennst und alles eingebettet willst, wähle die passende **`<abi>-full`** (die meisten Telefone sind **`arm64-v8a`**). Wenn du ein einziges Zip willst, das auf jedem Gerät läuft, und nichts gegen einen einmaligen, per SHA-256 verifizierten Download beim ersten Nutzen von Cloud-Anbietern (`rclone`) oder Snapshots (`restic`) hast, wähle **`universal-lite`**. Wenn du alles eingebettet ohne jeden Download (offline / Wiederherstellung) willst und dir bei der Architektur nicht sicher bist, wähle eine **full**-Edition. Bei der Installation behält das Modul unabhängig von der geflashten Edition nur die Architektur deines Geräts.
 
 Beim ersten Start legt das Modul eine Standardkonfiguration an (nur falls noch keine existiert),
 sodass deine Einstellungen über Modul-Updates hinweg erhalten bleiben.
@@ -285,7 +286,9 @@ richtige Wahl ist.
   Es hält das Ziel identisch mit dem, was gerade jetzt auf dem Gerät ist (geänderte Dateien
   werden kopiert, entfernte Dateien werden am Ziel gelöscht). Am besten für: eine schnelle,
   stets aktuelle Kopie, zum Beispiel zu einem Cloud-Remote. Beachte, dass das APK auch in
-  einem Spiegel komprimiert gespeichert wird, nie roh.
+  einem Spiegel komprimiert gespeichert wird, nie roh. Ein Spiegel ist **nicht verschlüsselt**, seine
+  Dateien bleiben am Ziel lesbar, daher wird er bei eingeschalteter Verschlüsselung abgelehnt statt
+  geschrieben.
 - **Differenziell**: nur das, was sich seit dem letzten lokalen **Voll**-Backup geändert hat,
   geschrieben als standardmäßiges inkrementelles `tar`, komprimiert wie ein Voll-Backup, das sich auf einem PC ohne restic öffnen lässt. Eine
   Wiederherstellung legt zuerst das Basis-Voll-Backup an und wendet dann das Differenzielle
@@ -331,7 +334,7 @@ Um Verschlüsselung zu nutzen, schalte **Daten verschlüsseln** in den Einstellu
 Sichern eine Passphrase ein. Wenn du sie nicht jedes Mal eintippen möchtest, speichere eine
 **Standard-Passphrase** in den Einstellungen, und eine App kann stattdessen ihre eigene Passphrase
 haben (**Elemente und Tags pro App**). Ist die Verschlüsselung an und keine Passphrase verfügbar,
-stoppt das Backup mit einem Fehler. Es wird nie unverschlüsselt geschrieben. Die Passphrase ist das,
+oder lässt sich der Modus nicht verschlüsseln (Spiegel und Differenziell), stoppt das Backup mit einem Fehler. Es wird nie unverschlüsselt geschrieben. Die Passphrase ist das,
 was das Backup schützt, also wähle eine starke, es gibt keinen Hardware-Schlüssel und keine
 Wiederherstellungs-Hintertür.
 Beim Erstellen eines Backups gibst du sie zweimal ein, damit dich ein Tippfehler nicht aussperrt.
@@ -396,6 +399,7 @@ Genau wie SSAID (siehe [Abschnitt 10](#10-ssaid-geräte-android_id)) ist die Kat
 sensibelste: ihre Wiederherstellung überschreibt deine geräteweiten Einstellungen, daher ist sie aus,
 es sei denn, du wählst sie bewusst, bittet dich zuerst um Bestätigung und wird in das
 Aktivitätsprotokoll geschrieben.
+Was zum Gerät selbst gehört, wird nie geschrieben: seine IDs, USB-Debugging, die App-Überprüfung und der Einrichtungsstatus.
 
 Das Wiederherstellen eines Spezial-Backups überschreibt Live-Systemdaten und braucht einen Neustart,
 daher ist es hinter einer auffälligen Bestätigung abgesichert und auf demselben Gerät und derselben
@@ -416,6 +420,9 @@ Pfad-Backups werden getrennt gehalten, unter einem `.paths`-Ordner in deinem Bac
 - **Wähle einen Pfad und sichere ihn.** Die Quelle muss ein absoluter Pfad unter einem der erlaubten
   Orte sein (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` oder eine eingehängte SD-Karte
   oder ein USB-Laufwerk). Pfade, die mit `..` auszubrechen versuchen, werden abgelehnt.
+  Ebenso ein Pfad, der sich später nicht wiederherstellen ließe: das gesamte Stammverzeichnis eines
+  Speichers oder alles unter `/data/adb` (nutze dafür
+  [Systemdateien](#58-systemdateien-dataadb)).
 - **Das Wiederherstellen schreibt an den ursprünglichen Ort zurück**, daher ist es wie jede
   Wiederherstellung destruktiv und bittet dich zu **bestätigen**, bevor es irgendetwas überschreibt.
 - Wie App-Backups laufen Pfad-Backups und -Wiederherstellungen **abgekoppelt** mit Live-Fortschritt,
@@ -446,36 +453,63 @@ root-Einrichtung über ein Löschen oder einen ROM-Wechsel mitnimmst.
 
 ### 5.9 An das Gerät gebundene App-Geheimnisse (KeyStore)
 
-Manche Apps bewahren ihre sensibelsten Daten, Anmeldungen, Token, Sitzungsschlüssel, hinter einem **Android-KeyStore**-Schlüssel auf. Dieser Schlüssel lebt in der sicheren Hardware des Geräts (oder in dem Modul, das sie bereitstellt), **außerhalb des Datenordners der App**, und er lässt sich nicht exportieren, sodass **kein Backup-Werkzeug ihn mitnehmen kann**, VDBackup eingeschlossen. Die verschlüsselten Anmeldedaten liegen im Backup, der Schlüssel aber, der sie entsperrt, nicht.
+Manche Apps bewahren ihre sensibelsten Daten, Anmeldungen, Token, Sitzungsschlüssel, hinter einem
+**Android-KeyStore**-Schlüssel auf, und manche führen ein **Konto** in Androids eigener Liste.
+Beides liegt **außerhalb des Datenordners der App**. Ein **verschlüsseltes Backup** und ein
+**Snapshot** nehmen auch das mit, und eine Wiederherstellung bringt es ohne Neustart zurück. Jeder
+Schlüssel wird danach einmal ausprobiert, so wie die App selbst ihn benutzen würde, das Ergebnis,
+das du siehst, ist also geprüft und nicht nur angenommen.
 
-VDBackup erkennt diese Apps (es erkennt AndroidX EncryptedSharedPreferences, flutter_secure_storage
-und jede App, die einen KeyStore-Schlüssel besitzt) und markiert das Backup mit einem Abzeichen
-**KeyStore-Geheimnisse** in den Details des Backups. Wenn du ein solches Backup wiederherstellst,
-wird alles zurückgeschrieben, aber diese bestimmten Geheimnisse lassen sich auf der
-wiederhergestellten Installation vielleicht nicht entschlüsseln, sodass **du dich eventuell erneut
-bei der App anmelden musst**. Das ist eine Einschränkung von Androids KeyStore, kein
-Backup-Fehlschlag.
+Was eine Wiederherstellung nicht zurückbringen kann:
 
-Der Schlüssel ist in zwei Fällen endgültig verloren: wenn die App **neu installiert wird** oder wenn sich das **KeyStore-Backend ändert**. Auf einem gerooteten Gerät kann das Backend ein Modul wie TEESimulator, TrickyStore oder OhMyKeymint sein. **Ein Wechsel zwischen ihnen macht jeden Schlüssel ungültig, der unter dem vorherigen erstellt wurde**, was jede App mit KeyStore-gestützten Geheimnissen abmeldet, nicht nur die, die du wiederhergestellt hast. Wenn das seit dem Backup geschehen ist, sagt es die Wiederherstellung klar. Um diese Anmeldungen über einen Wipe oder ROM-Wechsel hinweg zu behalten, **lege ein Backend fest und wechsle es nicht**, und sichere die eigene Konfiguration des Backends und seine erzeugten Schlüssel zusammen mit dem Geräte-Keystore.
+- **Schlüssel auf einem anderen Gerät.** Ein Schlüssel, den die sichere Hardware des Geräts
+  erzeugt hat, funktioniert nur auf dem Gerät, das ihn erzeugt hat. VDBackup entfernt die, die
+  nicht funktionieren, damit die App neue erzeugt, und sagt dir, dass **du dich eventuell erneut
+  anmelden musst**.
+- **An die Bildschirmsperre gebundene Schlüssel**, nachdem das Gerät formatiert wurde.
+- **Backups ohne Verschlüsselung und Spiegel.** Schlüssel und Kontopasswörter werden nie im
+  Klartext geschrieben. Schalte die Verschlüsselung ein, um sie mitzunehmen.
+- **Die eigenen Dienste von Google.** Ihre Schlüssel und Konten gehören zur Registrierung des
+  Geräts.
+
+VDBackup markiert eine App, die Geheimnisse im KeyStore aufbewahrt, mit einem Abzeichen
+**KeyStore-Geheimnisse** in den Details des Backups. Um Schlüssel und Konten aus jedem Backup und
+jeder Wiederherstellung herauszulassen, schalte **App-Logins sichern (Schlüssel und Konten)** in
+den Einstellungen aus.
+
+Auf einem gerooteten Gerät kann das KeyStore-Backend ein Modul wie TEESimulator, TrickyStore oder
+OhMyKeymint sein. **Ein Wechsel zwischen ihnen macht jeden Schlüssel ungültig, der unter dem
+vorherigen erstellt wurde**, was jede App mit KeyStore-gestützten Geheimnissen abmeldet, nicht nur
+die, die du wiederhergestellt hast. Wenn das seit dem Backup geschehen ist, sagt es die
+Wiederherstellung klar. Um diese Anmeldungen über einen Wipe oder ROM-Wechsel hinweg zu behalten,
+**lege ein Backend fest und wechsle es nicht**.
 
 ### 5.10 KeyStore-Tresor (fortgeschritten)
 
-Abschnitt 5.9 erklärt, warum KeyStore-gestützte Anmeldungen eine gewöhnliche Wiederherstellung nicht
-überleben: der Schlüssel, der sie entsperrt, lebt im KeyMint-Backend des Geräts, nicht in der App. Auf einem
-**Software**-KeyMint-Backend (einem Root-Modul wie TEESimulator, OhMyKeymint oder TrickyStore) liegt dieses
-Schlüsselmaterial auf der Festplatte, sodass VDBackup es als Snapshot sichern und zurückspielen kann. Das ist
-der **KeyStore-Tresor**, im Bereich für Fortgeschrittenes bei /data/adb.
+Die Schlüssel jeder App sind bereits in ihrem verschlüsselten Backup enthalten, wie Abschnitt 5.9
+erklärt. Der **KeyStore-Tresor** sichert den gesamten Geräte-Keystore auf einmal. Er ist für ein
+**Software**-KeyMint-Backend gedacht (ein Root-Modul wie TEESimulator, OhMyKeymint oder
+TrickyStore), bei dem das Schlüsselmaterial auf der Festplatte liegt. Du findest ihn im Bereich
+für Fortgeschrittenes bei /data/adb.
 
 - **Den Tresor sichern.** Er macht einen Snapshot des Geräte-Keystores (`/data/misc/keystore`) zusammen mit
   der eigenen Krypto des aktiven Backends. Weil dies rohes Schlüsselmaterial ist, ist der Tresor **immer
   verschlüsselt** mit einer Passphrase, die du wählst. Das Panel zeigt das **aktive Backend**, damit du weißt,
   wovon der Tresor abhängt.
-- **Den Tresor wiederherstellen.** Das funktioniert nur auf dem **selben Backend**, unter dem der Tresor
-  erstellt wurde. Hat sich das Backend geändert, lehnt VDBackup ab und sagt es dir, weil die Schlüssel sich
-  nicht mehr entschlüsseln ließen. Die Wiederherstellung **greift beim nächsten Neustart** (sie wird
-  eingespielt, bevor das System den Keystore öffnet, sodass die Live-Datenbank niemals darunter überschrieben
-  wird), und der aktuelle Keystore wird **zuerst als Snapshot gesichert**, sodass die Wiederherstellung
-  rückgängig gemacht werden kann.
+- **Den Tresor wiederherstellen.** Das funktioniert nur auf dem **selben Backend**, unter dem der
+  Tresor erstellt wurde. Hat sich das Backend geändert, lehnt VDBackup ab und sagt es dir, weil
+  die Schlüssel sich nicht mehr entschlüsseln ließen. Die Wiederherstellung **greift beim nächsten
+  Neustart** (sie wird eingespielt, bevor das System den Keystore öffnet, sodass die
+  Live-Datenbank niemals darunter überschrieben wird), und der aktuelle Keystore wird **zuerst als
+  Snapshot gesichert**, sodass die Wiederherstellung rückgängig gemacht werden kann. Das
+  Schlüsselmaterial des Backends wird mit zurückgespielt. Seine Einstellungen und deine Keybox
+  bleiben, wie sie jetzt sind.
+- **Eine andere Bildschirmsperre.** Der Geräte-Keystore enthält auch den Schlüssel hinter deiner
+  Bildschirmsperre. Wenn du seitdem PIN, Muster oder Passwort geändert oder das Gerät formatiert
+  hast, könnte es **dich aussperren**, alles zu ersetzen. VDBackup prüft das zweimal, wenn du es
+  anforderst und noch einmal beim Booten. In diesem Fall spielt es nur die Schlüssel der
+  installierten Apps zurück, sofort und ohne Neustart. Ein Tresor, der vor v1.31 erstellt wurde,
+  gibt nicht an, zu welcher App jeder Schlüssel gehört, und wird deshalb abgelehnt.
 - **Automatische Schutzkopien.** Damit du auch ohne manuelles Tresor-Backup abgesichert bist, hält
   VDBackup einen kleinen Ring **bekannt-guter Snapshots** des Keystores, automatisch beim Booten
   aufgenommen (ein neuer nur, wenn er sich geändert hat). Wenn ein Fehler außerhalb von VDBackup,
@@ -549,7 +583,8 @@ Nützliche Wiederherstellungsoptionen:
   als ihre Installationsquelle (statt sideloaded auszusehen), was die meisten Apps und
   App-Prüfungen erwarten. Du kannst dies global in den Einstellungen oder pro Wiederherstellung
   ausschalten, ausgeschaltet bleibt die ursprüngliche Installationsquelle erhalten. Ein
-  erweiterter Opt-in-Schalter **"die initiierende Quelle fälschen"** geht weiter und lässt auch
+  erweiterter Opt-in-Schalter **"Auch die initiierende Quelle
+  fälschen"** geht weiter und lässt auch
   das initiierende Paket und die Paketquelle der App Play-installiert aussehen, er bearbeitet die
   System-Paketdatenbank (zuvor gesichert) und wird nach einem Neustart wirksam.
 - **Als System-App wiederherstellen**: hake bei einer App, die eine System-App war, im
@@ -653,12 +688,22 @@ Ziel geht"** ein, um die Kopie zusätzlich für ein sofortiges lokales Restore a
 behalten. So oder so kannst du ein Remote-Backup mit **Aus Cloud-Remote wiederherstellen** im
 Backups-Tab zurückholen, der deine Remote-Backups auflistet und das von dir gewählte herunterlädt.
 
+**Mehrere auf einmal, und Bearbeiten.** Unter **Aus Cloud-Remote wiederherstellen** und **Aus
+Telegram wiederherstellen** kannst du mehrere Backups ankreuzen und sie zusammen
+wiederherstellen oder löschen. Backups von Ordnern und von `/data/adb` stehen dort ebenfalls:
+Lade eines herunter und stelle es dann in seinem eigenen Bereich wieder her. Snapshots zeigen
+ihre Größe und lassen sich löschen, was auch ihren Platz im Repository freigibt. Ziele,
+Cloud-Remotes und Zeitpläne haben eine Schaltfläche **Bearbeiten**. Ein leer gelassenes
+Passwort bleibt, wie es ist.
+
 **Google Drive.** Du hast zwei Wege, Google Drive zu erreichen:
 
 1. **Über rclone**: füge Drive wie jedes andere Ziel als rclone-Remote hinzu, ohne zusätzliche
-   App und **ohne Google-Cloud-Konto**. Führe auf einem beliebigen Computer einmal
-   `rclone authorize "drive"` aus, melde dich im Browser bei deinem Google-Konto an und füge
-   den ausgegebenen Token in das Token-Feld des Drive-Remotes ein.
+   App. rclone stellt den Google-Zugang ein, den sich alle Nutzer teilen. Erstelle deshalb eine
+   eigene **Client-ID** (kostenlos, [Anleitung hier](https://rclone.org/drive/#making-your-own-client-id)) und trage sie mit ihrem Clientschlüssel
+   im Formular des Remotes ein. Tippe dann auf **Im Browser autorisieren**, oder führe `rclone authorize "drive" ID SECRET` auf einem
+   Computer aus und füge den ausgegebenen Token ein. Ohne Client-ID wird der geteilte Zugang
+   verwendet, solange er noch funktioniert.
 2. **Über den optionalen Begleiter**: eine winzige, Opt-in-Begleit-App, die die Google-Anmeldung und
    den Drive-Upload handhabt. Sie wird **nur installiert, wenn du ausdrücklich das Google
    Drive-Begleitziel wählst**, nie standardmäßig, und du kannst sie wie jede andere App
@@ -681,7 +726,9 @@ einer Neuinstallation wiederhergestellt werden. Unter **Einstellungen**, bei
   das lokale Ziel, das du dort auswählst, etwa eine SD-Karte. Es verlangt immer eine Passphrase,
   weil die Datei deine Remote-Passwörter enthält.
 - **Einstellungen importieren** liest eine solche Datei wieder ein und führt sie mit diesem Gerät
-  zusammen. Einträge mit demselben Namen werden durch die importierten ersetzt, alles andere bleibt.
+  zusammen. Einträge mit demselben Namen werden durch die importierten ersetzt, alles andere bleibt:
+  deine übrigen Cloud-Remotes, Voreinstellungen und ausgeschlossenen Apps sowie der Schlüssel, der die
+  auf diesem Gerät erstellten Backups öffnet.
 - **Gespeicherte Zugangsdaten löschen** entfernt jede gespeicherte Anmeldung in einem Schritt:
   Remote-Passwörter, Standard-Passphrasen, die Cloud-Remotes, die Telegram-Sitzung und den
   Geräteverschlüsselungsschlüssel. Deine Ziele, Zeitpläne und Backups bleiben erhalten.
@@ -698,8 +745,8 @@ gespeicherten Cloud-Anmeldungen. Was in der Cloud gespeichert ist, wird nie ange
 VDBackup kann Backups, und Wiederherstellungen, automatisch nach einem Zeitplan ausführen.
 Im Planer definierst du einen Auftrag mit:
 
-- einem **Ziel**: einer einzelnen App, einem Satz von Apps oder **allen Apps** (abzüglich der
-  Liste ausgeschlossener Apps), und den zu verwendenden Elementen/dem Modus,
+- einem **Ziel**: einer einzelnen App, einem Satz von Apps oder **allen Apps**, die du
+  installiert hast (System-Apps sind nicht dabei, und ausgeschlossene Apps werden übersprungen), und den zu verwendenden Elementen/dem Modus,
 - den **zu sichernden Nutzern**: auf einem Gerät mit mehr als einem Nutzer wähle bestimmte Nutzer
   oder **Alle Benutzer** (was auch einen später hinzugefügten Nutzer abdeckt, etwa ein
   Arbeitsprofil), und der Auftrag führt dann ein Backup pro Nutzer aus,
@@ -720,9 +767,16 @@ brauchen geplante Backups nicht, dass die WebUI offen ist.
 
 **Was die Aufbewahrung abdeckt.** Keep-N wirkt auf die Backups in `/sdcard/VDBackup`. Backups, die
 nur auf einer SD-Karte, einem Cloud-Remote oder Telegram liegen, werden nicht beschnitten, lösche
-alte dort also selbst über die WebUI. Angeheftete Backups werden immer behalten, ebenso ein
-Voll-Backup, das ein Differenzielles noch braucht. Backups, die du von Hand startest, werden nur
-beschnitten, wenn du **"Letzte N behalten" auch auf manuelle Backups anwenden** einschaltest.
+alte dort also selbst über die WebUI oder schalte **"Letzte N behalten" auch auf Clouds und
+Snapshots anwenden** in den Einstellungen ein. Dann werden auch dort die älteren gelöscht, wobei
+nur zählt, was dieses Gerät ab v1.31 gesendet hat. Angeheftete Backups werden immer behalten,
+ebenso ein Voll-Backup, das ein Differenzielles noch braucht. Backups, die du von Hand startest,
+werden nur beschnitten, wenn du **"Letzte N behalten" auch auf manuelle Backups anwenden**
+einschaltest.
+
+**Ordner und `/data/adb`.** Ein Job kann statt Apps einen oder mehrere Ordner oder `/data/adb`
+sichern. Keep-N zählt dann die Kopien jedes Ordners oder von `/data/adb`. Auch ein von Hand
+gestartetes Ordner-Backup nimmt mehrere Ordner auf einmal.
 
 **Ausführungsbedingungen (Gates).** Ein geplanter Auftrag kann Bedingungen tragen, die erfüllt sein
 müssen, damit er läuft: nur WLAN, nur Laden, ein Mindest-Akkustand und bestimmte Wochentage. Wenn
@@ -790,6 +844,7 @@ daher wird es mit besonderer Sorgfalt behandelt:
 - **Es greift bei der Wiederherstellung erst nach einem Neustart.** Der Android-Einstellungsanbieter
   cacht diese Werte, sodass ein wiederhergestelltes SSAID erst nach einem Neustart des Geräts
   wirksam wird.
+  Starte neu, bevor du die wiederhergestellte App öffnest: Vorher geöffnet, meldet sie sich mit einer neuen ID an.
 - **Der vorherige Wert wird immer zuerst gesichert.** Bevor irgendein SSAID überschrieben wird,
   kopiert VDBackup die Live-`settings_ssaid.xml` Byte für Byte in ein zeitgestempeltes Backup
   (das nie automatisch gelöscht wird). Wenn diese Sicherheitskopie nicht erstellt werden kann,
@@ -874,8 +929,21 @@ Einige häufige:
   Backup wurde gestoppt, bevor irgendetwas hochgeladen wurde.
 - `ERR_CRYPTO_PASS`, die Verschlüsselung ist an, aber es wurde keine Passphrase angegeben oder
   gespeichert, oder die angegebene ist falsch.
-- `ERR_DEST_AUTH`, das Ziel hat nicht geantwortet. Prüfe bei einer SD-Karte oder einem USB-Laufwerk,
+- `ERR_DEST_AUTH`, das Ziel hat die Anmeldung abgelehnt. Prüfe bei einer SD-Karte oder einem USB-Laufwerk,
   ob es eingelegt oder angeschlossen ist.
+- `ERR_DEST_UNREACH` oder `ERR_DEST_TIMEOUT`, das Ziel konnte nicht erreicht werden oder hat zu lange
+  zum Antworten gebraucht. Prüfe das Netzwerk und die Adresse.
+- `ERR_DEST_DENIED` oder `ERR_DEST_PATH`, die Anmeldung funktioniert, aber dieser Ordner lässt sich
+  nicht verwenden: die Berechtigung fehlt, oder er existiert nicht.
+- `ERR_RESTORE_SPACE`, es ist nicht genug Speicher zum Wiederherstellen frei. Das wird zuerst geprüft,
+  daher wurde nichts verändert.
+- `ERR_NO_ITEMS`, das Backup enthält keines der von dir ausgewählten Elemente.
+- `ERR_MIRROR_ENC`, ein Spiegel kann nicht verschlüsselt werden. Nutze Voll oder Snapshot für ein
+  verschlüsseltes Backup.
+- `ERR_DEST_EXISTS` oder `ERR_REMOTE_EXISTS`, der Name wird bereits von einem anderen Ziel oder Remote
+  verwendet.
+- `WARN_SNAPSHOT_PARTIAL`, der Snapshot wurde ohne einige Dateien gespeichert, die nicht gelesen werden
+  konnten.
 - `ERR_CANCELLED`, du hast die Operation abgebrochen.
 - `ERR_WORKER_DIED`, die Operation wurde beendet, bevor sie fertig werden konnte, oft weil dem Gerät
   der Arbeitsspeicher ausging. Führe sie erneut aus.

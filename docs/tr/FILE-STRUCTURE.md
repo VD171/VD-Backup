@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, ad, sürüm (v1.29, v1.29.1...), versionCode, yazar
 │   ├── customize.sh                # kurulum: korumalar, başlangıç config, izinleri ayarla
 │   ├── service.sh                  # boot kancası: boot'u bekler, zamanlayıcıyı başlatır
-│   ├── post-fs-data.sh             # erken önyükleme hook'u: hazırlanmış KeyStore kasası geri yüklemesini uygular
+│   ├── post-fs-data.sh             # erken önyükleme hook'u: hazırlanmış KeyStore kasası geri yüklemesini uygular (+ SSAID)
 │   ├── uninstall.sh                # kullanıcı verisini korur, yalnızca geçici durumu kaldırır
 │   ├── sepolicy.rule               # SELinux kuralları (henüz gerekmiyor)
 │   ├── update.json                 # uygulama içi güncelleyici manifestosu
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell arka ucu (dağıtıcı + ayrık motor)
 │   │   ├── common.sh               # paylaşılan arka uç SSOT, helper + worker tarafından source edilir
 │   │   ├── helper.sh               # WebUI komut dağıtıcısı (verb -> JSON)
+│   │   ├── login.sh                # bir uygulamanın KeyStore anahtarları ve hesapları, kasa için ekran kilidi denetimi
 │   │   └── worker.sh               # ayrık yedekleme/geri yükleme motoru (UI kapansa da sürer)
 │   ├── META-INF/.../update-binary  # standart yükleyici taslağı (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ABI başına statik ikililer (tar, zstd, rclone, ...)

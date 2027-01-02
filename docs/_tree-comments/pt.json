@@ -3,17 +3,17 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, nome, versão (v1.29, v1.29.1...), versionCode, autor",
   "install: guards, seed config, set permissions": "instalação: guardas, semeia a config, define permissões",
   "boot hook: waits for boot, starts the scheduler": "gancho de boot: espera o boot, inicia o agendador",
-  "early boot hook: applies a staged KeyStore vault restore": "gancho do início do boot: aplica uma restauração do cofre KeyStore já preparada",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "gancho do início do boot: aplica uma restauração do cofre KeyStore já preparada (+ SSAID)",
   "keeps user data, removes only transient state": "mantém os dados do usuário, remove só o estado transiente",
   "SELinux rules (none needed yet)": "regras SELinux (nenhuma necessária ainda)",
   "in-app updater manifest": "manifesto do atualizador in-app",
   "the same manifest, one per edition": "o mesmo manifesto, um por edição",
   "VDLiveUpdate engine, its default config and signature verifier": "engine do VDLiveUpdate, sua config padrão e o verificador de assinatura",
   "flash-time integrity check of the shipped files": "verificação de integridade dos arquivos distribuídos ao flashear",
-  "shell backend (dispatcher + detached engine)": "backend shell (dispatcher + engine destacado)",
+  "shell backend (dispatcher + detached engine)": "backend shell (dispatcher + engine desacoplado)",
   "shared backend SSOT, sourced by helper + worker": "SSOT do backend compartilhado, sourceado por helper + worker",
   "WebUI command dispatcher (verb -> JSON)": "dispatcher de comandos da WebUI (verbo -> JSON)",
-  "detached backup/restore engine (survives UI close)": "engine de backup/restauração destacado (sobrevive ao fechar a UI)",
+  "detached backup/restore engine (survives UI close)": "engine de backup/restauração desacoplado (sobrevive ao fechar a UI)",
   "standard installer stub (Magisk/KernelSU/APatch)": "stub instalador padrão (Magisk/KernelSU/APatch)",
   "per-ABI static binaries (tar, zstd, rclone, ...)": "binários estáticos por-ABI (tar, zstd, rclone, ...)",
   "notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk": "notify.sh, curl-ca.sh, authorize-landing.html (OAuth), RECOVERY.md, vdbackup_helper.dex, companion.apk",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "notas para agentes de IA trabalhando no repo",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 traduções (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "comentários traduzidos desta árvore, por idioma",
-  "generated WebUI screenshots, per language": "screenshots gerados da WebUI, por idioma"
+  "generated WebUI screenshots, per language": "screenshots gerados da WebUI, por idioma",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "chaves do KeyStore e contas de um app, conferência do bloqueio de tela do cofre"
 }

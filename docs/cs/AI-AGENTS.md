@@ -50,7 +50,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   (přežijí odchod volajícího/WebUI). Dotazujte se na jejich průběh, nejsou dokončené, když se
   volání vrátí.
 - `progress` a `cancel` berou **base64 surového řetězce opid**, ne JSON objekt.
-- Dokončená obnova může nést nefatální `warn` vedle `ok:true`: `WARN_KEYSTORE_SECRETS` (aplikace má tajemství uložená v KeyStore, která obnova nedokáže vrátit, uživatel se možná bude muset znovu přihlásit) nebo `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint se od zálohy změnil, takže tato tajemství jsou s jistotou ztracena). Zobrazte to, neberte to jako selhání. `WARN_ACCESS_NOT_RESTORED` znamená, že se aplikace vrátila, ale Android jí odmítl vrátit přístup k oznámením nebo k usnadnění, takže ho uživatel musí znovu zapnout.
+- Dokončená obnova může nést nefatální `warn` vedle `ok:true`: `WARN_KEYSTORE_SECRETS` (některý klíč KeyStore nebo účet aplikace se nepodařilo vrátit, uživatel se možná bude muset znovu přihlásit) nebo `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint se od zálohy změnil, takže tato tajemství jsou s jistotou ztracena). Zobrazte to, neberte to jako selhání. `WARN_ACCESS_NOT_RESTORED` znamená, že se aplikace vrátila, ale Android jí odmítl vrátit přístup k oznámením nebo k usnadnění, takže ho uživatel musí znovu zapnout.
 - Každá operace končí výsledkem. Zrušená skončí s `done:true`, `ok:false` a `ERR_CANCELLED` a ta,
   jejíž worker zemřel (například ukončen systémem), skončí s `ERR_WORKER_DIED`.
 
@@ -87,7 +87,7 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (znovupřipojení po opětovném připojení) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` dávkové `icon`, balíčky bez ikony se vynechají |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadata jsou zapečetěná, `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslem). Položka Mirror nese také `dest`. Zda aplikace drží tajemství KeyStore, hlásí `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadata jsou zapečetěná, `locked` = šifrovaná a toto zařízení nedokáže přečíst ani výpisový stub, např. záloha z jiného zařízení, stále se obnoví s heslem). Položka Mirror nese také `dest`. `keystore_secrets` a `keystore_backend` říkají, zda aplikace drží tajemství KeyStore a na jakém backendu |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` rychlá mapa nejnovějšího versionCode na balíček pro odznak a filtr karty Aplikace, bez nákladů úplného `list-backups`, zrcadlo (bez versionCode v názvu adresáře) se mapuje na `0`, což UI považuje za zálohované, nikdy za zastaralou verzi |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` nastaví nebo zruší vlastní název zálohy (`note`) a volné `tags`, uloženo v průvodním souboru, který cestuje se zálohou, prohledatelné z `list-backups`. `ref` musí ležet v interním úložišti nebo v nakonfigurovaném místním cíli |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` připne nebo odepne zálohu, aby ji retence (`prune`) nikdy nesmazala, značka `.pinned` v adresáři zálohy, která s ní cestuje při exportu/importu, stejná pravidla `ref` jako u `note-set` |
@@ -122,7 +122,7 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` zálohy souborového systému /data/adb. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` uložený podrobný výpis souborů zálohy, pro výběr stromu obnovy. Šifrovaná záloha pečetí i tento seznam, takže potřebuje `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` pořídí snapshot KeyStore zařízení (`/data/misc/keystore`) + krypto aktivního backendu KeyMint jako jeden celek, VŽDY šifrovaný heslem (surový klíčový materiál), pod `.keystore/` (oddělené). Materiál pro obnovu zařízení, aby přihlášení aplikací vázaná na KeyStore přežila wipe. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` obnoví trezor. Odmítne s `ERR_KS_BACKEND_MISMATCH`, pokud se backend změnil (klíče by se nedešifrovaly), pořídí snapshot aktuálního keystore pro rollback a provede výměnu až při PŘÍŠTÍM restartu (post-fs-data, než keystore2 otevře db). Končí s `WARN_KS_REBOOT`. `confirm` to chrání (oddělené). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` obnoví trezor. Odmítne s `ERR_KS_BACKEND_MISMATCH`, pokud se backend změnil (klíče by se nedešifrovaly), pořídí snapshot aktuálního keystore pro rollback a provede výměnu až při PŘÍŠTÍM restartu (post-fs-data, než keystore2 otevře db). Končí s `WARN_KS_REBOOT`. Při jiném zámku obrazovky nebo jiné instalaci se vrátí jen klíče nainstalovaných aplikací, za běhu, a skončí s `WARN_KS_APPS`, nebo s `ERR_KS_OTHER_LOCK`, když trezor nedokáže aplikace rozlišit. `confirm` to chrání (oddělené). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` místní zálohy trezoru + backend běžící nyní. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` pořídí proaktivní, místní, pouze-root, keep-last-N snapshot keystore v známém dobrém stavu (+ krypto backendu), deduplikovaný podle sha. Spouští se při startu přes `service.sh`, vypnutelné přes konfiguraci `keystore_safeguard=false`, hloubka přes `keystore_safeguard_keep` (výchozí 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` proaktivní pojistky (nejnovější první). |
@@ -146,16 +146,16 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, zálohy uložené v kanálu Telegramu (názvy jsou `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` stáhne zálohu z Telegramu do místního úložiště (oddělené), pak se obnoví normálním tokem `restore` |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` smaže zálohu z kanálu Telegram podle `message_id` (dávka: oddělené čárkou) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, zálohy Full uložené pouze vzdáleně v cíli rclone (`dest` je id cíle, `rref` je `<pkg>/<ts_vc>`). Cíl zatím bez záloh vrací prázdný seznam, cíl, který neodpovídá, vrací `ERR_DEST_AUTH`. `timeout` je v sekundách (výchozí 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, zálohy Full uložené pouze vzdáleně v cíli rclone (`dest` je id cíle, `rref` je `<pkg>/<ts_vc>`). Mirror v něm má `mode:"mirror"`, svého `user` a balíček jako `rref`. Cíl zatím bez záloh vrací prázdný seznam, cíl, který selže, vrací `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (přihlášení odmítnuto), `ERR_DEST_DENIED` nebo `ERR_DEST_PATH`. `timeout` je v sekundách (výchozí 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` stáhne pouze vzdáleně uloženou zálohu rclone do místního úložiště (oddělené), pak se obnoví normálním tokem `restore` |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` smaže jednu zálohu z rclone remotu, `rref` musí být přesně `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snímky restic, které tento nástroj vytvořil v cíli restic (`dest` je id cíle, `snapshot` je krátké id restic, `package` pochází ze značky snímku pro balíček). WebUI je sloučí se seznamy rclone a Drive |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` smaže jednu zálohu z rclone remotu, `rref` musí být přesně `<pkg>/<ts_vc>`. Chcete-li smazat Mirror, pošlete `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` snímky restic, které tento nástroj vytvořil v cíli restic (`dest` je id cíle, `snapshot` je krátké id restic, `package` pochází ze značky snímku pro balíček). WebUI je sloučí se seznamy rclone a Drive |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` zálohy Full uložené v cíli Google Drive (přes doprovodnou aplikaci), `rref` je `<pkg>/<ts_vc>` a `folder` je id složky Drive, které berou `gdrive-pull`/`gdrive-delete`, nebo `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (oddělené) stáhne pouze vzdáleně uloženou zálohu Drive do místního úložiště (`rref` je `<pkg>/<ts_vc>`, `folder` je id složky Drive z `gdrive-list`), pak se obnoví normálním tokem `restore` |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` smaže jednu zálohu z cíle Google Drive podle jejího id složky `folder` na Drive |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | správa cílů. `type` je `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) nebo `telegram` (`path?` = název nebo id kanálu). `dests-list` vrací `{ok,dests:[...]}`, `dest-add` vrací `{ok,saved,removable}` (`removable:true` = nešifrovaná SD karta nebo USB disk), `dest-test` vrací `{ok,reachable}` a `dest-del` odmítne místní cíl, který ještě obsahuje zálohy aplikací, s `ERR_DEST_HAS_BACKUPS`, pokud není zadáno `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | správa rclone remotů (vytvoří záznam v `rclone.conf`, na který cíl `type:"rclone"` ukazuje), `backend` může být libovolný rclone backend, bez whitelistu (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (engine už otevřel prohlížeč telefonu na této URL souhlasu přes Android VIEW intent) nebo `{ok:false,code:"ERR_AUTHORIZE"}`. Spustí `rclone authorize <backend>` na místním callback serveru (`127.0.0.1:53682`) pro OAuth na zařízení. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (engine už otevřel prohlížeč telefonu na této URL souhlasu přes Android VIEW intent) nebo `{ok:false,code:"ERR_AUTHORIZE"}`. Spustí `rclone authorize <backend>` na místním callback serveru (`127.0.0.1:53682`) pro OAuth na zařízení. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` během čekání, `{ok:true,done:true,token}` jakmile uživatel udělí souhlas (`token` k předání do `remote-add`), nebo `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, zastaví probíhající autorizaci. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (zda jsou binárky `rclone`/`restic` přítomny, zda je tato edice `lite` umí stáhnout, velikost stažení v bytech) |
@@ -167,7 +167,7 @@ cíle (`rclone`/`restic`/ssh) komunikují se sítí.
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (oddělené) obnoví mnoho záloh v jedné oddělené operaci, průběh nese `n`/`of`. Selhání jedné aplikace dávku nezastaví. `batch_password` se zkusí u aplikací, jejichž uložené heslo nefunguje, `ssaid_pkgs` uvádí jediné aplikace, jejichž SSAID se obnoví. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` svazky úložiště pro výběr složky: vnitřní plus vyměnitelná SD karta / USB. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (oddělené) exportuje konfiguraci, úlohy, cíle, přihlašovací údaje a klíče do jednoho souboru šifrovaného heslem pod `.export/` v adresáři záloh, nebo v místním cíli uvedeném v `dest` (cloudový se odmítne). Přihlášení k Telegramu zahrnuto není. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (oddělené) sloučí exportovaný konfigurační soubor zpět do tohoto zařízení. Položky se stejným názvem se nahradí importovanými, vše ostatní se zachová. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (oddělené) sloučí exportovaný konfigurační soubor zpět do tohoto zařízení. Položky se stejným názvem se nahradí importovanými, vše ostatní se zachová. Vlastní šifrovací klíč tohoto zařízení zůstane a importovaný se k němu přidá. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` vypíše šifrované konfigurační soubory dostupné k importu. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` odstraní každé uložené přihlášení: hesla cílů, výchozí hesla, remoty rclone, relaci Telegramu a šifrovací klíč zařízení. Cíle, úlohy a zálohy zůstávají. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` začne od nuly a nelze to vrátit zpět (WebUI žádá o výslovné potvrzení). Maže pouze vlastní stav modulu, jeho přihlašovací údaje a místní složky záloh. Toho, co je uloženo v cloudovém remotu, se nikdy nedotkne. `backups:true` smaže místní složky záloh. `config:true` smaže konfiguraci tohoto modulu, cíle, úlohy, klíče a přihlašovací údaje, včetně přihlášení k rclone a relace Telegramu uložených v tomto zařízení. `reset` uvádí, co bylo vymazáno |
@@ -238,8 +238,7 @@ kontrolního součtu **`verified`** a, u cloudových přenosů, **`transfer`** a
 }
 ```
 
-Žádost o šifrování bez hesla, když není uloženo ani výchozí, selže s `ERR_CRYPTO_PASS`. Nic se
-nezapíše v čistém textu.
+Žádost o šifrování bez hesla, když není uloženo ani výchozí, selže s `ERR_CRYPTO_PASS`. Nic se nezapíše v čistém textu: režim, který nelze šifrovat, úlohu odmítne s `ERR_MIRROR_ENC` nebo `ERR_DIFF_ENC`.
 
 `restore`/`import` berou `{ref}` (adresář zálohy / scan ref). `restore` také přijímá: `"items"`
 (podmnožinu typů položek zálohy k obnově, vynechte pro všechny, prázdný seznam se odmítne s
@@ -260,8 +259,11 @@ Snapshot nebo mirror se obnovuje podle cíle a balíčku, bez `ref`: pošlete
 `{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (vynechte
 `snapshot` pro nejnovější daného balíčku) nebo
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"`, pokud nejde o
-vlastníka. Mirror respektuje také `"items"`.
-Ve sdíleném cíli má každý uživatel Androidu vlastní Mirror aplikace.
+vlastníka. Mirror respektuje také `"items"`. Ve sdíleném cíli má každý uživatel Androidu vlastní
+Mirror aplikace. `"test": true` je určeno pro zálohu s `ref`, snímek nebo mirror ho odmítne s
+`ERR_INVALID_ARGS`. Obnova vše zkontroluje před první změnou: nedostatek místa skončí chybou
+`ERR_RESTORE_SPACE`, pokud záloha neobsahuje žádnou z požadovaných `items`, skončí chybou
+`ERR_NO_ITEMS`, a v obou případech zůstane aplikace nedotčená.
 
 ### Argumenty `schedule-set`
 
@@ -273,7 +275,7 @@ Naplánovaná úloha volí **jeden** cíl a jednu **akci**:
   "action": "backup",             // "backup" (výchozí) | "restore"
   "package": "com.example.app",   // jedna aplikace   (NEBO)
   "packages": ["com.a","com.b"],  // sada aplikací   (NEBO)
-  "all": true,                    // všechny aplikace, bez seznamu vyloučených aplikací
+  "all": true,                    // všechny aplikace nainstalované uživatelem, bez seznamu vyloučených aplikací
   "user": 0,                      // jeden uživatel Androidu k záloze (výchozí 0, vlastník)
   "users": "all",                 // NEBO více uživatelů: "all" (každý uživatel v době běhu) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -293,9 +295,14 @@ Jako cíl zadejte přesně **jeden** z `package`, `packages` nebo `all`. Úloha 
 obvyklé `mode`/`dest`/`keep`/`items` (vynechte `items` pro vše). Aplikace s vlastní sadou v
 konfigurační mapě `app_items` použije místo toho ji. `keep` prořezává jen interní úložiště, takže
 kopie, které existují jen v jiném místním cíli nebo na remotu, se neprořezávají. Úloha `restore`
-(`action: "restore"`) obnoví **nejnovější** zálohu každé cílové aplikace v interním úložišti (nebo
+(`action: "restore"`) obnoví **nejnovější** zálohu každé cílové aplikace (nebo
 explicitní `ref`) a **přepíše aktuální data aplikace při každém běhu**: je záměrná a volitelná,
 takže ji nastavte jen na přímou žádost uživatele.
+
+„Nejnovější“ se hledá v interním úložišti a v nastavených místních cílech, a to jen mezi zálohami
+uživatele, pro kterého úloha je. Při zapnutém šifrování je úloha `mirror` odmítnuta s
+`ERR_MIRROR_ENC`, pokud neobsahuje `encrypt_data: false` a `encrypt_apk: false`, protože zrcadlo jsou
+nešifrované soubory. `schedule-list` označí uloženou úlohu, která by byla odmítnuta, polem `blocked`.
 
 Cílové **uživatele** zadejte buď přes `user` (jedno ID uživatele Androidu, výchozí 0, vlastník)
 nebo `users`: pole ID, případně řetězec `"all"` pro pokrytí každého uživatele přítomného
@@ -338,6 +345,34 @@ subshellu, takže jedna aplikace nemůže poškodit ostatní:
   volné místo v cíli, dávka se předem zastaví s `ERR_NO_SPACE` (plus pole `need`) místo toho, aby
   disk zaplnila v půli cesty. Přeskočeno u streamovaných vzdálených cílů.
 
+### Složky, cloudy a úpravy
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`path-backup` s `paths` udělá jednu zálohu na složku a `keep` odstraní starší zálohy každé z
+nich. Plán s `kind` `files` nebo `adb` nebere aplikaci a `files` odmítne `/data/adb` s
+`ERR_JOB_PATH`. `restore-batch` s `cloud` každou položku stáhne, obnoví a staženou kopii
+odstraní. Cloudové seznamy ukazují zálohy složek a `/data/adb` s `kind` `path` nebo `adb` a
+prázdným `package`. `snapshot-delete` bere úplné `sid` ze `snapshot-list` a varuje pomocí
+`WARN_SNAPSHOT_SPACE`, když se místo nepodařilo uvolnit. `remote-info` nikdy nevrací hesla a
+`edit` mění jen parametry, které pošlete.
+
+S konfiguračním klíčem `cloud_keep=true` maže `keep` i starší kopie v cloudu nebo v úložišti
+snímků. Počítá jen to, co odeslalo toto zařízení, a skončí s `WARN_CLOUD_KEEP`, když se něco
+nepodařilo smazat.
+
 ### Argumenty `remote-add`
 
 Cloudový cíl je `type:"rclone"` cíl, který pojmenovává `rclone` remote, vytvořte
@@ -366,10 +401,10 @@ potvrdí, tento `token` předejte do `remote-add`. `remote-authorize-cancel` (`{
 probíhající autorizaci (`{ok:true,cancelled:true}`). Ruční vložení výstupu
 `rclone authorize "<backend>"` z libovolného počítače je stále podporováno jako záložní řešení.
 
-Google Drive má dvě cesty: tento `drive` remote (nepotřebuje projekt Google Cloud, používá
-vlastní OAuth rclone, autorizujte na zařízení pomocí `remote-authorize`, nebo spusťte
-`rclone authorize "drive"` jednou na libovolném počítači a předejte token) nebo volitelná
-doprovodná aplikace (vlastní OAuth client id). Oba skončí jako obyčejné cíle.
+Google Drive má dvě cesty: tento `drive` remote, nebo volitelnou doprovodnou aplikaci. rclone ukončuje svého
+sdíleného klienta OAuth, proto použijte klienta samotného uživatele: předejte `client_id` a `client_secret` do
+`remote-authorize` a tytéž dva i v `params` u `remote-add` spolu s tokenem. Token funguje jen s klientem,
+který o něj požádal. Obě cesty skončí jako obyčejné cíle.
 
 ### Síťová politika
 
@@ -429,6 +464,7 @@ při obnově celosystémová nastavení, takže je chráněn výslovným souhlas
 auditní stopy. Uvést kategorii nestačí: volání musí nést také `"system_settings": true`, při
 záloze i při obnově, jinak se přeskočí. Nikdy ji nevybírejte ve výchozím stavu, pouze na přímou,
 záměrnou žádost uživatele.
+Co patří samotnému zařízení, se nikdy nezapisuje: jeho identifikátory, ladění přes USB, ověřování aplikací a stav prvotního nastavení.
 
 ### Samostatná záloha cesty
 
@@ -481,17 +517,21 @@ pro velikost složky na vyžádání).
 
 ### `keystore-*` (trezor KeyStore)
 
-Aplikace drží tajemství (přihlášení, tokeny) za klíči Android KeyStore, jejichž obalový kořen žije v backendu
-KeyMint (hardwarový TEE, nebo softwarový modul jako TEESimulator/OhMyKeymint/TrickyStore), NE v datové složce
-aplikace, takže je běžná záloha aplikace nikdy nepřenese. Na softwarovém backendu je tento kořen na disku,
-takže `keystore-backup` pořídí snapshot `/data/misc/keystore` + krypto aktivního backendu jako jeden celek a
-`keystore-restore` je vrátí zpět na STEJNÝ backend, aby po wipe obnovil tato přihlášení.
+Aplikace drží tajemství (přihlášení, tokeny) za klíči Android KeyStore, které žijí mimo datovou
+složku aplikace. Šifrovaná Úplná záloha a Snímek obsahují klíče a účty aplikace (typ položky
+`login`, vypíná se konfiguračním klíčem `app_logins=false`) a obnova je vrátí zpět a každý klíč
+vyzkouší. Trezor je pro celé zařízení: na softwarovém backendu (TEESimulator, OhMyKeymint,
+TrickyStore) pořídí `keystore-backup` snapshot `/data/misc/keystore` a krypto aktivního backendu
+jako jeden celek a `keystore-restore` je vrátí zpět na STEJNÝ backend.
 
 - **Vždy šifrováno:** trezor je surový klíčový materiál, takže `keystore-backup` bez hesla odmítne a
   šifruje pomocí age.
 - **Zábrana backendu:** `keystore-restore` odmítne s `ERR_KS_BACKEND_MISMATCH`, když se aktuální backend
   (viz `keystore-info`) liší od toho zaznamenaného v čase zálohy, protože klíče by se pod jiným kořenem KeyMint
   nedešifrovaly.
+- **Zámek obrazovky:** keystore obsahuje i klíč, který stojí za zámkem obrazovky. Celá výměna
+  proběhne jen tehdy, když je tento klíč v trezoru a v zařízení stejný, což se kontroluje při
+  volání a znovu při startu.
 - **Vratné + aplikované při startu:** než se cokoli změní, pořídí snapshot aktuálního keystore do
   `.keystore_rollback/` (nikdy automaticky neodstraněný), ověří, že se připravená db otevře
   (`PRAGMA integrity_check`), a nastaví výměnu, kterou `post-fs-data.sh` provede při příštím startu PŘED tím,

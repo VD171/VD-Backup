@@ -124,18 +124,19 @@ you download only what you need. Pick one:
   backends) and `restic` (deduplicated snapshots). Fully offline, nothing is ever
   downloaded. Works on any device. Largest download.
 - **`VD-Backup-<ver>-universal-lite.zip`**: every architecture, but **without** the two
-  largest binaries (`rclone` and `restic`). Smallest download, still does local backups and
+  largest binaries (`rclone` and `restic`). The smallest zip that works on any device, still does local backups and
   a local **Mirror** with no download, with portable `age` encryption. The first time you
   use a cloud destination (`rclone`) or snapshot mode (`restic`), the WebUI offers to
   download that small per-architecture addon once (verified by SHA-256) and caches it.
   Afterwards those features work too.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (one of `arm64-v8a`, `armeabi-v7a`, `x86`,
   `x86_64`), a single architecture with every binary embedded (same features as
-  `universal-full` but only your device's architecture, so smaller than `universal-full`).
+  `universal-full` but only your device's architecture, so much smaller). On an ARM phone it is
+  the smallest download of all.
 
 Pick the matching **`<abi>-full`** if you know your device's architecture and want
 everything embedded (most phones are **`arm64-v8a`**). Pick **`universal-lite`** if you
-want the smallest download and do not mind a one-time, SHA-256-verified download the first
+want one zip that works on any device and do not mind a one-time, SHA-256-verified download the first
 time you use cloud providers (`rclone`) or snapshots (`restic`). Pick a **full** edition if
 you want everything embedded with zero downloads (offline / recovery) and are not sure of
 the architecture. On install the module keeps only your device's architecture regardless of
@@ -278,7 +279,8 @@ for most people.
   `rclone`/`rsync`. It keeps the destination identical to what is on the device right
   now (changed files are copied, removed files are deleted on the destination). Best
   for: a fast, always-current copy, for example to a cloud remote. Note that the APK
-  is still stored compressed even in a mirror, never raw.
+  is still stored compressed even in a mirror, never raw. A Mirror is **not encrypted**, its files
+  stay readable at the destination, so with encryption on it is refused instead of written.
 - **Differential**: only what changed since the last **Full** local backup, written
   as a standard incremental `tar`, compressed like a Full, that opens on a PC without restic. A restore lays down the base
   Full first, then applies the differential on top. Best for: a quick, small top-up
@@ -318,8 +320,8 @@ backups stay portable and easy to manage.
 To use encryption, turn on **Encrypt data** in Settings and enter a passphrase when you
 back up. If you would rather not type it every time, store a **Default passphrase** in
 Settings, and an app can have its own passphrase instead (**Per-app items and tags**). If
-encryption is on and no passphrase is available, the backup stops with an error. It is
-never written unencrypted. The passphrase is what protects the backup, so choose a strong
+encryption is on and no passphrase is available, or the mode cannot be encrypted (Mirror and
+Differential), the backup stops with an error. It is never written unencrypted. The passphrase is what protects the backup, so choose a strong
 one, there is no hardware key and no recovery backdoor.
 You type it twice when creating a backup, so a typo cannot lock you out.
 
@@ -381,6 +383,7 @@ SSAID (see [section 10](#10-ssaid-device-android_id)), the **System settings** c
 is the most sensitive one: restoring it overwrites your device-wide settings, so it is
 off unless you deliberately select it, asks you to acknowledge first, and is written to
 the activity log.
+What belongs to the device itself is never written: its IDs, USB debugging, the app verifier and the setup state.
 
 Restoring a special backup overwrites live system data and needs a reboot, so it is gated
 behind a prominent acknowledgment and is reliable on the same device and ROM. Restores are
@@ -400,7 +403,8 @@ your backups directory.
 - **Pick a path and back it up.** The source must be an absolute path under one of the
   allowed locations (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, or a mounted SD
   card or USB drive). Paths that
-  try to climb out with `..` are refused.
+  try to climb out with `..` are refused. So is a path that could not be restored later: a whole
+  storage root, or anything under `/data/adb` (use [System files](#58-system-files-dataadb) for that).
 - **Restoring writes back to the original location**, so, like any restore, it is
   destructive and asks you to **confirm** before it overwrites anything.
 - Like app backups, path backups and restores run **detached** with live progress, use
@@ -430,32 +434,37 @@ so you can carry your root setup across a wipe or a ROM change.
 ### 5.9 App secrets tied to the device (KeyStore)
 
 Some apps keep their most sensitive data, logins, tokens, session keys, behind an **Android
-KeyStore** key. That key lives in the device's secure hardware (or in the module that provides
-it), **outside the app's data folder**, and it cannot be exported, so **no backup tool can carry
-it**, VDBackup included. The encrypted login data is in the backup, but the key that unlocks it is
-not.
+KeyStore** key, and some keep an **account** in Android's own list. Both live **outside the app's
+data folder**. An **encrypted backup** and a **Snapshot** carry them too, and a restore puts them back
+with no reboot. Each key is then tried once, as the app itself would use it, so the result you
+see is proven, not assumed.
 
-VDBackup detects these apps (it recognises AndroidX EncryptedSharedPreferences, flutter_secure_storage,
-and any app that owns a KeyStore key) and marks the backup with a **KeyStore secrets** badge in the
-backup's details. When you restore such a backup, everything is written back, but those specific
-secrets may not decrypt on the restored install, so **you may need to sign in to the app again**.
-This is a limitation of Android's KeyStore, not a backup failure.
+What a restore cannot bring back:
 
-The key is lost for good in two cases: if the app is **reinstalled**, or if the **KeyStore backend
-changes**. On a rooted device the backend can be a module like TEESimulator, TrickyStore or
+- **Keys on another device.** A key made by the device's secure hardware only works on the device
+  that made it. VDBackup removes the ones that do not work, so the app makes new ones, and tells you
+  that **you may need to sign in again**.
+- **Keys tied to the screen lock**, after the device was formatted.
+- **Backups without encryption, and Mirrors.** Keys and account passwords are never written in the clear.
+  Turn on encryption to include them.
+- **Google's own services.** Their keys and accounts belong to the registration of the device.
+
+VDBackup marks an app that keeps secrets in the KeyStore with a **KeyStore secrets** badge in the
+backup's details. To leave keys and accounts out of every backup and restore, turn off **Save app logins
+(keys and accounts)** in Settings.
+
+On a rooted device the KeyStore backend can be a module like TEESimulator, TrickyStore or
 OhMyKeymint. **Switching between them invalidates every key made under the previous one**, which logs
 out every app with KeyStore-backed secrets, not just the one you restored. If that happened since the
 backup, the restore says so plainly. To keep these logins across a wipe or ROM change, **pin one
-backend and don't switch it**, and back up the backend's own configuration and generated keys
-together with the device keystore.
+backend and don't switch it**.
 
 ### 5.10 KeyStore vault (advanced)
 
-Section 5.9 explains why KeyStore-backed logins do not survive an ordinary restore: the key that
-unlocks them lives in the device's KeyMint backend, not in the app. On a **software** KeyMint backend
-(a root module such as TEESimulator, OhMyKeymint or TrickyStore) that key material is on disk, so
-VDBackup can snapshot it and put it back. That is the **KeyStore vault**, under the advanced section
-with /data/adb.
+The keys of each app already go with its encrypted backup, as section 5.9 explains. The **KeyStore
+vault** saves the whole device keystore at once. It is meant for a **software** KeyMint backend (a root
+module such as TEESimulator, OhMyKeymint or TrickyStore), where the key material is on disk. It is
+under the advanced section with /data/adb.
 
 - **Back up the vault.** It snapshots the device keystore (`/data/misc/keystore`) together with the
   active backend's own crypto. Because this is raw key material, the vault is **always encrypted** with
@@ -464,7 +473,13 @@ with /data/adb.
   backend changed, VDBackup refuses and tells you, because the keys would no longer decrypt. The restore
   **applies on the next reboot** (it is swapped in before the system opens the keystore, so the live
   database is never overwritten underneath it), and the current keystore is **snapshotted first** so the
-  restore can be undone.
+  restore can be undone. The backend's key material goes back with it. Its settings and your keybox stay
+  as they are now.
+- **A different screen lock.** The device keystore also holds the key behind your screen lock. If you
+  changed the PIN, pattern or password since, or formatted the device, replacing everything could
+  **lock you out**. VDBackup checks this twice, when you ask and again at boot. In that case it puts back
+  only the keys of the installed apps, right away and with no reboot. A vault made before v1.31 does
+  not say which app each key belongs to, so it is refused instead.
 - **Automatic safeguards.** So you are covered even without a manual vault backup, VDBackup keeps a
   small ring of **known-good snapshots** of the keystore, taken automatically at boot (a new one only
   when it changed). If a mistake outside VDBackup, such as switching the KeyMint backend, logs your apps
@@ -639,12 +654,20 @@ destination"** in Settings to also keep the copy on-device for an instant local 
 Either way you can get a remote backup back with **Restore from cloud remote** on the
 Backups tab, which lists your remote backups and pulls the one you choose.
 
+**Several at once, and editing.** In **Restore from cloud remote** and **Restore from
+Telegram** you can tick several backups and restore or delete them together. Folder and
+`/data/adb` backups are listed there too: pull one, then restore it from its own section.
+Snapshots show their size and can be deleted, which also frees their space in the repository.
+Destinations, cloud remotes and schedules have an **Edit** button. A password left empty stays
+as it is.
+
 **Google Drive.** You have two ways to reach Google Drive:
 
 1. **Via rclone**: add Drive as an rclone remote like any other destination, with no
-   extra app and **no Google Cloud account**. On any computer run
-   `rclone authorize "drive"` once, sign in to your Google account in the browser, and
-   paste the token it prints into the Drive remote's token field.
+   extra app. rclone is retiring the Google access that all its users share, so create your
+   own **client ID** (free, [steps here](https://rclone.org/drive/#making-your-own-client-id)) and enter it with its secret in the remote's
+   form. Then tap **Authorize in browser**, or run `rclone authorize "drive" ID SECRET` on a computer and paste the token
+   it prints. Without a client ID the shared access is used, for as long as it still works.
 2. **Via the optional companion**: a tiny, opt-in companion app that handles the
    Google sign-in and Drive upload. It is installed **only when you explicitly choose
    the Google Drive companion destination**, never by default, and you can uninstall it
@@ -663,7 +686,8 @@ install. In **Settings**, under **Settings backup**:
   you pick there, such as an SD card. It always asks for a
   passphrase, because the file carries your remote passwords.
 - **Import settings** reads such a file back and merges it into this device. Entries with the
-  same name are replaced by the imported ones, everything else stays.
+  same name are replaced by the imported ones, everything else stays: your other cloud remotes,
+  presets and excluded apps, and the key that opens the backups made on this device.
 - **Wipe stored credentials** removes every saved login in one step: remote passwords, default
   passphrases, the cloud remotes, the Telegram session and the device encryption key. Your
   destinations, schedules and backups stay in place.
@@ -679,8 +703,8 @@ logins saved on this device. What is stored in the cloud is never touched.
 VDBackup can run backups, and restores, automatically on a schedule. In the scheduler
 you define a job with:
 
-- a **target**: a single app, a set of apps, or **all apps** (minus the excluded-apps
-  list), and the items/mode to use,
+- a **target**: a single app, a set of apps, or **all apps** you installed (system apps are
+  not included, and excluded apps are skipped), and the items/mode to use,
 - the **users to back up**: on a device with more than one user, pick specific users or
   **All users** (which also covers a user added later, such as a work profile), and the job
   then runs one backup per user,
@@ -700,9 +724,14 @@ scheduled backups do not need the WebUI to be open.
 
 **What retention covers.** Keep-N works on the backups in `/sdcard/VDBackup`. Backups that
 live only on an SD card, a cloud remote or Telegram are not pruned, so delete old ones there
-yourself from the WebUI. Pinned backups are always kept, and so is a Full backup that a
+yourself from the WebUI, or turn on **Apply "keep last N" to clouds and Snapshots too** in Settings.
+It then deletes the older ones there as well, counting only what this device sent from v1.31 on. Pinned backups are always kept, and so is a Full backup that a
 Differential still needs. Backups you start by hand are pruned only if you turn on **Apply
 "keep last N" to manual backups too**.
+
+**Folders and `/data/adb`.** A job can back up one or more folders, or `/data/adb`, instead of
+apps. Keep-N then counts the copies of each folder, or of `/data/adb`. A folder backup you
+start by hand can also take several folders at once.
 
 **Run conditions (gates).** A scheduled job can carry conditions that must hold for it to
 run: Wi-Fi only, charging only, a minimum battery level, and specific days of the week. When
@@ -762,6 +791,7 @@ touches, so it is handled with extra care:
   and it stays off until you opt in.
 - **It applies only after a reboot on restore.** The Android settings provider caches
   these values, so a restored SSAID takes effect only after you reboot the device.
+  Reboot before you open the restored app: opened earlier, it registers with a new ID.
 - **The previous value is always backed up first.** Before overwriting any SSAID,
   VDBackup copies the live `settings_ssaid.xml` byte-for-byte to a timestamped backup
   (which is never auto-deleted). If that safety copy cannot be made, the overwrite
@@ -842,8 +872,19 @@ ones:
   was stopped before uploading anything.
 - `ERR_CRYPTO_PASS`, encryption is on but no passphrase was given or stored, or the one given
   is wrong.
-- `ERR_DEST_AUTH`, the destination did not answer. For an SD card or USB drive, check that it
+- `ERR_DEST_AUTH`, the destination refused the login. For an SD card or USB drive, check that it
   is inserted.
+- `ERR_DEST_UNREACH` or `ERR_DEST_TIMEOUT`, the destination could not be reached, or took too long
+  to answer. Check the network and the address.
+- `ERR_DEST_DENIED` or `ERR_DEST_PATH`, the login works, but that folder cannot be used: no
+  permission, or it does not exist.
+- `ERR_RESTORE_SPACE`, there is not enough free space to restore. It is checked first, so nothing
+  was changed.
+- `ERR_NO_ITEMS`, the backup has none of the items you selected.
+- `ERR_MIRROR_ENC`, a Mirror cannot be encrypted. Use Full or Snapshot for an encrypted backup.
+- `ERR_DEST_EXISTS` or `ERR_REMOTE_EXISTS`, the name is already in use by another destination or
+  remote.
+- `WARN_SNAPSHOT_PARTIAL`, the snapshot was saved without some files that could not be read.
 - `ERR_CANCELLED`, you cancelled the operation.
 - `ERR_WORKER_DIED`, the operation stopped before it could finish, often because the device ran
   low on memory. Run it again.

@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id، الاسم، الإصدار (v1.29، v1.29.1...)، versionCode، المؤلف
 │   ├── customize.sh                # التثبيت: الحُرّاس، بذر الإعدادات، ضبط الأذونات
 │   ├── service.sh                  # خطاف الإقلاع: ينتظر الإقلاع، يبدأ المجدول
-│   ├── post-fs-data.sh             # خطاف الإقلاع المبكر: يطبّق استعادة مُحضَّرة لخزنة KeyStore
+│   ├── post-fs-data.sh             # خطاف الإقلاع المبكر: يطبّق استعادة مُحضَّرة لخزنة KeyStore (+ SSAID)
 │   ├── uninstall.sh                # يحتفظ ببيانات المستخدم، ويزيل الحالة المؤقتة فقط
 │   ├── sepolicy.rule               # قواعد SELinux (لا حاجة لأي منها بعد)
 │   ├── update.json                 # بيان المُحدِّث داخل التطبيق
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # خلفية shell (الموزِّع + المحرك المنفصل)
 │   │   ├── common.sh               # SSOT للخلفية المشتركة، يُستدعى من helper + worker
 │   │   ├── helper.sh               # موزِّع أوامر WebUI (الفعل -> JSON)
+│   │   ├── login.sh                # مفاتيح KeyStore وحسابات التطبيق، وفحص قفل الشاشة للخزنة
 │   │   └── worker.sh               # محرك النسخ الاحتياطي/الاستعادة المنفصل (يصمد بعد إغلاق UI)
 │   ├── META-INF/.../update-binary  # مُثبِّت أوّلي قياسي (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ثنائيات ساكنة لكل ABI (tar, zstd, rclone, ...)

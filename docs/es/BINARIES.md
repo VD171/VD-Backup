@@ -44,6 +44,7 @@ nada opaco.
   repositorio de paquetes oficial de Termux (los archivos `.deb` firmados en
   `packages.termux.dev/apt`), nunca copiadas de un Termux instalado en algún teléfono. Si falta una de esas
   herramientas, la compilación se detiene.
+  La excepción es el programa `lz4`, que se compila desde su código fuente oficial.
 - **Verificable.** Cada compilación toma los paquetes actuales del upstream y registra la versión exacta, la
    dirección y el SHA-256 que usó. Vuelve a obtener esas fuentes registradas y los valores coinciden,
    mientras el upstream mantenga disponible esa versión.
@@ -57,11 +58,13 @@ nada opaco.
 | `bin/<abi>/` herramientas nativas (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + su closure `lib/` | Repo apt oficial de **Termux** (`packages.termux.dev/apt`), paquetes `.deb` oficiales | `.github/scripts/build_bin.sh` descarga los archivos `.deb` + sus dependencias transitivas, los extrae y copia los binarios más solo las bibliotecas compartidas que cada uno necesita |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (alternativa del convertidor ABX) | Release de GitHub de **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF estático) | descargado desde la release fijada por `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI de almacén de objetos de Telegram) | Release de GitHub de **VictorGabriel7Dev/mtproto-store** (binario Go estático, asset por ABI) | descargado desde la release más reciente (alternativa fijada `MTPROTO_FALLBACK` cuando la API no es accesible) por `build_bin.sh`, con su propia entrada en `PROVENANCE.json` |
+| `bin/<abi>/lz4` (herramienta de compresión lz4) | Archivo de código fuente oficial de **lz4/lz4** (<https://github.com/lz4/lz4>), release 1.12.0, fijado por SHA-256. El programa es GPL-2.0-or-later y su biblioteca es BSD-2-Clause | compilado desde el código fuente oficial con el Android NDK en el workflow de release, un ejecutable por ABI con su propia biblioteca enlazada estáticamente, con la URL de la fuente y el SHA-256 del archivo registrados en `PROVENANCE.json` |
 | `companion.apk` (compañero opcional de Google Drive) | **Este repositorio**, `companion/` (Gradle/Kotlin) | compilado desde el código fuente por la CI y firmado con la clave del proyecto, no es un blob precompilado |
 | `vdbackup_helper.dex` (ayudante de framework) | **Este repositorio**, `dex/src/` (Java) | compilado desde el código fuente por la CI con `javac` + `d8` |
 
 Las tres primeras filas son binarios de terceros precompilados, las dos últimas se compilan
 desde código fuente que vive en este repositorio y puede leerse y recompilarse.
+La fila de `lz4` es código de terceros compilado desde su fuente oficial, no un binario precompilado.
 
 > **Ediciones Full vs lite.** Las ediciones lite omiten solo `rclone` y `restic` (los dos binarios más grandes) para mantenerse pequeñas y los descargan bajo demanda (verificados por SHA-256) la primera vez que usas un destino en la nube o el modo de instantáneas, `rsync` y `ssh`/`sftp` siguen presentes, y cualquier otro binario listado arriba también está presente. Las ediciones Full traen `rclone` (proveedores de nube) y `restic` (instantáneas) integrados, así que nunca se descarga nada.
 
@@ -73,6 +76,7 @@ solo la ABI de tu dispositivo, de modo que ese archivo permanece en el dispositi
 
 - `sources`: cada `.deb` de upstream (paquete, versión, URL completa, SHA-256 del `.deb`) y la
    release ABX (URL, SHA-256 del archivo).
+   También se registra el archivo de código fuente de `lz4` (URL, SHA-256 del archivo).
 - `files`: cada archivo realmente incluido bajo `bin/<abi>/` (ruta, tamaño, SHA-256).
 
 Puedes leerlo en la WebUI (la pestaña **Acerca de** enlaza a él) o mediante la API de agente:
@@ -93,8 +97,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    registrado desde su URL, confirma que su SHA-256 coincide con `deb_sha256`, extráelo y confirma que
    los binarios/bibliotecas que contiene producen los mismos valores incluidos. Los archivos `.deb`
    del repo de Termux se sirven, a su vez, desde el repositorio apt firmado de Termux.
+   En el caso de `lz4`, la entrada apunta al archivo de código fuente, así que comprueba el SHA-256 de ese archivo y compílalo como en el paso 3.
 3. **Recompila desde cero.** Ejecuta tú mismo `.github/scripts/build_bin.sh` (solo necesita `curl`,
-   `ar`, `tar`, `xz`, `zstd`, `readelf`) y compara la salida con lo que se incluyó.
+   `ar`, `tar`, `xz`, `zstd`, `readelf`, además del Android NDK para compilar `lz4`) y compara la salida con lo que se incluyó.
    Los archivos cuyo upstream haya pasado a una versión más nueva desde ese release serán distintos.
 4. **Compañero y dex.** Recompila `companion/` y `dex/` desde el código fuente, la firma del
    compañero es la clave del proyecto (SHA-256

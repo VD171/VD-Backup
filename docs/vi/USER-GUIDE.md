@@ -123,17 +123,18 @@ cái mình cần. Hãy chọn một:
   (snapshot khử trùng lặp). Hoàn toàn ngoại tuyến, không bao giờ tải xuống gì. Hoạt động trên mọi
   thiết bị. Bản tải lớn nhất.
 - **`VD-Backup-<ver>-universal-lite.zip`**: mọi kiến trúc, nhưng **không có** hai tệp nhị phân
-  lớn nhất (`rclone` và `restic`). Bản tải nhỏ nhất, vẫn làm được sao lưu cục bộ và một bản
+  lớn nhất (`rclone` và `restic`). Tệp zip nhỏ nhất chạy được trên mọi thiết bị, vẫn làm được sao lưu cục bộ và một bản
   **Phản chiếu** cục bộ mà không cần tải xuống, với mã hóa `age` khả chuyển. Lần đầu tiên bạn dùng đích đám mây
   (`rclone`) hoặc chế độ snapshot (`restic`), WebUI sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc
   đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm. Sau đó các tính năng ấy cũng
   hoạt động.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (một trong `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`):
   một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn (cùng tính năng như `universal-full`
-  nhưng chỉ cho kiến trúc thiết bị của bạn, nên nhỏ hơn `universal-full`).
+  nhưng chỉ cho kiến trúc thiết bị của bạn, nên nhỏ hơn nhiều). Trên điện thoại
+  ARM, đây là bản tải nhỏ nhất trong tất cả.
 
 Nếu bạn biết kiến trúc thiết bị của mình và muốn đầy đủ mọi thứ được nhúng sẵn, hãy chọn
-**`<abi>-full`** khớp (hầu hết điện thoại là **`arm64-v8a`**). Nếu bạn muốn bản tải nhỏ nhất và
+**`<abi>-full`** khớp (hầu hết điện thoại là **`arm64-v8a`**). Nếu bạn muốn một tệp zip chạy được trên mọi thiết bị và
 không ngại một lần tải xuống được xác minh bằng SHA-256 trong lần đầu dùng nhà cung cấp đám mây
 (`rclone`) hay snapshot (`restic`), hãy chọn **`universal-lite`**. Nếu bạn muốn mọi thứ được nhúng
 sẵn mà không tải xuống gì (ngoại tuyến / khôi phục) nhưng không chắc về kiến trúc, hãy chọn một
@@ -272,7 +273,9 @@ người.
   `rclone`/`rsync`. Nó giữ đích giống hệt những gì đang có trên thiết bị ngay lúc này (các
   tệp thay đổi được sao chép, các tệp bị xóa được xóa ở đích). Tốt nhất cho: một bản sao
   nhanh, luôn cập nhật, ví dụ tới một remote đám mây. Lưu ý rằng APK vẫn được lưu ở dạng
-  nén ngay cả trong một bản Phản chiếu, không bao giờ ở dạng thô.
+  nén ngay cả trong một bản Phản chiếu, không bao giờ ở dạng thô. Bản Phản chiếu
+  **không được mã hóa**, các tệp của nó vẫn đọc được tại đích, nên khi mã hóa đang bật, nó bị từ chối thay vì
+  được ghi.
 - **Vi sai**: chỉ những gì đã thay đổi kể từ bản sao lưu **Đầy đủ** cục bộ gần nhất, được
   ghi dưới dạng một `tar` tăng dần chuẩn, được nén như bản Đầy đủ, mở được trên một PC mà không cần restic. Khi khôi phục, bản
   Đầy đủ gốc được đặt xuống trước, rồi bản vi sai được áp lên trên. Tốt nhất cho: một lần
@@ -310,8 +313,9 @@ bằng một khóa chỉ dành cho thiết bị, và một bản sao lưu đư�
 thư mục, nên các bản sao lưu vẫn khả chuyển và dễ quản lý.
 
 Để dùng mã hóa, bật **Mã hóa dữ liệu** trong Cài đặt và nhập một cụm mật khẩu khi bạn sao lưu. Nếu không muốn gõ
-nó mỗi lần, hãy lưu một **Mật khẩu mặc định** trong Cài đặt, và một ứng dụng có thể có cụm mật khẩu riêng thay
-cho nó (**Mục và thẻ theo ứng dụng**). Nếu mã hóa đang bật mà không có cụm mật khẩu nào, việc sao lưu dừng lại với
+nó mỗi lần, hãy lưu một **Cụm mật khẩu mặc định** trong Cài đặt, và một ứng dụng có thể có cụm mật khẩu riêng thay
+cho nó (**Mục và thẻ theo ứng dụng**). Nếu mã hóa đang bật mà không có cụm mật khẩu nào, hoặc chế độ
+đó không thể mã hóa (Phản chiếu và Vi sai), việc sao lưu dừng lại với
 một lỗi. Nó không bao giờ được ghi ở dạng không mã hóa. Cụm mật khẩu là thứ bảo vệ bản sao lưu, vậy nên hãy chọn
 một cụm mạnh, không có khóa phần cứng và không có cửa hậu khôi phục.
 Khi tạo bản sao lưu, bạn nhập cụm này hai lần để lỗi gõ không khiến bạn không mở được.
@@ -372,6 +376,7 @@ ghi, nên bạn có một bản sao xuyên thiết bị mà bạn có thể đ�
 (xem [phần 10](#10-ssaid-android_id-của-thiết-bị)), hạng mục **Cài đặt hệ thống** là hạng mục nhạy cảm nhất: khôi phục nó sẽ
 ghi đè các cài đặt trên toàn thiết bị của bạn, nên nó tắt trừ khi bạn chủ ý chọn nó, yêu cầu bạn thừa
 nhận trước, và được ghi vào nhật ký hoạt động.
+Những gì thuộc về chính thiết bị không bao giờ bị ghi: các ID của nó, gỡ lỗi USB, trình xác minh ứng dụng và trạng thái thiết lập ban đầu.
 
 Khôi phục một bản sao lưu đặc biệt sẽ ghi đè dữ liệu hệ thống đang chạy và cần khởi động lại, nên nó
 được canh gác sau một lời thừa nhận nổi bật và đáng tin cậy trên cùng thiết bị và cùng ROM. Các lần
@@ -390,7 +395,8 @@ ghi chú RECOVERY khi bạn mã hóa nó. Các bản sao lưu đường dẫn n�
 
 - **Chọn một đường dẫn và sao lưu nó.** Nguồn phải là một đường dẫn tuyệt đối dưới một trong các vị
   trí được phép (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, hoặc một thẻ SD hay ổ USB đã gắn). Các đường dẫn cố trèo ra
-  ngoài bằng `..` sẽ bị từ chối.
+  ngoài bằng `..` sẽ bị từ chối. Đường dẫn không thể khôi phục về sau cũng vậy: toàn bộ thư mục gốc của một
+  bộ nhớ, hoặc bất cứ thứ gì dưới `/data/adb` (với trường hợp này, hãy dùng [Tệp hệ thống](#58-tệp-hệ-thống-dataadb)).
 - **Khôi phục ghi lại về vị trí gốc**, nên, như bất kỳ lần khôi phục nào, nó có tính phá hủy và yêu
   cầu bạn **xác nhận** trước khi nó ghi đè bất cứ thứ gì.
 - Giống các bản sao lưu ứng dụng, sao lưu và khôi phục đường dẫn chạy **tách rời** với tiến trình
@@ -416,22 +422,30 @@ thể mang theo thiết lập root của mình qua một lần xóa sạch hoặ
   bất cứ thứ gì, VDBackup chụp một ảnh rollback của đúng các đường dẫn mà nó sẽ chạm tới, được giữ
   bên ngoài `/data/adb`, nên việc khôi phục có thể được hoàn tác, và nếu không chụp được ảnh đó thì
   việc khôi phục dừng lại thay vì ghi đè không thể phục hồi.
-  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng mật khẩu.
+  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng cụm mật khẩu.
 
 ### 5.9 Bí mật ứng dụng gắn với thiết bị (KeyStore)
 
-Một số ứng dụng giữ dữ liệu nhạy cảm nhất của chúng, các lần đăng nhập, token, khóa phiên, sau một khóa **Android KeyStore**. Khóa đó nằm trong phần cứng bảo mật của thiết bị (hoặc trong mô-đun cung cấp nó), **bên ngoài thư mục dữ liệu của ứng dụng**, và không thể xuất ra, nên **không công cụ sao lưu nào có thể mang nó theo**, kể cả VDBackup. Dữ liệu đăng nhập đã mã hóa thì nằm trong bản sao lưu, nhưng khóa mở nó thì không.
+Một số ứng dụng giữ dữ liệu nhạy cảm nhất của chúng, các lần đăng nhập, token, khóa phiên, sau một khóa **Android KeyStore**, và một số giữ một **tài khoản** trong danh sách riêng của Android. Cả hai đều nằm **bên ngoài thư mục dữ liệu của ứng dụng**. Một **bản sao lưu được mã hóa** và một **Ảnh chụp** cũng mang chúng theo, và một lần khôi phục đặt chúng trở lại mà không cần khởi động lại. Sau đó mỗi khóa được thử một lần, đúng như cách chính ứng dụng sẽ dùng nó, nên kết quả bạn thấy đã được kiểm chứng, không phải phỏng đoán.
 
-VDBackup phát hiện các ứng dụng này (nó nhận ra AndroidX EncryptedSharedPreferences, flutter_secure_storage, và bất kỳ ứng dụng nào sở hữu một khóa KeyStore) và đánh dấu bản sao lưu bằng một huy hiệu **bí mật KeyStore** trong chi tiết của bản sao lưu. Khi bạn khôi phục một bản sao lưu như vậy, mọi thứ được ghi trở lại, nhưng chính các bí mật đó có thể không giải mã được trên bản cài đặt đã khôi phục, nên **bạn có thể cần đăng nhập lại vào ứng dụng**. Đây là một giới hạn của KeyStore của Android, không phải một lỗi sao lưu.
+Những gì một lần khôi phục không thể mang về:
 
-Khóa mất vĩnh viễn trong hai trường hợp: nếu ứng dụng được **cài đặt lại**, hoặc nếu **backend KeyStore thay đổi**. Trên một thiết bị đã root, backend có thể là một mô-đun như TEESimulator, TrickyStore hoặc OhMyKeymint. **Việc chuyển đổi giữa chúng làm vô hiệu mọi khóa được tạo dưới cái trước đó**, điều này đăng xuất mọi ứng dụng có bí mật dựa trên KeyStore, không chỉ cái bạn đã khôi phục. Nếu điều đó đã xảy ra kể từ bản sao lưu, lần khôi phục sẽ nói rõ như vậy. Để giữ các lần đăng nhập này qua một lần xóa sạch hoặc đổi ROM, **hãy ghim một backend và đừng chuyển đổi nó**, và sao lưu cấu hình riêng của backend và các khóa đã tạo cùng với keystore của thiết bị.
+- **Khóa trên một thiết bị khác.** Khóa do phần cứng bảo mật của thiết bị tạo ra chỉ hoạt động trên thiết bị đã tạo ra nó. VDBackup gỡ những khóa không hoạt động để ứng dụng tạo khóa mới, và cho bạn biết rằng **bạn có thể cần đăng nhập lại**.
+- **Khóa gắn với khóa màn hình**, sau khi thiết bị đã bị định dạng.
+- **Bản sao lưu không mã hóa, và các bản Phản chiếu.** Khóa và mật khẩu tài khoản không bao giờ được ghi ở dạng văn bản thuần. Hãy bật mã hóa để đưa chúng vào.
+- **Các dịch vụ của chính Google.** Khóa và tài khoản của chúng thuộc về việc đăng ký thiết bị.
+
+VDBackup đánh dấu một ứng dụng giữ bí mật trong KeyStore bằng huy hiệu **Bí mật KeyStore** trong chi tiết của bản sao lưu. Để loại khóa và tài khoản khỏi mọi bản sao lưu và mọi lần khôi phục, hãy tắt **Lưu thông tin đăng nhập ứng dụng (khóa và tài khoản)** trong Cài đặt.
+
+Trên một thiết bị đã root, backend KeyStore có thể là một mô-đun như TEESimulator, TrickyStore hoặc OhMyKeymint. **Việc chuyển đổi giữa chúng làm vô hiệu mọi khóa được tạo dưới cái trước đó**, điều này đăng xuất mọi ứng dụng có bí mật dựa trên KeyStore, không chỉ cái bạn đã khôi phục. Nếu điều đó đã xảy ra kể từ bản sao lưu, lần khôi phục sẽ nói rõ như vậy. Để giữ các lần đăng nhập này qua một lần xóa sạch hoặc đổi ROM, **hãy ghim một backend và đừng chuyển đổi nó**.
 
 ### 5.10 Kho KeyStore (nâng cao)
 
-Mục 5.9 giải thích vì sao các lần đăng nhập gắn với KeyStore không sống sót qua một lần khôi phục thông thường: khóa mở chúng nằm trong backend KeyMint của thiết bị, không nằm trong ứng dụng. Trên một backend KeyMint **phần mềm** (một module root như TEESimulator, OhMyKeymint hoặc TrickyStore) vật liệu khóa đó nằm trên đĩa, nên VDBackup có thể chụp nhanh nó và khôi phục lại. Đó là **kho KeyStore**, dưới mục nâng cao cùng với /data/adb.
+Khóa của mỗi ứng dụng đã đi kèm bản sao lưu được mã hóa của nó, như mục 5.9 giải thích. **Kho KeyStore** lưu toàn bộ keystore của thiết bị cùng một lúc. Nó dành cho một backend KeyMint **phần mềm** (một module root như TEESimulator, OhMyKeymint hoặc TrickyStore), nơi vật liệu khóa nằm trên đĩa. Nó nằm dưới mục nâng cao cùng với /data/adb.
 
 - **Sao lưu kho.** Nó chụp nhanh keystore của thiết bị (`/data/misc/keystore`) cùng với crypto riêng của backend đang hoạt động. Vì đây là vật liệu khóa thô, kho **luôn được mã hóa** bằng một cụm mật khẩu do bạn chọn. Bảng điều khiển hiển thị **backend đang hoạt động** để bạn biết kho phụ thuộc vào điều gì.
-- **Khôi phục kho.** Nó chỉ hoạt động trên **cùng backend** mà kho đã được tạo dưới đó. Nếu backend đã thay đổi, VDBackup từ chối và báo cho bạn, vì các khóa sẽ không còn giải mã được. Việc khôi phục **áp dụng ở lần khởi động lại tiếp theo** (nó được hoán đổi vào trước khi hệ thống mở keystore, nên cơ sở dữ liệu đang chạy không bao giờ bị ghi đè bên dưới), và keystore hiện tại **được chụp nhanh trước** để có thể hoàn tác việc khôi phục.
+- **Khôi phục kho.** Nó chỉ hoạt động trên **cùng backend** mà kho đã được tạo dưới đó. Nếu backend đã thay đổi, VDBackup từ chối và báo cho bạn, vì các khóa sẽ không còn giải mã được. Việc khôi phục **áp dụng ở lần khởi động lại tiếp theo** (nó được hoán đổi vào trước khi hệ thống mở keystore, nên cơ sở dữ liệu đang chạy không bao giờ bị ghi đè bên dưới), và keystore hiện tại **được chụp nhanh trước** để có thể hoàn tác việc khôi phục. Vật liệu khóa của backend cũng trở lại cùng với nó. Cài đặt của backend và keybox của bạn vẫn giữ nguyên như hiện tại.
+- **Một khóa màn hình khác.** Keystore của thiết bị cũng chứa khóa mã hóa đứng sau khóa màn hình của bạn. Nếu từ đó đến nay bạn đã đổi mã PIN, hình mở khóa hoặc mật khẩu, hoặc đã định dạng thiết bị, việc thay thế toàn bộ có thể khiến bạn **bị khóa khỏi thiết bị**. VDBackup kiểm tra điều này hai lần, khi bạn yêu cầu và một lần nữa khi khởi động. Trong trường hợp đó, nó chỉ đưa trở lại khóa của các ứng dụng đã cài, ngay lập tức và không cần khởi động lại. Một kho được tạo trước v1.31 không cho biết mỗi khóa thuộc về ứng dụng nào, nên nó bị từ chối.
 - **Các bản bảo vệ tự động.** Để bạn được bảo vệ ngay cả khi không có bản sao lưu kho thủ công, VDBackup giữ một vòng nhỏ các **ảnh chụp đã-biết-tốt** của keystore, được chụp tự động khi khởi động (một bản mới chỉ khi nó thay đổi). Nếu một sai lầm bên ngoài VDBackup, chẳng hạn như đổi backend KeyMint, làm đăng xuất các ứng dụng của bạn, hãy khôi phục bản bảo vệ từ **trước** sai lầm đó, theo ngày. Nó nhẹ (đã khử trùng lặp, giữ-N-mới-nhất). Để tắt nó, đặt `keystore_safeguard` thành `false` trong
   `/data/adb/vdbackup/config.json`.
 
@@ -580,12 +594,20 @@ bao giờ tiêu dữ liệu di động. Các bản sao lưu cục bộ không ba
 
 **Giữ một bản sao cục bộ, hoặc chỉ dùng từ xa.** Khi một bản sao lưu đi đến một đích từ xa mà VDBackup có thể tự liệt kê và kéo về (Telegram hoặc một đích rclone), nó **chỉ từ xa theo mặc định**: bản sao lưu được tải lên và không có gì được giữ trên thiết bị này, điều này tiết kiệm dung lượng và không để lại dấu vết cục bộ. Một bản sao lưu gửi tới một thư mục cục bộ khác, chẳng hạn trên thẻ SD, cũng chỉ được giữ ở đó. Google Drive qua ứng dụng đồng hành thì luôn giữ thêm một bản sao cục bộ. Bật **"Giữ một bản sao cục bộ khi một bản sao lưu đi tới một đích"** trong Cài đặt để cũng giữ bản sao trên thiết bị cho một lần khôi phục cục bộ tức thì. Dù theo cách nào, bạn cũng có thể lấy lại một bản sao lưu từ xa bằng **Khôi phục từ remote đám mây** trên tab Bản sao lưu, nơi liệt kê các bản sao lưu từ xa của bạn và kéo về bản bạn chọn.
 
+**Nhiều bản cùng lúc và chỉnh sửa.** Trong **Khôi phục từ remote đám mây** và **Khôi phục từ
+Telegram**, bạn có thể đánh dấu nhiều bản sao lưu rồi khôi phục hoặc xóa chúng cùng lúc. Bản
+sao lưu thư mục và `/data/adb` cũng có ở đó: tải một bản về, rồi khôi phục từ mục riêng của nó.
+Ảnh chụp hiển thị dung lượng và có thể xóa, việc này cũng giải phóng chỗ của chúng trong kho.
+Đích, remote đám mây và lịch đều có nút **Sửa**. Mật khẩu để trống sẽ được giữ nguyên.
+
 **Google Drive.** Bạn có hai cách để tiếp cận Google Drive:
 
-1. **Qua rclone**: thêm Drive như một remote rclone giống bất kỳ đích nào khác, không có
-   ứng dụng thêm và **không có tài khoản Google Cloud**. Trên bất kỳ máy tính nào chạy
-   `rclone authorize "drive"` một lần, đăng nhập vào tài khoản Google của bạn trong trình
-   duyệt, và dán token nó in ra vào trường token của remote Drive.
+1. **Qua rclone**: thêm Drive như một remote rclone giống bất kỳ đích nào khác, không cần ứng dụng
+   thêm. rclone đang ngừng quyền truy cập Google dùng chung cho mọi người dùng, vì vậy hãy tạo
+   **ID ứng dụng khách** của riêng bạn (miễn phí, [các bước ở đây](https://rclone.org/drive/#making-your-own-client-id)) và nhập cùng mã bí mật vào
+   biểu mẫu của remote. Sau đó chạm **Cấp quyền trong trình duyệt**, hoặc chạy `rclone authorize "drive" ID SECRET` trên máy tính và dán
+   token nó in ra. Nếu không có ID ứng dụng khách, quyền truy cập dùng chung sẽ được dùng chừng nào
+   nó còn hoạt động.
 2. **Qua ứng dụng đồng hành tùy chọn**: một ứng dụng đồng hành nhỏ, opt-in xử lý việc đăng
    nhập Google và tải lên Drive. Nó được cài **chỉ khi bạn chọn một cách rõ ràng đích đồng
    hành Google Drive**, không bao giờ theo mặc định, và bạn có thể gỡ cài đặt nó như mọi ứng dụng khác khi không còn dùng nữa. Màn hình
@@ -599,7 +621,7 @@ bao giờ tiêu dữ liệu di động. Các bản sao lưu cục bộ không ba
 Bản thiết lập VDBackup của bạn, tức là các đích đến, lịch trình, cài đặt sẵn và thông tin xác thực đã lưu, có thể được ghi vào một tệp duy nhất và mang sang thiết bị khác hoặc khôi phục sau khi cài đặt lại. Trong **Cài đặt**, mục **Sao lưu cài đặt**:
 
 - **Xuất cài đặt** ghi một tệp mã hóa vào `VDBackup/.export`, hoặc vào đích cục bộ bạn chọn ở đó, chẳng hạn một thẻ SD. Nó luôn yêu cầu một cụm mật khẩu, vì tệp chứa mật khẩu từ xa của bạn.
-- **Nhập cài đặt** đọc lại tệp đó và hợp nhất vào thiết bị này. Các mục trùng tên bị thay thế bằng mục được nhập, mọi thứ khác vẫn giữ nguyên.
+- **Nhập cài đặt** đọc lại tệp đó và hợp nhất vào thiết bị này. Các mục trùng tên bị thay thế bằng mục được nhập, mọi thứ khác vẫn giữ nguyên: các remote đám mây khác của bạn, cài đặt sẵn và ứng dụng bị loại trừ, cùng khóa dùng để mở các bản sao lưu được tạo trên thiết bị này.
 - **Xóa thông tin xác thực đã lưu** xóa mọi thông tin đăng nhập đã lưu trong một bước: mật khẩu từ xa, cụm mật khẩu mặc định, các remote đám mây, phiên Telegram và khóa mã hóa thiết bị. Các đích đến, lịch trình và bản sao lưu của bạn vẫn ở nguyên.
 
 Phiên đăng nhập Telegram không nằm trong tệp, nên hãy đăng nhập lại trên thiết bị mới.
@@ -612,8 +634,8 @@ hoặc cả hai, tùy bạn đánh dấu. Thao tác này không thể hoàn tác
 VDBackup có thể chạy các bản sao lưu, và các bản khôi phục, tự động theo một lịch. Trong bộ
 lập lịch bạn định nghĩa một công việc với:
 
-- một **mục tiêu**: một ứng dụng duy nhất, một tập hợp ứng dụng, hoặc **tất cả ứng dụng**
-  (trừ danh sách ứng dụng loại trừ), và các mục/chế độ để dùng,
+- một **mục tiêu**: một ứng dụng duy nhất, một tập hợp ứng dụng, hoặc **tất cả ứng dụng** bạn đã cài
+  (không bao gồm ứng dụng hệ thống, và các ứng dụng bị loại trừ được bỏ qua), và các mục/chế độ để dùng,
 - **người dùng cần sao lưu**: trên thiết bị có nhiều hơn một người dùng, chọn những người dùng cụ thể hoặc **Tất cả người dùng** (cũng bao gồm một người dùng được thêm sau, chẳng hạn một hồ sơ công việc), và khi đó công việc chạy một bản sao lưu cho mỗi người dùng,
 - một **hành động**: **Sao lưu** (mặc định) hoặc **Khôi phục bản mới nhất**, khôi phục bản sao lưu
   gần nhất trong bộ nhớ trong của mỗi ứng dụng mục tiêu,
@@ -630,10 +652,16 @@ việc đến hạn nó chạy, ghi lại thời điểm chạy lần cuối đ�
 dụng lưu giữ để tỉa các bản sao lưu cũ. Vì mọi thứ chạy với quyền root ở nền, các bản sao
 lưu theo lịch không cần WebUI phải mở.
 
-**Lưu giữ áp dụng cho những gì.** Keep-N hoạt động trên các bản sao lưu trong `/sdcard/VDBackup`. Các bản sao lưu
-chỉ nằm trên thẻ SD, một remote đám mây hoặc Telegram không bị tỉa, nên hãy tự xóa các bản cũ ở đó từ WebUI. Các bản
-đã ghim luôn được giữ lại, và một bản Đầy đủ mà một bản Vi sai còn cần cũng vậy. Các bản sao lưu bạn bắt đầu bằng tay
-chỉ bị tỉa nếu bạn bật **Cũng áp dụng "Giữ N bản gần nhất" cho các bản sao lưu thủ công**.
+**Lưu giữ áp dụng cho những gì.** Keep-N hoạt động trên các bản sao lưu trong `/sdcard/VDBackup`. Các bản sao lưu chỉ
+nằm trên thẻ SD, một remote đám mây hoặc Telegram không bị tỉa, nên hãy tự xóa các bản cũ ở đó từ WebUI, hoặc bật
+**Cũng áp dụng "Giữ N bản gần nhất" cho đám mây và Ảnh chụp** trong Cài đặt. Khi đó các bản cũ hơn ở đó cũng bị xóa,
+chỉ tính những gì thiết bị này đã gửi từ v1.31 trở đi. Các bản đã ghim luôn được giữ lại, và một bản Đầy đủ mà một bản
+Vi sai còn cần cũng vậy. Các bản sao lưu bạn bắt đầu bằng tay chỉ bị tỉa nếu bạn bật **Cũng áp dụng "Giữ N bản gần
+nhất" cho các bản sao lưu thủ công**.
+
+**Thư mục và `/data/adb`.** Một tác vụ có thể sao lưu một hoặc nhiều thư mục, hoặc `/data/adb`,
+thay cho ứng dụng. Khi đó keep-N đếm số bản của từng thư mục, hoặc của `/data/adb`. Bản sao lưu
+thư mục bạn tự khởi chạy cũng nhận nhiều thư mục cùng lúc.
 
 **Điều kiện chạy (cổng).** Một công việc theo lịch có thể mang các điều kiện phải được thỏa để
 nó chạy: chỉ Wi-Fi, chỉ khi sạc, một mức pin tối thiểu, và các ngày cụ thể trong tuần. Khi một
@@ -695,6 +723,7 @@ nên nó được xử lý với sự cẩn trọng đặc biệt:
 - **Nó chỉ áp dụng sau khi khởi động lại khi khôi phục.** Trình cung cấp cài đặt Android lưu
   đệm các giá trị này, nên một SSAID đã khôi phục chỉ có hiệu lực sau khi bạn khởi động lại
   thiết bị.
+  Hãy khởi động lại trước khi mở ứng dụng đã khôi phục: nếu mở sớm hơn, ứng dụng sẽ đăng ký với ID mới.
 - **Giá trị trước đó luôn được sao lưu trước tiên.** Trước khi ghi đè bất kỳ SSAID nào,
   VDBackup sao chép `settings_ssaid.xml` đang chạy nguyên từng byte vào một bản sao lưu có
   dấu thời gian (bản này không bao giờ bị tự động xóa). Nếu bản sao an toàn đó không thể
@@ -776,7 +805,17 @@ mã phổ biến:
   lưu đã bị dừng trước khi tải lên bất cứ thứ gì.
 - `ERR_CRYPTO_PASS`, mã hóa đang bật nhưng không có cụm mật khẩu nào được nhập hoặc đã lưu, hoặc cụm được nhập
   bị sai.
-- `ERR_DEST_AUTH`, đích không phản hồi. Với thẻ SD hoặc ổ USB, hãy kiểm tra xem nó đã được cắm chưa.
+- `ERR_DEST_AUTH`, đích từ chối đăng nhập. Với thẻ SD hoặc ổ USB, hãy kiểm tra xem nó đã được cắm chưa.
+- `ERR_DEST_UNREACH` hoặc `ERR_DEST_TIMEOUT`, không thể kết nối tới đích, hoặc đích mất quá nhiều thời gian để
+  phản hồi. Hãy kiểm tra mạng và địa chỉ.
+- `ERR_DEST_DENIED` hoặc `ERR_DEST_PATH`, đăng nhập được, nhưng không dùng được thư mục đó: không có quyền, hoặc
+  thư mục không tồn tại.
+- `ERR_RESTORE_SPACE`, không đủ dung lượng trống để khôi phục. Điều này được kiểm tra trước tiên, nên chưa có gì
+  bị thay đổi.
+- `ERR_NO_ITEMS`, bản sao lưu không có mục nào trong các mục bạn đã chọn.
+- `ERR_MIRROR_ENC`, bản Phản chiếu không thể được mã hóa. Hãy dùng Đầy đủ hoặc Ảnh chụp để có bản sao lưu được mã hóa.
+- `ERR_DEST_EXISTS` hoặc `ERR_REMOTE_EXISTS`, tên này đã được một đích hoặc remote khác sử dụng.
+- `WARN_SNAPSHOT_PARTIAL`, ảnh chụp đã được lưu nhưng thiếu một số tệp không đọc được.
 - `ERR_CANCELLED`, bạn đã hủy thao tác.
 - `ERR_WORKER_DIED`, thao tác dừng trước khi kịp hoàn tất, thường là do thiết bị sắp hết bộ nhớ. Hãy chạy lại.
 

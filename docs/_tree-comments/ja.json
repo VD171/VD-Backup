@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id、名前、バージョン (v1.29, v1.29.1...)、versionCode、作者",
   "install: guards, seed config, set permissions": "インストール: ガード、設定の初期化、権限の設定",
   "boot hook: waits for boot, starts the scheduler": "ブートフック: 起動を待ち、スケジューラを開始する",
-  "early boot hook: applies a staged KeyStore vault restore": "早期ブートフック: 準備済みの KeyStore 保管庫の復元を適用する",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "早期ブートフック: 準備済みの KeyStore 保管庫の復元を適用する (+ SSAID)",
   "keeps user data, removes only transient state": "ユーザーデータを保持し、一時的な状態のみ削除する",
   "SELinux rules (none needed yet)": "SELinux ルール (まだ不要)",
   "in-app updater manifest": "アプリ内アップデーターのマニフェスト",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "repo で作業する AI エージェント向けのメモ",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 の翻訳 (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "このツリーのコメントの翻訳、言語ごと",
-  "generated WebUI screenshots, per language": "生成された WebUI のスクリーンショット、言語ごと"
+  "generated WebUI screenshots, per language": "生成された WebUI のスクリーンショット、言語ごと",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "アプリの KeyStore 鍵とアカウント、保管庫の画面ロック確認"
 }

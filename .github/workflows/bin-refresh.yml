@@ -43,20 +43,51 @@ on:
 permissions:
   contents: write
 
+# shared with the release workflow: the two publish and commit to the same branch, so one waits for the other
 concurrency:
-  group: bin-refresh
+  group: publish
   cancel-in-progress: false
 
 jobs:
+  # A refresh republishes the last release with newer tools and nothing else. With unreleased work on the branch it
+  # waits: that work ships in its own release, which brings the newer tools along.
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: g
+        run: |
+          ver="$(sed -n 's/^version=//p' module/module.prop)"; go=false
+          if git fetch -q --depth=1 origin "refs/tags/$ver:refs/tags/$ver" \
+             && git diff --quiet "$ver" HEAD -- module dex companion .github/scripts/build_bin.sh ':!module/module.prop' ':!module/update*.json'; then go=true
+          else echo "::notice::the branch is ahead of $ver: no refresh until it is released"; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
   refresh:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     env:
       HAS_COMPANION: ${{ secrets.VDB_COMPANION_KEYSTORE_B64 != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The one tool compiled here (lz4) needs this exact NDK: build_bin.sh refuses any other revision.
+      - name: Install the pinned Android NDK
+        run: |
+          rev="$(sed -n 's/^NDK_REV="\(.*\)"/\1/p' .github/scripts/build_bin.sh)"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$rev" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$rev" >> "$GITHUB_ENV"
 
       - name: Build per-ABI binaries (latest upstream)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # the release lookup is rate-limited without it
         run: bash .github/scripts/build_bin.sh
+
+      - name: Verify binary provenance (kit guard)
+        run: sh .github/scripts/provenance-check.sh module
 
       - name: Compare upstream versions to the lock
         id: chk
@@ -89,14 +120,14 @@ jobs:
       # ---- a real upstream change: build everything, patch-bump, release ----
       - name: Set up JDK 17
         if: steps.chk.outputs.state == 'changed'
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
         if: steps.chk.outputs.state == 'changed'
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: ''          # the obsolete 'tools' default fails; we install exactly what we need below
 
@@ -117,8 +148,17 @@ jobs:
           VDB_COMPANION_KEY_PASS: ${{ secrets.VDB_COMPANION_KEY_PASS }}
           VDB_OAUTH_CLIENT_ID: ${{ secrets.VDB_OAUTH_CLIENT_ID }}
         run: |
+          set -e
           echo "$KS" | base64 -d > companion/release.keystore
           export VDB_COMPANION_KEYSTORE="$PWD/companion/release.keystore"
+          if [ -n "$VDB_OAUTH_CLIENT_ID" ]; then
+            sed -i "s#TODO_SET_YOUR_GOOGLE_CLOUD_OAUTH_CLIENT_ID.apps.googleusercontent.com#${VDB_OAUTH_CLIENT_ID}#" \
+              companion/app/src/main/res/values/oauth.xml
+          fi
+          # Without a real client id the companion installs fine and then cannot sign in: never ship that.
+          if grep -q '>TODO_SET_YOUR' companion/app/src/main/res/values/oauth.xml; then
+            echo "::error::VDB_OAUTH_CLIENT_ID is missing: the companion would not be able to sign in"; exit 1
+          fi
           ( cd companion && ./gradlew --no-daemon :app:assembleRelease )
           cp "$(ls companion/app/build/outputs/apk/release/*.apk | head -1)" module/etc/companion.apk
           rm -f companion/release.keystore
@@ -132,10 +172,25 @@ jobs:
         id: v
         run: echo "name=$(sed -n 's/^version=//p' module/module.prop)" >> "$GITHUB_OUTPUT"
 
-      - name: Stage README + LICENSE + refresh the lock
+      - name: Stage README + LICENSE, changelog entry, refresh the lock
         if: steps.chk.outputs.state == 'changed'
+        env:
+          VER: ${{ steps.v.outputs.name }}
         run: |
           cp README.md LICENSE module/
+          # the changelog names what changed: the release page and the update card both read it
+          python3 - "$VER" <<'PY'
+          import sys
+          read = lambda p: dict(l.strip().split('=', 1) for l in open(p) if '=' in l)
+          old, new = read('.github/bin-versions.lock'), read('/tmp/bin.lock')
+          lines = [f"- {k} {old[k]} to {new[k]}." if k in old else f"- {k} {new[k]} added." for k in sorted(new) if old.get(k) != new[k]]
+          lines += [f"- {k} is no longer bundled." for k in sorted(old) if k not in new]
+          s = open('CHANGELOG.md', encoding='utf-8').read(); head = f"## {sys.argv[1]}\n"
+          if head not in s:
+              i = s.index('\n## v') + 1
+              text = "The bundled command-line tools were updated. Nothing else changed since the previous version.\n\n" + "\n".join(lines)
+              open('CHANGELOG.md', 'w', encoding='utf-8').write(s[:i] + head + "\n" + text + "\n\n" + s[i:])
+          PY
           cp /tmp/bin.lock .github/bin-versions.lock
 
       # Build the SAME variant set a full release publishes (universal-full/lite + four per-ABI
@@ -162,7 +217,11 @@ jobs:
           VER="${{ steps.v.outputs.name }}"
           if gh release view "$VER" >/dev/null 2>&1; then
             echo "::notice::release $VER already published; leaving it untouched (bump the patch to republish)"
+            # the update manifests must describe what is published, not what this run rebuilt
+            gh release download "$VER" --pattern "VD-Backup-${VER}-*.zip" --clobber
+            NOTES="$(jq -r .notes module/update.json)" sh .github/scripts/update-manifests.sh "$VER"
           else
+            sh .github/scripts/release-notes-body.sh "$VER" > release-notes.md
             gh release create "$VER" \
               "VD-Backup-${VER}-universal-full.zip" \
               "VD-Backup-${VER}-universal-lite.zip" \
@@ -172,7 +231,7 @@ jobs:
               "VD-Backup-${VER}-x86_64-full.zip" \
               assets-${VER}-*.tar.zst \
               --title "VDBackup ${VER} (binary refresh)" \
-              --notes "Automated refresh of the bundled, pre-compiled upstream tools (Termux + ABX) to their latest versions. Source and SHA-256 of every binary are in bin/<abi>/PROVENANCE.json; see docs/BINARIES.md."
+              --notes-file release-notes.md
           fi
 
       - name: Commit bump + lock
@@ -183,6 +242,6 @@ jobs:
           git add module/module.prop module/update.json module/update-mmrl.json \
                   module/update-universal-lite.json module/update-arm64-v8a.json \
                   module/update-armeabi-v7a.json module/update-x86.json module/update-x86_64.json \
-                  .github/bin-versions.lock
+                  .github/bin-versions.lock CHANGELOG.md
           git commit -m "chore: binary refresh ${{ steps.v.outputs.name }}"
-          git push
+          for try in 1 2 3; do git push && break; [ "$try" -lt 3 ]; git pull --rebase --autostash; done   # someone pushed meanwhile

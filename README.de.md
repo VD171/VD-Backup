@@ -105,13 +105,14 @@ vorhandene Backups von Neo-Backup und Android-DataBackup importieren, damit du u
   weiter funktioniert. Fortgeschritten, nur was du auswählst.
 - **KeyStore-gestützte Geheimnisse:** erkennt Apps, deren Anmeldungen hinter einem
   Android-KeyStore-Schlüssel liegen (AndroidX EncryptedSharedPreferences, flutter_secure_storage
-  oder jede App, die einen Schlüssel besitzt), kennzeichnet sie vor und nach einem Backup und warnt,
-  dass der Schlüssel selbst nicht gesichert werden kann, sodass du dich eventuell erneut anmelden
-  musst. Ein fortgeschrittener **KeyStore-Tresor** kann den Geräte-Keystore auf dem **selben
-  Software-KeyMint-Backend** (TEESimulator, OhMyKeymint, TrickyStore) als Snapshot sichern und
-  wiederherstellen, mit automatischen, nachweislich intakten Schutzkopien beim Booten.
+  oder jede App, die einen Schlüssel besitzt), und nimmt ihre Schlüssel und ihre Android-Konten in
+  einem verschlüsselten Backup oder einem Snapshot mit. Eine Wiederherstellung bringt sie ohne
+  Neustart zurück und probiert jeden Schlüssel aus, sodass du weißt, ob du dich erneut anmelden
+  musst. Ein fortgeschrittener **KeyStore-Tresor** kann den gesamten Geräte-Keystore auf dem
+  **selben Software-KeyMint-Backend** (TEESimulator, OhMyKeymint, TrickyStore) als Snapshot
+  sichern und wiederherstellen, mit automatischen, nachweislich intakten Schutzkopien beim Booten.
 - **Zeitplanung + Automatisierung:** wiederkehrende **Backup- oder Wiederherstellungs**-Jobs,
-  die auf eine App, einen Satz oder alle Apps zielen, für einen oder mehrere Android-Nutzer (ein Arbeitsprofil eingeschlossen), mit keep-N-Bereinigung, dazu
+  die auf eine App, einen Satz oder alle von dir installierten Apps zielen, für einen oder mehrere Android-Nutzer (ein Arbeitsprofil eingeschlossen), mit keep-N-Bereinigung, dazu
   opt-in-Auto-Backup bei Installation/Update und eine Liste ausgeschlossener Apps.
 - **Installationsquelle:** wiederhergestellte Apps melden standardmäßig den Play Store als ihre
   Installationsquelle (umschaltbar), ein erweitertes Opt-in fälscht zusätzlich das initiierende
@@ -145,13 +146,13 @@ Aktion des Moduls ohne Oberfläche über dieselbe API verwalten, die die WebUI n
 **Editionen.** Jedes Release wird als sechs Zips ausgeliefert. `universal-full`, jede Architektur
 und jede Binärdatei eingebettet (inkl. `rclone` für Cloud-Anbieter, `restic` für Snapshots),
 vollständig offline, nie wird etwas heruntergeladen, jedes Gerät, am größten. `universal-lite`, jede
-Architektur ohne die zwei größten Binärdateien (`rclone`, `restic`), am kleinsten, macht weiterhin
+Architektur ohne die zwei größten Binärdateien (`rclone`, `restic`), das kleinste, das auf jedem Gerät läuft, macht weiterhin
 lokale Backups und einen lokalen Spiegel ohne jeden Download, und beim ersten Mal, wenn du ein
 Cloud-Ziel (`rclone`) oder den Snapshot-Modus (`restic`) nutzt, bietet es an, dieses kleine,
 architekturspezifische Add-on einmalig herunterzuladen (per SHA-256 verifiziert) und
 zwischenzuspeichern, sodass auch diese Funktionen laufen. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`,
-`x86`, `x86_64`), eine einzelne Architektur mit jeder Binärdatei eingebettet, kleiner als
-`universal-full`. Kennst du deine Architektur -> nimm `<abi>-full`, willst du das kleinste und hast
+`x86`, `x86_64`), eine einzelne Architektur mit jeder Binärdatei eingebettet, viel kleiner als
+`universal-full`. Kennst du deine Architektur -> nimm `<abi>-full`, willst du ein einziges Zip für jedes Gerät und hast
 nichts gegen einen einmaligen Download für Cloud oder Snapshots -> `universal-lite`, willst du alles
 eingebettet ohne jeden Download (offline / Wiederherstellung) -> eine full-Edition. Siehe
 [Versionen](https://github.com/VD171/VD-Backup/releases).
@@ -170,7 +171,7 @@ Sicherheitslücke gemäß [SECURITY.md](SECURITY.md).
 
 ## Build
 
-Das Modul besteht aus Shell + WebUI plus statischen Binaries pro ABI (`tar`, `zstd`,
+Das Modul besteht aus Shell + WebUI plus statischen Binaries pro ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`), gebaut für `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Siehe [CONTRIBUTING.md](CONTRIBUTING.md) und die CI-Workflows.
 

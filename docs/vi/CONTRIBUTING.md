@@ -63,7 +63,8 @@ Các trợ lý và tác nhân AI là những người đóng góp hạng nhất 
 ## Thiết lập môi trường phát triển
 
 - Bạn cần một thiết bị/trình giả lập đã root (KernelSU, APatch hoặc Magisk) để kiểm thử.
-- Dựng file zip có thể flash: chạy `.github/scripts/build_bin.sh` (công cụ gốc) và
+- Dựng file zip có thể flash: chạy `.github/scripts/build_bin.sh` (công cụ gốc,
+  cần Android NDK 29.0.14206865 và biến `NDK` trỏ tới thư mục của nó) và
   `dex/build.sh` (trình trợ giúp framework) một lần, rồi chạy `cd module && zip -r9 ../VD-Backup-dev.zip .`
   và flash nó.
 - WebUI là `module/webroot/` (mở nó từ trình quản lý root). Backend là

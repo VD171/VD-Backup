@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, nama, versi (v1.29, v1.29.1...), versionCode, penulis",
   "install: guards, seed config, set permissions": "instalasi: penjaga, seed config, atur izin",
   "boot hook: waits for boot, starts the scheduler": "hook boot: menunggu boot, memulai penjadwal",
-  "early boot hook: applies a staged KeyStore vault restore": "hook boot awal: menerapkan pemulihan brankas KeyStore yang sudah disiapkan",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "hook boot awal: menerapkan pemulihan brankas KeyStore yang sudah disiapkan (+ SSAID)",
   "keeps user data, removes only transient state": "menyimpan data pengguna, menghapus hanya status sementara",
   "SELinux rules (none needed yet)": "aturan SELinux (belum ada yang diperlukan)",
   "in-app updater manifest": "manifest pembaru dalam aplikasi",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "catatan untuk agen AI yang bekerja pada repo",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 terjemahan (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "komentar terjemahan untuk pohon ini, per bahasa",
-  "generated WebUI screenshots, per language": "tangkapan layar WebUI yang dihasilkan, per bahasa"
+  "generated WebUI screenshots, per language": "tangkapan layar WebUI yang dihasilkan, per bahasa",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "kunci KeyStore dan akun aplikasi, pemeriksaan kunci layar untuk brankas"
 }

@@ -22,26 +22,6 @@
  *  E-mail         : vd.priv8@pm.me
  * ======================================================================
  */
-// ======================================================================
-//  webui/i18n.js :: canonical WebUI i18n engine (SSOT).
-//
-//  Vendored into each module's webroot. The logic is byte-identical across
-//  modules; the module's own banner header replaces this one on vendor, and
-//  webui-parity.sh compares banner-stripped. No per-module content lives here:
-//  the localStorage namespace is window.__WEBUI_NS (set by the module's boot
-//  script before this file loads), and the English fallback is window.__I18N_EN
-//  (lang/en.js, loaded first).
-//
-//  Features: ${var} named interpolation, data-i18n / data-i18n-ph / data-i18n-title /
-//  data-i18n-aria (aria-label), RTL direction (ar/fa), flash-free paint from localStorage cache (primeFromCache)
-//  before the async refetch, language detect+persist (legacy in->id, iw->he).
-//
-//  SPDX-License-Identifier: Apache-2.0
-//  Licensed under the Apache License, Version 2.0; a copy is at
-//  http://www.apache.org/licenses/LICENSE-2.0
-//
-//  Identity-neutral: this shared engine carries no account name.
-// ======================================================================
 (function (w) {
   "use strict";
   var NS = w.__WEBUI_NS || "webui";
@@ -53,8 +33,9 @@
   var shown = "en";   // the language on screen
   var reqSeq = 0;   // language-switch sequence: only the latest-REQUESTED locale may paint, not the latest to RESOLVE
 
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var mem = {};   // storage can be blocked or full: the choice still holds until the page closes
+  function lsGet(k) { try { return k in mem ? mem[k] : localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { mem[k] = String(v); try { localStorage.setItem(k, v); } catch (e) {} }
 
   function t(key, vars) {
     var s = (strings[key] != null && strings[key] !== "") ? strings[key]
@@ -95,7 +76,7 @@
   }
 
   function systemLang() {
-    var n = (navigator.language || "en").slice(0, 2).toLowerCase();
+    var n = (navigator.language || "en").split(/[-_]/)[0].toLowerCase();   // the whole code: "kok" is not "ko"
     if (n === "in") n = "id";
     if (n === "iw") n = "he";
     return AVAILABLE.indexOf(n) >= 0 ? n : "en";

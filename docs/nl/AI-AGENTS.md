@@ -50,10 +50,11 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   draaien **losgekoppeld** (ze overleven het verdwijnen van de aanroeper/WebUI). Pol hun voortgang,
   ze zijn niet klaar wanneer de aanroep terugkeert.
 - `progress` en `cancel` nemen **base64 van de ruwe opid-tekenreeks**, geen JSON-object.
-- Een voltooide restore kan een niet-fatale `warn` naast `ok:true` meedragen: `WARN_KEYSTORE_SECRETS`
-  (de app bewaart op KeyStore gebaseerde geheimen die een restore niet kan terughalen, de gebruiker moet
-  zich mogelijk opnieuw aanmelden) of `WARN_KEYSTORE_BACKEND_CHANGED` (de KeyStore/KeyMint-backend is sinds
-  de back-up veranderd, dus die geheimen zijn zeker verloren). Toon het, behandel het niet als een mislukking.
+- Een voltooide restore kan een niet-fatale `warn` naast `ok:true` meedragen:
+  `WARN_KEYSTORE_SECRETS` (een KeyStore-sleutel of account van de app kon niet worden teruggehaald,
+  de gebruiker moet zich mogelijk opnieuw aanmelden) of `WARN_KEYSTORE_BACKEND_CHANGED` (de
+  KeyStore/KeyMint-backend is sinds de back-up veranderd, dus die geheimen zijn zeker verloren).
+  Toon het, behandel het niet als een mislukking.
   `WARN_ACCESS_NOT_RESTORED` betekent dat de app terug is, maar dat Android de toegang tot meldingen of toegankelijkheid niet wilde teruggeven, dus de gebruiker moet die weer inschakelen.
 - Elke operatie eindigt met een resultaat. Een geannuleerde eindigt met `done:true`, `ok:false` en
   `ERR_CANCELLED`, en een operatie waarvan de worker is gestopt (bijvoorbeeld beëindigd door het
@@ -92,7 +93,7 @@ back-up/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (opnieuw aanhaken na herverbinden) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` gebundelde `icon`, pakketten zonder pictogram worden weggelaten |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = de metadata is verzegeld, `locked` = versleuteld en dit apparaat kan zelfs de listing-stub niet lezen, bv. een back-up van een ander apparaat, die kan nog steeds worden hersteld met de wachtwoordzin). Een Mirror-vermelding bevat ook `dest`. Of de app KeyStore-geheimen bewaart, meldt `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = de metadata is verzegeld, `locked` = versleuteld en dit apparaat kan zelfs de listing-stub niet lezen, bv. een back-up van een ander apparaat, die kan nog steeds worden hersteld met de wachtwoordzin). Een Mirror-vermelding bevat ook `dest`. `keystore_secrets` en `keystore_backend` geven aan of de app KeyStore-geheimen bewaart en op welke backend |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` een snelle nieuwste-versionCode-per-pakket-map voor de badge en het filter van het tabblad Apps, zonder de kosten van een volledige `list-backups`, een mirror (geen versionCode in de mapnaam) wordt afgebeeld op `0`, wat de UI als geback-upt behandelt, nooit als een verouderde versie |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` stelt de eigen naam van een back-up (`note`) en vrije `tags` in of wist ze, opgeslagen in een begeleidend bestand dat met de back-up meereist, doorzoekbaar vanuit `list-backups`. De `ref` moet in de interne opslag of in een geconfigureerde lokale bestemming staan |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` zet een back-up vast of maakt die los zodat retentie (`prune`) hem nooit verwijdert, een `.pinned`-markering in de back-upmap die met hem meereist bij export/import, dezelfde `ref`-regels als `note-set` |
@@ -127,7 +128,7 @@ back-up/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` de /data/adb-bestandssysteem-back-ups. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` de opgeslagen uitgebreide bestandslijst van een back-up, voor de herstel-boomkiezer. Een versleutelde back-up verzegelt ook deze lijst, dus dan is het `password` nodig. |
 | `keystore-backup` | `{password}` | `{ok,opid}` maakt een momentopname van de KeyStore van het apparaat (`/data/misc/keystore`) + de crypto van de actieve KeyMint-backend als een geheel, ALTIJD met wachtwoordzin versleuteld (ruw sleutelmateriaal), onder `.keystore/` (losgekoppeld). Herstelmateriaal van het apparaat zodat aan KeyStore gebonden app-logins een wipe kunnen overleven. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` herstelt een kluis. Weigert met `ERR_KS_BACKEND_MISMATCH` als de backend veranderde (de sleutels zouden niet ontcijferen), maakt een momentopname van de huidige keystore voor rollback, en past de wissel toe bij de VOLGENDE herstart (post-fs-data, voordat keystore2 de db opent). Eindigt met `WARN_KS_REBOOT`. `confirm` schermt het af (losgekoppeld). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` herstelt een kluis. Weigert met `ERR_KS_BACKEND_MISMATCH` als de backend veranderde (de sleutels zouden niet ontcijferen), maakt een momentopname van de huidige keystore voor rollback, en past de wissel toe bij de VOLGENDE herstart (post-fs-data, voordat keystore2 de db opent). Eindigt met `WARN_KS_REBOOT`. Bij een andere schermvergrendeling of installatie gaan alleen de sleutels van de geïnstalleerde apps terug, live, en eindigt het met `WARN_KS_APPS`, of met `ERR_KS_OTHER_LOCK` als de kluis niet weet bij welke app elke sleutel hoort. `confirm` schermt het af (losgekoppeld). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` de lokale kluis-back-ups + de backend die nu draait. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` maakt een proactieve, lokale, alleen-root, keep-last-N bekend-goede momentopname van de keystore (+ backend-crypto), ontdubbeld per sha. Bij het opstarten uitgevoerd door `service.sh`, uit te schakelen via config `keystore_safeguard=false`, diepte via `keystore_safeguard_keep` (standaard 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` de proactieve veiligheidskopieën (nieuwste eerst). |
@@ -151,16 +152,16 @@ back-up/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, back-ups die in het Telegram-kanaal zijn opgeslagen (namen zijn `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` haalt een Telegram-back-up naar lokale opslag (losgekoppeld), die wordt dan via de normale `restore`-stroom teruggezet |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` verwijdert een back-up uit het Telegram-kanaal via `message_id` (batch: kommagescheiden) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}` Full-back-ups die alleen-remote op een rclone-bestemming staan (`dest` is de bestemmings-id, `rref` is `<pkg>/<ts_vc>`). Een bestemming zonder back-ups geeft een lege lijst terug, een die niet antwoordt geeft `ERR_DEST_AUTH` terug. `timeout` is in seconden (standaard 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}` Full-back-ups die alleen-remote op een rclone-bestemming staan (`dest` is de bestemmings-id, `rref` is `<pkg>/<ts_vc>`). Een Mirror daar krijgt `mode:"mirror"`, zijn `user` en het pakket als `rref`. Een bestemming zonder back-ups geeft een lege lijst terug, een die mislukt geeft `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (login geweigerd), `ERR_DEST_DENIED` of `ERR_DEST_PATH` terug. `timeout` is in seconden (standaard 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` haalt een alleen-remote rclone-back-up naar lokale opslag (losgekoppeld), die wordt dan via de normale `restore`-stroom teruggezet |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` verwijdert één back-up uit een rclone-remote, `rref` moet exact `<pkg>/<ts_vc>` zijn |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` restic-snapshots die deze tool op een restic-bestemming heeft gemaakt (`dest` is de bestemmings-id, `snapshot` is de korte restic-id, `package` komt van de per-pakket-tag van de snapshot). De WebUI voegt deze samen met de rclone- en Drive-lijsten |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` verwijdert één back-up uit een rclone-remote, `rref` moet exact `<pkg>/<ts_vc>` zijn. Om een Mirror te verwijderen, stuur je `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` restic-snapshots die deze tool op een restic-bestemming heeft gemaakt (`dest` is de bestemmings-id, `snapshot` is de korte restic-id, `package` komt van de per-pakket-tag van de snapshot). De WebUI voegt deze samen met de rclone- en Drive-lijsten |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Full-back-ups opgeslagen op een Google Drive-bestemming (via de begeleidingsapp), `rref` is `<pkg>/<ts_vc>` en `folder` is de Drive-map-id die `gdrive-pull`/`gdrive-delete` nemen, of `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (losgekoppeld) downloadt een alleen-remote Drive-back-up naar lokale opslag (`rref` is `<pkg>/<ts_vc>`, `folder` is de Drive-map-id uit `gdrive-list`), die wordt dan via de normale `restore`-stroom teruggezet |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` verwijdert één back-up uit een Google Drive-bestemming op basis van zijn Drive-`folder`-id |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | beheer van bestemmingen. `type` is `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) of `telegram` (`path?` = kanaalnaam of -id). `dests-list` geeft `{ok,dests:[...]}` terug, `dest-add` geeft `{ok,saved,removable}` terug (`removable:true` = een niet-versleutelde SD-kaart of USB-station), `dest-test` geeft `{ok,reachable}` terug, en `dest-del` weigert een lokale bestemming die nog app-back-ups bevat met `ERR_DEST_HAS_BACKUPS`, tenzij `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone-remote-beheer (maakt het `rclone.conf`-item waarnaar een `type:"rclone"`-bestemming verwijst), `backend` mag elke rclone-backend zijn, geen whitelist (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (de engine heeft de browser van de telefoon al via een Android-VIEW-intent op die toestemmings-URL geopend) of `{ok:false,code:"ERR_AUTHORIZE"}`. Draait `rclone authorize <backend>` op een lokale callbackserver (`127.0.0.1:53682`) voor OAuth op het apparaat. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (de engine heeft de browser van de telefoon al via een Android-VIEW-intent op die toestemmings-URL geopend) of `{ok:false,code:"ERR_AUTHORIZE"}`. Draait `rclone authorize <backend>` op een lokale callbackserver (`127.0.0.1:53682`) voor OAuth op het apparaat. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` tijdens het wachten, `{ok:true,done:true,token}` zodra de gebruiker toestemming heeft gegeven (de `token` om aan `remote-add` door te geven), of `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, stopt een lopende autorisatie. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (of de binaries `rclone`/`restic` aanwezig zijn, of deze `lite`-editie ze kan ophalen, downloadgrootte in bytes) |
@@ -172,7 +173,7 @@ back-up/restore, alleen cloudbestemmingen (`rclone`/`restic`/ssh) praten met het
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (losgekoppeld) herstelt veel back-ups in één losgekoppelde op, voortgang bevat `n`/`of`. Een fout per app stopt de batch niet. `batch_password` wordt geprobeerd bij apps waarvan de opgeslagen wachtwoordzin niet werkt, `ssaid_pkgs` noemt de enige apps waarvan de SSAID wordt hersteld. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` opslagvolumes voor de mappenkiezer: intern plus verwisselbare SD-kaart / USB. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (losgekoppeld) exporteert config, taken, bestemmingen, inloggegevens en sleutels naar één met wachtwoordzin versleuteld bestand onder `.export/` in de back-upmap, of in de lokale bestemming die in `dest` staat (een cloudbestemming wordt geweigerd). De Telegram-login zit er niet bij. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (losgekoppeld) voegt een geëxporteerd configbestand samen met dit apparaat. Vermeldingen met dezelfde naam worden vervangen door de geïmporteerde, al het andere blijft behouden. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (losgekoppeld) voegt een geëxporteerd configbestand samen met dit apparaat. Vermeldingen met dezelfde naam worden vervangen door de geïmporteerde, al het andere blijft behouden. De eigen versleutelingssleutel van dit apparaat blijft, en de geïmporteerde wordt eraan toegevoegd. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` somt de versleutelde configbestanden op die beschikbaar zijn om te importeren. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` verwijdert elke opgeslagen login: wachtwoorden van bestemmingen, standaardwachtwoordzinnen, de rclone-remotes, de Telegram-sessie en de versleutelingssleutel van het apparaat. Bestemmingen, taken en back-ups blijven. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` begint opnieuw en kan niet ongedaan worden gemaakt (de WebUI vraagt om een expliciete bevestiging). Het verwijdert alleen de eigen staat, inloggegevens en lokale back-upmappen van de module. Wat in een cloud-remote is opgeslagen, wordt nooit aangeraakt. `backups:true` verwijdert de lokale back-upmappen. `config:true` verwijdert de config, bestemmingen, taken, sleutels en inloggegevens van deze module, inclusief de rclone-logins en de Telegram-sessie die op dit apparaat zijn opgeslagen. `reset` benoemt wat is gewist |
@@ -243,7 +244,8 @@ checksum-verzegelfase **`verified`** en, voor cloud-overdrachten, **`transfer`**
 ```
 
 Vragen om versleuteling zonder wachtwoordzin, en zonder opgeslagen standaardwachtwoordzin, mislukt
-met `ERR_CRYPTO_PASS`. Er wordt niets in platte tekst geschreven.
+met `ERR_CRYPTO_PASS`. Er wordt niets in platte tekst geschreven: een modus die niet versleuteld kan
+worden, weigert de taak met `ERR_MIRROR_ENC` of `ERR_DIFF_ENC`.
 
 `restore`/`import` nemen `{ref}` (een back-upmap / scan-ref). `restore` accepteert ook: `"items"`
 (een deelverzameling van de itemtypen van de back-up om te herstellen, weglaten voor alle, een lege
@@ -265,8 +267,11 @@ Een snapshot of een mirror wordt hersteld op bestemming en pakket, zonder `ref`:
 `{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}` (laat `snapshot`
 weg voor de nieuwste van dat pakket) of
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, plus `"user"` wanneer het niet de
-eigenaar is. Een mirror houdt ook rekening met `"items"`.
-Op een gedeelde bestemming heeft elke Android-gebruiker een eigen Mirror van de app.
+eigenaar is. Een mirror houdt ook rekening met `"items"`. Op een gedeelde bestemming heeft elke
+Android-gebruiker een eigen Mirror van de app. `"test": true` is bedoeld voor een back-up met een
+`ref`, een snapshot of mirror weigert het met `ERR_INVALID_ARGS`. Een herstel controleert alles vóór
+de eerste wijziging: te weinig ruimte mislukt met `ERR_RESTORE_SPACE`, geen van de gevraagde `items`
+in de back-up met `ERR_NO_ITEMS`, en in beide gevallen blijft de app onaangeroerd.
 
 ### `schedule-set`-args
 
@@ -278,7 +283,7 @@ Een geplande taak kiest **één** doel en een **actie**:
   "action": "backup",             // "backup" (standaard) | "restore"
   "package": "com.example.app",   // één app   (OF)
   "packages": ["com.a","com.b"],  // een set apps   (OF)
-  "all": true,                    // alle apps, minus de uitgesloten-apps-lijst
+  "all": true,                    // alle door de gebruiker geïnstalleerde apps, minus de uitgesloten-apps-lijst
   "user": 0,                      // één Android-gebruiker om te back-uppen (standaard 0, de eigenaar)
   "users": "all",                 // OF meerdere gebruikers: "all" (elke gebruiker op het moment van uitvoeren) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -299,9 +304,15 @@ de gebruikelijke `mode`/`dest`/`keep`/`items` (laat `items` weg voor alles). Een
 set in de config-map `app_items` gebruikt in plaats daarvan die set. `keep` snoeit alleen de interne
 opslag, dus kopieën die alleen op een andere lokale bestemming of een remote staan worden niet
 gesnoeid. Een `restore`-taak (`action: "restore"`) herstelt de **meest recente** back-up van elke
-doel-app in de interne opslag (of een expliciete `ref`) en **overschrijft bij elke run de huidige
+doel-app (of een expliciete `ref`) en **overschrijft bij elke run de huidige
 gegevens van de app**: het is bewust en opt-in, dus stel het alleen in op een direct verzoek van de
 gebruiker.
+
+"Meest recente" wordt gezocht in de interne opslag en in de ingestelde lokale bestemmingen, en alleen
+tussen de back-ups van de gebruiker voor wie de taak is. Met versleuteling aan wordt een `mirror`-taak
+geweigerd met `ERR_MIRROR_ENC`, tenzij die `encrypt_data: false` en `encrypt_apk: false` bevat, want
+een Mirror bestaat uit onversleutelde bestanden. `schedule-list` markeert een opgeslagen taak die
+geweigerd zou worden met `blocked`.
 
 Richt je op **gebruikers** met ofwel `user` (één Android-gebruikers-id, standaard 0, de eigenaar) of
 `users`: een array van id's, of de tekenreeks `"all"` om elke gebruiker te dekken die op het moment
@@ -348,6 +359,35 @@ subshell uit, zodat één app de rest niet kan breken:
   `ERR_NO_SPACE` (plus een `need`-veld) in plaats van de schijf halverwege te vullen. Overgeslagen
   voor streamende externe bestemmingen.
 
+### Mappen, clouds en bewerken
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`path-backup` met `paths` maakt één back-up per map, en `keep` ruimt de oudere van elke map op.
+Een schema met `kind` `files` of `adb` neemt geen app, en `files` weigert `/data/adb` met
+`ERR_JOB_PATH`. `restore-batch` met `cloud` downloadt elk item, herstelt het en verwijdert de
+gedownloade kopie. Cloudlijsten tonen back-ups van mappen en van `/data/adb` met `kind` `path`
+of `adb` en een lege `package`. `snapshot-delete` neemt de volledige `sid` uit `snapshot-list`,
+en waarschuwt met `WARN_SNAPSHOT_SPACE` als de ruimte niet kon worden vrijgemaakt.
+`remote-info` geeft nooit wachtwoorden terug, en `edit` wijzigt alleen de parameters die je
+stuurt.
+
+Met de configsleutel `cloud_keep=true` verwijdert `keep` ook de oudere kopieën in de cloud of de
+Momentopname-repository. Het telt alleen wat dit apparaat heeft verstuurd, en eindigt met
+`WARN_CLOUD_KEEP` als iets niet kon worden verwijderd.
+
 ### `remote-add`-args
 
 Een cloudbestemming is een `type:"rclone"`-bestemming die een `rclone`-remote benoemt, maak
@@ -376,10 +416,10 @@ goedkeurt, geef die `token` door aan `remote-add`. `remote-authorize-cancel` (`{
 lopende autorisatie (`{ok:true,cancelled:true}`). De uitvoer van `rclone authorize "<backend>"`
 vanaf een willekeurige computer handmatig plakken wordt nog steeds als fallback ondersteund.
 
-Google Drive heeft twee paden: deze `drive`-remote (geen Google Cloud-project nodig, gebruikt
-rclones eigen OAuth, autoriseer op het apparaat met `remote-authorize`, of draai
-`rclone authorize "drive"` eenmaal op een willekeurige computer en geef de token door) of de
-opt-in-begeleidingsapp (je eigen OAuth-client-id). Beide eindigen als gewone bestemmingen.
+Google Drive heeft twee paden: deze `drive`-remote of de optionele companion-app. rclone stopt met zijn gedeelde
+OAuth-client, gebruik dus die van de gebruiker zelf: geef `client_id` en `client_secret` aan
+`remote-authorize`, en dezelfde twee in de `params` van `remote-add` samen met de token. Een token werkt
+alleen met de client die erom vroeg. Beide eindigen als gewone bestemmingen.
 
 ### Netwerkbeleid
 
@@ -440,6 +480,7 @@ bij herstel apparaatbrede instellingen, dus het is afgeschermd achter expliciete
 gebruikerstoestemming en wordt naar het auditspoor geschreven. De categorie opsommen is niet genoeg:
 de aanroep moet ook `"system_settings": true` bevatten, bij back-up en bij herstel, anders wordt ze
 overgeslagen. Selecteer ze nooit standaard, alleen op een direct, bewust gebruikersverzoek.
+Wat bij het apparaat zelf hoort, wordt nooit geschreven: de ID's, USB-foutopsporing, de appverificatie en de status van de eerste installatie.
 
 ### Zelfstandige pad-back-up
 
@@ -496,18 +537,22 @@ keer, `adb-du` voor de grootte van een map op aanvraag).
 
 ### `keystore-*` (KeyStore-kluis)
 
-Apps bewaren geheimen (logins, tokens) achter Android KeyStore-sleutels waarvan de wrapping-root in de
-KeyMint-backend leeft (een hardware-TEE, of een softwaremodule zoals TEESimulator/OhMyKeymint/TrickyStore),
-NIET in de datamap van de app, dus een gewone app-back-up kan ze nooit meenemen. Op een software-backend staat
-die root op schijf, dus `keystore-backup` maakt een momentopname van `/data/misc/keystore` + de crypto van de
-actieve backend als een geheel en `keystore-restore` zet ze terug op DEZELFDE backend om die logins na een wipe
-te herstellen.
+Apps bewaren geheimen (logins, tokens) achter Android KeyStore-sleutels die buiten de datamap van de
+app leven. Een versleutelde Volledige back-up en een Momentopname nemen de sleutels en de accounts
+van de app mee (itemtype `login`, uit te schakelen met de configsleutel `app_logins=false`), en een
+herstel zet ze terug en probeert elke sleutel. De kluis is voor het hele apparaat: op een
+software-backend (TEESimulator, OhMyKeymint, TrickyStore) maakt `keystore-backup` een momentopname
+van `/data/misc/keystore` + de crypto van de actieve backend als een geheel en zet
+`keystore-restore` ze terug op DEZELFDE backend.
 
 - **Altijd versleuteld:** de kluis is ruw sleutelmateriaal, dus `keystore-backup` weigert zonder een
   wachtwoordzin en versleutelt met age.
 - **Backend-poort:** `keystore-restore` weigert met `ERR_KS_BACKEND_MISMATCH` wanneer de huidige backend
   (zie `keystore-info`) verschilt van die vastgelegd op het moment van de back-up, omdat de sleutels niet
   zouden ontcijferen onder een andere KeyMint-root.
+- **Schermvergrendeling:** de keystore bevat ook de sleutel achter de schermvergrendeling. De
+  volledige wissel gebeurt alleen als die sleutel in de kluis en op het apparaat dezelfde is, wat
+  bij de aanroep en opnieuw bij het opstarten wordt gecontroleerd.
 - **Omkeerbaar + bij opstart toegepast:** voordat er iets verandert maakt het een momentopname van de huidige
   keystore naar `.keystore_rollback/` (nooit automatisch verwijderd), controleert dat de klaargezette db opent
   (`PRAGMA integrity_check`), en wapent een wissel die `post-fs-data.sh` bij de volgende opstart toepast

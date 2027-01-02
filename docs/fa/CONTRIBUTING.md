@@ -34,7 +34,7 @@
 
 ## نگاهی کلی به پروژه
 
-VDBackup یک **ماژول WebUI برای KernelSU/APatch/Magisk** است: اسکریپت‌های شل + یک WebUI با
+‏VDBackup یک **ماژول WebUI برای KernelSU/APatch/Magisk** است: اسکریپت‌های شل + یک WebUI با
 vanilla-JS + باینری‌های استاتیک به ازای هر ABI. برای قابلیت‌های اصلی هیچ اپی لازم نیست. ببینید
 [ARCHITECTURE.md](ARCHITECTURE.md) و [docs/FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 
@@ -63,7 +63,7 @@ Android-DataBackup** است: اجتماع قابلیت‌های آن‌ها زی
 ## راه‌اندازی توسعه
 
 - برای تست به یک دستگاه/شبیه‌ساز روت‌شده (KernelSU، APatch یا Magisk) نیاز دارید.
-- زیپ قابل‌فلش را بسازید: `.github/scripts/build_bin.sh` (ابزارهای بومی) و `dex/build.sh` (کمک‌کنندهٔ فریم‌ورک) را یک بار اجرا کنید، سپس `cd module && zip -r9 ../VD-Backup-dev.zip .` و آن را فلش کنید.
+- زیپ قابل‌فلش را بسازید: `.github/scripts/build_bin.sh` (ابزارهای بومی، به Android NDK 29.0.14206865 نیاز دارد و `NDK` باید روی پوشهٔ آن تنظیم شده باشد) و `dex/build.sh` (کمک‌کنندهٔ فریم‌ورک) را یک بار اجرا کنید، سپس `cd module && zip -r9 ../VD-Backup-dev.zip .` و آن را فلش کنید.
 - WebUI در `module/webroot/` است (آن را از مدیر روت باز کنید). بک‌اند `module/scripts/helper.sh`
   (دیسپچر) و `module/scripts/worker.sh` (موتور جداشده) است، با کد مشترک در
   `module/scripts/common.sh`.
@@ -93,7 +93,7 @@ Android-DataBackup** است: اجتماع قابلیت‌های آن‌ها زی
 
 ## کامیت‌ها و PR‌ها
 
-- PR‌ها را متمرکز نگه دارید. چه و چرا را توصیف کنید.
+- ‏PR‌ها را متمرکز نگه دارید. چه و چرا را توصیف کنید.
 - کامیت‌هایتان را امضا کنید (DCO): `git commit -s` (افزودن `Signed-off-by:`).
 - CI باید سبز بماند. در بررسی‌ها مهربان باشید، [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) را ببینید.
 

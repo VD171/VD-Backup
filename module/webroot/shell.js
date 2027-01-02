@@ -22,26 +22,12 @@
  *  E-mail         : vd.priv8@pm.me
  * ======================================================================
  */
-// ======================================================================
-//  webui/shell.js :: canonical WebUI shell behaviors (SSOT).
-//
-//  Theme (auto|dark|light + follow-system), interface scale
-//  (0.85-1.20), optional accent override, and localized language labels. The
-//  module's scripts.js builds its Settings UI on top of window.Shell; it keeps
-//  its own app logic. Logic byte-identical across modules (webui-parity.sh
-//  compares banner-stripped). Namespace = window.__WEBUI_NS.
-//
-//  SPDX-License-Identifier: Apache-2.0
-//  Licensed under the Apache License, Version 2.0; a copy is at
-//  http://www.apache.org/licenses/LICENSE-2.0
-//
-//  Identity-neutral: this shared script carries no account name.
-// ======================================================================
 (function (w) {
   "use strict";
   var NS = w.__WEBUI_NS || "webui";
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var mem = {};   // storage can be blocked or full: the choice still holds until the page closes
+  function lsGet(k) { try { return k in mem ? mem[k] : localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { mem[k] = String(v); try { localStorage.setItem(k, v); } catch (e) {} }
 
   var THEME_ORDER = ["auto", "dark", "light"];
   function getTheme() { return lsGet(NS + "_theme") || "dark"; }

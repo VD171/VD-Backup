@@ -63,9 +63,9 @@ AI-assistenter och agenter är förstklassiga bidragsgivare här, inte en eftert
 ## Utvecklingsuppsättning
 
 - Du behöver en rootad enhet/emulator (KernelSU, APatch eller Magisk) för att testa.
-- Bygg den flashbara zip-filen: kör `.github/scripts/build_bin.sh` (nativa verktyg) och
-  `dex/build.sh` (ramverkshjälpare) en gång, sedan `cd module && zip -r9 ../VD-Backup-dev.zip .`
-  och flasha den.
+- Bygg den flashbara zip-filen: kör `.github/scripts/build_bin.sh` (nativa verktyg, kräver Android
+  NDK 29.0.14206865 och att `NDK` pekar på dess mapp) och `dex/build.sh` (ramverkshjälpare) en gång,
+  sedan `cd module && zip -r9 ../VD-Backup-dev.zip .` och flasha den.
 - WebUI:n är `module/webroot/` (öppna den från root-hanteraren). Backenden är
   `module/scripts/helper.sh` (dispatcher) och `module/scripts/worker.sh` (frånkopplad motor), med
   delad kod i `module/scripts/common.sh`.

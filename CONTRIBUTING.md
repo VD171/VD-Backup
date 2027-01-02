@@ -63,7 +63,8 @@ AI assistants and agents are first-class contributors here, not an afterthought.
 ## Dev setup
 
 - You need a rooted device/emulator (KernelSU, APatch or Magisk) to test.
-- Build the flashable zip: run `.github/scripts/build_bin.sh` (native tools) and
+- Build the flashable zip: run `.github/scripts/build_bin.sh` (native tools,
+  it needs the Android NDK 29.0.14206865 and `NDK` set to its folder) and
   `dex/build.sh` (framework helper) once, then `cd module && zip -r9 ../VD-Backup-dev.zip .`
   and flash it.
 - The WebUI is `module/webroot/` (open it from the root manager). The backend is

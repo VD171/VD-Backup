@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id、名前、バージョン (v1.29, v1.29.1...)、versionCode、作者
 │   ├── customize.sh                # インストール: ガード、設定の初期化、権限の設定
 │   ├── service.sh                  # ブートフック: 起動を待ち、スケジューラを開始する
-│   ├── post-fs-data.sh             # 早期ブートフック: 準備済みの KeyStore 保管庫の復元を適用する
+│   ├── post-fs-data.sh             # 早期ブートフック: 準備済みの KeyStore 保管庫の復元を適用する (+ SSAID)
 │   ├── uninstall.sh                # ユーザーデータを保持し、一時的な状態のみ削除する
 │   ├── sepolicy.rule               # SELinux ルール (まだ不要)
 │   ├── update.json                 # アプリ内アップデーターのマニフェスト
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell バックエンド (ディスパッチャ + 分離エンジン)
 │   │   ├── common.sh               # 共有バックエンドの SSOT、helper + worker から読み込まれる
 │   │   ├── helper.sh               # WebUI コマンドディスパッチャ (verb -> JSON)
+│   │   ├── login.sh                # アプリの KeyStore 鍵とアカウント、保管庫の画面ロック確認
 │   │   └── worker.sh               # 分離されたバックアップ/復元エンジン (UI を閉じても動き続ける)
 │   ├── META-INF/.../update-binary  # 標準インストーラースタブ (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ABI ごとの静的バイナリ (tar, zstd, rclone, ...)

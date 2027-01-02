@@ -63,7 +63,8 @@ Los asistentes y agentes de IA son colaboradores de primera clase aquí, no una 
 ## Configuración de desarrollo
 
 - Necesitas un dispositivo/emulador rooteado (KernelSU, APatch o Magisk) para probar.
-- Construye el zip flasheable: ejecuta `.github/scripts/build_bin.sh` (herramientas nativas) y
+- Construye el zip flasheable: ejecuta `.github/scripts/build_bin.sh` (herramientas nativas,
+  necesita el Android NDK 29.0.14206865 y que `NDK` apunte a su carpeta) y
   `dex/build.sh` (helper de framework) una vez, luego `cd module && zip -r9 ../VD-Backup-dev.zip .`
   y flashéalo.
 - La WebUI es `module/webroot/` (ábrela desde el gestor de root). El backend es

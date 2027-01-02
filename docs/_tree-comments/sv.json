@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, namn, version (v1.29, v1.29.1...), versionCode, författare",
   "install: guards, seed config, set permissions": "installation: skydd, seed-config, sätt behörigheter",
   "boot hook: waits for boot, starts the scheduler": "boot-hook: väntar på boot, startar schemaläggaren",
-  "early boot hook: applies a staged KeyStore vault restore": "tidig boot-hook: tillämpar en förberedd återställning av KeyStore-valvet",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "tidig boot-hook: tillämpar en förberedd återställning av KeyStore-valvet (+ SSAID)",
   "keeps user data, removes only transient state": "behåller användardata, tar bara bort tillfälligt tillstånd",
   "SELinux rules (none needed yet)": "SELinux-regler (inga behövs än)",
   "in-app updater manifest": "manifest för uppdatering i appen",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "anteckningar för AI-agenter som arbetar med repot",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 översättningar (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "översatta kommentarer för detta träd, per språk",
-  "generated WebUI screenshots, per language": "genererade WebUI-skärmbilder, per språk"
+  "generated WebUI screenshots, per language": "genererade WebUI-skärmbilder, per språk",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "KeyStore-nycklar och konton för en app, kontroll av skärmlåset för valvet"
 }

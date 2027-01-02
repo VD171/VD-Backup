@@ -103,15 +103,17 @@ importovat existující zálohy Neo-Backup a Android-DataBackup, abyste mohli p�
 - **Systémové soubory (`/data/adb`):** zazálohujte samotné rootové prostředí (moduly, jejich data a
   konfigurace) celé, nebo podstrom, který si vyberete ze stromu souborů, přičemž každý soubor se obnoví
   k původnímu vlastníkovi a kontextu SELinux, takže root dál funguje. Pokročilé, jen to, co zvolíte.
-- **Tajemství chráněná KeyStore:** rozpozná aplikace, jejichž přihlášení žije za klíčem Android KeyStore
-  (AndroidX EncryptedSharedPreferences, flutter_secure_storage nebo jakákoli aplikace, která vlastní klíč),
-  označí je před zálohou i po ní a upozorní, že samotný klíč zálohovat nelze, takže se možná budete muset
-  přihlásit znovu. Pokročilý **trezor KeyStore** umí pořídit snímek a obnovit keystore zařízení na
-  **stejném softwarovém backendu KeyMint** (TEESimulator, OhMyKeymint, TrickyStore), s automatickými
+- **Tajemství chráněná KeyStore:** rozpozná aplikace, jejichž přihlášení žije za klíčem Android
+  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage nebo jakákoli aplikace,
+  která vlastní klíč), a přenese jejich klíče a účty Androidu v šifrované záloze nebo snímku.
+  Obnova je vrátí bez restartu a každý klíč vyzkouší, takže víte, zda se musíte přihlásit znovu.
+  Pokročilý **trezor KeyStore** umí pořídit snímek a obnovit celý keystore zařízení na **stejném
+  softwarovém backendu KeyMint** (TEESimulator, OhMyKeymint, TrickyStore), s automatickými
   pojistkami v ověřeném stavu při startu.
-- **Plánování + automatizace:** opakující se úlohy **zálohy nebo obnovy** cílící na jednu
-  aplikaci, sadu nebo všechny aplikace, pro jednoho či více uživatelů Androidu (včetně pracovního profilu), s prořezáváním keep-N, plus volitelná automatická
-  záloha při instalaci/aktualizaci a seznam vyloučených aplikací.
+- **Plánování + automatizace:** opakující se úlohy **zálohy nebo obnovy** cílící na jednu aplikaci,
+  sadu nebo všechny aplikace, které jste si nainstalovali, pro jednoho či více uživatelů Androidu
+  (včetně pracovního profilu), s prořezáváním keep-N, plus volitelná automatická záloha při
+  instalaci/aktualizaci a seznam vyloučených aplikací.
 - **Zdroj instalace:** obnovené aplikace ve výchozím nastavení hlásí jako zdroj instalace
   Play Store (přepínatelné), pokročilá volitelná možnost také zfalšuje iniciující balíček a zdroj.
 - **Připojení jako systémová aplikace:** připojte nainstalovanou aplikaci, nebo obnovte zálohovanou,
@@ -140,17 +142,17 @@ přispět, v [CONTRIBUTING.md](CONTRIBUTING.md#ai-contributors-welcome).
 3. Otevřete **WebUI** modulu, abyste nakonfigurovali a spouštěli zálohy. A je to.
 
 **Edice.** Každé vydání se dodává jako šest zipů. `universal-full`: každá architektura a každá
-binárka zabudovaná (včetně `rclone` pro cloudové poskytovatele a `restic` pro snímky), plně
-offline, nikdy se nic nestahuje, jakékoli zařízení, největší. `universal-lite`: každá architektura
-bez dvou největších binárek (`rclone`, `restic`), nejmenší, stále zvládá místní zálohy a místní
-Zrcadlo bez jakéhokoli stahování a při prvním použití cloudového cíle (`rclone`) nebo režimu
-snímků (`restic`) nabídne jednorázové stažení onoho malého doplňku pro danou architekturu
-(ověřeného přes SHA-256) a uloží jej do mezipaměti, takže poté fungují i tyto funkce. `<abi>-full`
-(`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): jediná architektura se všemi binárkami
-zabudovanými, menší než `universal-full`. Znáte svou architekturu -> zvolte `<abi>-full`, chcete
-nejmenší a nevadí vám jednorázové stažení pro cloud nebo snímky -> `universal-lite`, chcete vše
-zabudované bez jakéhokoli stahování (offline / obnova) -> edici full. Viz
-[Vydání](https://github.com/VD171/VD-Backup/releases).
+binárka zabudovaná (včetně `rclone` pro cloudové poskytovatele a `restic` pro snímky), plně offline,
+nikdy se nic nestahuje, jakékoli zařízení, největší. `universal-lite`: každá architektura bez dvou
+největších binárek (`rclone`, `restic`), nejmenší, která funguje na jakémkoli zařízení, stále zvládá
+místní zálohy a místní Zrcadlo bez jakéhokoli stahování a při prvním použití cloudového cíle
+(`rclone`) nebo režimu snímků (`restic`) nabídne jednorázové stažení onoho malého doplňku pro danou
+architekturu (ověřeného přes SHA-256) a uloží jej do mezipaměti, takže poté fungují i tyto funkce.
+`<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): jediná architektura se všemi binárkami
+zabudovanými, mnohem menší než `universal-full`. Znáte svou architekturu -> zvolte `<abi>-full`,
+chcete jeden zip pro jakékoli zařízení a nevadí vám jednorázové stažení pro cloud nebo snímky ->
+`universal-lite`, chcete vše zabudované bez jakéhokoli stahování (offline / obnova) -> edici full.
+Viz [Vydání](https://github.com/VD171/VD-Backup/releases).
 
 Jste tu noví? [Uživatelská příručka](docs/USER-GUIDE.md) vás provede od instalace až po obnovu.
 
@@ -165,7 +167,7 @@ heslo. Zranitelnost nahlaste podle [SECURITY.md](SECURITY.md).
 
 ## Sestavení
 
-Modul tvoří shell + WebUI plus statické binárky pro každou ABI (`tar`, `zstd`,
+Modul tvoří shell + WebUI plus statické binárky pro každou ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) sestavené pro `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Viz [CONTRIBUTING.md](CONTRIBUTING.md) a pracovní postupy CI.
 

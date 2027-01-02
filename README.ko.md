@@ -101,11 +101,11 @@ VDBackup은 앱과 그 데이터를 백업하고 복원하는 root **WebUI 모�
   컨텍스트로 복원되어 root가 계속 작동합니다. 고급, 당신이 고른 것만.
 - **KeyStore 기반 시크릿:** 로그인이 Android KeyStore 키 뒤에 있는 앱
   (AndroidX EncryptedSharedPreferences, flutter_secure_storage, 또는 키를 소유한 모든 앱)을
-  감지하여 백업 전후에 표시하고, 키 자체는 백업할 수 없으므로 다시 로그인해야 할 수 있다고
-  경고합니다. 고급 **KeyStore 보관함**은 **동일한 소프트웨어 KeyMint 백엔드**(TEESimulator,
-  OhMyKeymint, TrickyStore)에서 기기 keystore를 스냅샷하고 복원할 수 있으며, 부팅 시 자동으로
-  검증된 정상 상태의 보호 스냅샷을 만듭니다.
-- **스케줄링 + 자동화:** 단일 앱, 앱 집합 또는 모든 앱을 하나 이상의 Android 사용자(직장 프로필 포함)에
+  감지하고, 그 키와 Android 계정을 암호화된 백업이나 스냅샷에 함께 담습니다. 복원하면 재부팅 없이
+  되돌려 놓고 키를 하나씩 시험하므로, 다시 로그인해야 하는지 알 수 있습니다. 고급 **KeyStore 보관함**은
+  **동일한 소프트웨어 KeyMint 백엔드**(TEESimulator, OhMyKeymint, TrickyStore)에서 기기 keystore
+  전체를 스냅샷하고 복원할 수 있으며, 부팅 시 자동으로 검증된 정상 상태의 보호 스냅샷을 만듭니다.
+- **스케줄링 + 자동화:** 단일 앱, 앱 집합 또는 직접 설치한 모든 앱을 하나 이상의 Android 사용자(직장 프로필 포함)에
   대해 대상으로 하는 반복 **백업 또는 복원** 작업과 keep-N 정리. 여기에 옵트인 방식의 설치/업데이트 시
   자동 백업과 제외 앱 목록이 더해집니다.
 - **설치 출처:** 복원된 앱은 기본적으로 Play Store를 설치 출처로 보고합니다(전환 가능). 고급
@@ -136,11 +136,11 @@ JSON으로 말하고 (`helper.sh`의 모든 verb는 하나의 JSON 객체를 반
 **에디션.** 릴리스마다 zip이 6개 제공됩니다. `universal-full`: 모든 아키텍처와 모든 바이너리를 내장(클라우드
 공급자용 `rclone`, 스냅샷용 `restic` 포함). 완전 오프라인으로 아무것도 다운로드하지 않으며, 모든 기기에서
 동작하고, 가장 큽니다. `universal-lite`: 모든 아키텍처에서 가장 큰 바이너리 두 개(`rclone`, `restic`)를 뺀
-것으로, 가장 작습니다. 로컬 백업과 로컬 미러는 다운로드 없이 그대로 가능하며, 클라우드 대상(`rclone`)이나
+것으로, 모든 기기에서 동작하는 zip 가운데 가장 작습니다. 로컬 백업과 로컬 미러는 다운로드 없이 그대로 가능하며, 클라우드 대상(`rclone`)이나
 스냅샷 모드(`restic`)를 처음 사용할 때 해당 아키텍처용 작은 애드온을 한 번(SHA-256으로 검증) 내려받아
 캐시하도록 제안하므로 그 기능도 동작합니다. `<abi>-full`(`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`):
-단일 아키텍처에 모든 바이너리를 내장하며, `universal-full`보다 작습니다. 아키텍처를 안다면 -> `<abi>-full`,
-가장 작게 쓰면서 클라우드나 스냅샷 첫 사용 시 한 번의 다운로드가 괜찮다면 -> `universal-lite`, 다운로드
+단일 아키텍처에 모든 바이너리를 내장하며, `universal-full`보다 훨씬 작습니다. 아키텍처를 안다면 -> `<abi>-full`,
+모든 기기에서 쓸 수 있는 zip 하나를 원하고 클라우드나 스냅샷 첫 사용 시 한 번의 다운로드가 괜찮다면 -> `universal-lite`, 다운로드
 없이 모든 것을 내장하길 원한다면(오프라인 / 복구) -> full 에디션. [릴리스](https://github.com/VD171/VD-Backup/releases)를 참고하세요.
 
 처음이신가요? [사용자 가이드](docs/USER-GUIDE.md)가 설치부터 복원까지 안내합니다.
@@ -152,7 +152,7 @@ VDBackup은 root로 실행되며 앱 데이터와, 선택적으로 자격 증명
 ## 빌드
 
 모듈은 shell + WebUI에 더해 `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`용으로 빌드된 ABI별
-정적 바이너리 (`tar`, `zstd`, `rclone`, `rsync`, ssh, `restic`)로 구성됩니다.
+정적 바이너리 (`tar`, `zstd`, `lz4`, `rclone`, `rsync`, ssh, `restic`)로 구성됩니다.
 [CONTRIBUTING.md](CONTRIBUTING.md)와 CI 워크플로를 참고하세요.
 
 ## 이식성

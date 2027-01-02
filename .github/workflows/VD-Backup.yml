@@ -38,13 +38,25 @@ on:
 permissions:
   contents: write
 
+# shared with the weekly refresh: the two publish and commit to the same branch, so one waits for the other
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
       HAS_COMPANION: ${{ secrets.VDB_COMPANION_KEYSTORE_B64 != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The one tool compiled here (lz4) needs this exact NDK: build_bin.sh refuses any other revision.
+      - name: Install the pinned Android NDK
+        run: |
+          rev="$(sed -n 's/^NDK_REV="\(.*\)"/\1/p' .github/scripts/build_bin.sh)"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$rev" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$rev" >> "$GITHUB_ENV"
 
       - name: Build per-ABI binaries
         env:
@@ -71,13 +83,13 @@ jobs:
           cp /tmp/bin.lock .github/bin-versions.lock
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: ''          # the obsolete 'tools' default fails; we install exactly what we need below
 
@@ -109,6 +121,10 @@ jobs:
           if [ -n "$VDB_OAUTH_CLIENT_ID" ]; then
             sed -i "s#TODO_SET_YOUR_GOOGLE_CLOUD_OAUTH_CLIENT_ID.apps.googleusercontent.com#${VDB_OAUTH_CLIENT_ID}#" \
               companion/app/src/main/res/values/oauth.xml
+          fi
+          # Without a real client id the companion installs fine and then cannot sign in: never ship that.
+          if grep -q '>TODO_SET_YOUR' companion/app/src/main/res/values/oauth.xml; then
+            echo "::error::VDB_OAUTH_CLIENT_ID is missing: the companion would not be able to sign in"; exit 1
           fi
           ( cd companion && ./gradlew --no-daemon :app:assembleRelease )
           cp "$(ls companion/app/build/outputs/apk/release/*.apk | head -1)" module/etc/companion.apk
@@ -171,6 +187,9 @@ jobs:
           # to ship a fix, bump the patch (vX.Y -> vX.Y.1), never recreate the same tag.
           if gh release view "$VER" >/dev/null 2>&1; then
             echo "::notice::release $VER already published; leaving it untouched (bump the patch to republish)"
+            # the update manifests must describe what is published, not what this run rebuilt
+            gh release download "$VER" --pattern "VD-Backup-${VER}-*.zip" --clobber
+            NOTES="$(jq -r .notes module/update.json)" sh .github/scripts/update-manifests.sh "$VER"
           else
             gh release create "$VER" \
               "VD-Backup-${VER}-universal-full.zip" \
@@ -215,11 +234,11 @@ jobs:
           # added language, e.g. uk, has an untracked docs/screenshots/<lang>/ that -am would miss.
           git add docs/screenshots module/update-mmrl.json \
                   module/update-universal-lite.json module/update-arm64-v8a.json \
-                  module/update-armeabi-v7a.json module/update-x86.json module/update-x86_64.json 2>/dev/null || true
+                  module/update-armeabi-v7a.json module/update-x86.json module/update-x86_64.json
           # A no-bump release may have nothing to commit (commit returns non-zero); only then skip the
           # push. When there IS a commit, the push must fail the job loudly: a swallowed push would
           # leave the live per-ABI feeds pointing at the old version while the release is already out.
           if git commit -am "Release ${{ steps.v.outputs.name }} (assets, screenshots, update.json)"; then
-            git push
+            for try in 1 2 3; do git push && break; [ "$try" -lt 3 ]; git pull --rebase --autostash; done   # someone pushed meanwhile
           fi
           echo "Release author verified: github-actions[bot]"

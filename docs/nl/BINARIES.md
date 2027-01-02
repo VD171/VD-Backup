@@ -43,6 +43,7 @@ vandaan komt en hoe je kunt verifiëren dat er niets ondoorzichtigs is binnenges
   Termux-pakketrepository (de ondertekende `.deb`-bestanden op `packages.termux.dev/apt`), nooit
   gekopieerd uit een Termux die op een of andere telefoon is geïnstalleerd. Als een van die tools
   ontbreekt, stopt de build.
+  Het programma `lz4` is de uitzondering, het wordt gecompileerd vanuit de officiële broncode.
 - **Verifieerbaar.** Elke build neemt de actuele upstream-pakketten en legt de exacte versie, het
   adres en de SHA-256 vast die zijn gebruikt. Haal die vastgelegde bronnen opnieuw op en de waarden
   komen overeen, zolang de upstream die versie beschikbaar houdt.
@@ -56,11 +57,13 @@ vandaan komt en hoe je kunt verifiëren dat er niets ondoorzichtigs is binnenges
 | `bin/<abi>/` native tools (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + hun `lib/`-closure | Officiële **Termux** apt-repo (`packages.termux.dev/apt`), officiële `.deb`-pakketten | `.github/scripts/build_bin.sh` downloadt de `.deb`-bestanden + hun transitieve afhankelijkheden, pakt ze uit en kopieert de binaries plus alleen de gedeelde bibliotheken die elk nodig heeft |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-converter-terugval) | GitHub-release van **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statische ELF) | gedownload van de vastgezette release door `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (Telegram object-store-CLI) | GitHub-release van **VictorGabriel7Dev/mtproto-store** (statische Go-binary, per-ABI-asset) | gedownload van de nieuwste release (vastgezette terugval `MTPROTO_FALLBACK` wanneer de API onbereikbaar is) door `build_bin.sh`, met een eigen `PROVENANCE.json`-vermelding |
+| `bin/<abi>/lz4` (lz4-compressietool) | Officieel broncodearchief van **lz4/lz4** (<https://github.com/lz4/lz4>), release 1.12.0, vastgezet met SHA-256. Het programma valt onder GPL-2.0-or-later, de bibliotheek onder BSD-2-Clause | in de releaseworkflow met de Android NDK gecompileerd vanuit de officiële broncode, één uitvoerbaar bestand per ABI met de eigen bibliotheek statisch meegelinkt, met de bron-URL en de SHA-256 van het archief vastgelegd in `PROVENANCE.json` |
 | `companion.apk` (optionele Google Drive-metgezel) | **Deze repository**, `companion/` (Gradle/Kotlin) | gebouwd vanuit de bron door de CI en ondertekend met de projectsleutel, geen voorgebouwde blob |
 | `vdbackup_helper.dex` (framework-helper) | **Deze repository**, `dex/src/` (Java) | gecompileerd vanuit de bron door de CI met `javac` + `d8` |
 
 De eerste drie rijen zijn voorgebouwde binaries van derden, de laatste twee worden gebouwd
 vanuit broncode die in deze repository leeft en gelezen en herbouwd kan worden.
+De rij `lz4` is code van derden die vanuit de officiële broncode wordt gecompileerd, geen voorgebouwde binary.
 
 > **Full- versus lite-edities.** De lite-edities laten alleen `rclone` en `restic` (de twee grootste
 > binaries) weg om klein te blijven en halen ze op aanvraag op (geverifieerd met SHA-256) de eerste
@@ -76,6 +79,7 @@ alleen de ABI van je apparaat, zodat dat bestand op het apparaat blijft op
 
 - `sources`: elke upstream-`.deb` (pakket, versie, volledige URL, SHA-256 van de `.deb`) en de
    ABX-release (URL, SHA-256 van het archief).
+   Ook het broncodearchief van `lz4` wordt vastgelegd (URL, SHA-256 van het archief).
 - `files`: elk bestand dat daadwerkelijk onder `bin/<abi>/` wordt meegeleverd (pad, grootte, SHA-256).
 
 Je kunt het lezen in de WebUI (het tabblad **Over** linkt ernaar) of via de agent-API:
@@ -97,8 +101,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    uit en bevestig dat de binaries/bibliotheken die hij bevat naar dezelfde meegeleverde waarden
    hashen. De `.deb`-bestanden in de Termux-repo worden zelf geserveerd vanuit Termux' ondertekende
    apt-repository.
+   Voor `lz4` verwijst de vermelding naar het broncodearchief, controleer dus de SHA-256 van dat archief en compileer het zoals in stap 3.
 3. **Herbouw vanaf nul.** Voer zelf `.github/scripts/build_bin.sh` uit (heeft alleen `curl`, `ar`,
-   `tar`, `xz`, `zstd`, `readelf` nodig) en vergelijk de uitvoer met wat is meegeleverd. Bestanden
+   `tar`, `xz`, `zstd`, `readelf` nodig, plus de Android NDK om `lz4` te compileren) en vergelijk de uitvoer met wat is meegeleverd. Bestanden
    waarvan de upstream sinds die release naar een nieuwere versie is gegaan, zullen verschillen.
 4. **Metgezel en dex.** Herbouw `companion/` en `dex/` vanuit de bron, de handtekening van de
    metgezel is de projectsleutel (SHA-256

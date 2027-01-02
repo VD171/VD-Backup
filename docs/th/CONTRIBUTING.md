@@ -63,7 +63,8 @@ backup เดิมของ Neo-Backup และ Android-DataBackup เพื�
 ## การตั้งค่าสำหรับนักพัฒนา
 
 - คุณต้องมีอุปกรณ์/อีมูเลเตอร์ที่ root แล้ว (KernelSU, APatch หรือ Magisk) เพื่อทดสอบ
-- สร้าง zip ที่แฟลชได้: รัน `.github/scripts/build_bin.sh` (เครื่องมือเนทีฟ) และ `dex/build.sh`
+- สร้าง zip ที่แฟลชได้: รัน `.github/scripts/build_bin.sh` (เครื่องมือเนทีฟ
+  ต้องใช้ Android NDK 29.0.14206865 และตั้งค่า `NDK` เป็นโฟลเดอร์ของมัน) และ `dex/build.sh`
   (ตัวช่วย framework) หนึ่งครั้ง จากนั้นรัน `cd module && zip -r9 ../VD-Backup-dev.zip .`
   แล้วแฟลชไฟล์ที่ได้
 - WebUI คือ `module/webroot/` (เปิดจากตัวจัดการ root) แบ็กเอนด์คือ

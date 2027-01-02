@@ -44,6 +44,7 @@ sokulmadığını nasıl doğrulayacağınızı belgeler.
   deposundan gelir (`packages.termux.dev/apt` adresindeki imzalı `.deb` dosyaları), asla
   bir telefona kurulu bir Termux'tan kopyalanmaz. Bu araçlardan biri eksikse
   derleme durur.
+  `lz4` programı bunun istisnasıdır, resmi kaynak kodundan derlenir.
 - **Doğrulanabilir.** Her derleme güncel üst kaynak paketlerini alır ve kullandıklarının tam sürümünü,
    adresini ve SHA-256 değerini kaydeder. Kaydedilen bu kaynakları tekrar çekin, üst kaynak o sürümü
    erişilebilir tuttuğu sürece değerler eşleşir.
@@ -57,11 +58,13 @@ sokulmadığını nasıl doğrulayacağınızı belgeler.
 | `bin/<abi>/` yerel araçlar (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + bunların `lib/` kapanışı | Resmi **Termux** apt deposu (`packages.termux.dev/apt`), resmi `.deb` paketleri | `.github/scripts/build_bin.sh` `.deb` dosyalarını + geçişli bağımlılıklarını indirir, onları çıkarır ve ikili dosyaların yanı sıra her birinin ihtiyaç duyduğu yalnızca paylaşılan kütüphaneleri kopyalar |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX dönüştürücü yedeği) | **rhythmcache/android-xml-converter** GitHub sürümü (`ABX_RELEASE`, statik ELF) | `build_bin.sh` tarafından sabitlenmiş sürümden indirilir |
 | `bin/<abi>/mtproto-store` (Telegram nesne deposu CLI) | **VictorGabriel7Dev/mtproto-store** GitHub sürümü (statik Go ikili dosyası, ABI başına bir varlık) | `build_bin.sh` tarafından en son sürümden indirilir (API erişilemez olduğunda sabitlenmiş yedek `MTPROTO_FALLBACK`), kendi `PROVENANCE.json` girdisiyle |
+| `bin/<abi>/lz4` (lz4 sıkıştırma aracı) | **lz4/lz4** resmi kaynak arşivi (<https://github.com/lz4/lz4>), 1.12.0 sürümü, SHA-256 ile sabitlenmiş. Program GPL-2.0-or-later, kütüphanesi BSD-2-Clause lisanslıdır | yayın iş akışında Android NDK ile resmi kaynaktan derlenir, ABI başına kendi kütüphanesi statik olarak bağlanmış tek bir yürütülebilir dosya üretilir, kaynak URL'si ve arşivin SHA-256 değeri `PROVENANCE.json` içine kaydedilir |
 | `companion.apk` (isteğe bağlı Google Drive yardımcısı) | **Bu depo**, `companion/` (Gradle/Kotlin) | CI tarafından kaynaktan derlenir ve proje anahtarıyla imzalanır, önceden derlenmiş bir blob değil |
 | `vdbackup_helper.dex` (çerçeve yardımcısı) | **Bu depo**, `dex/src/` (Java) | CI tarafından `javac` + `d8` ile kaynaktan derlenir |
 
 İlk üç satır önceden derlenmiş üçüncü taraf ikili dosyalardır, son ikisi bu
 depoda bulunan ve okunup yeniden derlenebilen kaynaktan derlenir.
+`lz4` satırı, resmi kaynağından derlenen üçüncü taraf koddur, önceden derlenmiş bir ikili dosya değildir.
 
 > **Full ve lite sürümler.** lite sürümler küçük kalmak için yalnızca `rclone` ve `restic`
 > (en büyük iki ikili dosya) atlar ve bir bulut hedefini ya da anlık görüntü modunu ilk kez
@@ -78,10 +81,10 @@ yalnızca cihazınızın ABI'sini tutar, bu yüzden o dosya cihazda
 
 - `sources`: her üst kaynak `.deb` (paket, sürüm, tam URL, `.deb` dosyasının SHA-256'sı)
    ve ABX sürümü (URL, arşivin SHA-256'sı).
+   `lz4` kaynak arşivi de kaydedilir (URL, arşivin SHA-256'sı).
 - `files`: `bin/<abi>/` altında gerçekten sevk edilen her dosya (yol, boyut, SHA-256).
 
-Bunu WebUI'de okuyabilirsiniz (**About** sekmesi ona bağlantı verir) veya ajan API'si
-üzerinden:
+Bunu WebUI'de okuyabilirsiniz (**Hakkında** sekmesi ona bağlantı verir) veya ajan API'si üzerinden:
 
 ```sh
 sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
@@ -100,8 +103,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    doğrulayın, onu çıkarın ve içerdiği ikili dosyaların/kütüphanelerin sevk edilen aynı
    değerlere hash'lendiğini doğrulayın. Termux deposundaki `.deb` dosyaları da Termux'un
    imzalı apt deposundan sunulur.
+   `lz4` için girdi kaynak arşivini gösterir, bu yüzden o arşivin SHA-256 değerini denetleyin ve 3. adımdaki gibi derleyin.
 3. **Sıfırdan yeniden derleyin.** `.github/scripts/build_bin.sh` betiğini kendiniz
-   çalıştırın (yalnızca `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` gerekir) ve çıktıyı
+   çalıştırın (yalnızca `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` ve `lz4` derlemek için Android NDK gerekir) ve çıktıyı
    sevk edilenle karşılaştırın.
    Üst kaynağı bu sürümden sonra daha yeni bir sürüme geçmiş dosyalar farklı olacaktır.
 4. **Yardımcı ve dex.** `companion/` ve `dex/` dizinlerini kaynaktan yeniden derleyin,

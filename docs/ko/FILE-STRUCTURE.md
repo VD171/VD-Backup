@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, 이름, 버전 (v1.29, v1.29.1...), versionCode, 작성자
 │   ├── customize.sh                # 설치: 가드, 설정 시드, 권한 설정
 │   ├── service.sh                  # 부트 훅: 부팅을 기다렸다가 스케줄러를 시작
-│   ├── post-fs-data.sh             # 초기 부팅 훅: 준비된 KeyStore 보관함 복원을 적용
+│   ├── post-fs-data.sh             # 초기 부팅 훅: 준비된 KeyStore 보관함 복원을 적용 (+ SSAID)
 │   ├── uninstall.sh                # 사용자 데이터는 유지하고 일시적 상태만 제거
 │   ├── sepolicy.rule               # SELinux 규칙 (아직 필요 없음)
 │   ├── update.json                 # 인앱 업데이터 매니페스트
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell 백엔드 (디스패처 + 분리된 엔진)
 │   │   ├── common.sh               # 공유 백엔드 SSOT, helper + worker에서 소싱
 │   │   ├── helper.sh               # WebUI 명령 디스패처 (verb -> JSON)
+│   │   ├── login.sh                # 앱의 KeyStore 키와 계정, 보관소의 화면 잠금 확인
 │   │   └── worker.sh               # 분리된 백업/복원 엔진 (UI를 닫아도 유지됨)
 │   ├── META-INF/.../update-binary  # 표준 설치 프로그램 스텁 (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ABI별 정적 바이너리 (tar, zstd, rclone, ...)

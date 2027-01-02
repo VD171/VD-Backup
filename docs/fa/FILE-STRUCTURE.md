@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id، نام، نسخه (v1.29، v1.29.1...)، versionCode، نویسنده
 │   ├── customize.sh                # نصب: محافظ‌ها، مقداردهی اولیهٔ پیکربندی، تنظیم مجوزها
 │   ├── service.sh                  # قلاب بوت: منتظر بوت می‌ماند، زمان‌بند را آغاز می‌کند
-│   ├── post-fs-data.sh             # قلاب آغاز بوت: بازیابی آماده‌شدهٔ گاوصندوق KeyStore را اعمال می‌کند
+│   ├── post-fs-data.sh             # قلاب آغاز بوت: بازیابی آماده‌شدهٔ گاوصندوق KeyStore را اعمال می‌کند (+ SSAID)
 │   ├── uninstall.sh                # داده‌های کاربر را نگه می‌دارد، فقط وضعیت گذرا را حذف می‌کند
 │   ├── sepolicy.rule               # قواعد SELinux (هنوز هیچ‌کدام لازم نیست)
 │   ├── update.json                 # مانیفست به‌روزرسان درون‌برنامه‌ای
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # بک‌اند shell (توزیع‌کننده + موتور جداشده)
 │   │   ├── common.sh               # SSOT بک‌اند مشترک، توسط helper + worker سورس می‌شود
 │   │   ├── helper.sh               # توزیع‌کنندهٔ فرمان‌های WebUI (فعل -> JSON)
+│   │   ├── login.sh                # کلیدهای KeyStore و حساب‌های برنامه، بررسی قفل صفحه برای گاوصندوق
 │   │   └── worker.sh               # موتور پشتیبان‌گیری/بازیابی جداشده (پس از بستن UI باقی می‌ماند)
 │   ├── META-INF/.../update-binary  # استاب نصب‌کنندهٔ استاندارد (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # باینری‌های ایستا برای هر ABI (tar, zstd, rclone, ...)
@@ -103,7 +104,7 @@ VD-Backup/
 
 ## از کجا شروع کنید
 
-- **WebUI/تجربه کاربری یا ترجمه‌ها:** `module/webroot/` (و `lang/`).
+- **‏WebUI/تجربه کاربری یا ترجمه‌ها:** `module/webroot/` (و `lang/`).
 - **منطق بکاپ/بازیابی:** `module/scripts/helper.sh` و `module/scripts/worker.sh`.
 - **بسته‌بندی/CI:** `.github/`.
 

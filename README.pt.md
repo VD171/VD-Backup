@@ -103,15 +103,16 @@ importar backups existentes do Neo-Backup e do Android-DataBackup para que você
   arquivo restaurado ao seu dono e contexto SELinux originais para que o root continue funcionando. Avançado, só o que você escolher.
 - **Segredos baseados em KeyStore:** detecta apps cujos logins vivem atrás de uma chave do Android
   KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, ou qualquer app que possua uma
-  chave), sinaliza-os antes e depois de um backup e avisa que a própria chave não pode entrar em backup,
-  então você pode precisar entrar de novo. Um **cofre KeyStore** avançado pode tirar um snapshot e
-  restaurar o keystore do dispositivo no **mesmo backend KeyMint por software** (TEESimulator,
-  OhMyKeymint, TrickyStore), com salvaguardas automáticas sabidamente íntegras no boot.
+  chave) e leva as chaves e as contas Android deles em um backup criptografado ou em um Snapshot. A
+  restauração as coloca de volta sem reiniciar e testa cada chave, então você sabe se precisa entrar de
+  novo. Um **cofre KeyStore** avançado pode tirar um snapshot e restaurar o keystore inteiro do
+  dispositivo no **mesmo backend KeyMint por software** (TEESimulator, OhMyKeymint, TrickyStore), com
+  salvaguardas automáticas sabidamente íntegras no boot.
 - **Agendamento + automação:** jobs recorrentes de **backup ou restauração** com alvo de um
-  app, um conjunto, ou todos os apps, para um ou mais usuários Android (um perfil de trabalho incluído), com poda keep-N, mais auto-backup opt-in ao
+  app, um conjunto, ou todos os apps que você instalou, para um ou mais usuários Android (um perfil de trabalho incluído), com poda keep-N, mais auto-backup opt-in ao
   instalar/atualizar e uma lista de apps excluídos.
 - **Fonte de instalação:** apps restaurados reportam a Play Store como sua fonte de instalação por
-  padrão (alternável), um opt-in avançado também forja o pacote iniciador e a fonte.
+  padrão (alternável), um opt-in avançado também faz spoof do pacote iniciador e da fonte.
 - **Montagem como app de sistema:** monte um app instalado, ou restaure um a partir de um backup, como app
   de sistema sem tocar na partição `/system` real (sub-módulo de overlay systemless, ciente de NoMount),
   com sugestão e verificação para escondê-lo com HMA-OSS e SUSFS.
@@ -139,13 +140,13 @@ contribuições assistidas por IA são revisadas e aceitas como qualquer outra. 
 **Edições.** Seis zips por release. `universal-full`, toda arquitetura e todo binário
 embutido (incl. `rclone` para provedores de nuvem, `restic` para snapshots), totalmente
 offline, nada é baixado, qualquer aparelho, o maior. `universal-lite`, toda arquitetura sem
-os dois maiores binários (`rclone`, `restic`), o menor, ainda faz backups locais e um
+os dois maiores binários (`rclone`, `restic`), o menor que funciona em qualquer aparelho, ainda faz backups locais e um
 Espelho local sem baixar nada, e na primeira vez que você usa um destino de nuvem (`rclone`) ou o
 modo snapshot (`restic`) ele oferece baixar aquele pequeno complemento por arquitetura uma
 vez (verificado por SHA-256) e o guarda em cache, então esses recursos também funcionam.
 `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), uma única arquitetura com todo
-binário embutido, menor que o `universal-full`. Sabe sua arquitetura -> escolha `<abi>-full`,
-quer o menor e não se importa com um download único para nuvem ou snapshots -> `universal-lite`,
+binário embutido, bem menor que o `universal-full`. Sabe sua arquitetura -> escolha `<abi>-full`,
+quer um zip só para qualquer aparelho e não se importa com um download único para nuvem ou snapshots -> `universal-lite`,
 quer tudo embutido sem downloads (offline / recuperação) -> uma edição full.
 Veja [Versões](https://github.com/VD171/VD-Backup/releases).
 
@@ -157,7 +158,7 @@ O VDBackup roda como root e lida com os dados dos seus apps e, opcionalmente, co
 
 ## Compilação
 
-O módulo é shell + WebUI mais binários estáticos por ABI (`tar`, `zstd`,
+O módulo é shell + WebUI mais binários estáticos por ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) compilados para `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Veja [CONTRIBUTING.md](CONTRIBUTING.md) e os workflows de CI.
 
@@ -198,8 +199,8 @@ arquivos que mudaram (blobs endereçados por conteúdo + um `manifest.json` assi
 - **[VDdropbear](https://github.com/VD171/VD-dropbear)**: um daemon SSH independente com root (Dropbear).
 - **[VDGoogle](https://github.com/VD171/VD-Google)**: seus serviços Google (RCS, Wallet, atestações do Play Integrity), lidos no seu aparelho via root.
 - **[VDInstaller](https://github.com/VD171/VD-Installer)**: um instalador root de sideload sem fricção para APKs únicos, em lote e split, com interruptor do verificador do Play Protect e spoofing da fonte de instalação.
-- **[VDInfos](https://github.com/VD171/VD-Infos)**: um depurador de métodos do aparelho que lê cada item por todos os métodos que conseguem lê-lo e compara lado a lado.
-- **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: um motor de autoatualização sem flash e incremental embarcado em módulos KernelSU, APatch e Magisk.
+- **[VDInfos](https://github.com/VD171/VD-Infos)**: um depurador de métodos do aparelho que lê cada item por todos os métodos que conseguem lê-lo e os compara lado a lado.
+- **[VDLiveUpdate](https://github.com/VD171/VDLiveUpdate)**: um motor de autoatualização sem flash e incremental, embarcado em módulos KernelSU, APatch e Magisk.
 - **[VDModules](https://github.com/VD171/VD-Modules)**: o lar e catálogo do ecossistema Android do VD171.
 - **[@VictorGabriel7Dev/build.prop](https://github.com/VictorGabriel7Dev/build.prop)**: um conjunto de dados de fingerprints de `build.prop` de Pixel (fork de [@T3SL4](https://github.com/0x11DFE)).
 - **[@VictorGabriel7Dev/mtproto-store](https://github.com/VictorGabriel7Dev/mtproto-store)**: use o Telegram como object store a partir de um CLI Go pequeno.

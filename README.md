@@ -104,12 +104,13 @@ import existing Neo-Backup and Android-DataBackup backups so you can move over.
   its original owner and SELinux context so root keeps working. Advanced, only what you choose.
 - **KeyStore-backed secrets:** detects apps whose logins live behind an Android KeyStore key
   (AndroidX EncryptedSharedPreferences, flutter_secure_storage, or any app that owns a key),
-  flags them before and after a backup and warns that the key itself cannot be backed up, so
-  you may need to sign in again. An advanced **KeyStore vault** can snapshot and restore the
+  and carries its keys and its Android accounts in an encrypted backup or a Snapshot. A restore puts
+  them back with no reboot and tries each key, so you know whether you need to sign in again. An
+  advanced **KeyStore vault** can snapshot and restore the whole
   device keystore on the **same software KeyMint backend** (TEESimulator, OhMyKeymint,
   TrickyStore), with automatic known-good safeguards at boot.
 - **Scheduling + automation:** recurring **backup or restore** jobs targeting one app, a
-  set, or all apps, for one or more Android users (a work profile included), with keep-N
+  set, or all the apps you installed, for one or more Android users (a work profile included), with keep-N
   pruning, plus opt-in auto-backup on install/update and an excluded-apps list.
 - **Install source:** restored apps report the Play Store as their install source by
   default (toggleable), an advanced opt-in also forges the initiating package and source.
@@ -141,13 +142,13 @@ contributions are reviewed and accepted like any other. An agent can administer
 every binary embedded (incl. `rclone` for cloud providers, `restic` for
 snapshots), fully offline, nothing ever downloaded, any device, largest.
 `universal-lite`: every architecture without the two biggest binaries
-(`rclone`, `restic`), smallest, still does local backups and a local Mirror with no
+(`rclone`, `restic`), the smallest that works on any device, still does local backups and a local Mirror with no
 download, and the first time you use a cloud destination (`rclone`) or snapshot
 mode (`restic`) it offers to download that small per-architecture addon once
 (verified by SHA-256) and caches it, so those features work too. `<abi>-full`
 (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): a single architecture with every
-binary embedded, smaller than `universal-full`. Know your arch -> pick
-`<abi>-full`, want the smallest and do not mind a one-time download for cloud or
+binary embedded, much smaller than `universal-full`. Know your arch -> pick
+`<abi>-full`, want one zip for any device and do not mind a one-time download for cloud or
 snapshots -> `universal-lite`, want everything embedded with zero downloads
 (offline / recovery) -> a full edition. See [Releases](https://github.com/VD171/VD-Backup/releases).
 
@@ -165,7 +166,7 @@ encrypted backup. Report a vulnerability per
 
 ## Build
 
-The module is shell + WebUI plus per-ABI static binaries (`tar`, `zstd`,
+The module is shell + WebUI plus per-ABI static binaries (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) built for `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the CI workflows.
 

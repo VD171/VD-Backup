@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, name, version (v1.29, v1.29.1...), versionCode, author
 │   ├── customize.sh                # install: guards, seed config, set permissions
 │   ├── service.sh                  # boot hook: waits for boot, starts the scheduler
-│   ├── post-fs-data.sh             # early boot hook: applies a staged KeyStore vault restore
+│   ├── post-fs-data.sh             # early boot hook: applies a staged KeyStore vault restore (+ SSAID)
 │   ├── uninstall.sh                # keeps user data, removes only transient state
 │   ├── sepolicy.rule               # SELinux rules (none needed yet)
 │   ├── update.json                 # in-app updater manifest
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell backend (dispatcher + detached engine)
 │   │   ├── common.sh               # shared backend SSOT, sourced by helper + worker
 │   │   ├── helper.sh               # WebUI command dispatcher (verb -> JSON)
+│   │   ├── login.sh                # KeyStore keys and accounts of an app, screen lock check of the vault
 │   │   └── worker.sh               # detached backup/restore engine (survives UI close)
 │   ├── META-INF/.../update-binary  # standard installer stub (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # per-ABI static binaries (tar, zstd, rclone, ...)

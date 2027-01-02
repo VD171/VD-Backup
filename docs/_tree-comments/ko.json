@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, 이름, 버전 (v1.29, v1.29.1...), versionCode, 작성자",
   "install: guards, seed config, set permissions": "설치: 가드, 설정 시드, 권한 설정",
   "boot hook: waits for boot, starts the scheduler": "부트 훅: 부팅을 기다렸다가 스케줄러를 시작",
-  "early boot hook: applies a staged KeyStore vault restore": "초기 부팅 훅: 준비된 KeyStore 보관함 복원을 적용",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "초기 부팅 훅: 준비된 KeyStore 보관함 복원을 적용 (+ SSAID)",
   "keeps user data, removes only transient state": "사용자 데이터는 유지하고 일시적 상태만 제거",
   "SELinux rules (none needed yet)": "SELinux 규칙 (아직 필요 없음)",
   "in-app updater manifest": "인앱 업데이터 매니페스트",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "repo에서 작업하는 AI 에이전트를 위한 노트",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21개 번역 (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "이 트리 주석의 번역, 언어별",
-  "generated WebUI screenshots, per language": "생성된 WebUI 스크린샷, 언어별"
+  "generated WebUI screenshots, per language": "생성된 WebUI 스크린샷, 언어별",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "앱의 KeyStore 키와 계정, 보관소의 화면 잠금 확인"
 }

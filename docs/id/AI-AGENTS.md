@@ -50,7 +50,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   pemanggil/WebUI menghilang). Poll kemajuannya, mereka belum selesai saat panggilan kembali.
 - `progress` dan `cancel` menerima **base64 dari string opid mentah**, bukan objek JSON.
 - Sebuah restore yang selesai dapat membawa `warn` non-fatal bersama `ok:true`: `WARN_KEYSTORE_SECRETS`
-  (aplikasi menyimpan rahasia berbasis KeyStore yang tidak dapat dikembalikan oleh restore, pengguna
+  (ada kunci KeyStore atau akun aplikasi yang tidak dapat dikembalikan, pengguna
   mungkin perlu masuk lagi) atau `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint berubah sejak
   backup, sehingga rahasia tersebut pasti hilang). Tampilkan itu, jangan perlakukan sebagai kegagalan.
   `WARN_ACCESS_NOT_RESTORED` berarti aplikasi sudah kembali, tetapi Android menolak mengembalikan akses notifikasi atau aksesibilitasnya, jadi pengguna harus mengaktifkannya lagi.
@@ -90,7 +90,7 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (reattach setelah tersambung kembali) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` versi batch dari `icon`, paket tanpa ikon tidak disertakan |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadata tersegel, `locked` = terenkripsi dan perangkat ini tidak bisa membaca bahkan stub daftarnya, mis. sebuah backup dari perangkat lain, ia tetap dipulihkan dengan frasa-sandi). Entri Mirror juga membawa `dest`. Apakah aplikasi menyimpan rahasia KeyStore dilaporkan oleh `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = metadata tersegel, `locked` = terenkripsi dan perangkat ini tidak bisa membaca bahkan stub daftarnya, mis. sebuah backup dari perangkat lain, ia tetap dipulihkan dengan frasa-sandi). Entri Mirror juga membawa `dest`. `keystore_secrets` dan `keystore_backend` menunjukkan apakah aplikasi menyimpan rahasia KeyStore dan pada backend yang mana |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` peta versionCode-terbaru-per-paket yang cepat untuk badge dan filter tab Aplikasi, tanpa biaya `list-backups` penuh, sebuah mirror (tanpa versionCode di nama dirnya) dipetakan ke `0`, yang diperlakukan UI sebagai sudah dibackup, tidak pernah sebagai versi usang |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` menetapkan atau menghapus nama khusus cadangan (`note`) dan `tags` bebas, disimpan dalam berkas pendamping yang ikut bersama cadangan, dapat dicari dari `list-backups`. `ref` harus berada di store internal atau tujuan lokal yang dikonfigurasi |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` menyematkan atau melepas sematan sebuah cadangan agar retensi (`prune`) tidak pernah menghapusnya, sebuah penanda `.pinned` di dir cadangan yang ikut bersamanya saat ekspor/impor, aturan `ref` yang sama seperti `note-set` |
@@ -125,19 +125,19 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` backup sistem file /data/adb. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` daftar file verbose tersimpan sebuah backup, untuk pemilih pohon restore. Backup terenkripsi juga menyegel daftar ini, jadi ia membutuhkan `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` mengambil snapshot KeyStore perangkat (`/data/misc/keystore`) + kripto backend KeyMint aktif sebagai satu kesatuan, SELALU dienkripsi dengan frasa-sandi (materi kunci mentah), di bawah `.keystore/` (terlepas). Materi pemulihan perangkat agar login aplikasi yang terikat ke KeyStore dapat bertahan dari wipe. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` merestore sebuah brankas. Menolak dengan `ERR_KS_BACKEND_MISMATCH` jika backend berubah (kunci tidak akan terdekripsi), mengambil snapshot keystore saat ini untuk rollback, dan menerapkan pertukaran pada reboot BERIKUTNYA (post-fs-data, sebelum keystore2 membuka db). Selesai dengan `WARN_KS_REBOOT`. `confirm` membatasinya (terlepas). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` merestore sebuah brankas. Menolak dengan `ERR_KS_BACKEND_MISMATCH` jika backend berubah (kunci tidak akan terdekripsi), mengambil snapshot keystore saat ini untuk rollback, dan menerapkan pertukaran pada reboot BERIKUTNYA (post-fs-data, sebelum keystore2 membuka db). Selesai dengan `WARN_KS_REBOOT`. Jika kunci layar atau instalasinya berbeda, hanya kunci aplikasi yang terpasang yang dikembalikan, langsung saat sistem berjalan, dan operasi selesai dengan `WARN_KS_APPS`, atau `ERR_KS_OTHER_LOCK` bila brankas tidak mencatat aplikasinya. `confirm` membatasinya (terlepas). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` backup brankas lokal + backend yang berjalan sekarang. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` membuat snapshot keystore (+ kripto backend) yang proaktif, lokal, hanya-root, keep-last-N dan diketahui-baik, dideduplikasi berdasarkan sha. Dijalankan saat boot oleh `service.sh`, dapat dinonaktifkan via config `keystore_safeguard=false`, kedalaman via `keystore_safeguard_keep` (default 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` pengaman proaktif (terbaru dulu). |
 | `keystore-safeguard-restore` | `{ref,confirm:true}` | `{ok,opid}` merestore sebuah pengaman (gerbang backend + rollback + penerapan-saat-reboot yang sama dengan `keystore-restore`). Selesai dengan `WARN_KS_REBOOT` (terlepas). |
 | `keystore-app-check` | `{package,user?}` | `{ok,keystore}` pra-pemeriksaan hanya-baca: apakah aplikasi yang terpasang menyimpan rahasia berbasis KeyStore (penanda `shared_prefs` atau kunci `keystore2` untuk uid-nya), sehingga dialog backup dapat memperingatkan sebelum backup, bukan hanya di detail backup setelahnya. |
 | `sysmount-status` | `{}` | `{ok,nomount,nm,ksu,live_capable,metamodule}` (`metamodule` = metamodul mount yang aktif, kosong jika tidak ditemukan) |
-| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | mengaitkan aplikasi terpasang sebagai aplikasi sistem (sub-modul systemless, live via NoMount jika tidak maka boot berikutnya), `priv:true` menyajikannya dari `/system/priv-app` dan menulis daftar izin privapp-permissions-nya secara otomatis. `sysmount-add` mengembalikan `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` dan juga membersihkan sumber pemasangan tercatat aplikasi itu. Mengembalikan `ERR_SYSMOUNT_BUSY` selama perubahan kaitan lain sedang berjalan, dan `ERR_ALREADY_MOUNTED` (dengan `by` dan `sub`) ketika paket sudah dikaitkan di kontainer bersama, berikan `force:true` untuk menggantinya. `sysmount-del` melepas satu kaitan dan, jika itu yang terakhir, menghancurkan sendiri kontainer mount yang kosong (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
+| `sysmount-add` / `sysmount-del` / `sysmount-list` | `{package,priv?,force?}` | me-mount aplikasi terpasang sebagai aplikasi sistem (sub-modul systemless, live via NoMount jika tidak maka boot berikutnya), `priv:true` menyajikannya dari `/system/priv-app` dan menulis daftar izin privapp-permissions-nya secara otomatis. `sysmount-add` mengembalikan `{ok,package,location,live,reboot_needed,install_source,install_source_opid,privapp_perms,hide_hint}` dan juga membersihkan sumber pemasangan tercatat aplikasi itu. Mengembalikan `ERR_SYSMOUNT_BUSY` selama perubahan kaitan lain sedang berjalan, dan `ERR_ALREADY_MOUNTED` (dengan `by` dan `sub`) ketika paket sudah di-mount di kontainer bersama, berikan `force:true` untuk menggantinya. `sysmount-del` melepas satu kaitan dan, jika itu yang terakhir, menghancurkan sendiri kontainer mount yang kosong (`container_removed:true`) (`sysmount-list`: `{ok,mounts:[{package,sub}]}`) |
 | `sysmount-verify` | `{package?}` | `{ok,verifies:[{package,sub,ctx_ok,mounted_system,reboot_pending,healthy}]}` kesehatan setiap mount (semua, atau satu): `ctx_ok` adalah label SELinux `system_file` yang dibutuhkan PMS, `mounted_system` adalah apakah PMS sudah menyajikannya dari `/system`, `reboot_pending` adalah menunggu reboot. Sumber pemasangan (petunjuk) diperiksa oleh `install-source-status` |
-| `sysmount-gc` | `{}` | `{ok,container_removed}` penyembuhan-diri: menghapus kontainer mount jika tidak ada mount tersisa (mis. pengguna menghapus sendiri aplikasi yang dikaitkan). Berjalan saat boot dan dapat dipanggil dari UI |
+| `sysmount-gc` | `{}` | `{ok,container_removed}` penyembuhan-diri: menghapus kontainer mount jika tidak ada mount tersisa (mis. pengguna menghapus sendiri aplikasi yang di-mount). Berjalan saat boot dan dapat dipanggil dari UI |
 | `hma-status` | `{packages:[...]}` | `{ok,hma_installed,config,results:[{package,hidden}]}` hanya-baca: apakah paket yang diberikan dikonfigurasi untuk disembunyikan di HMA-OSS? Sebuah paket `hidden` jika ada di `appList` dari template blacklist atau di `extraAppList` per-target mana pun dari konfigurasi live. Tidak pernah mengubah HMA-OSS (menyembunyikan tetap tugas pengguna), dipakai untuk memverifikasi dan mengingatkan, bukan untuk bertindak |
-| `sysmount-migrate` | `{}` | `{ok,migrated}` sekali-saja, idempoten: memindahkan mount dari modul per-alat lama ke modul armada bersama `vdsysmount` (kedua modul VD mengaitkan aplikasi di sini). Transisi NoMount berlangsung live, sebuah metamodul overlay mengambil alih pada reboot berikutnya (modul lama ditandai untuk dihapus). Berjalan saat boot |
-| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | mengaitkan file APK sideload langsung sebagai aplikasi sistem tanpa memasangnya terlebih dahulu (`splits` adalah array jalur split-APK yang dikaitkan bersama base, `force:true` menggantikan mount yang sudah ada, jika tidak mengembalikan `ERR_ALREADY_MOUNTED` dengan `by` dan `sub`) (tanpa pm-install, tanpa entri /data), mount yang baru tidak mencatat sumber pemasangan, jadi tampak bawaan, `priv:true` menyajikannya dari `/system/priv-app` tetapi TIDAK membuat daftar izin privapp-permissions secara otomatis (paket tidak dipasang terlebih dahulu), folder mount dinamai menurut `package` jika diberikan, jika tidak menurut basename APK. Mengembalikan `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`, `hide_hint` meminta UI menyarankan menyembunyikan aplikasi sistem baru dengan HMA-OSS dan jalur mount-nya dengan SUSFS |
+| `sysmount-migrate` | `{}` | `{ok,migrated}` sekali-saja, idempoten: memindahkan mount dari modul per-alat lama ke modul armada bersama `vdsysmount` (kedua modul VD me-mount aplikasi di sini). Transisi NoMount berlangsung live, sebuah metamodul overlay mengambil alih pada reboot berikutnya (modul lama ditandai untuk dihapus). Berjalan saat boot |
+| `sysmount-apk` | `{apk,splits?,priv?,package?,force?}` | me-mount file APK sideload langsung sebagai aplikasi sistem tanpa memasangnya terlebih dahulu (`splits` adalah array jalur split-APK yang di-mount bersama base, `force:true` menggantikan mount yang sudah ada, jika tidak mengembalikan `ERR_ALREADY_MOUNTED` dengan `by` dan `sub`) (tanpa pm-install, tanpa entri /data), mount yang baru tidak mencatat sumber pemasangan, jadi tampak bawaan, `priv:true` menyajikannya dari `/system/priv-app` tetapi TIDAK membuat daftar izin privapp-permissions secara otomatis (paket tidak dipasang terlebih dahulu), folder mount dinamai menurut `package` jika diberikan, jika tidak menurut basename APK. Mengembalikan `{ok,folder,location,live,reboot_needed,privapp_autogen,hide_hint}`, `hide_hint` meminta UI menyarankan menyembunyikan aplikasi sistem baru dengan HMA-OSS dan jalur mount-nya dengan SUSFS |
 | `install-source-status` | `{package}` | `{ok,installer,initiating,originating,package_source,system,system_mounted,is_tell}` sumber pemasangan live sebuah aplikasi dan apakah itu sebuah petunjuk yang membongkar (aplikasi sistem yang masih membawa installer toko), hanya-baca, sama untuk setiap pengguna |
 | `install-source` | `{package,mode:"clear"\|"store",installer?}` | `{ok,opid}` menyetel atau membersihkan sumber pemasangan tercatat dari aplikasi terpasang (terlepas). `clear` membuatnya tampak seperti aplikasi sistem, `store` menyetel installer dan paket penginisiasi ke Play Store. Basis data paket dibackup terlebih dahulu, berlaku setelah reboot |
 | `verifier-health` | `{}` | `{ok,package_verifier_enable,user_consent,adb_installs,is_tell}` laporan hanya-baca dari pengaturan verifier saat-pemasangan, `is_tell` bernilai true saat knob lama `package_verifier_enable` hadir dan bukan `1` (sebuah petunjuk fidelitas yang mungkin ditinggalkan build lama), dapat dibersihkan ke keadaan stock-absent |
@@ -149,16 +149,16 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, cadangan yang tersimpan di kanal Telegram (namanya berbentuk `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` mengunduh cadangan dari Telegram ke penyimpanan lokal (detached), lalu dipulihkan lewat alur `restore` normal |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` menghapus cadangan dari kanal Telegram berdasarkan `message_id` (batch: dipisah koma) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, cadangan Full yang disimpan hanya-remote pada tujuan rclone (`dest` adalah id tujuan, `rref` adalah `<pkg>/<ts_vc>`). Tujuan yang belum punya cadangan mengembalikan daftar kosong, yang tidak menjawab mengembalikan `ERR_DEST_AUTH`. `timeout` dalam detik (default 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, cadangan Full yang disimpan hanya-remote pada tujuan rclone (`dest` adalah id tujuan, `rref` adalah `<pkg>/<ts_vc>`). Mirror di sana disertai `mode:"mirror"`, `user`-nya, dan nama paket sebagai `rref`. Tujuan yang belum punya cadangan mengembalikan daftar kosong, yang gagal mengembalikan `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (login ditolak), `ERR_DEST_DENIED`, atau `ERR_DEST_PATH`. `timeout` dalam detik (default 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` mengunduh cadangan rclone yang disimpan hanya-remote ke penyimpanan lokal (detached), lalu dipulihkan lewat alur `restore` normal |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` menghapus satu cadangan dari remote rclone, `rref` harus tepat `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` snapshot restic yang dibuat alat ini pada sebuah tujuan restic (`dest` adalah id tujuan, `snapshot` adalah id pendek restic, `package` berasal dari tag per-paket snapshot). WebUI menggabungkannya dengan daftar rclone dan Drive |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` menghapus satu cadangan dari remote rclone, `rref` harus tepat `<pkg>/<ts_vc>`. Untuk menghapus Mirror, kirim `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` snapshot restic yang dibuat alat ini pada sebuah tujuan restic (`dest` adalah id tujuan, `snapshot` adalah id pendek restic, `package` berasal dari tag per-paket snapshot). WebUI menggabungkannya dengan daftar rclone dan Drive |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` cadangan Full yang disimpan pada sebuah tujuan Google Drive (via aplikasi pendamping), `rref` adalah `<pkg>/<ts_vc>` dan `folder` adalah id folder Drive yang diambil `gdrive-pull`/`gdrive-delete`, atau `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (terlepas) mengunduh sebuah cadangan Drive yang hanya-remote ke penyimpanan lokal (`rref` adalah `<pkg>/<ts_vc>`, `folder` adalah id folder Drive dari `gdrive-list`), lalu dipulihkan lewat alur `restore` normal |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` menghapus satu cadangan dari sebuah tujuan Google Drive berdasarkan id `folder` Drive-nya |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | pengelolaan tujuan. `type` adalah `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) atau `telegram` (`path?` = nama atau id kanal). `dests-list` mengembalikan `{ok,dests:[...]}`, `dest-add` mengembalikan `{ok,saved,removable}` (`removable:true` = kartu SD atau drive USB yang tidak terenkripsi), `dest-test` mengembalikan `{ok,reachable}`, dan `dest-del` menolak tujuan lokal yang masih menyimpan backup aplikasi dengan `ERR_DEST_HAS_BACKUPS` kecuali dengan `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | pengelolaan remote rclone (membuat entri `rclone.conf` yang ditunjuk oleh dest `type:"rclone"`), `backend` bisa berupa backend rclone apa pun, tanpa daftar putih (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (mesin sudah membuka browser ponsel ke URL persetujuan itu lewat Android VIEW intent) atau `{ok:false,code:"ERR_AUTHORIZE"}`. Menjalankan `rclone authorize <backend>` pada server callback lokal (`127.0.0.1:53682`) untuk OAuth di perangkat. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (mesin sudah membuka browser ponsel ke URL persetujuan itu lewat Android VIEW intent) atau `{ok:false,code:"ERR_AUTHORIZE"}`. Menjalankan `rclone authorize <backend>` pada server callback lokal (`127.0.0.1:53682`) untuk OAuth di perangkat. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` selama menunggu, `{ok:true,done:true,token}` setelah pengguna menyetujui (`token` yang diteruskan ke `remote-add`), atau `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, menghentikan otorisasi yang tertunda. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (apakah biner `rclone`/`restic` tersedia, apakah edisi `lite` ini bisa mengambilnya, ukuran unduhan dalam byte) |
@@ -170,7 +170,7 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) memulihkan banyak cadangan dalam satu op terpisah, progres membawa `n`/`of`. Kegagalan per aplikasi tidak menghentikan batch. `batch_password` dicoba pada aplikasi yang frasa sandi tersimpannya tidak berfungsi, `ssaid_pkgs` mencantumkan satu-satunya aplikasi yang SSAID-nya dipulihkan. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` volume penyimpanan untuk pemilih folder: internal plus SD/USB lepasan. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) mengekspor konfig, tugas, tujuan, kredensial, dan kunci ke satu berkas terenkripsi frasa sandi di bawah `.export/` di folder cadangan, atau di tujuan lokal yang disebut di `dest` (tujuan cloud ditolak). Info masuk Telegram tidak disertakan. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) menggabungkan berkas konfig yang diekspor kembali ke perangkat ini. Entri dengan nama yang sama diganti oleh yang diimpor, yang lainnya dipertahankan. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) menggabungkan berkas konfig yang diekspor kembali ke perangkat ini. Entri dengan nama yang sama diganti oleh yang diimpor, yang lainnya dipertahankan. Kunci enkripsi milik perangkat ini tetap ada, dan kunci yang diimpor ditambahkan ke dalamnya. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` mencantumkan berkas konfig terenkripsi yang tersedia untuk diimpor. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` menghapus setiap info masuk tersimpan: kata sandi tujuan, frasa sandi bawaan, remote rclone, sesi Telegram, dan kunci enkripsi perangkat. Tujuan, tugas, dan cadangan tetap ada. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` memulai dari awal, dan tidak dapat dibatalkan (WebUI meminta konfirmasi eksplisit). Ia hanya menghapus state, kredensial, dan folder cadangan lokal milik modul ini sendiri. Ia tidak pernah menyentuh apa yang tersimpan di remote cloud. `backups:true` menghapus folder cadangan lokal. `config:true` menghapus konfig, tujuan, tugas, kunci, dan kredensial modul ini, termasuk info masuk rclone dan sesi Telegram yang tersimpan di perangkat ini. `reset` menyebut apa yang dibersihkan |
@@ -182,7 +182,7 @@ cloud (`rclone`/`restic`/ssh) yang berkomunikasi dengan jaringan.
 | `boot-sweep` | `{}` | `{ok,reaped}` membersihkan sisa-sisa dari backup yang terputus atau dihentikan paksa (layanan boot memanggilnya), backup yang gagal atau dibatalkan sudah dibersihkan oleh worker-nya sendiri. |
 | `sysrestore-sweep` / `keystore-vault-apply` | tidak ada | hook boot, tidak untuk dipanggil agen: yang pertama menerapkan data dari pemulihan sebagai aplikasi sistem yang tertunda, yang kedua menukar masuk brankas KeyStore yang disiapkan oleh `keystore-restore` |
 
-> Mount aplikasi sistem berada di modul armada bersama `/data/adb/modules/vdsysmount` (sebuah modul payload netral yang di-seed byte-identik oleh modul VD mana pun yang mengaitkan lebih dulu). Asal-usul setiap mount disimpan di bawah `vdsysmount/.vdmeta/<sub>/<pkg>` (di luar pohon `system/` yang di-overlay), dan modul menghancurkan dirinya sendiri begitu tidak ada mount tersisa, dari alat mana pun.
+> Mount aplikasi sistem berada di modul armada bersama `/data/adb/modules/vdsysmount` (sebuah modul payload netral yang di-seed byte-identik oleh modul VD mana pun yang me-mount lebih dulu). Asal-usul setiap mount disimpan di bawah `vdsysmount/.vdmeta/<sub>/<pkg>` (di luar pohon `system/` yang di-overlay), dan modul menghancurkan dirinya sendiri begitu tidak ada mount tersisa, dari alat mana pun.
 
 ### Field `progress`
 
@@ -240,7 +240,8 @@ checksum **`verified`** dan, untuk transfer cloud, **`transfer`** serta **`mirro
 ```
 
 Meminta enkripsi tanpa frasa-sandi, dan tanpa frasa-sandi default tersimpan, gagal dengan
-`ERR_CRYPTO_PASS`. Tidak ada yang ditulis tanpa enkripsi.
+`ERR_CRYPTO_PASS`. Tidak ada yang ditulis tanpa enkripsi: mode yang tidak bisa dienkripsi menolak
+pekerjaan itu dengan `ERR_MIRROR_ENC` atau `ERR_DIFF_ENC`.
 
 `restore`/`import` menerima `{ref}` (direktori backup / ref scan). `restore` juga menerima:
 `"items"` (subset dari tipe item backup yang akan direstore, hilangkan untuk semua, daftar kosong ditolak dengan `ERR_RESTORE`), `"test": true`
@@ -248,7 +249,7 @@ Meminta enkripsi tanpa frasa-sandi, dan tanpa frasa-sandi default tersimpan, gag
 backup terenkripsi, `"ssaid"` dan `"netpolicy"` (keduanya opt-in), dan opsi sumber-pemasangan
 `"spoof_installer"` (default dari config, menyetel installer ke Play Store saat pemasangan) serta
 `"deep_spoof": true` (opt-in tingkat lanjut, juga memalsukan paket penginisiasi dan sumber paket dengan
-mengedit basis data paket, berlaku setelah reboot), `"as_system": true` (mengaitkan APK yang dibackup sebagai aplikasi sistem alih-alih memasangnya, sehingga aplikasi menjadi aplikasi sistem pada reboot berikutnya, ketika sebuah hook boot menerapkan data yang dibackup sebagai restore data-saja, dengan data terenkripsi yang tidak ditangguhkan melainkan dipulihkan secara manual setelah reboot), dan `"data_only": true` (memulihkan hanya data ke aplikasi yang sudah ada, dipakai oleh hook boot itu). `sysrestore-sweep` adalah hook boot itu sendiri (dijalankan dari service.sh saat boot, menerapkan setiap restore-sebagai-sistem yang tertunda begitu aplikasi punya uid). `import` menerima `"from": "neo" | "databackup"` dan,
+mengedit basis data paket, berlaku setelah reboot), `"as_system": true` (me-mount APK yang dibackup sebagai aplikasi sistem alih-alih memasangnya, sehingga aplikasi menjadi aplikasi sistem pada reboot berikutnya, ketika sebuah hook boot menerapkan data yang dibackup sebagai restore data-saja, dengan data terenkripsi yang tidak ditangguhkan melainkan dipulihkan secara manual setelah reboot), dan `"data_only": true` (memulihkan hanya data ke aplikasi yang sudah ada, dipakai oleh hook boot itu). `sysrestore-sweep` adalah hook boot itu sendiri (dijalankan dari service.sh saat boot, menerapkan setiap restore-sebagai-sistem yang tertunda begitu aplikasi punya uid). `import` menerima `"from": "neo" | "databackup"` dan,
 untuk backup Neo terenkripsi, `"password"`.
 
 Snapshot atau mirror direstore berdasarkan tujuan dan paket, tanpa `ref`: kirim
@@ -257,6 +258,10 @@ Snapshot atau mirror direstore berdasarkan tujuan dan paket, tanpa `ref`: kirim
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, ditambah `"user"` jika bukan
 pemiliknya. Mirror juga mematuhi `"items"`.
 Pada tujuan bersama, setiap pengguna Android memiliki Mirror aplikasi yang terpisah.
+`"test": true` hanya untuk backup dengan `ref`, snapshot atau mirror menolaknya dengan `ERR_INVALID_ARGS`.
+Restore memeriksa semuanya sebelum perubahan pertamanya: jika ruang tidak cukup, ia gagal dengan
+`ERR_RESTORE_SPACE`, dan jika tidak satu pun `items` yang diminta ada di backup, dengan `ERR_NO_ITEMS`.
+Dalam kedua kasus itu aplikasi tidak disentuh.
 
 ### Args `schedule-set`
 
@@ -268,7 +273,7 @@ Sebuah pekerjaan terjadwal memilih **satu** target dan sebuah **action**:
   "action": "backup",             // "backup" (default) | "restore"
   "package": "com.example.app",   // satu aplikasi   (ATAU)
   "packages": ["com.a","com.b"],  // sekumpulan aplikasi   (ATAU)
-  "all": true,                    // semua aplikasi, dikurangi daftar aplikasi-yang-dikecualikan
+  "all": true,                    // semua aplikasi yang diinstal pengguna, dikurangi daftar aplikasi-yang-dikecualikan
   "user": 0,                      // satu pengguna Android untuk dibackup (default 0, pemiliknya)
   "users": "all",                 // ATAU beberapa pengguna: "all" (setiap pengguna saat dijalankan) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -288,9 +293,14 @@ Berikan tepat **satu** dari `package`, `packages` atau `all` untuk target. Sebua
 mempertahankan `mode`/`dest`/`keep`/`items` seperti biasa (hilangkan `items` untuk semuanya). Aplikasi yang punya
 set sendiri di peta config `app_items` memakai set itu. `keep` hanya memangkas store internal, jadi salinan yang
 hanya ada di tujuan lokal lain atau di remote tidak dipangkas. Sebuah pekerjaan `restore` (`action: "restore"`)
-merestore backup **terbaru** dari setiap aplikasi target di store internal (atau sebuah `ref` eksplisit) dan
+merestore backup **terbaru** dari setiap aplikasi target (atau sebuah `ref` eksplisit) dan
 **menimpa data aplikasi saat ini pada setiap jalannya**: ini disengaja dan opt-in, jadi setel hanya atas
 permintaan langsung pengguna.
+
+"Terbaru" dicari di store internal dan di tujuan lokal yang sudah diatur, dan hanya di antara backup dari
+pengguna yang menjadi sasaran pekerjaan itu. Saat enkripsi aktif, pekerjaan `mirror` ditolak dengan
+`ERR_MIRROR_ENC` kecuali membawa `encrypt_data: false` dan `encrypt_apk: false`, karena Mirror adalah file
+tanpa enkripsi. `schedule-list` menandai pekerjaan tersimpan yang akan ditolak dengan `blocked`.
 
 Targetkan pengguna dengan `user` (satu id pengguna Android, default 0, pemiliknya) atau `users`:
 sebuah array id, atau string `"all"` untuk mencakup setiap pengguna yang ada saat dijalankan, sehingga
@@ -326,6 +336,35 @@ Sebuah batch (`backup-batch` dengan `packages`, `restore-batch` dengan `refs`) m
 - **Pengaturan laju termal** (konfigurasi `thermal_throttle`, bawaan aktif): di antara aplikasi, worker berhenti sejenak untuk mendingin saat perangkat panas, memancarkan fase kemajuan `cooling`, sehingga proses yang panjang tidak membuat perangkat terlalu panas.
 - **Perkiraan ruang pra-jalan** (konfigurasi `space_preflight`, bawaan aktif): sebelum batch ke tujuan lokal, data aplikasi tak terkompresi dari aplikasi terpilih dijumlahkan, jika sudah melebihi ruang kosong tujuan, batch berhenti di awal dengan `ERR_NO_SPACE` (plus bidang `need`) alih-alih mengisi disk setengah jalan. Dilewati untuk tujuan jarak jauh streaming.
 
+### Folder, cloud, dan mengedit
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`path-backup` dengan `paths` membuat satu cadangan per folder, dan `keep` memangkas yang lebih
+lama dari masing-masing. Jadwal dengan `kind` `files` atau `adb` tidak menerima aplikasi, dan
+`files` menolak `/data/adb` dengan `ERR_JOB_PATH`. `restore-batch` dengan `cloud` mengunduh
+setiap item, memulihkannya, dan menghapus salinan yang diunduh. Daftar cloud menampilkan
+cadangan folder dan `/data/adb` dengan `kind` `path` atau `adb` dan `package` kosong.
+`snapshot-delete` menerima `sid` lengkap dari `snapshot-list`, dan memperingatkan dengan
+`WARN_SNAPSHOT_SPACE` bila ruangnya tidak dapat dibebaskan. `remote-info` tidak pernah
+mengembalikan kata sandi, dan `edit` hanya mengubah parameter yang Anda kirim.
+
+Dengan kunci config `cloud_keep=true`, `keep` juga menghapus salinan lama di cloud atau
+repositori Snapshot. Yang dihitung hanya kiriman perangkat ini, dan operasi selesai dengan
+`WARN_CLOUD_KEEP` bila ada yang tidak dapat dihapus.
+
 ### Args `remote-add`
 
 Tujuan cloud adalah dest `type:"rclone"` yang menamai sebuah remote `rclone`, buat
@@ -353,10 +392,10 @@ Poll `remote-authorize-poll` (`{}`): ia mengembalikan `{ok:true,done:false,url}`
 Menempel keluaran `rclone authorize "<backend>"` secara manual dari komputer mana pun tetap didukung
 sebagai cadangan.
 
-Google Drive memiliki dua jalur: remote `drive` ini (tidak butuh proyek Google Cloud, memakai
-OAuth milik rclone sendiri, otorisasi di perangkat dengan `remote-authorize`, atau jalankan
-`rclone authorize "drive"` satu kali di komputer mana pun dan teruskan tokennya) atau aplikasi
-pendamping opt-in (client id OAuth Anda sendiri). Keduanya berakhir sebagai tujuan biasa.
+Google Drive memiliki dua jalur: remote `drive` ini atau aplikasi pendamping opsional. rclone menghentikan klien
+OAuth bersamanya, jadi pakai milik pengguna sendiri: berikan `client_id` dan `client_secret` ke
+`remote-authorize`, dan keduanya juga di `params` milik `remote-add` bersama token. Token hanya berfungsi
+dengan klien yang memintanya. Keduanya berakhir sebagai tujuan biasa.
 
 ### Kebijakan jaringan
 
@@ -415,6 +454,7 @@ menimpa settings di seluruh perangkat saat direstore, jadi ia dibatasi di balik 
 eksplisit pengguna dan ditulis ke jejak audit. Mencantumkan kategori ini saja tidak cukup: panggilannya juga
 harus membawa `"system_settings": true`, saat backup dan saat restore, jika tidak ia dilewati. Jangan pernah
 memilihnya secara default, hanya atas permintaan pengguna yang langsung dan disengaja.
+Yang menjadi milik perangkat itu sendiri tidak pernah ditulis: ID-nya, debugging USB, pemverifikasi aplikasi, dan status penyiapan awal.
 
 ### Backup path mandiri
 
@@ -470,18 +510,20 @@ data dan konfigurasinya), digerakkan oleh pemilih pohon lazy (`adb-list` satu le
 
 ### `keystore-*` (brankas KeyStore)
 
-Aplikasi menyimpan rahasia (login, token) di balik kunci Android KeyStore yang akar pembungkusnya berada di
-backend KeyMint (TEE perangkat keras, atau modul perangkat lunak seperti TEESimulator/OhMyKeymint/TrickyStore),
-BUKAN di direktori data aplikasi, sehingga backup aplikasi biasa tidak pernah bisa membawanya. Pada backend
-perangkat lunak, akar itu ada di disk, jadi `keystore-backup` mengambil snapshot `/data/misc/keystore` + kripto
-backend aktif sebagai satu kesatuan dan `keystore-restore` mengembalikannya ke backend yang SAMA untuk
-memulihkan login tersebut setelah wipe.
+Aplikasi menyimpan rahasia (login, token) di balik kunci Android KeyStore yang berada di luar direktori data
+aplikasi. Backup Penuh terenkripsi dan Snapshot membawa kunci dan akun aplikasi (jenis item `login`,
+dimatikan dengan kunci config `app_logins=false`), dan restore mengembalikannya lalu mencoba setiap kunci.
+Brankas ditujukan untuk seluruh perangkat: pada backend perangkat lunak (TEESimulator, OhMyKeymint,
+TrickyStore) `keystore-backup` mengambil snapshot `/data/misc/keystore` + kripto backend aktif sebagai satu
+kesatuan dan `keystore-restore` mengembalikannya ke backend yang SAMA.
 
 - **Selalu dienkripsi:** brankas adalah materi kunci mentah, jadi `keystore-backup` menolak tanpa frasa-sandi
   dan mengenkripsi dengan age.
 - **Gerbang backend:** `keystore-restore` menolak dengan `ERR_KS_BACKEND_MISMATCH` ketika backend saat ini
   (lihat `keystore-info`) berbeda dari yang dicatat saat backup, karena kunci tidak akan terdekripsi di bawah
   akar KeyMint yang berbeda.
+- **Kunci layar:** keystore juga menyimpan kunci enkripsi di balik kunci layar. Pertukaran penuh hanya terjadi bila
+  kunci itu sama di brankas dan di perangkat, diperiksa saat pemanggilan dan sekali lagi saat boot.
 - **Dapat dibalik + diterapkan saat boot:** sebelum apa pun berubah, ia mengambil snapshot keystore saat ini ke
   `.keystore_rollback/` (tidak pernah dihapus otomatis), memverifikasi bahwa db yang disiapkan terbuka
   (`PRAGMA integrity_check`), dan mempersiapkan pertukaran yang diterapkan oleh `post-fs-data.sh` pada boot

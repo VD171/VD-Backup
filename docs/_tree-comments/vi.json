@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, tên, phiên bản (v1.29, v1.29.1...), versionCode, tác giả",
   "install: guards, seed config, set permissions": "cài đặt: bảo vệ, khởi tạo config, đặt quyền",
   "boot hook: waits for boot, starts the scheduler": "hook khởi động: chờ khởi động, chạy bộ lập lịch",
-  "early boot hook: applies a staged KeyStore vault restore": "hook khởi động sớm: áp dụng một lần khôi phục kho KeyStore đã chuẩn bị",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "hook khởi động sớm: áp dụng một lần khôi phục kho KeyStore đã chuẩn bị (+ SSAID)",
   "keeps user data, removes only transient state": "giữ dữ liệu người dùng, chỉ xóa trạng thái tạm thời",
   "SELinux rules (none needed yet)": "quy tắc SELinux (chưa cần)",
   "in-app updater manifest": "manifest trình cập nhật trong ứng dụng",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "ghi chú cho các tác nhân AI làm việc trên repo",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 bản dịch (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "chú thích đã dịch của cây này, theo từng ngôn ngữ",
-  "generated WebUI screenshots, per language": "ảnh chụp màn hình WebUI được tạo ra, theo từng ngôn ngữ"
+  "generated WebUI screenshots, per language": "ảnh chụp màn hình WebUI được tạo ra, theo từng ngôn ngữ",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "khóa KeyStore và tài khoản của ứng dụng, kiểm tra khóa màn hình cho kho"
 }

@@ -102,14 +102,16 @@ các bản sao lưu Neo-Backup và Android-DataBackup hiện có để bạn chu
   của chúng) toàn bộ hoặc một cây con mà bạn chọn từ một cây tệp, với mỗi tệp được khôi phục về
   chủ sở hữu và ngữ cảnh SELinux ban đầu của nó để root vẫn hoạt động. Nâng cao, chỉ những gì bạn
   chọn.
-- **Bí mật dựa trên KeyStore:** phát hiện các ứng dụng có phần đăng nhập nằm sau một khóa Android
-  KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, hoặc bất kỳ ứng dụng nào
-  sở hữu một khóa), đánh dấu chúng trước và sau một bản sao lưu và cảnh báo rằng chính khóa đó
-  không thể sao lưu được, nên bạn có thể phải đăng nhập lại. Một **kho KeyStore** nâng cao có thể
-  chụp nhanh và khôi phục keystore của thiết bị trên **cùng một backend KeyMint phần mềm**
-  (TEESimulator, OhMyKeymint, TrickyStore), kèm các bản bảo vệ đã-biết-tốt tự động khi khởi động.
+- **Bí mật dựa trên KeyStore:** phát hiện các ứng dụng có phần đăng nhập nằm sau một khóa
+  Android KeyStore (AndroidX EncryptedSharedPreferences, flutter_secure_storage, hoặc bất kỳ ứng
+  dụng nào sở hữu một khóa), và mang theo các khóa cùng tài khoản Android của chúng trong bản
+  sao lưu được mã hóa hoặc Ảnh chụp. Khi khôi phục, chúng được đưa trở lại mà không cần khởi
+  động lại và từng khóa được thử, nên bạn biết mình có phải đăng nhập lại hay không. Một **kho
+  KeyStore** nâng cao có thể chụp nhanh và khôi phục toàn bộ keystore của thiết bị trên **cùng
+  một backend KeyMint phần mềm** (TEESimulator, OhMyKeymint, TrickyStore), kèm các bản bảo vệ
+  đã-biết-tốt tự động khi khởi động.
 - **Lập lịch + tự động hóa:** các tác vụ **sao lưu hoặc khôi phục** định kỳ nhắm tới một ứng
-  dụng, một tập hợp, hoặc tất cả ứng dụng, cho một hoặc nhiều người dùng Android (bao gồm cả một hồ sơ công việc), với việc tỉa bớt theo kiểu keep-N, cùng với tự động
+  dụng, một tập hợp, hoặc tất cả ứng dụng bạn đã cài, cho một hoặc nhiều người dùng Android (bao gồm cả một hồ sơ công việc), với việc tỉa bớt theo kiểu keep-N, cùng với tự động
   sao lưu opt-in khi cài đặt/cập nhật và một danh sách ứng dụng loại trừ.
 - **Nguồn cài đặt:** các ứng dụng đã khôi phục báo cáo Play Store là nguồn cài đặt của chúng
   theo mặc định (có thể bật/tắt), một tùy chọn opt-in nâng cao còn giả mạo cả gói khởi tạo và nguồn.
@@ -136,17 +138,17 @@ API mà WebUI dùng. Xem toàn bộ bề mặt điều khiển tại **[docs/AI-
 2. Flash nó trong trình quản lý KernelSU / APatch / Magisk, dùng được ngay, không cần khởi động lại.
 3. Mở **WebUI** của mô-đun để cấu hình và chạy sao lưu. Vậy là xong.
 
-**Các phiên bản.** Mỗi bản phát hành gồm sáu zip. `universal-full`: mọi kiến trúc và mọi tệp nhị phân được nhúng sẵn (gồm `rclone` cho nhà cung cấp đám mây và `restic` cho ảnh chụp nhanh), hoàn toàn ngoại tuyến, không bao giờ tải xuống bất cứ thứ gì, mọi thiết bị, lớn nhất. `universal-lite`: mọi kiến trúc nhưng bỏ hai tệp nhị phân lớn nhất (`rclone`, `restic`), nhỏ nhất, vẫn sao lưu cục bộ và tạo Phản chiếu cục bộ được mà không cần tải xuống, và lần đầu tiên bạn dùng đích đám mây (`rclone`) hoặc chế độ ảnh chụp nhanh (`restic`), nó sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm, sau đó các tính năng ấy cũng hoạt động. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn, nhỏ hơn `universal-full`. Biết kiến trúc của bạn -> chọn `<abi>-full`, muốn nhỏ nhất và không ngại một lần tải xuống cho đám mây hoặc ảnh chụp nhanh -> `universal-lite`, muốn mọi thứ được nhúng sẵn mà không tải xuống gì (ngoại tuyến / khôi phục) -> một phiên bản full. Xem [Bản phát hành](https://github.com/VD171/VD-Backup/releases).
+**Các phiên bản.** Mỗi bản phát hành gồm sáu zip. `universal-full`: mọi kiến trúc và mọi tệp nhị phân được nhúng sẵn (gồm `rclone` cho nhà cung cấp đám mây và `restic` cho ảnh chụp nhanh), hoàn toàn ngoại tuyến, không bao giờ tải xuống bất cứ thứ gì, mọi thiết bị, lớn nhất. `universal-lite`: mọi kiến trúc nhưng bỏ hai tệp nhị phân lớn nhất (`rclone`, `restic`), nhỏ nhất trong số các bản chạy được trên mọi thiết bị, vẫn sao lưu cục bộ và tạo Phản chiếu cục bộ được mà không cần tải xuống, và lần đầu tiên bạn dùng đích đám mây (`rclone`) hoặc chế độ ảnh chụp nhanh (`restic`), nó sẽ đề nghị tải phần bổ trợ nhỏ theo kiến trúc đó một lần (được xác minh bằng SHA-256) và lưu vào bộ nhớ đệm, sau đó các tính năng ấy cũng hoạt động. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): một kiến trúc duy nhất với mọi tệp nhị phân được nhúng sẵn, nhỏ hơn nhiều so với `universal-full`. Biết kiến trúc của bạn -> chọn `<abi>-full`, muốn một tệp zip dùng được cho mọi thiết bị và không ngại một lần tải xuống cho đám mây hoặc ảnh chụp nhanh -> `universal-lite`, muốn mọi thứ được nhúng sẵn mà không tải xuống gì (ngoại tuyến / khôi phục) -> một phiên bản full. Xem [Bản phát hành](https://github.com/VD171/VD-Backup/releases).
 
 Mới làm quen? [Hướng dẫn người dùng](docs/USER-GUIDE.md) sẽ dẫn bạn từ cài đặt đến khôi phục.
 
 ## Bảo mật
 
-VDBackup chạy với quyền root và xử lý dữ liệu ứng dụng của bạn và, tùy chọn, thông tin đăng nhập cùng cụm mật khẩu mã hóa của bạn, một bản sao lưu có thể chứa dữ liệu nhạy cảm, vì vậy hãy bảo vệ nó bằng một cụm mật khẩu và lưu ở nơi bạn tin tưởng. Thông tin đăng nhập được giữ trong các tệp chỉ root đọc được, trên bộ nhớ mã hóa bằng thông tin xác thực của Android, bị khóa cho đến lần mở khóa đầu tiên sau khi khởi động lại. Việc mã hóa bản sao lưu không bao giờ gắn với phần cứng thiết bị, nên cụm mật khẩu chính là thứ bảo vệ một bản sao lưu đã mã hóa. Hãy báo cáo lỗ hổng theo [SECURITY.md](SECURITY.md).
+VDBackup chạy với quyền root và xử lý dữ liệu ứng dụng của bạn và, tùy chọn, thông tin đăng nhập cùng mật khẩu mã hóa của bạn, một bản sao lưu có thể chứa dữ liệu nhạy cảm, vì vậy hãy bảo vệ nó bằng một mật khẩu và lưu ở nơi bạn tin tưởng. Thông tin đăng nhập được giữ trong các tệp chỉ root đọc được, trên bộ nhớ mã hóa bằng thông tin xác thực của Android, bị khóa cho đến lần mở khóa đầu tiên sau khi khởi động lại. Việc mã hóa bản sao lưu không bao giờ gắn với phần cứng thiết bị, nên mật khẩu chính là thứ bảo vệ một bản sao lưu đã mã hóa. Hãy báo cáo lỗ hổng theo [SECURITY.md](SECURITY.md).
 
 ## Xây dựng (Build)
 
-Mô-đun gồm shell + WebUI cộng với các tệp nhị phân tĩnh theo từng ABI (`tar`, `zstd`,
+Mô-đun gồm shell + WebUI cộng với các tệp nhị phân tĩnh theo từng ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) được xây dựng cho `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Xem [CONTRIBUTING.md](CONTRIBUTING.md) và các quy trình CI.
 

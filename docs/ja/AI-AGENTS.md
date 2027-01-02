@@ -51,7 +51,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   が消えても生き残ります）。その進捗を poll してください。呼び出しが返った時点では完了していません。
 - `progress` と `cancel` は JSON オブジェクトではなく、**生の opid 文字列の base64** を受け取ります。
 - 完了した restore は、`ok:true` とともに致命的でない `warn` を伴うことがあります: `WARN_KEYSTORE_SECRETS`
-  (アプリが、restore では戻せない KeyStore ベースのシークレットを保持しており、ユーザーは再度サインインが
+  (アプリの KeyStore 鍵またはアカウントの一部を戻せなかったため、ユーザーは再度サインインが
   必要かもしれません) または `WARN_KEYSTORE_BACKEND_CHANGED` (KeyStore/KeyMint バックエンドがバックアップ
   以降に変わったため、それらのシークレットは確実に失われます)。それを提示し、失敗として扱わないでください。
   `WARN_ACCESS_NOT_RESTORED` は、アプリは戻ったものの、通知へのアクセスまたはユーザー補助を Android が戻さなかったことを示します。ユーザーがもう一度有効にする必要があります。
@@ -92,7 +92,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (再接続後に再アタッチ) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` `icon` のバッチ版。アイコンのないパッケージは除外されます |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない。たとえば別のデバイスのバックアップで、それでもパスフレーズがあれば復元できます）。Mirror のエントリには `dest` も付きます。アプリが KeyStore のシークレットを保持しているかどうかは `backup-info` が報告します |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}`（`encrypted` = メタデータが封印されている、`locked` = 暗号化されていて、このデバイスでは一覧用スタブすら読めない。たとえば別のデバイスのバックアップで、それでもパスフレーズがあれば復元できます）。Mirror のエントリには `dest` も付きます。`keystore_secrets` と `keystore_backend` は、アプリが KeyStore のシークレットを保持しているか、どのバックエンド上にあるかを示します |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` パッケージごとの最新 versionCode の高速なマップ。アプリタブのバッジとフィルター用で、完全な `list-backups` のコストがかかりません。mirror（ディレクトリ名に versionCode がない）は `0` にマップされ、UI はこれをバックアップ済みとして扱い、古いバージョンとは決して見なしません |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` バックアップのカスタム名（`note`）と自由な `tags` を設定またはクリアします。バックアップと一緒に移動するサイドカーに保存され、`list-backups` から検索できます。`ref` は内部ストア、または設定済みのローカルの保存先にあるものでなければなりません |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` バックアップをピン留めまたは解除し、リテンション（`prune`）が決して削除しないようにします。バックアップディレクトリ内の `.pinned` マーカーで、エクスポート/インポート時に一緒に移動します。`ref` の規則は `note-set` と同じです |
@@ -127,7 +127,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` /data/adb ファイルシステムのバックアップ。 |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` 保存されているバックアップの詳細なファイル一覧。復元ツリーの picker 用です。暗号化されたバックアップではこの一覧も封印されるため、`password` が必要です。 |
 | `keystore-backup` | `{password}` | `{ok,opid}` デバイスの KeyStore (`/data/misc/keystore`) とアクティブな KeyMint バックエンドの暗号情報を一つのまとまりとしてスナップショットし、`.keystore/` の下に置きます (detached)。生の鍵マテリアルなので、常にパスフレーズで暗号化されます。KeyStore に紐づくアプリのログインがワイプを越えて生き残れるようにするための、デバイス復旧用のマテリアルです。 |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 保管庫を復元します。バックエンドが変わっていると鍵を復号できないため `ERR_KS_BACKEND_MISMATCH` で拒否します。ロールバック用に現在の keystore をスナップショットし、入れ替えは次回のリブートで適用します（post-fs-data、keystore2 が db を開く前）。`WARN_KS_REBOOT` で終了します。`confirm` がゲートします (detached)。 |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 保管庫を復元します。バックエンドが変わっていると鍵を復号できないため `ERR_KS_BACKEND_MISMATCH` で拒否します。ロールバック用に現在の keystore をスナップショットし、入れ替えは次回のリブートで適用します（post-fs-data、keystore2 が db を開く前）。`WARN_KS_REBOOT` で終了します。画面ロックまたはインストールが異なる場合は、インストール済みのアプリの鍵だけを稼働中に戻して `WARN_KS_APPS` で終了します。保管庫からアプリを判別できないときは `ERR_KS_OTHER_LOCK` になります。`confirm` がゲートします (detached)。 |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` ローカルの保管庫バックアップ + 今動いているバックエンド。 |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` keystore（とバックエンドの暗号情報）の既知の正常スナップショットを、先回りして作成します。ローカル、root 専用、keep-last-N で、sha で重複排除されます。`service.sh` が起動時に実行します。config の `keystore_safeguard=false` でオプトアウトでき、保持数は `keystore_safeguard_keep`（デフォルト 3）で決まります。 |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 先回りのセーフガード (新しい順)。 |
@@ -151,16 +151,16 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`、Telegram チャンネルに保存されているバックアップ（名前は `<pkg>__<ts>_<vc>.vdb.tar`） |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` Telegram のバックアップをローカルストレージにダウンロード（detached）。その後は通常の `restore` フローで復元 |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` `message_id` で Telegram チャンネルからバックアップを削除（一括: カンマ区切り） |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`、rclone の保存先にリモートのみで保存された Full バックアップ（`dest` は保存先 id、`rref` は `<pkg>/<ts_vc>`）。まだバックアップのない保存先は空のリストを返し、応答しない保存先は `ERR_DEST_AUTH` を返します。`timeout` は秒単位です（デフォルト 30） |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`、rclone の保存先にリモートのみで保存された Full バックアップ（`dest` は保存先 id、`rref` は `<pkg>/<ts_vc>`）。そこにある Mirror には `mode:"mirror"` とその `user` が付き、`rref` はパッケージ名になります。まだバックアップのない保存先は空のリストを返し、失敗した保存先は `ERR_DEST_UNREACH`、`ERR_DEST_TIMEOUT`、`ERR_DEST_AUTH`（ログイン拒否）、`ERR_DEST_DENIED`、`ERR_DEST_PATH` のいずれかを返します。`timeout` は秒単位です（デフォルト 30） |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` remote のみで保存された rclone バックアップをローカルストレージにダウンロード（detached）。その後は通常の `restore` フローで復元 |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone remote からバックアップを1つ削除。`rref` は厳密に `<pkg>/<ts_vc>` でなければならない |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` このツールが restic 保存先に作成した restic スナップショット（`dest` は保存先 id、`snapshot` は restic の短い id、`package` はスナップショットのパッケージ別タグから）。WebUI はこれらを rclone と Drive の一覧とマージします |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` rclone remote からバックアップを1つ削除。`rref` は厳密に `<pkg>/<ts_vc>` でなければならない。Mirror を削除するには `{dest,rref:"<pkg>",mode:"mirror",user?}` を送る |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` このツールが restic 保存先に作成した restic スナップショット（`dest` は保存先 id、`snapshot` は restic の短い id、`package` はスナップショットのパッケージ別タグから）。WebUI はこれらを rclone と Drive の一覧とマージします |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` Google Drive 保存先に（コンパニオンアプリ経由で）保存された Full バックアップ。`rref` は `<pkg>/<ts_vc>`、`folder` は `gdrive-pull`/`gdrive-delete` が取る Drive のフォルダ id。または `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (detached) Drive に remote のみで保存されたバックアップをローカルストレージにダウンロードします（`rref` は `<pkg>/<ts_vc>`、`folder` は `gdrive-list` が返す Drive のフォルダ id）。その後は通常の `restore` フローで復元します |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` Google Drive 保存先からバックアップを 1 つ、その Drive の `folder` id で削除します |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | 保存先の管理。`type` は `local`（`path`）、`rclone`（`remote`、`path?`）、`restic`（`repo`、`password`）、`gdrive`（`path?`）、`telegram`（`path?` = チャンネル名または id）のいずれかです。`dests-list` は `{ok,dests:[...]}` を、`dest-add` は `{ok,saved,removable}`（`removable:true` = 暗号化されていない SD カードまたは USB ドライブ）を、`dest-test` は `{ok,reachable}` を返します。`dest-del` は、アプリのバックアップがまだ残っているローカルの保存先を `ERR_DEST_HAS_BACKUPS` で拒否します（`force:true` を付けた場合を除く） |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone remote の管理 (`type:"rclone"` の保存先が指す `rclone.conf` エントリを作成する)。`backend` は任意の rclone backend でよく、ホワイトリストはない (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (エンジンは Android の VIEW intent 経由で、その同意 URL を電話のブラウザですでに開いている) または `{ok:false,code:"ERR_AUTHORIZE"}`。端末上の OAuth のため、ローカルのコールバックサーバー (`127.0.0.1:53682`) で `rclone authorize <backend>` を実行する。 |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (エンジンは Android の VIEW intent 経由で、その同意 URL を電話のブラウザですでに開いている) または `{ok:false,code:"ERR_AUTHORIZE"}`。端末上の OAuth のため、ローカルのコールバックサーバー (`127.0.0.1:53682`) で `rclone authorize <backend>` を実行する。 |
 | `remote-authorize-poll` | `{}` | 待機中は `{ok:true,done:false,url}`、ユーザーが同意したら `{ok:true,done:true,token}` (`remote-add` に渡す `token`)、または `{ok:false,code:"ERR_AUTHORIZE"}`。 |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`、保留中の認可を停止する。 |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (`rclone`/`restic` バイナリが存在するか、この `lite` エディションがそれらを取得できるか、ダウンロードサイズ(バイト)) |
@@ -172,7 +172,7 @@ sh "$H" backup "$(b64 '{"package":"com.example.app","mode":"full"}')"
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) 多数のバックアップを 1 つの切り離されたオペレーションで復元します。進捗に `n`/`of` を含みます。アプリ単位の失敗でバッチは止まりません。`batch_password` は、保存済みのパスフレーズでは開けないアプリに試されます。`ssaid_pkgs` には SSAID を復元するアプリだけを列挙します。 |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` フォルダ選択用のストレージボリューム（内部＋リムーバブル SD カード/USB）。 |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) 設定、ジョブ、保存先、認証情報、鍵を、パスフレーズで暗号化した 1 つのファイルとしてエクスポートします。書き出し先はバックアップディレクトリの `.export/`、または `dest` で指定したローカルの保存先です（クラウドの保存先は拒否されます）。Telegram のログインは含まれません。 |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) エクスポートした設定ファイルをこのデバイスに統合します。同じ名前のエントリはインポートしたもので置き換えられ、それ以外はすべて保持されます。 |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) エクスポートした設定ファイルをこのデバイスに統合します。同じ名前のエントリはインポートしたもので置き換えられ、それ以外はすべて保持されます。このデバイス自身の暗号化キーは残り、インポートしたキーがそこに追加されます。 |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` インポート可能な暗号化設定ファイルを一覧します。 |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 保存されているログイン情報をすべて削除します: 保存先のパスワード、デフォルトのパスフレーズ、rclone の remote、Telegram セッション、デバイスの暗号化キー。保存先、ジョブ、バックアップは残ります。 |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` 最初からやり直します。元に戻すことはできません（WebUI は明示的な確認を求めます）。削除するのは、モジュール自身の状態、認証情報、ローカルのバックアップフォルダだけです。クラウドのリモートに保存されているものには決して触れません。`backups:true` はローカルのバックアップフォルダを削除します。`config:true` は、このモジュールの設定、保存先、ジョブ、鍵、認証情報を、このデバイスに保存された rclone remote のログイン情報と Telegram セッションも含めて削除します。`reset` は何がクリアされたかを示します |
@@ -240,7 +240,9 @@ rclone の転送は `rate`/`eta` を埋めます (percent は rclone から)。�
 ```
 
 パスフレーズなしで暗号化を要求し、デフォルトのパスフレーズも保存されていない場合は `ERR_CRYPTO_PASS` で
-失敗します。平文では何も書き込まれません。
+失敗します。平文では何も書き込まれません。暗号化できないモードでは、`ERR_MIRROR_ENC` または
+`ERR_DIFF_ENC` でジョブが拒否されます。
+
 `restore`/`import` は `{ref}` (バックアップディレクトリ / scan ref) を受け取ります。`restore` は
 さらに次を受け付けます: `"items"` (復元するバックアップの項目タイプの一部。省略するとすべて、空のリストは
 `ERR_RESTORE` で拒否)、`"test": true` (一時ディレクトリに展開して検証し、稼働中のアプリには触れません)、
@@ -261,6 +263,9 @@ rclone の転送は `rate`/`eta` を埋めます (percent は rclone から)。�
 ものでよければ `snapshot` を省略）または
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}` を送り、所有者以外が対象のときは `"user"` も
 加えます。ミラーでは `"items"` も有効です。共有の保存先では、Android ユーザーごとに別々の Mirror を持ちます。
+`"test": true` は `ref` のあるバックアップ用で、スナップショットやミラーでは `ERR_INVALID_ARGS` で拒否されます。
+復元は最初の変更を加える前にすべてを確認します。空き容量が足りなければ `ERR_RESTORE_SPACE`、要求した
+`items` がバックアップに 1 つもなければ `ERR_NO_ITEMS` で失敗し、どちらの場合もアプリには触れません。
 
 ### `schedule-set` の引数
 
@@ -272,7 +277,7 @@ rclone の転送は `rate`/`eta` を埋めます (percent は rclone から)。�
   "action": "backup",             // "backup" (デフォルト) | "restore"
   "package": "com.example.app",   // 単一のアプリ   (または)
   "packages": ["com.a","com.b"],  // アプリの集合   (または)
-  "all": true,                    // すべてのアプリ、除外アプリのリストを除く
+  "all": true,                    // ユーザーがインストールしたすべてのアプリ、除外アプリのリストを除く
   "user": 0,                      // バックアップする Android ユーザー 1 人 (デフォルト 0、所有者)
   "users": "all",                 // または複数のユーザー: "all" (実行時に存在する全ユーザー) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -291,9 +296,14 @@ rclone の転送は `rate`/`eta` を埋めます (percent は rclone から)。�
 対象には `package`、`packages`、`all` のうち **1 つ** だけを指定してください。`backup` ジョブは通常の
 `mode`/`dest`/`keep`/`items` を受け付けます（`items` を省略するとすべて）。config のマップ `app_items` に独自の
 セットを持つアプリでは、そのセットが代わりに使われます。`keep` が整理するのは内部ストアだけなので、別のローカルの
-保存先やリモートにしかないコピーは整理されません。`restore` ジョブ (`action: "restore"`) は、各対象アプリについて
-内部ストアにある **最新** のバックアップ (または明示的な `ref`) を復元し、**実行ごとにアプリの現在のデータを
+保存先やリモートにしかないコピーは整理されません。`restore` ジョブ (`action: "restore"`) は、各対象アプリの
+**最新** のバックアップ (または明示的な `ref`) を復元し、**実行ごとにアプリの現在のデータを
 上書き** します。これは意図的でオプトインなので、ユーザーの直接の要求があるときにだけ設定してください。
+
+「最新」は、内部ストアと設定済みのローカルの保存先の中で、そのジョブの対象ユーザーから作られたバックアップだけを
+対象に探します。暗号化が有効なとき、`mirror` ジョブは `encrypt_data: false` と `encrypt_apk: false` を含まない限り
+`ERR_MIRROR_ENC` で拒否されます。Mirror は暗号化されないファイルだからです。拒否されることになる保存済みのジョブには、
+`schedule-list` が `blocked` を付けます。
 
 ユーザーは `user` (単一の Android ユーザー id、デフォルト 0、所有者) か `users` (id の配列、または実行時に存在する
 全ユーザーを対象とする文字列 `"all"`) で指定します。これにより、あとで追加された仕事用プロファイルも引き続き
@@ -328,6 +338,26 @@ rclone の転送は `rate`/`eta` を埋めます (percent は rclone から)。�
 - **サーマルペーシング**（設定 `thermal_throttle`、既定オン）: アプリの合間に、端末が熱いとワーカーは冷却のため一時停止し、`cooling` の進捗フェーズを出力します。これにより、長い実行で端末が過熱しません。
 - **実行前の容量見積もり**（設定 `space_preflight`、既定オン）: ローカルの保存先へのバッチの前に、選択したアプリの非圧縮のアプリデータが合計されます。それが保存先の空き容量をすでに超える場合、バッチはディスクを途中まで埋める代わりに `ERR_NO_SPACE`（および `need` フィールド）で事前に停止します。ストリーミングのリモート保存先ではスキップされます。
 
+### フォルダー、クラウド、編集
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`paths` を指定した `path-backup` はフォルダーごとに 1 つのバックアップを作り、`keep` はそれぞれの古いものを整理します。`kind` が `files` または `adb` のスケジュールはアプリを取らず、`files` は `/data/adb` を `ERR_JOB_PATH` で拒否します。`cloud` を指定した `restore-batch` は、各項目をダウンロードして復元し、ダウンロードしたコピーを削除します。クラウドの一覧では、フォルダーと `/data/adb` のバックアップは `kind` が `path` または `adb`、`package` が空で表示されます。`snapshot-delete` は `snapshot-list` の完全な `sid` を受け取り、容量を解放できなかったときは `WARN_SNAPSHOT_SPACE` で警告します。`remote-info` はパスワードを返さず、`edit` は送ったパラメーターだけを変更します。
+
+config キー `cloud_keep=true` を設定すると、`keep` はクラウドまたはスナップショットのリポジトリにある古いコピーも削除します。数えるのはこのデバイスが送ったものだけで、削除できないものがあったときは `WARN_CLOUD_KEEP` で終了します。
+
 ### `remote-add` の引数
 
 クラウドの保存先は `rclone` remote を指定する `type:"rclone"` の保存先です。まず `remote-add` で
@@ -355,10 +385,10 @@ OneDrive、Box、pCloud) は、デスクトップも手動で貼り付ける tok
 コンピュータからでも `rclone authorize "<backend>"` の出力を手動で貼り付ける方法も、フォールバックと
 して引き続きサポートされています。
 
-Google Drive には 2 つの経路があります: この `drive` remote (Google Cloud プロジェクトは不要で、
-rclone 自身の OAuth を使う。`remote-authorize` で端末上で認可するか、どのコンピュータでも一度
-`rclone authorize "drive"` を実行して token を渡す) か、opt-in のコンパニオンアプリ (自分自身の
-OAuth client id) です。どちらも通常の保存先として扱われます。
+Google Drive には 2 つの経路があります: この `drive` remote か、オプトインのコンパニオンアプリです。rclone は共有の
+OAuth クライアントを廃止しつつあるため、ユーザー自身のものを使います。`client_id` と `client_secret` を
+`remote-authorize` に渡し、同じ 2 つを token と一緒に `remote-add` の `params` にも渡してください。token は、それを要求した
+クライアントでしか使えません。どちらも通常の保存先として扱われます。
 
 ### ネットワークポリシー
 
@@ -417,7 +447,7 @@ Mirror の sync、リモートの `restic` スナップショットのバック�
 全体の settings を上書きするため、ユーザーの明示的な同意の背後にゲートされ、audit trail に書き込ま
 れます。カテゴリを列挙するだけでは足りません。バックアップでも復元でも、呼び出しに
 `"system_settings": true` も含める必要があり、含めなければスキップされます。決してデフォルトで選ばず、
-ユーザーの直接的で意図的な要求があるときだけにしてください。
+ユーザーの直接的で意図的な要求があるときだけにしてください。デバイス固有のものは決して書き込まれません。ID、USB デバッグ、アプリの検証、初期設定の状態がこれに当たります。
 
 ### スタンドアロンのパスバックアップ
 
@@ -469,19 +499,20 @@ kit 付きで)、バックアップディレクトリ内の `.paths/` 配下に�
 
 ### `keystore-*` (KeyStore 保管庫)
 
-アプリは、ラッピングのルートが KeyMint バックエンド (ハードウェア TEE、あるいは
-TEESimulator/OhMyKeymint/TrickyStore のようなソフトウェアモジュール) にある Android KeyStore 鍵の背後に
-シークレット（ログイン、トークン）を保持します。それはアプリのデータディレクトリには **ない** ので、通常の
-アプリのバックアップでは決して持ち運べません。ソフトウェアバックエンドではそのルートがディスク上にあるため、
-`keystore-backup` は `/data/misc/keystore` + アクティブなバックエンドのクリプトを一つのまとまりとして
-スナップショットし、`keystore-restore` はワイプ後にそれらのログインを回復するために、それらを同じバックエンドに
-戻します。
+アプリは、アプリのデータディレクトリの外にある Android KeyStore 鍵の背後にシークレット（ログイン、トークン）を
+保持します。暗号化されたフルバックアップとスナップショットは、アプリの鍵とアカウントを含み (項目の種類は
+`login`、config キー `app_logins=false` でオフ)、復元はそれらを元に戻して鍵を 1 つずつ試します。保管庫は
+デバイス全体のためのものです。ソフトウェアバックエンド (TEESimulator、OhMyKeymint、TrickyStore) では、
+`keystore-backup` が `/data/misc/keystore` + アクティブなバックエンドのクリプトを一つのまとまりとして
+スナップショットし、`keystore-restore` がそれらを **同じ** バックエンドに戻します。
 
 - **常に暗号化:** 保管庫は生の鍵マテリアルなので、`keystore-backup` はパスフレーズなしでは拒否し、age で
   暗号化します。
 - **バックエンドのゲート:** `keystore-restore` は、現在のバックエンド (`keystore-info` を参照) がバックアップ
   時点で記録されたものと異なるとき `ERR_KS_BACKEND_MISMATCH` で拒否します。異なる KeyMint のルートの下では鍵が
   復号できないためです。
+- **画面ロック:** keystore には、画面ロックの背後にある鍵も入っています。全体の入れ替えが行われるのは、その鍵が
+  保管庫とデバイスで同じ場合だけで、呼び出し時と起動時にあらためて確認します。
 - **可逆 + 起動時に適用:** 何かが変わる前に、現在の keystore を `.keystore_rollback/` にスナップショットし
   (自動削除は決してされません)、準備した db が開くことを検証し (`PRAGMA integrity_check`)、`post-fs-data.sh`
   が次回の起動時、keystore2 が db を開く **前** に適用する入れ替えを仕込みます (稼働中に上書きすると壊れます)。

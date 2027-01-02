@@ -104,15 +104,18 @@ importera befintliga säkerhetskopior från Neo-Backup och Android-DataBackup s�
   konfigurationer) allt eller ett delträd som du väljer i ett filträd, där varje fil återställs
   med sin ursprungliga ägare och SELinux-kontext så att root fortsätter att fungera. Avancerat,
   bara det du väljer.
-- **KeyStore-baserade hemligheter:** upptäcker appar vars inloggningar ligger bakom en Android KeyStore-nyckel
-  (AndroidX EncryptedSharedPreferences, flutter_secure_storage, eller vilken app som helst som äger en nyckel),
-  flaggar dem före och efter en säkerhetskopiering och varnar för att själva nyckeln inte kan säkerhetskopieras, så
-  att du kan behöva logga in igen. Ett avancerat **KeyStore-valv** kan ta en ögonblicksbild av och återställa enhetens
-  keystore på **samma KeyMint-backend i mjukvara** (TEESimulator, OhMyKeymint, TrickyStore), med automatiska
-  kända-goda skyddsåtgärder vid start.
-- **Schemaläggning + automatisering:** återkommande jobb för **säkerhetskopiering eller återställning**
-  mot en app, en uppsättning, eller alla appar, för en eller flera Android-användare (inklusive en arbetsprofil), med keep-N-gallring, plus valfri auto-säkerhetskopiering
-  vid installation/uppdatering och en lista över uteslutna appar.
+- **KeyStore-baserade hemligheter:** upptäcker appar vars inloggningar ligger bakom en Android
+  KeyStore-nyckel (AndroidX EncryptedSharedPreferences, flutter_secure_storage, eller vilken app
+  som helst som äger en nyckel), och tar med deras nycklar och Android-konton i en krypterad
+  säkerhetskopia eller en ögonblicksbild. En återställning lägger tillbaka dem utan omstart och
+  provar varje nyckel, så du vet om du behöver logga in igen. Ett avancerat **KeyStore-valv** kan
+  ta en ögonblicksbild av och återställa enhetens hela keystore på **samma KeyMint-backend i
+  mjukvara** (TEESimulator, OhMyKeymint, TrickyStore), med automatiska kända-goda skyddsåtgärder
+  vid start.
+- **Schemaläggning + automatisering:** återkommande jobb för **säkerhetskopiering eller
+  återställning** mot en app, en uppsättning, eller alla appar du själv har installerat, för en
+  eller flera Android-användare (inklusive en arbetsprofil), med keep-N-gallring, plus valfri
+  auto-säkerhetskopiering vid installation/uppdatering och en lista över uteslutna appar.
 - **Installationskälla:** återställda appar anger som standard Play Store som sin
   installationskälla (växlingsbart), ett avancerat tillval förfalskar även det initierande paketet och källan.
 - **Montering som systemapp:** montera en installerad app, eller återställ en säkerhetskopierad, som en
@@ -141,17 +144,18 @@ använder. Se **[docs/AI-AGENTS.md](docs/AI-AGENTS.md)** för hela styrytan, och
 3. Öppna modulens **WebUI** för att konfigurera och köra säkerhetskopior. Det är allt.
 
 **Utgåvor.** Sex zip-filer per release. `universal-full`: alla arkitekturer och alla binärer
-inbäddade (inkl. `rclone` för molnleverantörer, `restic` för ögonblicksbilder), helt offline,
-inget laddas någonsin ner, alla enheter, störst. `universal-lite`: alla arkitekturer utan de två
-största binärerna (`rclone`, `restic`), minst, klarar fortfarande lokala säkerhetskopior och en
-lokal Spegel utan nedladdning, och första gången du använder en molndestination (`rclone`) eller
-ögonblicksbildsläge (`restic`) erbjuder den sig att ladda ner det lilla arkitekturspecifika
-tillägget en gång (verifierat med SHA-256) och cachar det, så att även de funktionerna fungerar.
-`<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): en enda arkitektur med alla binärer
-inbäddade, mindre än `universal-full`. Vet du din arkitektur -> välj `<abi>-full`, vill du ha
-minst och har inget emot en engångsnedladdning för moln eller ögonblicksbilder ->
-`universal-lite`, vill du ha allt inbäddat utan några nedladdningar (offline / återställning) ->
-en full-utgåva. Se [Utgåvor](https://github.com/VD171/VD-Backup/releases).
+inbäddade (inkl. `rclone` för molnleverantörer, `restic` för ögonblicksbilder), helt offline, inget
+laddas någonsin ner, alla enheter, störst. `universal-lite`: alla arkitekturer utan de två största
+binärerna (`rclone`, `restic`), den minsta som fungerar på alla enheter, klarar fortfarande lokala
+säkerhetskopior och en lokal Spegel utan nedladdning, och första gången du använder en
+molndestination (`rclone`) eller ögonblicksbildsläge (`restic`) erbjuder den sig att ladda ner det
+lilla arkitekturspecifika tillägget en gång (verifierat med SHA-256) och cachar det, så att även de
+funktionerna fungerar. `<abi>-full` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`): en enda
+arkitektur med alla binärer inbäddade, mycket mindre än `universal-full`. Vet du din arkitektur ->
+välj `<abi>-full`, vill du ha en enda zip för alla enheter och har inget emot en engångsnedladdning
+för moln eller ögonblicksbilder -> `universal-lite`, vill du ha allt inbäddat utan några
+nedladdningar (offline / återställning) -> en full-utgåva. Se
+[Utgåvor](https://github.com/VD171/VD-Backup/releases).
 
 Ny här? [Användarguiden](docs/USER-GUIDE.md) tar dig från installation till återställning.
 
@@ -167,7 +171,7 @@ enligt [SECURITY.md](SECURITY.md).
 
 ## Bygga
 
-Modulen är shell + WebUI plus statiska binärer per ABI (`tar`, `zstd`,
+Modulen är shell + WebUI plus statiska binärer per ABI (`tar`, `zstd`, `lz4`,
 `rclone`, `rsync`, ssh, `restic`) byggda för `armeabi-v7a`, `arm64-v8a`, `x86`,
 `x86_64`. Se [CONTRIBUTING.md](CONTRIBUTING.md) och CI-arbetsflödena.
 

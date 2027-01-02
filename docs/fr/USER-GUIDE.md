@@ -125,14 +125,14 @@ et ils se dégradent proprement quand ils ne sont pas disponibles sur votre appa
   rclone) et `restic` (snapshots dédupliqués). Entièrement hors ligne, rien n'est jamais téléchargé.
   Fonctionne sur n'importe quel appareil. Le plus gros téléchargement.
 - **`VD-Backup-<ver>-universal-lite.zip`** : toutes les architectures, mais **sans** les deux plus
-  gros binaires (`rclone` et `restic`). Le plus petit téléchargement, fait toujours les sauvegardes
-  locales et un **Miroir** local sans aucun téléchargement, avec le chiffrement portable `age`. La
+  gros binaires (`rclone` et `restic`). Le plus petit zip qui fonctionne sur n'importe quel
+  appareil, fait toujours les sauvegardes locales et un **Miroir** local sans aucun téléchargement, avec le chiffrement portable `age`. La
   première fois que vous utilisez une destination cloud (`rclone`) ou le mode instantané (`restic`),
   la WebUI propose de télécharger une seule fois ce petit module complémentaire propre à
   l'architecture (vérifié par SHA-256) et le met en cache. Ensuite, ces fonctions marchent aussi.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (l'une parmi `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), une seule architecture avec tous les binaires intégrés (les mêmes fonctions que `universal-full` mais uniquement pour l'architecture de votre appareil, donc plus petit que `universal-full`).
+- **`VD-Backup-<ver>-<abi>-full.zip`** (l'une parmi `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), une seule architecture avec tous les binaires intégrés (les mêmes fonctions que `universal-full` mais uniquement pour l'architecture de votre appareil, donc bien plus petit). Sur un téléphone ARM, c'est le plus petit téléchargement de tous.
 
-Si vous connaissez l'architecture de votre appareil et voulez tout intégré, choisissez la **`<abi>-full`** correspondante (la plupart des téléphones sont en **`arm64-v8a`**). Si vous voulez le plus petit téléchargement et qu'un téléchargement unique vérifié par SHA-256, la première fois que vous utilisez les fournisseurs cloud (`rclone`) ou les snapshots (`restic`), ne vous dérange pas, choisissez **`universal-lite`**. Si vous voulez tout intégré sans aucun téléchargement (hors ligne / récupération) et n'êtes pas sûr de l'architecture, choisissez une édition **full**. À l'installation, le module ne conserve que l'architecture de votre appareil, quelle que soit l'édition que vous flashez.
+Si vous connaissez l'architecture de votre appareil et voulez tout intégré, choisissez la **`<abi>-full`** correspondante (la plupart des téléphones sont en **`arm64-v8a`**). Si vous voulez un seul zip qui fonctionne sur n'importe quel appareil et qu'un téléchargement unique vérifié par SHA-256, la première fois que vous utilisez les fournisseurs cloud (`rclone`) ou les snapshots (`restic`), ne vous dérange pas, choisissez **`universal-lite`**. Si vous voulez tout intégré sans aucun téléchargement (hors ligne / récupération) et n'êtes pas sûr de l'architecture, choisissez une édition **full**. À l'installation, le module ne conserve que l'architecture de votre appareil, quelle que soit l'édition que vous flashez.
 
 Au premier lancement, le module amorce une configuration par défaut (seulement si aucune n'existe encore), afin que
 vos réglages soient préservés d'une mise à jour du module à l'autre.
@@ -298,6 +298,8 @@ pour la plupart des gens.
   présent (les fichiers modifiés sont copiés, les fichiers supprimés sont supprimés sur la
   destination). Idéal pour : une copie rapide et toujours à jour, par exemple vers un remote cloud.
   Notez que l'APK est tout de même stocké compressé même dans un Miroir, jamais brut.
+  Un Miroir n'est **pas chiffré**, ses fichiers restent lisibles à la destination, donc quand le
+  chiffrement est activé il est refusé au lieu d'être écrit.
 - **Différentielle** : seulement ce qui a changé depuis la dernière sauvegarde **Complète** locale,
   écrite en `tar` incrémental standard, compressé comme une Complète, qui s'ouvre sur un PC sans restic. Une restauration pose d'abord la Complète
   de base, puis applique la différentielle par-dessus. Idéal pour : un petit complément rapide entre
@@ -339,7 +341,8 @@ Pour utiliser le chiffrement, activez **Chiffrer les données** dans les Paramè
 phrase secrète au moment de sauvegarder. Si vous préférez ne pas la taper à chaque fois, enregistrez
 une **Phrase secrète par défaut** dans les Paramètres, et une application peut avoir sa propre
 phrase secrète à la place (**Éléments et étiquettes par application**). Si le chiffrement est activé
-et qu'aucune phrase secrète n'est disponible, la sauvegarde s'arrête avec une erreur. Elle n'est
+et qu'aucune phrase secrète n'est disponible, ou si le mode ne peut pas être chiffré (Miroir et
+Différentielle), la sauvegarde s'arrête avec une erreur. Elle n'est
 jamais écrite sans chiffrement. La phrase secrète est ce qui protège la sauvegarde, choisissez-en
 donc une forte, il n'y a pas de clé matérielle et pas de porte dérobée de récupération.
 Elle est saisie deux fois à la création d'une sauvegarde, pour qu'une faute de frappe ne vous empêche pas de l'ouvrir.
@@ -394,16 +397,17 @@ catégories sont :
 | **Calendrier** | Le fournisseur de calendrier (application et données). Un **`calendar.json` portable** est également écrit, pour que vos événements soient lisibles sur un PC sans le module. |
 | **Fond d'écran** | Vos fonds d'écran d'accueil et de verrouillage plus `wallpaper_info.xml`, stockés comme l'image brute. |
 | **DNS** | Votre mode DNS privé et votre serveur. |
-| **Réglages système** | Un dump complet des réglages système, global et secure de l'appareil. |
+| **Paramètres système** | Un dump complet des paramètres système, global et secure de l'appareil. |
 
 Pour les messages, le journal d'appels, les contacts et le calendrier, une **copie portable** (JSON ouvrable) est
 également écrite, vous disposez ainsi d'une copie multi-appareils lisible sur un PC sans le module.
 
-**Les réglages système sont opt-in et écrasent les réglages de votre appareil à la restauration.**
-Tout comme SSAID (voir la [section 10](#10-ssaid-android_id-de-lappareil)), la catégorie **Réglages système** est la plus
+**Les paramètres système sont opt-in et écrasent les réglages de votre appareil à la restauration.**
+Tout comme SSAID (voir la [section 10](#10-ssaid-android_id-de-lappareil)), la catégorie **Paramètres système** est la plus
 sensible : la restaurer écrase les réglages à l'échelle de votre appareil, elle est donc désactivée à
 moins que vous ne la sélectionniez délibérément, vous demande d'abord de reconnaître, et est écrite
 dans le journal d'activité.
+Ce qui appartient à l'appareil lui-même n'est jamais écrit : ses identifiants, le débogage USB, la vérification des applications et l'état de la configuration initiale.
 
 Restaurer une sauvegarde spéciale écrase des données système en service et nécessite un redémarrage,
 elle est donc protégée par une reconnaissance bien visible et fiable sur le même appareil et la même
@@ -424,7 +428,10 @@ de sauvegardes.
 
 - **Choisissez un chemin et sauvegardez-le.** La source doit être un chemin absolu sous l'un des
   emplacements autorisés (`/storage/emulated`, `/data/media`, `/sdcard`, `/data`, ou une carte SD ou
-  clé USB montée). Les chemins qui tentent de remonter avec `..` sont refusés.
+  clé USB montée). Les chemins qui tentent de remonter avec `..` sont refusés. Un
+  chemin qui ne pourrait pas être restauré ensuite l'est aussi : la racine entière d'un stockage, ou
+  tout ce qui se trouve sous `/data/adb` (utilisez pour cela
+  [Fichiers système](#58-fichiers-système-dataadb)).
 - **La restauration réécrit vers l'emplacement d'origine**, donc, comme toute restauration, elle est
   destructrice et vous demande de **confirmer** avant d'écraser quoi que ce soit.
 - Comme les sauvegardes d'applications, les sauvegardes et restaurations de chemin s'exécutent
@@ -457,35 +464,42 @@ afin que vous emportiez votre configuration root à travers un effacement ou un 
 ### 5.9 Secrets d'application liés à l'appareil (KeyStore)
 
 Certaines applications gardent leurs données les plus sensibles, connexions, jetons, clés de
-session, derrière une clé **Android KeyStore**. Cette clé vit dans le matériel sécurisé de
-l'appareil (ou dans le module qui le fournit), **en dehors du dossier de données de l'application**,
-et elle ne peut pas être exportée, donc **aucun outil de sauvegarde ne peut l'emporter**, VDBackup
-compris. Les données de connexion chiffrées sont dans la sauvegarde, mais la clé qui les
-déverrouille ne l'est pas.
+session, derrière une clé **Android KeyStore**, et certaines ont un **compte** dans la liste
+d'Android lui-même. Les deux se trouvent **en dehors du dossier de données de l'application**. Une
+**sauvegarde chiffrée** et un **Instantané** les emportent aussi, et la restauration les remet en
+place sans redémarrage. Chaque clé est ensuite essayée une fois, comme l'application elle-même
+l'utiliserait, le résultat affiché est donc prouvé, pas supposé.
 
-VDBackup détecte ces applications (il reconnaît AndroidX EncryptedSharedPreferences,
-flutter_secure_storage et toute application qui possède une clé KeyStore) et marque la sauvegarde
-d'un badge **Secrets KeyStore** dans les détails de la sauvegarde. Quand vous restaurez une telle
-sauvegarde, tout est réécrit, mais ces secrets précis peuvent ne pas se déchiffrer sur
-l'installation restaurée, donc **vous devrez peut-être vous reconnecter à l'application**. C'est une
-limite du KeyStore d'Android, pas un échec de sauvegarde.
+Ce qu'une restauration ne peut pas ramener :
 
-La clé est perdue pour de bon dans deux cas : si l'application est **réinstallée**, ou si le
-**backend KeyStore change**. Sur un appareil rooté, le backend peut être un module comme
-TEESimulator, TrickyStore ou OhMyKeymint. **Passer de l'un à l'autre invalide toute clé créée sous
-le précédent**, ce qui déconnecte toute application ayant des secrets adossés à KeyStore, pas
-seulement celle que vous avez restaurée. Si cela s'est produit depuis la sauvegarde, la restauration
-le dit clairement. Pour garder ces connexions à travers un effacement ou un changement de ROM,
-**fixez un backend et n'en changez pas**, et sauvegardez la configuration propre du backend et les
-clés qu'il génère en même temps que le keystore de l'appareil.
+- **Les clés sur un autre appareil.** Une clé créée par le matériel sécurisé de l'appareil ne
+  fonctionne que sur l'appareil qui l'a créée. VDBackup supprime celles qui ne fonctionnent pas,
+  pour que l'application en crée de nouvelles, et vous prévient que **vous devrez peut-être vous
+  reconnecter**.
+- **Les clés liées au verrouillage de l'écran**, après un formatage de l'appareil.
+- **Les sauvegardes sans chiffrement et les Miroirs.** Les clés et les mots de passe des comptes ne
+  sont jamais écrits en clair. Activez le chiffrement pour les inclure.
+- **Les services propres à Google.** Leurs clés et leurs comptes appartiennent à l'enregistrement
+  de l'appareil.
+
+VDBackup marque une application qui garde des secrets dans le KeyStore d'un badge **Secrets
+KeyStore** dans les détails de la sauvegarde. Pour laisser les clés et les comptes hors de toute
+sauvegarde et de toute restauration, désactivez **Sauvegarder les identifiants des applications
+(clés et comptes)** dans les Paramètres.
+
+Sur un appareil rooté, le backend KeyStore peut être un module comme TEESimulator, TrickyStore ou
+OhMyKeymint. **Passer de l'un à l'autre invalide toute clé créée sous le précédent**, ce qui
+déconnecte toute application ayant des secrets adossés à KeyStore, pas seulement celle que vous avez
+restaurée. Si cela s'est produit depuis la sauvegarde, la restauration le dit clairement. Pour
+garder ces connexions à travers un effacement ou un changement de ROM, **fixez un backend et n'en
+changez pas**.
 
 ### 5.10 Coffre KeyStore (avancé)
 
-La section 5.9 explique pourquoi les connexions adossées à KeyStore ne survivent pas à une
-restauration ordinaire : la clé qui les déverrouille vit dans le backend KeyMint de l'appareil, pas
-dans l'application. Sur un backend KeyMint **logiciel** (un module root comme TEESimulator,
-OhMyKeymint ou TrickyStore), ce matériel de clé est sur le disque, donc VDBackup peut en prendre un
-instantané et le remettre. C'est le **coffre KeyStore**, dans la section avancée avec /data/adb.
+Les clés de chaque application accompagnent déjà sa sauvegarde chiffrée, comme l'explique la section
+5.9. Le **coffre KeyStore** sauvegarde d'un coup le keystore entier de l'appareil. Il est prévu pour
+un backend KeyMint **logiciel** (un module root comme TEESimulator, OhMyKeymint ou TrickyStore), où
+le matériel de clé est sur le disque. Il se trouve dans la section avancée avec /data/adb.
 
 - **Sauvegarder le coffre.** Il prend un instantané du keystore de l'appareil (`/data/misc/keystore`) avec la
   propre crypto du backend actif. Comme c'est du matériel de clé brut, le coffre est **toujours chiffré** avec
@@ -496,7 +510,15 @@ instantané et le remettre. C'est le **coffre KeyStore**, dans la section avanc�
   déchiffreraient plus. La restauration **s'applique au prochain redémarrage** (elle est échangée
   avant que le système ouvre le keystore, de sorte que la base de données en direct n'est jamais
   remplacée en cours d'utilisation), et le keystore actuel fait **d'abord l'objet d'un instantané**
-  pour que la restauration puisse être annulée.
+  pour que la restauration puisse être annulée. Le matériel de clé du backend revient avec lui. Ses
+  réglages et votre keybox restent tels qu'ils sont maintenant.
+- **Un verrouillage de l'écran différent.** Le keystore de l'appareil contient aussi la clé qui se
+  trouve derrière le verrouillage de votre écran. Si vous avez changé le code PIN, le schéma ou le
+  mot de passe depuis, ou formaté l'appareil, tout remplacer pourrait **vous bloquer l'accès à
+  l'appareil**. VDBackup le vérifie deux fois, quand vous le demandez puis au démarrage. Dans ce
+  cas, il ne remet que les clés des applications installées, tout de suite et sans redémarrage. Un
+  coffre créé avant la v1.31 n'indique pas à quelle application appartient chaque clé, il est donc
+  refusé.
 - **Copies de protection automatiques.** Pour que vous soyez couvert même sans sauvegarde manuelle
   de coffre, VDBackup conserve un petit anneau d'**instantanés de bon état connu** du keystore, pris
   automatiquement au démarrage (un nouveau seulement quand il a changé). Si une erreur en dehors de
@@ -689,12 +711,22 @@ restauration locale instantanée. Dans les deux cas, vous pouvez récupérer une
 avec **Restaurer depuis un distant cloud** dans l'onglet **Sauvegardes**, qui liste vos sauvegardes
 distantes et récupère celle que vous choisissez.
 
+**Plusieurs à la fois, et modification.** Dans **Restaurer depuis un distant cloud** et
+**Restaurer depuis Telegram**, vous pouvez cocher plusieurs sauvegardes et les restaurer ou les
+supprimer ensemble. Les sauvegardes de dossiers et de `/data/adb` y figurent aussi :
+récupérez-en une, puis restaurez-la depuis sa propre section. Les Instantanés affichent leur
+taille et peuvent être supprimés, ce qui libère aussi leur espace dans le dépôt. Les
+destinations, les remotes cloud et les planifications ont un bouton **Modifier**. Un mot de
+passe laissé vide reste inchangé.
+
 **Google Drive.** Vous avez deux façons d'atteindre Google Drive :
 
 1. **Via rclone** : ajoutez Drive comme un remote rclone comme n'importe quelle autre destination,
-   sans application supplémentaire et **sans compte Google Cloud**. Sur n'importe quel ordinateur,
-   lancez `rclone authorize "drive"` une fois, connectez-vous à votre compte Google dans le
-   navigateur, et collez le token qu'il affiche dans le champ token du remote Drive.
+   sans application supplémentaire. rclone met fin à l'accès Google que partagent tous ses
+   utilisateurs : créez donc votre propre **ID client** (gratuit, [étapes ici](https://rclone.org/drive/#making-your-own-client-id)) et
+   saisissez-le avec son code secret dans le formulaire du remote. Touchez ensuite
+   **Autoriser dans le navigateur**, ou lancez `rclone authorize "drive" ID SECRET` sur un ordinateur et collez le token affiché. Sans ID
+   client, l'accès partagé est utilisé, tant qu'il fonctionne encore.
 2. **Via le compagnon optionnel** : une petite application compagne opt-in qui gère la connexion
    Google et le téléversement vers Drive. Elle est installée **uniquement quand vous choisissez
    explicitement la destination compagnon Google Drive**, jamais par défaut, et vous pouvez la
@@ -717,7 +749,9 @@ restaurée après une réinstallation. Dans les **Paramètres**, sous **Sauvegar
   locale que vous y choisissez, comme une carte SD. Il demande toujours une phrase secrète, car le
   fichier contient vos mots de passe distants.
 - **Importer les réglages** relit un tel fichier et le fusionne dans cet appareil. Les entrées de
-  même nom sont remplacées par celles importées, tout le reste est conservé.
+  même nom sont remplacées par celles importées, tout le reste est conservé : vos autres remotes
+  cloud, vos préréglages et applications exclues, et la clé qui ouvre les sauvegardes faites sur cet
+  appareil.
 - **Effacer les identifiants enregistrés** supprime toutes les connexions enregistrées en une seule
   étape : mots de passe distants, phrases secrètes par défaut, remotes cloud, session Telegram et
   clé de chiffrement de l'appareil. Vos destinations, planifications et sauvegardes restent en
@@ -735,7 +769,8 @@ VDBackup peut exécuter des sauvegardes, et des restaurations, automatiquement s
 planificateur, vous définissez une tâche avec :
 
 - une **cible** : une seule application, un ensemble d'applications, ou **toutes les applications**
-  (moins la liste des applications exclues), et les items/le mode à utiliser,
+  que vous avez installées (les applications système ne sont pas incluses, et les applications exclues
+  sont ignorées), et les items/le mode à utiliser,
 - les **utilisateurs à sauvegarder** : sur un appareil comptant plus d'un utilisateur, choisissez
   des utilisateurs précis ou **Tous les utilisateurs** (ce qui couvre aussi un utilisateur ajouté
   plus tard, comme un profil professionnel), et la tâche exécute alors une sauvegarde par utilisateur,
@@ -757,10 +792,17 @@ sauvegardes planifiées n'ont pas besoin que la WebUI soit ouverte.
 
 **Ce que couvre la rétention.** Keep-N agit sur les sauvegardes de `/sdcard/VDBackup`. Celles qui
 n'existent que sur une carte SD, un remote cloud ou Telegram ne sont pas élaguées, supprimez-y donc
-vous-même les anciennes depuis la WebUI. Les sauvegardes épinglées sont toujours conservées, de même
-qu'une sauvegarde Complète dont une Différentielle a encore besoin. Les sauvegardes que vous lancez à la
-main ne sont élaguées que si vous activez **Appliquer aussi "Conserver les N dernières" aux
-sauvegardes manuelles**.
+vous-même les anciennes depuis la WebUI, ou activez **Appliquer aussi "Conserver les N dernières"
+aux clouds et aux Instantanés** dans les Paramètres. Les plus anciennes y sont alors supprimées
+aussi, en ne comptant que ce que cet appareil a envoyé à partir de la v1.31. Les sauvegardes
+épinglées sont toujours conservées, de même qu'une sauvegarde Complète dont une Différentielle a
+encore besoin. Les sauvegardes que vous lancez à la main ne sont élaguées que si vous activez
+**Appliquer aussi "Conserver les N dernières" aux sauvegardes manuelles**.
+
+**Dossiers et `/data/adb`.** Une tâche peut sauvegarder un ou plusieurs dossiers, ou
+`/data/adb`, à la place d'applications. Keep-N compte alors les copies de chaque dossier, ou de
+`/data/adb`. Une sauvegarde de dossier lancée à la main accepte aussi plusieurs dossiers à la
+fois.
 
 **Conditions d'exécution (gates).** Une tâche planifiée peut porter des conditions qui doivent être
 remplies pour qu'elle s'exécute : Wi-Fi uniquement, charge uniquement, un niveau de batterie
@@ -831,11 +873,12 @@ applications lisent. VDBackup peut le sauvegarder et le restaurer, mais c'est la
 sensible qu'il touche, elle est donc gérée avec un soin particulier :
 
 - **Il est OPTIONNEL et DÉSACTIVÉ par défaut.** VDBackup ne capturera ni ne restaurera **jamais** le
-  SSAID sauf si vous l'activez explicitement pour cette tâche. La WebUI affiche un avis "Optional"
+  SSAID sauf si vous l'activez explicitement pour cette tâche. La WebUI affiche un avis "Facultatif"
   clairement marqué et mis en évidence partout où le SSAID apparaît (sauvegarde et
   restauration), et il reste désactivé jusqu'à ce que vous l'activiez.
 - **Il ne s'applique qu'après un redémarrage à la restauration.** Le fournisseur de réglages Android met en cache
   ces valeurs, donc un SSAID restauré ne prend effet qu'après le redémarrage de l'appareil.
+  Redémarrez avant d'ouvrir l'application restaurée : ouverte plus tôt, elle s'enregistre avec un nouvel ID.
 - **La valeur précédente est toujours sauvegardée d'abord.** Avant d'écraser tout SSAID,
   VDBackup copie le `settings_ssaid.xml` en service octet pour octet vers une sauvegarde horodatée
   (qui n'est jamais auto-supprimée). Si cette copie de sûreté ne peut pas être faite, l'écrasement
@@ -918,8 +961,21 @@ courantes :
   sauvegarde a été arrêtée avant tout téléversement.
 - `ERR_CRYPTO_PASS`, le chiffrement est activé mais aucune phrase secrète n'a été fournie ni
   enregistrée, ou celle fournie est erronée.
-- `ERR_DEST_AUTH`, la destination n'a pas répondu. Pour une carte SD ou une clé USB, vérifiez
+- `ERR_DEST_AUTH`, la destination a refusé la connexion. Pour une carte SD ou une clé USB, vérifiez
   qu'elle est insérée.
+- `ERR_DEST_UNREACH` ou `ERR_DEST_TIMEOUT`, la destination n'a pas pu être atteinte, ou a mis trop de
+  temps à répondre. Vérifiez le réseau et l'adresse.
+- `ERR_DEST_DENIED` ou `ERR_DEST_PATH`, la connexion fonctionne, mais ce dossier n'est pas
+  utilisable : l'autorisation manque, ou il n'existe pas.
+- `ERR_RESTORE_SPACE`, il n'y a pas assez d'espace libre pour restaurer. C'est vérifié en premier,
+  donc rien n'a été modifié.
+- `ERR_NO_ITEMS`, la sauvegarde ne contient aucun des éléments que vous avez sélectionnés.
+- `ERR_MIRROR_ENC`, un Miroir ne peut pas être chiffré. Utilisez Complète ou Instantané pour une
+  sauvegarde chiffrée.
+- `ERR_DEST_EXISTS` ou `ERR_REMOTE_EXISTS`, le nom est déjà utilisé par une autre destination ou un
+  autre remote.
+- `WARN_SNAPSHOT_PARTIAL`, l'instantané a été enregistré sans certains fichiers qui n'ont pas pu être
+  lus.
 - `ERR_CANCELLED`, vous avez annulé l'opération.
 - `ERR_WORKER_DIED`, l'opération s'est arrêtée avant de pouvoir se terminer, souvent parce que
   l'appareil manquait de mémoire. Relancez-la.

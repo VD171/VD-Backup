@@ -63,8 +63,9 @@ Yapay zeka asistanları ve ajanları burada sonradan akla gelen değil, birinci 
 ## Geliştirme kurulumu
 
 - Test için köklenmiş bir cihaz/emülatör (KernelSU, APatch veya Magisk) gerekir.
-- Flashlanabilir zip'i oluşturun: `.github/scripts/build_bin.sh` (yerel araçlar) ve `dex/build.sh`
-  (framework yardımcısı) betiklerini bir kez çalıştırın, ardından `cd module && zip -r9 ../VD-Backup-dev.zip .`
+- Flashlanabilir zip'i oluşturun: `.github/scripts/build_bin.sh` (yerel araçlar, Android NDK
+  29.0.14206865 ve onun klasörüne ayarlanmış `NDK` değişkeni gerekir) ve `dex/build.sh` (framework
+  yardımcısı) betiklerini bir kez çalıştırın, ardından `cd module && zip -r9 ../VD-Backup-dev.zip .`
   komutunu verip flashlayın.
 - WebUI `module/webroot/` içindedir (root yöneticisinden açın). Arka uç
   `module/scripts/helper.sh` (dağıtıcı) ve `module/scripts/worker.sh` (ayrık motor) dosyalarıdır,

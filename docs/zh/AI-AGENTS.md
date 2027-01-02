@@ -48,7 +48,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   `{"ok":true,"opid":"..."}`，并以**分离**（detached）方式运行（即使调用方/WebUI 退出它们也会继续）。请轮询
   其进度，调用返回并不代表它们已完成。
 - `progress` 和 `cancel` 接收的是**原始 opid 字符串的 base64**，而不是 JSON 对象。
-- 一次已完成的恢复可能在 `ok:true` 之外携带一个非致命的 `warn`：`WARN_KEYSTORE_SECRETS`（应用保留着由 KeyStore 支撑的机密，恢复无法把它们带回，用户可能需要重新登录）或 `WARN_KEYSTORE_BACKEND_CHANGED`（KeyStore/KeyMint 后端自备份以来已更改，所以那些机密必定已丢失）。把它呈现出来，不要当作一次失败。`WARN_ACCESS_NOT_RESTORED` 表示应用已恢复，但 Android 拒绝恢复它的通知使用权或无障碍权限，因此用户需要重新开启。
+- 一次已完成的恢复可能在 `ok:true` 之外携带一个非致命的 `warn`：`WARN_KEYSTORE_SECRETS`（应用的某些 KeyStore 密钥或账号无法带回，用户可能需要重新登录）或 `WARN_KEYSTORE_BACKEND_CHANGED`（KeyStore/KeyMint 后端自备份以来已更改，所以那些机密必定已丢失）。把它呈现出来，不要当作一次失败。`WARN_ACCESS_NOT_RESTORED` 表示应用已恢复，但 Android 拒绝恢复它的通知使用权或无障碍权限，因此用户需要重新开启。
 - 每个操作都会以一个结果结束。被取消的操作以 `done:true`、`ok:false` 和 `ERR_CANCELLED` 结束，worker 已死亡的
   操作（例如被系统杀死）以 `ERR_WORKER_DIED` 结束。
 
@@ -84,7 +84,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}`（重新连接后再挂接） |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` 批量的 `icon`，没有图标的软件包会被略去 |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}`（`encrypted` = 元数据已封存，`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份，它仍可用口令恢复）。Mirror 条目还带有 `dest`。应用是否保留 KeyStore 机密由 `backup-info` 报告 |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}`（`encrypted` = 元数据已封存，`locked` = 已加密且本设备连列表存根都无法读取，例如来自另一台设备的备份，它仍可用口令恢复）。Mirror 条目还带有 `dest`。`keystore_secrets` 和 `keystore_backend` 说明应用是否保留 KeyStore 机密，以及使用哪个后端 |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` 每个软件包最新 versionCode 的快速映射，供 应用标签页的徽章和筛选使用，无需承担完整 `list-backups` 的开销，mirror（其目录名中没有 versionCode）映射为 `0`，UI 将其视为已备份，绝不视为过时版本 |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` 设置或清除备份的自定义名称（`note`）和自由 `tags`，存储在随备份一起移动的附属文件中，可从 `list-backups` 搜索。`ref` 必须位于内部存储库或已配置的本地目标中 |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` 固定或取消固定一个备份，使保留策略（`prune`）绝不删除它，备份目录中的一个 `.pinned` 标记会在导出/导入时随它一起移动，`ref` 规则与 `note-set` 相同 |
@@ -119,7 +119,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` /data/adb 文件系统备份。 |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` 某个备份存储的详尽文件清单，供恢复树选择器使用。加密备份也会封存此清单，因此需要 `password`。 |
 | `keystore-backup` | `{password}` | `{ok,opid}` 将设备的 KeyStore（`/data/misc/keystore`）+ 当前活动的 KeyMint 后端的加密材料作为一个整体做快照，始终用口令加密（原始密钥材料），位于 `.keystore/` 下（detached）。设备恢复材料，使绑定到 KeyStore 的应用登录能在抹除后留存。 |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 恢复一个保险库。如果后端已更改则以 `ERR_KS_BACKEND_MISMATCH` 拒绝（密钥将无法解密），为回滚对当前 keystore 做快照，并在下次重启时应用该替换（post-fs-data，在 keystore2 打开数据库之前）。以 `WARN_KS_REBOOT` 结束。`confirm` 对其设关卡（detached）。 |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` 恢复一个保险库。如果后端已更改则以 `ERR_KS_BACKEND_MISMATCH` 拒绝（密钥将无法解密），为回滚对当前 keystore 做快照，并在下次重启时应用该替换（post-fs-data，在 keystore2 打开数据库之前）。以 `WARN_KS_REBOOT` 结束。如果屏幕锁或系统安装不同，则只在运行中放回已安装应用的密钥，并以 `WARN_KS_APPS` 结束，当保险库无法区分应用时则以 `ERR_KS_OTHER_LOCK` 结束。`confirm` 对其设关卡（detached）。 |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` 本地保险库备份 + 现在正在运行的后端。 |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` 为 keystore（+ 后端加密材料）制作一个主动的、本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重。由 `service.sh` 在启动时运行，通过配置 `keystore_safeguard=false` 退出，深度通过 `keystore_safeguard_keep`（默认 3）。 |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` 主动保护副本（最新的在前）。 |
@@ -143,16 +143,16 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`，存储在 Telegram 频道中的备份（名称为 `<pkg>__<ts>_<vc>.vdb.tar`） |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` 将 Telegram 备份下载到本地存储（detached），随后通过正常的 `restore` 流程恢复 |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` 按 `message_id` 从 Telegram 频道删除备份（批量：逗号分隔） |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`，在某个 rclone 目标上仅存于远端的 Full 备份（`dest` 是目标 id，`rref` 是 `<pkg>/<ts_vc>`）。尚无备份的目标返回空列表，没有响应的目标返回 `ERR_DEST_AUTH`。`timeout` 以秒为单位（默认 30） |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`，在某个 rclone 目标上仅存于远端的 Full 备份（`dest` 是目标 id，`rref` 是 `<pkg>/<ts_vc>`）。那里的 Mirror 会带有 `mode:"mirror"`、所属的 `user`，并以包名作为 `rref`。尚无备份的目标返回空列表，失败的目标返回 `ERR_DEST_UNREACH`、`ERR_DEST_TIMEOUT`、`ERR_DEST_AUTH`（登录被拒绝）、`ERR_DEST_DENIED` 或 `ERR_DEST_PATH`。`timeout` 以秒为单位（默认 30） |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` 将仅存于远端的 rclone 备份下载到本地存储（detached），随后通过正常的 `restore` 流程恢复 |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` 从 rclone 远端删除一个备份，`rref` 必须正好是 `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` 本工具在某个 restic 目标上制作的 restic 快照（`dest` 是目标 id，`snapshot` 是 restic 短 id，`package` 来自该快照的按软件包标签）。WebUI 会把它们与 rclone 和 Drive 列表合并 |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` 从 rclone 远端删除一个备份，`rref` 必须正好是 `<pkg>/<ts_vc>`。要删除 Mirror，请发送 `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` 本工具在某个 restic 目标上制作的 restic 快照（`dest` 是目标 id，`snapshot` 是 restic 短 id，`package` 来自该快照的按软件包标签）。WebUI 会把它们与 rclone 和 Drive 列表合并 |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` 存储在某个 Google Drive 目标上的 Full 备份（通过配套应用），`rref` 是 `<pkg>/<ts_vc>`，`folder` 是 `gdrive-pull`/`gdrive-delete` 所用的 Drive 文件夹 id，或返回 `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}`（detached）将某个仅存于远端的 Drive 备份下载到本地存储（`rref` 是 `<pkg>/<ts_vc>`，`folder` 是来自 `gdrive-list` 的 Drive 文件夹 id），随后通过正常的 `restore` 流程恢复 |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` 按某个备份的 Drive `folder` id 从 Google Drive 目标删除它 |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | 目标管理。`type` 为 `local`（`path`）、`rclone`（`remote`、`path?`）、`restic`（`repo`、`password`）、`gdrive`（`path?`）或 `telegram`（`path?` = 频道名称或 id）。`dests-list` 返回 `{ok,dests:[...]}`，`dest-add` 返回 `{ok,saved,removable}`（`removable:true` = 未加密的 SD 卡或 USB 驱动器），`dest-test` 返回 `{ok,reachable}`，而 `dest-del` 会以 `ERR_DEST_HAS_BACKUPS` 拒绝删除仍存有应用备份的本地目标，除非传入 `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | rclone 远端管理（创建 `type:"rclone"` 目标所指向的 `rclone.conf` 条目），`backend` 可以是任意 rclone 后端，无白名单 (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}`（引擎已通过 Android VIEW intent 将手机浏览器打开到该同意 URL）或 `{ok:false,code:"ERR_AUTHORIZE"}`。在本地回调服务器（`127.0.0.1:53682`）上运行 `rclone authorize <backend>` 以进行设备端 OAuth。 |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}`（引擎已通过 Android VIEW intent 将手机浏览器打开到该同意 URL）或 `{ok:false,code:"ERR_AUTHORIZE"}`。在本地回调服务器（`127.0.0.1:53682`）上运行 `rclone authorize <backend>` 以进行设备端 OAuth。 |
 | `remote-authorize-poll` | `{}` | 等待时返回 `{ok:true,done:false,url}`，用户同意后返回 `{ok:true,done:true,token}`（传给 `remote-add` 的 `token`），或 `{ok:false,code:"ERR_AUTHORIZE"}`。 |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`，停止一个待处理的授权。 |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}`（`rclone`/`restic` 二进制文件是否就位、此 `lite` 版本能否获取它们、下载大小（字节）） |
@@ -164,7 +164,7 @@ SSH-to-root 配置）来执行该命令。模块附带捆绑的二进制文件�
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) 在单个分离的操作中恢复多个备份，进度包含 `n`/`of`。单个应用失败不会中止批处理。`batch_password` 会用于已存储口令无效的应用，`ssaid_pkgs` 列出仅有的那些要恢复 SSAID 的应用。 |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` 文件夹选择器的存储卷：内部以及可移动的 SD 卡/USB。 |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) 将配置、任务、目标、凭据和密钥导出到单个口令加密文件，位于备份目录的 `.export/` 下，或 `dest` 中指定的本地目标中（云端目标会被拒绝）。不包含 Telegram 登录。 |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) 将导出的配置文件合并回本设备。同名条目会被导入的条目替换，其他一切都保留。 |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) 将导出的配置文件合并回本设备。同名条目会被导入的条目替换，其他一切都保留。本设备自己的加密密钥会保留，导入的密钥会添加到其中。 |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` 列出可供导入的加密配置文件。 |
 | `wipe-credentials` | `{}` | `{ok,wiped}` 删除所有已存储的登录信息：目标密码、默认口令、rclone 远端、Telegram 会话和设备加密密钥。目标、任务和备份保留。 |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` 重新开始，且无法撤销（WebUI 会要求明确确认）。它只删除模块自身的状态、凭据和本地备份文件夹。它绝不会触碰云端远端中存储的内容。`backups:true` 删除本地备份文件夹。`config:true` 删除本模块的配置、目标、任务、密钥和凭据，包括保存在本设备上的 rclone 远端登录信息和 Telegram 会话。`reset` 说明清除了什么 |
@@ -227,7 +227,9 @@ rclone 传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备
 }
 ```
 
-在没有口令且未存储默认口令的情况下请求加密，会以 `ERR_CRYPTO_PASS` 失败。不会以明文写入任何内容。
+在没有口令且未存储默认口令的情况下请求加密，会以 `ERR_CRYPTO_PASS` 失败。不会以明文写入任何内容：无法加密的模式会以
+`ERR_MIRROR_ENC` 或 `ERR_DIFF_ENC` 拒绝该任务。
+
 `restore`/`import` 接收 `{ref}`（备份目录 / 扫描 ref）。`restore` 还接受：`"items"`（要恢复的
 备份项目类型的子集，省略则全部恢复，空列表会以 `ERR_RESTORE` 被拒绝）、`"test": true`（提取到临时目录
 并验证，而不触碰正在运行的应用）、用于加密备份的 `"password"`、`"ssaid"` 和 `"netpolicy"`（均为选用），以及
@@ -243,6 +245,9 @@ rclone 传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备
 `{"mode":"snapshot","dest":"<id>","package":"com.example.app","snapshot":"<id>"}`（省略 `snapshot`
 则使用该软件包的最新快照）或 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`，如果不是
 所有者，再加上 `"user"`。镜像同样遵循 `"items"`。在共享目标上，每个 Android 用户都有各自独立的应用 Mirror。
+`"test": true` 仅用于带 `ref` 的备份，快照或镜像会以 `ERR_INVALID_ARGS` 拒绝它。
+恢复会在做出第一处更改之前检查一切：空间不足时以 `ERR_RESTORE_SPACE` 失败，备份中没有任何所请求的
+`items` 时以 `ERR_NO_ITEMS` 失败，这两种情况下应用都不会被触碰。
 
 ### `schedule-set` 参数
 
@@ -254,7 +259,7 @@ rclone 传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备
   "action": "backup",             // "backup"（默认） | "restore"
   "package": "com.example.app",   // 单个应用   (或)
   "packages": ["com.a","com.b"],  // 一组应用   (或)
-  "all": true,                    // 所有应用，减去排除应用列表
+  "all": true,                    // 用户安装的所有应用，减去排除应用列表
   "user": 0,                      // 要备份的一个 Android 用户（默认 0，即所有者）
   "users": "all",                 // 或多个用户："all"（运行时存在的每个用户） | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -270,7 +275,9 @@ rclone 传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备
 }
 ```
 
-为目标恰好提供 `package`、`packages` 或 `all` 三者**之一**。一个 `backup` 任务保留通常的 `mode`/`dest`/`keep`/`items`（省略 `items` 表示全部）。在配置映射 `app_items` 中有自己集合的应用会改用该集合。`keep` 只修剪内部存储库，因此只存在于其他本地目标或远端上的副本不会被修剪。一个 `restore` 任务（`action: "restore"`）会恢复每个目标应用在内部存储库中的**最近**备份（或一个明确的 `ref`），并在**每次运行时覆盖应用的当前数据**。这是有意为之且需主动选择的，所以只在用户直接请求时才进行设置。
+为目标恰好提供 `package`、`packages` 或 `all` 三者**之一**。一个 `backup` 任务保留通常的 `mode`/`dest`/`keep`/`items`（省略 `items` 表示全部）。在配置映射 `app_items` 中有自己集合的应用会改用该集合。`keep` 只修剪内部存储库，因此只存在于其他本地目标或远端上的副本不会被修剪。一个 `restore` 任务（`action: "restore"`）会恢复每个目标应用的**最近**备份（或一个明确的 `ref`），并在**每次运行时覆盖应用的当前数据**。这是有意为之且需主动选择的，所以只在用户直接请求时才进行设置。
+
+“最近”的备份会在内部存储库和已配置的本地目标中查找，并且只在该任务所针对用户的备份中查找。启用加密时，`mirror` 任务会以 `ERR_MIRROR_ENC` 被拒绝，除非它带有 `encrypt_data: false` 和 `encrypt_apk: false`，因为 Mirror 是未加密的文件。`schedule-list` 会用 `blocked` 标记将被拒绝的已保存任务。
 
 用 `user`（单个 Android 用户 id，默认 0，即所有者）或 `users` 来指定用户目标：一个 id 数组，或字符串 `"all"` 以覆盖运行时存在的每个用户，这样之后添加的工作资料仍会被备份。该任务为每个用户运行一次备份。两个字段都不提供时，它使用所有者（用户 0）。
 
@@ -297,6 +304,26 @@ rclone 传输会填充 `rate`/`eta`（percent 来自 rclone），本地 Full 备
 - **热调度**（配置 `thermal_throttle`，默认开启）：在应用之间，当设备发热时 worker 会暂停以降温，并发出 `cooling` 进度阶段，这样长时间运行不会使设备过热。
 - **运行前空间估算**（配置 `space_preflight`，默认开启）：在批量操作发送到本地目标之前，会汇总所选应用的未压缩应用数据大小，如果它已经超过目标的可用空间，批量操作会预先以 `ERR_NO_SPACE`（以及一个 `need` 字段）停止，而不是把磁盘填到一半。对于流式远程目标则跳过。
 
+### 文件夹、云端和编辑
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+带 `paths` 的 `path-backup` 为每个文件夹创建一个备份，`keep` 会清理每个文件夹较旧的备份。`kind` 为 `files` 或 `adb` 的计划不接受应用，`files` 会以 `ERR_JOB_PATH` 拒绝 `/data/adb`。带 `cloud` 的 `restore-batch` 会下载每一项、恢复它并移除下载的副本。云端列表以 `kind` `path` 或 `adb` 以及空的 `package` 显示文件夹和 `/data/adb` 的备份。`snapshot-delete` 接受 `snapshot-list` 给出的完整 `sid`，空间无法释放时以 `WARN_SNAPSHOT_SPACE` 警告。`remote-info` 从不返回密码，`edit` 只更改你发送的参数。
+
+设置配置键 `cloud_keep=true` 后，`keep` 还会删除云端或快照仓库中较旧的副本。它只统计本设备发送的副本，当有内容无法删除时以 `WARN_CLOUD_KEEP` 结束。
+
 ### `remote-add` 参数
 
 云端目标是一个指定某个 `rclone` 远端的 `type:"rclone"` 目标，请先用 `remote-add` 创建该远端。
@@ -321,9 +348,7 @@ intent 将手机自己的浏览器打开到提供商的同意页面，返回 `{o
 `remote-add`。`remote-authorize-cancel`（`{}`）会停止一个待处理的授权（`{ok:true,cancelled:true}`）。
 从任意电脑手动粘贴 `rclone authorize "<backend>"` 的输出仍作为后备方式受支持。
 
-Google Drive 有两条路径：这个 `drive` 远端（无需 Google Cloud 项目，使用 rclone 自带的
-OAuth，用 `remote-authorize` 在设备端授权，或在任意一台电脑上运行一次 `rclone authorize "drive"`
-并传入 token），或者选用的配套应用（使用你自己的 OAuth client id）。两者最终都成为普通的目标。
+Google Drive 有两条路径：这个 `drive` 远端，或者选用的配套应用。rclone 正在停用其共用的 OAuth 客户端，因此请使用用户自己的客户端：把 `client_id` 和 `client_secret` 传给 `remote-authorize`，并在 `remote-add` 的 `params` 中连同 token 一起传入这两个值。token 只能与申请它的客户端一起使用。两者最终都成为普通的目标。
 
 ### 网络策略
 
@@ -368,7 +393,7 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 
 **`system_settings` 严格为选用，且在恢复时具有破坏性。** 与 `ssaid` 一样，它在恢复时会覆盖设备全局
 设置，因此被置于用户明确同意之后，并写入审计轨迹。仅列出该类别还不够：备份和恢复时，调用都必须同时带上 `"system_settings": true`，否则会跳过它。绝不要默认选择它，仅在用户直接、审慎地提出请求时
-才选择。
+才选择。属于设备本身的内容绝不会被写入：设备标识、USB 调试、应用验证程序和初始设置状态。
 
 ### 独立路径备份
 
@@ -412,10 +437,11 @@ config 字段 `network_policy` 控制云端传输可使用哪种连接：`any`�
 
 ### `keystore-*`（KeyStore 保险库）
 
-应用把机密（登录、令牌）放在 Android KeyStore 密钥之后，而这些密钥的包装根位于 KeyMint 后端（硬件 TEE，或像 TEESimulator/OhMyKeymint/TrickyStore 这样的软件模块）中，而不在应用的数据目录里，因此普通的应用备份永远无法携带它们。在软件后端上，该根位于磁盘上，因此 `keystore-backup` 将 `/data/misc/keystore` + 当前活动后端的加密材料作为一个整体做快照，而 `keystore-restore` 把它们放回同一个后端，以在抹除后恢复那些登录。
+应用把机密（登录、令牌）放在 Android KeyStore 密钥之后，而这些密钥位于应用的数据目录之外。加密的完整备份和快照会携带应用的密钥和账号（项目类型 `login`，用配置键 `app_logins=false` 关闭），恢复会把它们放回并逐个试用每个密钥。保险库面向整个设备：在软件后端（TEESimulator、OhMyKeymint、TrickyStore）上，`keystore-backup` 将 `/data/misc/keystore` + 当前活动后端的加密材料作为一个整体做快照，而 `keystore-restore` 把它们放回**同一个**后端。
 
 - **始终加密：** 保险库是原始密钥材料，因此 `keystore-backup` 在没有口令时会拒绝，并用 age 加密。
 - **后端关卡：** 当当前后端（见 `keystore-info`）与备份时记录的后端不同时，`keystore-restore` 以 `ERR_KS_BACKEND_MISMATCH` 拒绝，因为密钥在不同的 KeyMint 根下将无法解密。
+- **屏幕锁：** keystore 还保存着屏幕锁背后的密钥。只有当该密钥在保险库和设备上相同时，才会进行整体替换，调用时检查一次，启动时再检查一次。
 - **可逆 + 启动时应用：** 在任何更改之前，它把当前 keystore 快照到 `.keystore_rollback/`（绝不自动删除），验证已暂存的数据库能打开（`PRAGMA integrity_check`），并装配一个由 `post-fs-data.sh` 在下次启动时、在 keystore2 打开数据库之前应用的替换（在运行中覆盖它会损坏它）。该操作以 `WARN_KS_REBOOT` 结束。重启以应用。如果备份已加密，回滚快照也会用相同的口令加密。
 - **主动保护副本：** `keystore-safeguard`（由 `service.sh` 在启动时运行，通过配置 `keystore_safeguard=false` 退出）保留一个本地的、仅 root 的、保留最近 N 个的已知良好快照，按 sha 去重，这样在 VDBackup 之外犯的错误（切换后端）可以通过 `keystore-safeguard-restore` 撤销，而无需事先做过手动的保险库备份。与 `ssaid`/`packages.xml` 的 `.bak` 安全副本相同的原则，`xml_edit` 已在每次系统 XML 编辑之前写入它们。
 

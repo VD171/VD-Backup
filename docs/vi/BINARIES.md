@@ -43,6 +43,7 @@ mang theo, mỗi tệp đến từ đâu, và cách kiểm chứng rằng không
   chính thức (các tệp `.deb` đã ký tại `packages.termux.dev/apt`), không bao giờ sao chép ra từ một
   Termux đã cài trên điện thoại nào đó. Nếu thiếu một trong các công cụ đó,
   quá trình dựng sẽ dừng lại.
+  Ngoại lệ là chương trình `lz4`, được biên dịch từ mã nguồn chính thức.
 - **Kiểm chứng được.** Mỗi lần dựng lấy các gói thượng nguồn hiện hành và ghi lại chính xác phiên bản,
    địa chỉ và SHA-256 mà nó đã dùng. Lấy lại các nguồn đã ghi đó và các giá trị sẽ khớp, chừng nào
    thượng nguồn còn cung cấp phiên bản ấy.
@@ -56,11 +57,13 @@ mang theo, mỗi tệp đến từ đâu, và cách kiểm chứng rằng không
 | Các công cụ gốc `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) cùng bao đóng `lib/` của chúng | Kho apt **Termux** chính thức (`packages.termux.dev/apt`), các gói `.deb` chính thức | `.github/scripts/build_bin.sh` tải xuống các tệp `.deb` cùng các phụ thuộc bắc cầu của chúng, giải nén chúng, và chỉ sao chép các tệp nhị phân cùng những thư viện dùng chung mà mỗi tệp cần |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (bộ chuyển đổi ABX dự phòng) | GitHub release của **rhythmcache/android-xml-converter** (`ABX_RELEASE`, ELF tĩnh) | tải xuống từ release được ghim bởi `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI kho đối tượng Telegram) | GitHub release của **VictorGabriel7Dev/mtproto-store** (tệp nhị phân Go tĩnh, asset theo từng ABI) | được `build_bin.sh` tải xuống từ release mới nhất (dự phòng được ghim `MTPROTO_FALLBACK` khi API không truy cập được), kèm mục `PROVENANCE.json` riêng của nó |
+| `bin/<abi>/lz4` (công cụ nén lz4) | Kho lưu trữ mã nguồn chính thức của **lz4/lz4** (<https://github.com/lz4/lz4>), bản phát hành 1.12.0, được ghim bằng SHA-256. Chương trình theo giấy phép GPL-2.0-or-later, thư viện của nó theo BSD-2-Clause | được biên dịch từ mã nguồn chính thức bằng Android NDK trong quy trình phát hành, mỗi ABI một tệp thực thi với thư viện riêng được liên kết tĩnh, URL nguồn và SHA-256 của kho lưu trữ được ghi lại trong `PROVENANCE.json` |
 | `companion.apk` (companion Google Drive tùy chọn) | **Kho này**, `companion/` (Gradle/Kotlin) | được CI dựng từ mã nguồn và ký bằng khóa dự án, không phải khối blob dựng sẵn |
 | `vdbackup_helper.dex` (trình trợ giúp framework) | **Kho này**, `dex/src/` (Java) | được CI biên dịch từ mã nguồn bằng `javac` + `d8` |
 
 Ba hàng đầu là tệp nhị phân bên thứ ba dựng sẵn, hai hàng cuối được dựng từ mã nguồn nằm
 trong kho này và có thể đọc và dựng lại.
+Hàng `lz4` là mã của bên thứ ba được biên dịch từ mã nguồn chính thức, không phải tệp nhị phân dựng sẵn.
 
 > **Phiên bản Full so với lite.** Các phiên bản lite chỉ bỏ qua `rclone` và `restic` (hai tệp nhị
 > phân lớn nhất) để giữ kích thước nhỏ và tải chúng theo nhu cầu (được xác minh bằng SHA-256) trong
@@ -76,9 +79,10 @@ của thiết bị bạn, nên tệp đó ở lại trên thiết bị tại
 
 - `sources`: mọi `.deb` thượng nguồn (gói, phiên bản, URL đầy đủ, SHA-256 của `.deb`) và bản ABX
    release (URL, SHA-256 của kho lưu trữ).
+   Kho lưu trữ mã nguồn của `lz4` cũng được ghi lại (URL, SHA-256 của kho lưu trữ).
 - `files`: mọi tệp thực sự được đi kèm dưới `bin/<abi>/` (đường dẫn, kích thước, SHA-256).
 
-Bạn có thể đọc nó trong WebUI (tab **About** liên kết tới nó) hoặc qua API của agent:
+Bạn có thể đọc nó trong WebUI (tab **Giới thiệu** liên kết tới nó) hoặc qua API của agent:
 
 ```sh
 sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
@@ -96,8 +100,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    URL của nó, xác nhận SHA-256 của nó khớp với `deb_sha256`, giải nén nó, và xác nhận các tệp nhị
    phân/thư viện mà nó chứa băm ra cùng những giá trị đã được đi kèm. Bản thân các tệp `.deb` trong
    kho Termux được phục vụ từ kho apt đã ký của Termux.
+   Với `lz4`, mục này trỏ đến kho lưu trữ mã nguồn, vì vậy hãy kiểm tra SHA-256 của kho đó và biên dịch như ở bước 3.
 3. **Dựng lại từ đầu.** Tự chạy `.github/scripts/build_bin.sh` (chỉ cần `curl`, `ar`, `tar`, `xz`,
-   `zstd`, `readelf`) và so sánh kết quả với những gì được đi kèm.
+   `zstd`, `readelf`, cùng Android NDK để biên dịch `lz4`) và so sánh kết quả với những gì được đi kèm.
    Các tệp mà thượng nguồn đã chuyển sang phiên bản mới hơn kể từ bản phát hành đó sẽ khác.
 4. **Companion và dex.** Dựng lại `companion/` và `dex/` từ mã nguồn, chữ ký của companion là khóa
    dự án (SHA-256

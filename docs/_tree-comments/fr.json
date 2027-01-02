@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, nom, version (v1.29, v1.29.1...), versionCode, auteur",
   "install: guards, seed config, set permissions": "installation : garde-fous, amorce de la configuration, définition des permissions",
   "boot hook: waits for boot, starts the scheduler": "hook de démarrage : attend le démarrage, lance le planificateur",
-  "early boot hook: applies a staged KeyStore vault restore": "hook de démarrage précoce : applique une restauration de coffre KeyStore en attente",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "hook de démarrage précoce : applique une restauration de coffre KeyStore en attente (+ SSAID)",
   "keeps user data, removes only transient state": "conserve les données utilisateur, ne retire que l'état transitoire",
   "SELinux rules (none needed yet)": "règles SELinux (aucune nécessaire pour l'instant)",
   "in-app updater manifest": "manifeste de l'outil de mise à jour intégré à l'application",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "notes pour les agents d'IA travaillant sur le dépôt",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 traductions (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "commentaires traduits de cette arborescence, par langue",
-  "generated WebUI screenshots, per language": "captures d'écran de la WebUI générées, par langue"
+  "generated WebUI screenshots, per language": "captures d'écran de la WebUI générées, par langue",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "clés KeyStore et comptes d'une application, contrôle du verrouillage d'écran du coffre"
 }

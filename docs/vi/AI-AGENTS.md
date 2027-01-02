@@ -49,7 +49,7 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh <verb> <base64(JSON-args)>
   trả lời `{"ok":true,"opid":"..."}` ngay lập tức và chạy **tách rời (detached)** (chúng sống sót khi trình
   gọi/WebUI biến mất). Hãy thăm dò tiến trình của chúng, chúng chưa xong khi lệnh trả về.
 - `progress` và `cancel` nhận **base64 của chuỗi opid thô**, không phải một đối tượng JSON.
-- Một lần khôi phục đã hoàn tất có thể mang theo một `warn` không nghiêm trọng bên cạnh `ok:true`: `WARN_KEYSTORE_SECRETS` (ứng dụng giữ các bí mật dựa trên KeyStore mà một lần khôi phục không thể mang về, người dùng có thể cần đăng nhập lại) hoặc `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint đã thay đổi kể từ bản sao lưu, nên các bí mật đó chắc chắn đã mất). Hãy nêu rõ nó ra, đừng coi nó là một thất bại. `WARN_ACCESS_NOT_RESTORED` nghĩa là ứng dụng đã trở lại, nhưng Android từ chối trả lại quyền truy cập thông báo hoặc trợ năng, nên người dùng phải bật lại.
+- Một lần khôi phục đã hoàn tất có thể mang theo một `warn` không nghiêm trọng bên cạnh `ok:true`: `WARN_KEYSTORE_SECRETS` (một khóa KeyStore hoặc tài khoản nào đó của ứng dụng không thể đưa trở lại, người dùng có thể cần đăng nhập lại) hoặc `WARN_KEYSTORE_BACKEND_CHANGED` (backend KeyStore/KeyMint đã thay đổi kể từ bản sao lưu, nên các bí mật đó chắc chắn đã mất). Hãy nêu rõ nó ra, đừng coi nó là một thất bại. `WARN_ACCESS_NOT_RESTORED` nghĩa là ứng dụng đã trở lại, nhưng Android từ chối trả lại quyền truy cập thông báo hoặc trợ năng, nên người dùng phải bật lại.
 - Mọi thao tác đều kết thúc bằng một kết quả. Thao tác bị hủy kết thúc với `done:true`, `ok:false` và
   `ERR_CANCELLED`, còn thao tác có worker bị chết (chẳng hạn bị hệ thống buộc dừng) kết thúc với
   `ERR_WORKER_DIED`.
@@ -87,7 +87,7 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `cancel` | base64(opid) | `{ok,cancelled}` |
 | `list-ops` | `{}` | `{ok,ops:[...]}` (gắn lại sau khi kết nối lại) |
 | `icons` | `{user?,items:[{package,vc}]}` | `{ok,icons:{<package>:<b64>}}` là `icon` theo lô, các gói không có biểu tượng bị bỏ ra ngoài |
-| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = siêu dữ liệu được niêm phong, `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu). Một mục Mirror còn mang `dest`. Việc ứng dụng có giữ bí mật KeyStore hay không được báo cáo bởi `backup-info` |
+| `list-backups` | `{package?,user?}` | `{ok,backups:[{ref,package,label,versionName,versionCode,created_at,mode,note,tags,pinned,encrypted,locked,items}]}` (`encrypted` = siêu dữ liệu được niêm phong, `locked` = đã mã hóa và thiết bị này không thể đọc ngay cả stub liệt kê, ví dụ một bản sao lưu từ thiết bị khác, nó vẫn khôi phục được bằng cụm mật khẩu). Một mục Mirror còn mang `dest`. `keystore_secrets` và `keystore_backend` cho biết ứng dụng có giữ bí mật KeyStore hay không và trên backend nào |
 | `backup-index` | `{user?}` | `{ok,index:{<package>:<versionCode>}}` một ánh xạ nhanh versionCode-mới-nhất-theo-gói cho badge và bộ lọc của tab Ứng dụng, không tốn chi phí của một `list-backups` đầy đủ, một mirror (không có versionCode trong tên thư mục) ánh xạ về `0`, mà UI xem như đã sao lưu, không bao giờ là một phiên bản cũ |
 | `note-set` | `{ref,note?,tags?}` | `{ok}` đặt hoặc xóa tên tùy chỉnh của một bản sao lưu (`note`) và các `tags` tự do, được lưu trong một tệp đi kèm di chuyển cùng bản sao lưu, có thể tìm kiếm từ `list-backups`. `ref` phải nằm trong kho nội bộ hoặc một đích cục bộ đã cấu hình |
 | `pin-set` | `{ref,pinned}` | `{ok,pinned}` ghim hoặc bỏ ghim một bản sao lưu để việc lưu giữ (`prune`) không bao giờ xóa nó, một dấu `.pinned` trong thư mục bản sao lưu đi theo nó khi xuất/nhập, cùng các quy tắc `ref` như `note-set` |
@@ -122,7 +122,7 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `adb-backups` | `{}` | `{ok,backups:[{ref,created_at,mode,paths,encryption,encrypted,locked}]}` các bản sao lưu hệ thống tệp /data/adb. |
 | `adb-index` | `{ref,password?}` | `{ok,lines:[...]}` danh sách tệp chi tiết đã lưu của một bản sao lưu, cho bộ chọn cây khôi phục. Một bản sao lưu đã mã hóa niêm phong cả danh sách này, nên cần có `password`. |
 | `keystore-backup` | `{password}` | `{ok,opid}` ảnh chụp KeyStore của thiết bị (`/data/misc/keystore`) + crypto của backend KeyMint đang hoạt động như một khối, LUÔN được mã hóa bằng cụm mật khẩu (vật liệu khóa thô), dưới `.keystore/` (tách rời). Vật liệu khôi phục thiết bị để các lần đăng nhập ứng dụng gắn với KeyStore sống sót qua một lần xóa sạch. |
-| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` khôi phục một kho. Từ chối với `ERR_KS_BACKEND_MISMATCH` nếu backend đã thay đổi (khóa sẽ không giải mã được), chụp nhanh keystore hiện tại để hoàn tác, và áp dụng việc hoán đổi ở lần khởi động lại TIẾP THEO (post-fs-data, trước khi keystore2 mở cơ sở dữ liệu). Kết thúc với `WARN_KS_REBOOT`. `confirm` kiểm soát nó (tách rời). |
+| `keystore-restore` | `{ref,confirm:true,password}` | `{ok,opid}` khôi phục một kho. Từ chối với `ERR_KS_BACKEND_MISMATCH` nếu backend đã thay đổi (khóa sẽ không giải mã được), chụp nhanh keystore hiện tại để hoàn tác, và áp dụng việc hoán đổi ở lần khởi động lại TIẾP THEO (post-fs-data, trước khi keystore2 mở cơ sở dữ liệu). Kết thúc với `WARN_KS_REBOOT`. Với một khóa màn hình hoặc bản cài đặt khác, chỉ khóa của các ứng dụng đã cài được đưa trở lại, ngay khi hệ thống đang chạy, và nó kết thúc với `WARN_KS_APPS`, hoặc `ERR_KS_OTHER_LOCK` khi kho không cho biết được các ứng dụng. `confirm` kiểm soát nó (tách rời). |
 | `keystore-backups` | `{}` | `{ok,backend,backups:[{ref,created_at,keystore_backend,sha256}]}` các bản sao lưu kho cục bộ + backend đang chạy bây giờ. |
 | `keystore-safeguard` | `{}` | `{ok,saved\|skipped}` tạo một ảnh chụp đã-biết-tốt chủ động, cục bộ, chỉ-root, giữ-N-mới-nhất của keystore (+ crypto của backend), khử trùng lặp theo sha. Chạy khi khởi động bởi `service.sh`, tắt qua config `keystore_safeguard=false`, độ sâu qua `keystore_safeguard_keep` (mặc định 3). |
 | `keystore-safeguards` | `{}` | `{ok,backend,safeguards:[{ref,ts,backend,size}]}` các bản bảo vệ chủ động (mới nhất trước). |
@@ -146,16 +146,16 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `telegram-list` | `{}` | `{ok,backups:[{message_id,name,size,date}]}`, các bản sao lưu được lưu trong kênh Telegram (tên có dạng `<pkg>__<ts>_<vc>.vdb.tar`) |
 | `telegram-pull` | `{message_id,name,user?}` | `{ok,opid}` tải một bản sao lưu từ Telegram về bộ nhớ cục bộ (detached), rồi khôi phục qua luồng `restore` thông thường |
 | `telegram-delete` | `{message_id}` | `{ok,deleted:[...]}` xóa một bản sao lưu khỏi kênh Telegram theo `message_id` (hàng loạt: ngăn bằng dấu phẩy) |
-| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc}]}`, các bản sao lưu Full chỉ lưu trên remote tại một đích rclone (`dest` là id đích, `rref` là `<pkg>/<ts_vc>`). Một đích chưa có bản sao lưu nào trả về danh sách rỗng, một đích không phản hồi trả về `ERR_DEST_AUTH`. `timeout` tính bằng giây (mặc định 30) |
+| `rclone-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,rref,package,tsvc,kind?,name?}]}`, các bản sao lưu Full chỉ lưu trên remote tại một đích rclone (`dest` là id đích, `rref` là `<pkg>/<ts_vc>`). Một Mirror ở đó đi kèm `mode:"mirror"`, `user` của nó, và tên gói làm `rref`. Một đích chưa có bản sao lưu nào trả về danh sách rỗng, một đích bị lỗi trả về `ERR_DEST_UNREACH`, `ERR_DEST_TIMEOUT`, `ERR_DEST_AUTH` (đăng nhập bị từ chối), `ERR_DEST_DENIED` hoặc `ERR_DEST_PATH`. `timeout` tính bằng giây (mặc định 30) |
 | `rclone-pull` | `{dest,rref,user?}` | `{ok,opid}` tải một bản sao lưu rclone chỉ lưu trên remote về bộ nhớ cục bộ (detached), rồi khôi phục qua luồng `restore` thông thường |
-| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` xóa một bản sao lưu khỏi một remote rclone, `rref` phải chính xác là `<pkg>/<ts_vc>` |
-| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,package,tsvc,host}]}` các snapshot restic mà công cụ này đã tạo trên một đích restic (`dest` là id của đích, `snapshot` là id ngắn của restic, `package` đến từ thẻ theo-từng-gói của snapshot). WebUI hợp nhất các mục này với danh sách rclone và Drive |
+| `rclone-delete` | `{dest,rref}` | `{ok,deleted}` xóa một bản sao lưu khỏi một remote rclone, `rref` phải chính xác là `<pkg>/<ts_vc>`. Để xóa một Mirror, hãy gửi `{dest,rref:"<pkg>",mode:"mirror",user?}` |
+| `snapshot-list` | `{dest,timeout?}` | `{ok,dest,backups:[{dest,snapshot,sid,package,tsvc,host,user,size}]}` các snapshot restic mà công cụ này đã tạo trên một đích restic (`dest` là id của đích, `snapshot` là id ngắn của restic, `package` đến từ thẻ theo-từng-gói của snapshot). WebUI hợp nhất các mục này với danh sách rclone và Drive |
 | `gdrive-list` | `{dest}` | `{ok,dest,backups:[{dest,rref,package,tsvc,folder}]}` các bản sao lưu Full được lưu trên một đích Google Drive (qua ứng dụng đồng hành), `rref` là `<pkg>/<ts_vc>` và `folder` là id thư mục Drive mà `gdrive-pull`/`gdrive-delete` nhận, hoặc `{ok:false,code:"ERR_DRIVE"}` |
 | `gdrive-pull` | `{dest,rref,folder,user?}` | `{ok,opid}` (tách rời) tải một bản sao lưu chỉ-có-trên-Drive về bộ nhớ cục bộ (`rref` là `<pkg>/<ts_vc>`, `folder` là id thư mục Drive từ `gdrive-list`), sau đó nó khôi phục qua luồng `restore` thông thường |
 | `gdrive-delete` | `{dest,folder}` | `{ok,deleted}` xóa một bản sao lưu khỏi một đích Google Drive theo id `folder` Drive của nó |
 | `dests-list` / `dest-add` / `dest-test` / `dest-del` | `{}` / `{id,type,...}` / `{id,timeout?}` / `{id,force?}` | quản lý đích đến. `type` là `local` (`path`), `rclone` (`remote`, `path?`), `restic` (`repo`, `password`), `gdrive` (`path?`) hoặc `telegram` (`path?` = tên hoặc id của kênh). `dests-list` trả về `{ok,dests:[...]}`, `dest-add` trả về `{ok,saved,removable}` (`removable:true` = một thẻ SD hoặc ổ USB không được mã hóa), `dest-test` trả về `{ok,reachable}`, và `dest-del` từ chối một đích cục bộ còn chứa bản sao lưu ứng dụng với `ERR_DEST_HAS_BACKUPS` trừ khi có `force:true` |
 | `remote-add` / `remote-list` / `remote-del` | `{name,backend,params:{...}}` | quản lý remote rclone (tạo mục `rclone.conf` mà một đích `type:"rclone"` trỏ tới), `backend` có thể là bất kỳ backend rclone nào, không có whitelist (`{ok,name,backend}` / `{ok,remotes:[{name,type}]}` / `{ok,deleted}`) |
-| `remote-authorize` | `{backend}` | `{ok:true,url}` (engine đã mở trình duyệt của điện thoại đến URL đồng ý đó qua một Android VIEW intent) hoặc `{ok:false,code:"ERR_AUTHORIZE"}`. Chạy `rclone authorize <backend>` trên một callback server cục bộ (`127.0.0.1:53682`) để OAuth ngay trên thiết bị. |
+| `remote-authorize` | `{backend,client_id?,client_secret?}` | `{ok:true,url}` (engine đã mở trình duyệt của điện thoại đến URL đồng ý đó qua một Android VIEW intent) hoặc `{ok:false,code:"ERR_AUTHORIZE"}`. Chạy `rclone authorize <backend>` trên một callback server cục bộ (`127.0.0.1:53682`) để OAuth ngay trên thiết bị. |
 | `remote-authorize-poll` | `{}` | `{ok:true,done:false,url}` trong khi chờ, `{ok:true,done:true,token}` khi người dùng đã đồng ý (`token` để truyền cho `remote-add`), hoặc `{ok:false,code:"ERR_AUTHORIZE"}`. |
 | `remote-authorize-cancel` | `{}` | `{ok:true,cancelled:true}`, dừng một ủy quyền đang chờ. |
 | `cloud-status` | `{}` | `{ok,rclone,restic,fetchable,size}` (các tệp nhị phân `rclone`/`restic` có hiện diện không, phiên bản `lite` này có thể tải chúng không, kích thước tải xuống tính bằng byte) |
@@ -167,7 +167,7 @@ các đích đám mây (`rclone`/`restic`/ssh) mới nói chuyện với mạng.
 | `restore-batch` | `{refs:[...],batch_password?,ssaid_pkgs?, ...restore args}` | `{ok,opid}` (detached) khôi phục nhiều bản sao lưu trong một thao tác tách rời, tiến trình mang `n`/`of`. Một lỗi mỗi ứng dụng không dừng lô. `batch_password` được thử với những ứng dụng mà cụm mật khẩu đã lưu không dùng được, `ssaid_pkgs` liệt kê những ứng dụng duy nhất được khôi phục SSAID. |
 | `list-volumes` | `{}` | `{ok,volumes:[{path,removable,id?}]}` các ổ lưu trữ cho bộ chọn thư mục: trong máy cộng thẻ SD/USB rời. |
 | `config-export` | `{password,dest?}` | `{ok,opid}` (detached) xuất cấu hình, công việc, đích đến, thông tin xác thực và khóa ra một tệp mã hóa bằng cụm mật khẩu dưới `.export/` trong thư mục sao lưu, hoặc trong đích cục bộ nêu ở `dest` (đích đám mây bị từ chối). Phiên đăng nhập Telegram không được bao gồm. |
-| `config-import` | `{ref,password}` | `{ok,opid}` (detached) hợp nhất một tệp cấu hình đã xuất trở lại thiết bị này. Các mục trùng tên bị thay thế bằng mục được nhập, mọi thứ khác được giữ nguyên. |
+| `config-import` | `{ref,password}` | `{ok,opid}` (detached) hợp nhất một tệp cấu hình đã xuất trở lại thiết bị này. Các mục trùng tên bị thay thế bằng mục được nhập, mọi thứ khác được giữ nguyên. Khóa mã hóa riêng của thiết bị này vẫn còn, và khóa được nhập sẽ được thêm vào đó. |
 | `config-exports` | `{dest?}` | `{ok,exports:[{ref,name,size}]}` liệt kê các tệp cấu hình mã hóa có sẵn để nhập. |
 | `wipe-credentials` | `{}` | `{ok,wiped}` xóa mọi thông tin đăng nhập đã lưu: mật khẩu của các đích, cụm mật khẩu mặc định, các remote rclone, phiên Telegram và khóa mã hóa thiết bị. Đích đến, công việc và bản sao lưu vẫn còn. |
 | `reset-data` | `{config?,backups?}` | `{ok,reset}` bắt đầu lại từ đầu, và không thể hoàn tác (WebUI yêu cầu một xác nhận rõ ràng). Nó chỉ xóa trạng thái, thông tin đăng nhập và các thư mục sao lưu cục bộ của chính mô-đun. Nó không bao giờ chạm vào những gì được lưu trong một remote đám mây. `backups:true` xóa các thư mục sao lưu cục bộ. `config:true` xóa cấu hình, đích đến, công việc, khóa và thông tin đăng nhập của mô-đun này, kể cả thông tin đăng nhập rclone và phiên Telegram được lưu trên thiết bị này. `reset` nêu tên những gì đã bị xóa |
@@ -236,7 +236,8 @@ niêm phong checksum **`verified`** và, đối với các lần truyền đám 
 ```
 
 Yêu cầu mã hóa mà không có cụm mật khẩu, và cũng không lưu cụm mặc định nào, sẽ thất bại với
-`ERR_CRYPTO_PASS`. Không có gì được ghi ở dạng không mã hóa.
+`ERR_CRYPTO_PASS`. Không có gì được ghi ở dạng không mã hóa: một chế độ không thể mã hóa sẽ từ chối
+công việc, với `ERR_MIRROR_ENC` hoặc `ERR_DIFF_ENC`.
 
 `restore`/`import` nhận `{ref}` (một thư mục sao lưu / ref quét). `restore` cũng chấp nhận:
 `"items"` (một tập con các loại mục của bản sao lưu để khôi phục, bỏ qua để lấy tất cả, danh sách rỗng bị từ chối
@@ -260,6 +261,10 @@ Một snapshot hoặc một mirror được khôi phục theo đích và gói, k
 `{"mode":"mirror","dest":"<id>","package":"com.example.app"}`, thêm `"user"` khi đó không phải
 là chủ sở hữu. Một mirror cũng tuân theo `"items"`.
 Trên một đích dùng chung, mỗi người dùng Android có một Mirror riêng của ứng dụng.
+`"test": true` chỉ dành cho bản sao lưu có `ref`, một ảnh chụp hoặc mirror sẽ từ chối nó với `ERR_INVALID_ARGS`.
+Việc khôi phục kiểm tra mọi thứ trước thay đổi đầu tiên: không đủ dung lượng thì thất bại với
+`ERR_RESTORE_SPACE`, không có mục nào trong `items` được yêu cầu thì thất bại với `ERR_NO_ITEMS`, và trong
+cả hai trường hợp ứng dụng không bị chạm tới.
 
 ### Đối số của `schedule-set`
 
@@ -271,7 +276,7 @@ Một công việc theo lịch chọn **một** mục tiêu và một **hành đ
   "action": "backup",             // "backup" (mặc định) | "restore"
   "package": "com.example.app",   // một ứng dụng   (HOẶC)
   "packages": ["com.a","com.b"],  // một tập hợp ứng dụng   (HOẶC)
-  "all": true,                    // tất cả ứng dụng, trừ danh sách ứng dụng loại trừ
+  "all": true,                    // tất cả ứng dụng do người dùng cài, trừ danh sách ứng dụng loại trừ
   "user": 0,                      // một người dùng Android để sao lưu (mặc định 0, chủ sở hữu)
   "users": "all",                 // HOẶC nhiều người dùng: "all" (mọi người dùng tại thời điểm chạy) | [0, 10]
   "cron": "daily",                // hourly | daily | weekly
@@ -291,9 +296,14 @@ Hãy cung cấp đúng **một** trong số `package`, `packages` hoặc `all` c
 `backup` giữ nguyên `mode`/`dest`/`keep`/`items` thông thường (bỏ qua `items` để lấy tất cả). Một ứng dụng
 có tập riêng trong ánh xạ `app_items` của config sẽ dùng tập đó. `keep` chỉ tỉa kho nội bộ, nên các bản sao
 chỉ nằm ở một đích cục bộ khác hoặc trên remote không bị tỉa. Một công việc `restore`
-(`action: "restore"`) khôi phục bản sao lưu **gần nhất** của mỗi ứng dụng mục tiêu trong kho nội bộ (hoặc một
+(`action: "restore"`) khôi phục bản sao lưu **gần nhất** của mỗi ứng dụng mục tiêu (hoặc một
 `ref` chỉ định rõ) và **ghi đè dữ liệu hiện tại của ứng dụng ở mỗi lần chạy**: điều này là có
 chủ đích và phải tự chọn, nên chỉ đặt nó theo yêu cầu trực tiếp của người dùng.
+
+Bản "gần nhất" được tìm trong kho nội bộ và ở các đích cục bộ đã cấu hình, và chỉ trong số bản sao lưu của
+người dùng mà công việc nhắm tới. Khi bật mã hóa, công việc `mirror` bị từ chối với `ERR_MIRROR_ENC` trừ khi
+có `encrypt_data: false` và `encrypt_apk: false`, vì Mirror là các tệp không mã hóa. `schedule-list` đánh dấu
+một công việc đã lưu sẽ bị từ chối bằng `blocked`.
 
 Nhắm tới người dùng bằng `user` (một id người dùng Android duy nhất, mặc định 0, chủ sở hữu) hoặc `users`: một mảng các id, hoặc chuỗi `"all"` để bao gồm mọi người dùng hiện có tại thời điểm chạy, nên một hồ sơ công việc được thêm sau vẫn được sao lưu. Công việc chạy một bản sao lưu cho mỗi người dùng. Nếu không cung cấp trường nào, nó dùng chủ sở hữu (người dùng 0).
 
@@ -325,6 +335,34 @@ Một lô (`backup-batch` với `packages`, `restore-batch` với `refs`) chạy
 - **Điều tiết nhiệt** (cấu hình `thermal_throttle`, mặc định bật): giữa các ứng dụng, worker tạm dừng để hạ nhiệt khi thiết bị nóng, phát ra một pha tiến trình `cooling`, để một lần chạy dài không làm thiết bị quá nóng.
 - **Ước tính dung lượng trước khi chạy** (cấu hình `space_preflight`, mặc định bật): trước một lô đến đích cục bộ, dữ liệu ứng dụng chưa nén của các ứng dụng đã chọn được cộng lại, nếu nó đã vượt quá dung lượng trống của đích, lô sẽ dừng trước với `ERR_NO_SPACE` (cùng một trường `need`) thay vì lấp đầy đĩa nửa chừng. Bỏ qua đối với các đích từ xa truyền phát.
 
+### Thư mục, đám mây và chỉnh sửa
+
+```
+path-backup      {"paths":["/sdcard/DCIM","/sdcard/Documents"],"dest":"<dest>","keep":5}
+schedule-set     {"id":"photos","kind":"files","paths":["/sdcard/DCIM"],"cron":"daily","at":"02:30","dest":"<dest>","keep":5}
+schedule-set     {"id":"root","kind":"adb","cron":"weekly","dest":"<dest>"}
+restore-batch    {"cloud":[{"type":"rclone","dest":"<dest>","rref":"<rref>","package":"<pkg>"},
+                           {"type":"gdrive","dest":"<dest>","rref":"<rref>","folder":"<folder>","package":"<pkg>"},
+                           {"type":"telegram","message_id":"<id>","name":"<name>","package":"<pkg>"},
+                           {"type":"mirror","dest":"<dest>","package":"<pkg>"},
+                           {"type":"restic","dest":"<dest>","snapshot":"<snapshot>","package":"<pkg>"}]}
+snapshot-delete  {"dest":"<dest>","snapshots":["<sid>"]}
+remote-info      {"name":"<remote>"}
+remote-add       {"name":"<remote>","backend":"sftp","params":{"host":"nas"},"edit":true}
+```
+
+`path-backup` với `paths` tạo một bản sao lưu cho mỗi thư mục, và `keep` dọn các bản cũ của
+từng thư mục. Lịch có `kind` là `files` hoặc `adb` không nhận ứng dụng, và `files` từ chối
+`/data/adb` với `ERR_JOB_PATH`. `restore-batch` với `cloud` tải từng mục, khôi phục rồi xóa bản
+đã tải. Danh sách đám mây hiển thị bản sao lưu thư mục và `/data/adb` với `kind` là `path` hoặc
+`adb` và `package` trống. `snapshot-delete` nhận `sid` đầy đủ từ `snapshot-list`, và cảnh báo
+bằng `WARN_SNAPSHOT_SPACE` khi không giải phóng được chỗ. `remote-info` không bao giờ trả về
+mật khẩu, và `edit` chỉ đổi các tham số bạn gửi.
+
+Với khóa config `cloud_keep=true`, `keep` cũng xóa các bản cũ hơn trên đám mây hoặc trong kho
+Ảnh chụp. Nó chỉ tính những gì thiết bị này đã gửi, và kết thúc với `WARN_CLOUD_KEEP` khi có
+thứ không xóa được.
+
 ### Đối số của `remote-add`
 
 Một đích đám mây là một đích `type:"rclone"` đặt tên cho một remote `rclone`, hãy tạo remote đó
@@ -352,10 +390,10 @@ Poll `remote-authorize-poll` (`{}`): nó trả về `{ok:true,done:false,url}` t
 thủ công đầu ra của `rclone authorize "<backend>"` từ bất kỳ máy tính nào vẫn được hỗ trợ như một
 phương án dự phòng.
 
-Google Drive có hai đường: remote `drive` này (không cần dự án Google Cloud, dùng OAuth riêng
-của rclone, ủy quyền ngay trên thiết bị bằng `remote-authorize`, hoặc chạy `rclone authorize "drive"`
-một lần trên bất kỳ máy tính nào và truyền token) hoặc ứng dụng đồng hành tùy chọn (OAuth client id
-của riêng bạn). Cả hai đều kết thúc như những đích thông thường.
+Google Drive có hai đường: remote `drive` này hoặc ứng dụng đồng hành tùy chọn. rclone đang ngừng OAuth client dùng
+chung, vì vậy hãy dùng client của chính người dùng: truyền `client_id` và `client_secret` cho `remote-authorize`, và
+cũng hai giá trị đó trong `params` của `remote-add` cùng với token. Token chỉ hoạt động với client đã yêu cầu nó.
+Cả hai đều kết thúc như những đích thông thường.
 
 ### Chính sách mạng
 
@@ -414,6 +452,7 @@ mục là:
 người dùng và được ghi vào dấu vết kiểm toán. Chỉ liệt kê hạng mục này là chưa đủ: lệnh gọi còn phải mang
 `"system_settings": true`, cả khi sao lưu lẫn khi khôi phục, nếu không nó sẽ bị bỏ qua. Không bao giờ chọn nó
 theo mặc định, chỉ theo một yêu cầu trực tiếp, có chủ ý của người dùng.
+Những gì thuộc về chính thiết bị không bao giờ bị ghi: các ID của nó, gỡ lỗi USB, trình xác minh ứng dụng và trạng thái thiết lập ban đầu.
 
 ### Sao lưu đường dẫn độc lập
 
@@ -459,7 +498,7 @@ cấp, `adb-du` cho kích thước của một thư mục theo yêu cầu).
   các đường dẫn mà nó sẽ ghi đè (với cùng độ trung thực theo từng tệp) vào `.adb_rollback/` bên
   ngoài /data/adb, không bao giờ tự động xóa, nên việc khôi phục có thể được hoàn tác, và nếu không
   chụp được ảnh đó thì nó hủy bỏ thay vì ghi đè không thể phục hồi.
-  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng mật khẩu.
+  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng cụm mật khẩu.
 - Tự tham chiếu: đầu ra của chính bản sao lưu và staging của module bị loại trừ, nên một bản sao lưu
   không bao giờ chứa chính nó.
 - `adb-index` trả về danh sách tệp đã lưu của một bản sao lưu để việc khôi phục có thể hiển thị cây của
@@ -469,12 +508,13 @@ cấp, `adb-du` cho kích thước của một thư mục theo yêu cầu).
 
 ### `keystore-*` (kho KeyStore)
 
-Các ứng dụng giữ bí mật (các lần đăng nhập, token) sau những khóa Android KeyStore mà gốc bọc của chúng nằm trong backend KeyMint (một TEE phần cứng, hoặc một module phần mềm như TEESimulator/OhMyKeymint/TrickyStore), KHÔNG nằm trong thư mục dữ liệu của ứng dụng, nên một bản sao lưu ứng dụng thông thường không bao giờ có thể mang chúng theo. Trên một backend phần mềm, gốc đó nằm trên đĩa, nên `keystore-backup` chụp nhanh `/data/misc/keystore` + crypto của backend đang hoạt động như một khối và `keystore-restore` đặt chúng trở lại trên CÙNG một backend để khôi phục các lần đăng nhập đó sau một lần xóa sạch.
+Các ứng dụng giữ bí mật (các lần đăng nhập, token) sau những khóa Android KeyStore nằm ngoài thư mục dữ liệu của ứng dụng. Một bản sao lưu Đầy đủ được mã hóa và một Ảnh chụp mang theo các khóa và tài khoản của ứng dụng (loại mục `login`, tắt bằng khóa config `app_logins=false`), và một lần khôi phục đặt chúng trở lại rồi thử từng khóa. Kho dành cho toàn bộ thiết bị: trên một backend phần mềm (TEESimulator, OhMyKeymint, TrickyStore), `keystore-backup` chụp nhanh `/data/misc/keystore` + crypto của backend đang hoạt động như một khối và `keystore-restore` đặt chúng trở lại trên CÙNG một backend.
 
 - **Luôn được mã hóa:** kho là vật liệu khóa thô, nên `keystore-backup` từ chối nếu không có cụm mật khẩu và mã hóa bằng age.
 - **Cổng backend:** `keystore-restore` từ chối với `ERR_KS_BACKEND_MISMATCH` khi backend hiện tại (xem `keystore-info`) khác với backend được ghi lại lúc sao lưu, vì các khóa sẽ không giải mã được dưới một gốc KeyMint khác.
+- **Khóa màn hình:** keystore cũng chứa khóa mã hóa đứng sau khóa màn hình. Việc hoán đổi toàn bộ chỉ diễn ra khi khóa đó giống nhau trong kho và trên thiết bị, được kiểm tra lúc gọi và một lần nữa khi khởi động.
 - **Có thể hoàn tác + áp dụng khi khởi động:** trước khi bất cứ thứ gì thay đổi, nó chụp nhanh keystore hiện tại vào `.keystore_rollback/` (không bao giờ bị tự động xóa), xác minh rằng cơ sở dữ liệu đã được dàn dựng mở được (`PRAGMA integrity_check`), và chuẩn bị một việc hoán đổi mà `post-fs-data.sh` áp dụng ở lần khởi động tiếp theo TRƯỚC KHI keystore2 mở cơ sở dữ liệu (ghi đè nó khi đang chạy sẽ làm hỏng nó). Thao tác kết thúc với `WARN_KS_REBOOT`. Khởi động lại để áp dụng.
-  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng mật khẩu.
+  Nếu bản sao lưu được mã hóa, ảnh chụp để hoàn tác cũng được mã hóa bằng cùng cụm mật khẩu.
 - **Các bản bảo vệ chủ động:** `keystore-safeguard` (chạy khi khởi động bởi `service.sh`, tắt qua config `keystore_safeguard=false`) giữ một ảnh chụp đã-biết-tốt cục bộ, chỉ-root, giữ-N-mới-nhất, khử trùng lặp theo sha, nên một sai lầm thực hiện BÊN NGOÀI VDBackup (một lần đổi backend) có thể hoàn tác qua `keystore-safeguard-restore` mà không cần đã tạo một bản sao lưu kho thủ công trước. Cùng nguyên tắc với các bản sao an toàn `.bak` của `ssaid`/`packages.xml`, mà `xml_edit` đã ghi trước mỗi lần chỉnh sửa system-XML.
 
 ### `update-check`

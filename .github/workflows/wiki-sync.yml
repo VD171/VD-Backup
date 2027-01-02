@@ -31,7 +31,7 @@ name: Wiki sync
 on:
   push:
     branches: [main]
-    paths: ['docs/**', '.github/workflows/wiki-sync.yml']
+    paths: ['docs/**', '*.md', '.github/scripts/*wiki*', '.github/workflows/wiki-sync.yml']
   workflow_dispatch: {}
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Mirror docs/ into the wiki
         env:

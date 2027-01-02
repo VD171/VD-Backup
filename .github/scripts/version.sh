@@ -84,7 +84,7 @@ if [ "$SCHEME" = minor ]; then
     *) echo "usage: [SCHEME=minor] version.sh read|bump|major|patch" >&2; exit 2 ;;
   esac
   NAME="$(printf 'v%s.%02d' "$major" "$minor")${SUFFIX}"
-  CODE="$(( major*10000 + minor ))"
+  CODE="$(( major*100000 + minor ))"
 else
   counter="$((10#${tail%%.*}))"
   case "$tail" in *.*) patch="$((10#${tail#*.}))" ;; *) patch=0 ;; esac
@@ -117,6 +117,10 @@ if [ "$verb" = read ]; then
   exit 0
 fi
 
+# Everything that can refuse comes before the first write: a half bump would skip a version on the retry.
+[ -f "$UJSON" ] || { echo "version.sh: $UJSON missing; seed update.json with the module's zipUrl once, then bump" >&2; exit 1; }
+old_zip="$(sed -n 's/.*"zipUrl"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$UJSON" | head -n1)"
+[ -n "$old_zip" ] || { echo "version.sh: $UJSON has no zipUrl to derive the new one from" >&2; exit 1; }
 sed -i "s/^version=.*/version=${NAME}/"       "$PROP"
 sed -i "s/^versionCode=.*/versionCode=${CODE}/" "$PROP"
 
@@ -126,10 +130,7 @@ sed -i "s/^versionCode=.*/versionCode=${CODE}/" "$PROP"
 # per-module name baked in. size/sha256/notes are OPTIONAL vestigial placeholders: no release
 # workflow fills them and the in-app updater (MMRL, or the KernelSU/APatch/Magisk manager) reads
 # only version/versionCode/zipUrl/changelog. They are seeded empty and carried harmlessly.
-[ -f "$UJSON" ] || { echo "version.sh: $UJSON missing; seed update.json with the module's zipUrl once, then bump" >&2; exit 1; }
-old_zip="$(sed -n 's/.*"zipUrl"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$UJSON" | head -n1)"
 old_cl="$(sed -n 's/.*"changelog"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$UJSON" | head -n1)"
-[ -n "$old_zip" ] || { echo "version.sh: $UJSON has no zipUrl to derive the new one from" >&2; exit 1; }
 new_zip="${old_zip//"$cur_name"/$NAME}"
 # A SUFFIX module whose release zip carries the BARE version (no suffix) will not match cur_name,
 # so this substitution is a no-op and the zipUrl stays stale. Warn loud (non-fatal: don't break releases).

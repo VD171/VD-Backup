@@ -31,7 +31,7 @@ so installed devices update **flashlessly and incrementally**, fetching only the
 applying the live ones without a reboot. The `.zip` stays the first-install and fallback path, VDLU is
 additive and never replaces it.
 
-**Why this also matters: flavor-preserving updates (owner's standing concern).** A static zip update
+**Why this also matters: flavor-preserving updates.** A static zip update
 (`update.json` for the root manager, the MMRL feed) can only point at ONE `zipUrl`, and the device sends
 no ABI/flavor in the request, so it cannot serve the installed flavor: the manager ends up on
 universal-full (232 MB, but it does keep the full flavor and `customize.sh` prunes the ABI), and MMRL is
@@ -41,9 +41,9 @@ on demand, not catastrophic, but not what the user picked). VDLU sidesteps all o
 arm64-full and lite stays lite, no forced flavor, no 232 MB, no 50 MB cap. So "serve the matching flavor
 wherever possible" is, concretely, "keep the VDLU feed live", the per-flavor zips remain first-install only.
 
-The feed is produced by the canonical tools in `VD/Sources/VDLiveUpdate/producer/` and consumed by the
+The feed is produced by the canonical tools in [VDLiveUpdate](https://github.com/VD171/VDLiveUpdate/tree/main/producer) and consumed by the
 vendored engine here. The private signing key stays with the release operator, never in the repo or on a
-device (`VDLiveUpdate/keys/vd-2026.pem`, gitignored), only the public key is embarked, as the RAW
+device (never named here), only the public key is embarked, as the RAW
 32-byte `vd-2026.pub` in `module/vdlu/keyring/`. On-device signature verification uses the embedded
 `ed25519-mini` (per-ABI under `module/vdlu/verify/`, pruned to the device ABI by `customize.sh`), not
 openssl, blobs are gzip (`enc:"gz"`) and the manifest is `engine_min:3`. The contract is in
@@ -52,7 +52,7 @@ openssl, blobs are gzip (`enc:"gz"`) and the manifest is `engine_min:3`. The con
 ## Prerequisites
 
 - `python3` and `openssl` (3.x) on the build host (the producer tools, not the device).
-- The private key `VD/Sources/VDLiveUpdate/keys/vd-2026.pem`. Its public half is already embarked at
+- The private signing key, in `$KEY`. Its public half is already embarked at
   `module/vdlu/keyring/vd-2026.pub` and its `key_id` is `vd-2026`.
 - The final module tree the `.zip` ships, the same tree assembled in CI after the binaries are built and
   `README.md`/`LICENSE` are staged (`.github/workflows/VD-Backup.yml`), i.e. `module/` post-packaging. The
@@ -61,7 +61,7 @@ openssl, blobs are gzip (`enc:"gz"`) and the manifest is `engine_min:3`. The con
 ## Steps (per release, after the `.zip` assets are built)
 
 ```sh
-VDLU=../VDLiveUpdate                 # VD/Sources/VDLiveUpdate
+VDLU=../VDLiveUpdate                 # a checkout of the VDLiveUpdate repository
 OUT=./vdlu-feed                      # manifest.json + blobs/ land here
 VER=10800                            # module.prop versionCode (monotonic; hardened blocks downgrade)
 NAME=v1.08                           # module.prop versionName
@@ -80,7 +80,7 @@ TREE=_shipped                        # == exactly what every device flashes
     [--prev ./prev-feed/manifest.json]
 
 # 2. sign the manifest in place (ed25519; key_id must match the embarked pubkey).
-"$VDLU/producer/vdlu-sign" "$OUT/manifest.json" "$VDLU/keys/vd-2026.pem" vd-2026
+"$VDLU/producer/vdlu-sign" "$OUT/manifest.json" "$KEY" vd-2026
 
 # The install "from:0" seed (vdlu/baseline.json) is NOT produced here. The github CI already stamps a
 # keyless, per-variant baseline into every .zip (.github/workflows/VD-Backup.yml -> seed_baseline),
@@ -102,7 +102,8 @@ TREE=_shipped                        # == exactly what every device flashes
   name. `version` is the numeric `versionCode`, the engine compares it monotonically and, under
   `profile=hardened`, refuses a manifest older than the installed one.
 - VD-Backup packs a single feed from the universal tree, the per-ABI pruning that produces the `-full` /
-  `-lite` `.zip` variants does not fork the feed. The `bin/<abi>/` the live device keeps is already on
+  `-lite` `.zip` variants does not fork the feed. What an edition leaves out on purpose is listed in its `vdlu/omit`, so an update never
+  brings those files in and keeps that edition's own update address. The `bin/<abi>/` the live device keeps is already on
   disk, so unchanged binaries are never refetched (content-addressed dedup), and no blob is `reboot`-class
   (VD-Backup is self-contained: no `zygisk/`, no `system/`, no real `sepolicy.rule`), so every update
   applies live.
@@ -130,7 +131,7 @@ with no retained manifest). Deleting a blob frees the Pages site but not git his
 on a dedicated, squashable/orphan branch, blobs are reproducible from the tagged commit by `vdlu-pack`, so
 resetting the feed branch loses nothing.
 
-This prune does NOT conflict with the "never remove content" rule: a VDLU blob is content-addressed cache
+Nothing is lost by it: a VDLU blob is content-addressed cache
 derived from the tagged release tree, not primary content. Every device fetches the CURRENT manifest, whose
 blobs are all kept, and the hardened engine never serves an older manifest, so a pruned orphan is
 unreachable, and any blob is regenerable byte-for-byte with `vdlu-pack` from its tagged commit. The archived

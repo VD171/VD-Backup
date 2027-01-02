@@ -123,24 +123,23 @@ flaşlanabilir zip sürümü halinde gelir. Birini seçin:
   `rclone` (bulut sağlayıcıları: Google Drive, S3 ve 70+ diğer rclone arka ucu) ve `restic`
   (tekilleştirilmiş anlık görüntüler) dahil. Tamamen çevrimdışı, hiçbir şey asla indirilmez. Her
   cihazda çalışır. En büyük indirme.
-- **`VD-Backup-<ver>-universal-lite.zip`**: her mimari, ancak en büyük iki ikili dosya
-  (`rclone` ve `restic`) **olmadan**. En küçük indirme, yine de taşınabilir `age`
-  şifrelemesiyle yerel yedekleri ve yerel bir **Aynayı** indirme olmadan yapar. Bir bulut hedefini
-  (`rclone`) ya da anlık görüntü modunu (`restic`) ilk kez kullandığınızda, WebUI o küçük
-  mimariye özel eklentiyi bir kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır.
-  Ardından o özellikler de çalışır.
-- **`VD-Backup-<ver>-<abi>-full.zip`** (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`
-  sürümlerinden biri), her ikili dosya gömülü halde tek bir mimari (`universal-full` ile aynı
-  özellikler, ancak yalnızca cihazınızın mimarisi için, dolayısıyla `universal-full`'dan daha
-  küçük).
+- **`VD-Backup-<ver>-universal-lite.zip`**: her mimari, ancak en büyük iki ikili dosya (`rclone` ve
+  `restic`) **olmadan**. Her cihazda çalışan en küçük zip, yine de taşınabilir `age` şifrelemesiyle
+  yerel yedekleri ve yerel bir **Aynayı** indirme olmadan yapar. Bir bulut hedefini (`rclone`) ya da
+  anlık görüntü modunu (`restic`) ilk kez kullandığınızda, WebUI o küçük mimariye özel eklentiyi bir
+  kez indirmeyi önerir (SHA-256 ile doğrulanır) ve önbelleğe alır. Ardından o özellikler de çalışır.
+- **`VD-Backup-<ver>-<abi>-full.zip`** (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` sürümlerinden
+  biri), her ikili dosya gömülü halde tek bir mimari (`universal-full` ile aynı özellikler, ancak
+  yalnızca cihazınızın mimarisi için, dolayısıyla çok daha küçük). ARM işlemcili bir telefonda tüm
+  indirmelerin en küçüğüdür.
 
 Cihazınızın mimarisini biliyor ve her şeyi gömülü halde istiyorsanız, eşleşen **`<abi>-full`**'u
-seçin (çoğu telefon **`arm64-v8a`**'dır). En küçük indirmeyi istiyor ve bulut sağlayıcılarını
-(`rclone`) veya anlık görüntüleri (`restic`) ilk kez kullandığınızda tek seferlik, SHA-256 ile
-doğrulanan bir indirmeye aldırmıyorsanız **`universal-lite`** seçin. Her şeyi gömülü halde ve
-hiçbir indirme olmadan istiyor (çevrimdışı / kurtarma) ama mimariden emin değilseniz bir **full**
-sürüm seçin. Kurulumda modül, hangi sürümü flaşlarsanız flaşlayın yalnızca cihazınızın mimarisini
-tutar.
+seçin (çoğu telefon **`arm64-v8a`**'dır). Her cihazda çalışan tek bir zip istiyor ve bulut
+sağlayıcılarını (`rclone`) veya anlık görüntüleri (`restic`) ilk kez kullandığınızda tek seferlik,
+SHA-256 ile doğrulanan bir indirmeye aldırmıyorsanız **`universal-lite`** seçin. Her şeyi gömülü
+halde ve hiçbir indirme olmadan istiyor (çevrimdışı / kurtarma) ama mimariden emin değilseniz bir
+**full** sürüm seçin. Kurulumda modül, hangi sürümü flaşlarsanız flaşlayın yalnızca cihazınızın
+mimarisini tutar.
 
 İlk çalıştırmada modül, varsayılan bir yapılandırma tohumlar (yalnızca henüz yoksa),
 böylece ayarlarınız modül güncellemeleri boyunca korunur.
@@ -270,11 +269,12 @@ VDBackup dört mod sunar. WebUI, çoğu kişi için doğru seçim olan **Tam**'�
   depoya yeni bir zaman noktası anlık görüntüsü ekler, yalnızca değişeni saklar ve anlık
   görüntüler arasında yineleme giderir. En iyisi: her çalıştırmada tam boyut ödemeden bir
   uygulamanın çalışan bir geçmişini tutmak için.
-- **Ayna**: `rclone`/`rsync` ile desteklenen, canlı verinin hedefe 1:1
-  senkronizasyonu. Hedefi şu anda cihazda olanla aynı tutar (değişen dosyalar kopyalanır,
-  kaldırılan dosyalar hedefte silinir). En iyisi: örneğin bir bulut uzak birimine hızlı,
-  her zaman güncel bir kopya için. Bir mirror'da bile APK'nın hâlâ sıkıştırılmış olarak
-  saklandığını, asla ham olmadığını unutmayın.
+- **Ayna**: `rclone`/`rsync` ile desteklenen, canlı verinin hedefe 1:1 senkronizasyonu. Hedefi şu
+  anda cihazda olanla aynı tutar (değişen dosyalar kopyalanır, kaldırılan dosyalar hedefte silinir).
+  En iyisi: örneğin bir bulut uzak birimine hızlı, her zaman güncel bir kopya için. Bir mirror'da
+  bile APK'nın hâlâ sıkıştırılmış olarak saklandığını, asla ham olmadığını unutmayın. Bir Ayna
+  **şifrelenmez**, dosyaları hedefte okunabilir kalır, bu yüzden şifreleme açıkken yazılmak yerine
+  reddedilir.
 - **Diferansiyel**: son **Tam** yerel yedekten bu yana yalnızca değişenler, restic olmadan
   bir PC'de açılan, Tam yedek gibi sıkıştırılmış standart bir artımlı `tar` olarak yazılır. Bir geri yükleme önce temel Tam yedeği
   yerleştirir, sonra diferansiyeli onun üzerine uygular. En iyisi: Tam yedekler arasında
@@ -311,13 +311,13 @@ yine de anında listeler, çünkü küçük bir listeleme taslağı yalnızca ci
 listelenebilir kalır. Klasör adında yalnızca uygulamanın paket adı görünür kalır, böylece yedekler
 taşınabilir ve yönetimi kolay kalır.
 
-Şifrelemeyi kullanmak için Ayarlar'da **Verileri şifrele**'yi açın ve yedekleme yaparken bir parola ifadesi
-girin. Her seferinde yazmak istemiyorsanız Ayarlar'da bir **Varsayılan parola ifadesi** kaydedin, bir uygulamanın
-kendi parola ifadesi de olabilir (**Uygulama başına öğeler ve etiketler**). Şifreleme açıksa ve hiçbir parola ifadesi
-yoksa yedekleme bir hatayla durur. Asla şifrelenmeden yazılmaz. Yedeği koruyan şey
-parola ifadesidir, bu yüzden güçlü bir tane seçin, donanım anahtarı ve kurtarma arka kapısı
-yoktur.
-Yedek oluştururken iki kez yazılır, böylece bir yazım hatası yedeği açmanızı engellemez.
+Şifrelemeyi kullanmak için Ayarlar'da **Verileri şifrele**'yi açın ve yedekleme yaparken bir parola
+ifadesi girin. Her seferinde yazmak istemiyorsanız Ayarlar'da bir **Varsayılan parola ifadesi**
+kaydedin, bir uygulamanın kendi parola ifadesi de olabilir (**Uygulama başına öğeler ve
+etiketler**). Şifreleme açıkken hiçbir parola ifadesi yoksa veya mod şifrelenemiyorsa (Ayna ve
+Diferansiyel) yedekleme bir hatayla durur. Asla şifrelenmeden yazılmaz. Yedeği koruyan şey parola
+ifadesidir, bu yüzden güçlü bir tane seçin, donanım anahtarı ve kurtarma arka kapısı yoktur. Yedek
+oluştururken iki kez yazılır, böylece bir yazım hatası yedeği açmanızı engellemez.
 
 **APK kuralı (önemli):**
 
@@ -362,7 +362,7 @@ Kategoriler şunlardır:
 |----------|-----------|
 | **Mesajlar (SMS/MMS)** | Metin mesajlarınız. |
 | **RCS sohbet (Google Messages)** | Google Messages'tan RCS sohbetleriniz, ham kopya (aynı cihazda geri yüklenir) ve okunabilir bir dışa aktarma olarak. |
-| **Kişiler ve arama günlüğü** | Kişileriniz ve arama geçmişiniz. |
+| **Kişiler ve arama kaydı** | Kişileriniz ve arama geçmişiniz. |
 | **Wi-Fi ağları** | Kaydettiğiniz Wi-Fi ağları. |
 | **Bluetooth** | Bluetooth eşleştirmeleriniz. |
 | **Takvim** | Takvim provider'ı (uygulama ve veri). Ayrıca **taşınabilir bir `calendar.json`** da yazılır, böylece etkinlikleriniz modül olmadan bir PC'de okunabilir. |
@@ -377,6 +377,7 @@ yazılır, böylece modül olmadan bir PC'de okuyabileceğiniz, cihazlar arası 
 gibi (bkz. [bölüm 10](#10-ssaid-cihaz-android_id)), **Sistem ayarları** kategorisi en hassas olanıdır: onu geri
 yüklemek cihaz genelindeki ayarlarınızın üzerine yazar, bu yüzden onu kasıtlı olarak seçmediğiniz
 sürece kapalıdır, önce onaylamanızı ister ve etkinlik günlüğüne yazılır.
+Cihazın kendisine ait olanlar hiçbir zaman yazılmaz: kimlikleri, USB hata ayıklama, uygulama doğrulayıcı ve ilk kurulum durumu.
 
 Bir özel yedeği geri yüklemek canlı sistem verisinin üzerine yazar ve yeniden başlatma gerektirir,
 bu yüzden belirgin bir onayın arkasında kapı tutulur ve aynı cihaz ile ROM'da güvenilirdir. Geri
@@ -393,9 +394,10 @@ bir belgeler dizini, tek bir veritabanı. VDBackup, paylaşılan depolamada, bir
 notuyla. Bu yol yedekleri ayrı tutulur, yedekler dizininizdeki bir `.paths` klasörünün altında.
 
 - **Bir yol seçin ve yedekleyin.** Kaynak, izin verilen konumlardan birinin altında mutlak bir yol
-  olmalıdır (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` veya bağlı bir SD kart ya da
-  USB sürücüsü). `..` ile dışarı çıkmaya
-  çalışan yollar reddedilir.
+  olmalıdır (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` veya bağlı bir SD kart ya da USB
+  sürücüsü). `..` ile dışarı çıkmaya çalışan yollar reddedilir. Daha sonra geri yüklenemeyecek bir
+  yol da reddedilir: bir depolamanın kök dizininin tamamı veya `/data/adb` altındaki herhangi bir
+  şey (bunun için [Sistem dosyaları](#58-sistem-dosyaları-dataadb) bölümünü kullanın).
 - **Geri yükleme orijinal konuma geri yazar**, bu yüzden, herhangi bir geri yükleme gibi, yıkıcıdır
   ve bir şeyin üzerine yazmadan önce **onaylamanızı** ister.
 - Uygulama yedekleri gibi, yol yedekleri ve geri yüklemeleri de canlı ilerlemeyle **ayrık** çalışır,
@@ -425,18 +427,26 @@ root kurulumunuzu bir silme işlemi veya bir ROM değişikliği boyunca taşıya
 
 ### 5.9 Cihaza bağlı uygulama sırları (KeyStore)
 
-Bazı uygulamalar en hassas verilerini, oturumları, token'ları, oturum anahtarlarını bir **Android KeyStore** anahtarının arkasında tutar. O anahtar, cihazın güvenli donanımında (veya onu sağlayan modülde), **uygulamanın veri klasörünün dışında** bulunur ve dışa aktarılamaz, dolayısıyla **hiçbir yedekleme aracı onu taşıyamaz**, VDBackup dahil. Şifreli oturum verileri yedektedir, ama onların kilidini açan anahtar değildir.
+Bazı uygulamalar en hassas verilerini, oturumları, token'ları, oturum anahtarlarını bir **Android KeyStore** anahtarının arkasında tutar, bazıları da Android'in kendi listesinde bir **hesap** bulundurur. İkisi de **uygulamanın veri klasörünün dışında** bulunur. **Şifreli bir yedek** ve bir **Anlık görüntü** bunları da taşır, geri yükleme ise yeniden başlatma olmadan yerine koyar. Ardından her anahtar, uygulamanın kendisinin kullanacağı şekilde bir kez denenir, böylece gördüğünüz sonuç varsayılmış değil, kanıtlanmıştır.
 
-VDBackup bu uygulamaları algılar (AndroidX EncryptedSharedPreferences'ı, flutter_secure_storage'ı ve bir KeyStore anahtarına sahip her uygulamayı tanır) ve yedeği, yedeğin ayrıntılarında bir **KeyStore sırları** rozetiyle işaretler. Böyle bir yedeği geri yüklediğinizde her şey geri yazılır, ama tam da o sırlar geri yüklenen kurulumda çözülmeyebilir, bu yüzden **uygulamada yeniden oturum açmanız gerekebilir**. Bu, Android'in KeyStore'unun bir sınırlamasıdır, bir yedekleme başarısızlığı değil.
+Bir geri yüklemenin geri getiremeyecekleri:
 
-Anahtar iki durumda kalıcı olarak kaybolur: uygulama **yeniden kurulursa** ya da **KeyStore arka ucu değişirse**. Root'lanmış bir cihazda arka uç TEESimulator, TrickyStore veya OhMyKeymint gibi bir modül olabilir. **Bunlar arasında geçiş yapmak, bir öncekinin altında yapılan her anahtarı geçersiz kılar**, bu da sadece geri yüklediğinizi değil, KeyStore tabanlı sırları olan her uygulamanın oturumunu kapatır. Bu yedekten bu yana olduysa, geri yükleme bunu açıkça söyler. Bu oturumları bir silme veya ROM değişikliği boyunca korumak için, **bir arka uç sabitleyin ve onu değiştirmeyin** ve arka ucun kendi yapılandırmasını ve ürettiği anahtarları cihazın keystore'uyla birlikte yedekleyin.
+- **Başka bir cihazdaki anahtarlar.** Cihazın güvenli donanımının oluşturduğu bir anahtar yalnızca onu oluşturan cihazda çalışır. VDBackup çalışmayanları kaldırır, böylece uygulama yenilerini oluşturur, ve size **yeniden oturum açmanız gerekebileceğini** bildirir.
+- **Ekran kilidine bağlı anahtarlar**, cihaz biçimlendirildikten sonra.
+- **Şifrelenmemiş yedekler ve Aynalar.** Anahtarlar ve hesap parolaları asla açık metin olarak yazılmaz. Onları dahil etmek için şifrelemeyi açın.
+- **Google'ın kendi hizmetleri.** Anahtarları ve hesapları cihazın kaydına aittir.
+
+VDBackup, KeyStore'da sır tutan bir uygulamayı yedeğin ayrıntılarında bir **KeyStore sırları** rozetiyle işaretler. Anahtarları ve hesapları tüm yedeklerin ve geri yüklemelerin dışında bırakmak için Ayarlar'da **Uygulama oturumlarını kaydet (anahtarlar ve hesaplar)** seçeneğini kapatın.
+
+Root'lanmış bir cihazda KeyStore arka ucu TEESimulator, TrickyStore veya OhMyKeymint gibi bir modül olabilir. **Bunlar arasında geçiş yapmak, bir öncekinin altında yapılan her anahtarı geçersiz kılar**, bu da sadece geri yüklediğinizi değil, KeyStore tabanlı sırları olan her uygulamanın oturumunu kapatır. Bu yedekten bu yana olduysa, geri yükleme bunu açıkça söyler. Bu oturumları bir silme veya ROM değişikliği boyunca korumak için, **bir arka uç sabitleyin ve onu değiştirmeyin**.
 
 ### 5.10 KeyStore kasası (gelişmiş)
 
-Bölüm 5.9, KeyStore'a bağlı oturumların neden sıradan bir geri yüklemeyi atlatamadığını açıklar: onları açan anahtar uygulamada değil, cihazın KeyMint arka ucunda bulunur. Bir **yazılım** KeyMint arka ucunda (TEESimulator, OhMyKeymint veya TrickyStore gibi bir root modülü) o anahtar materyali disktedir, bu yüzden VDBackup onun anlık görüntüsünü alıp geri koyabilir. İşte bu **KeyStore kasası**, /data/adb ile birlikte gelişmiş bölümün altında.
+Bölüm 5.9'un açıkladığı gibi, her uygulamanın anahtarları zaten kendi şifreli yedeğiyle taşınır. **KeyStore kasası** cihazın tüm keystore'unu tek seferde kaydeder. Anahtar materyalinin diskte olduğu bir **yazılım** KeyMint arka ucu (TEESimulator, OhMyKeymint veya TrickyStore gibi bir root modülü) için tasarlanmıştır. /data/adb ile birlikte gelişmiş bölümün altındadır.
 
 - **Kasayı yedekleyin.** Cihazın keystore'unun (`/data/misc/keystore`) etkin arka ucun kendi kriptosuyla birlikte anlık görüntüsünü alır. Bu ham anahtar materyali olduğu için kasa seçtiğiniz bir parola ifadesiyle **her zaman şifrelidir**. Panel, kasanın neye bağlı olduğunu bilmeniz için **etkin arka ucu** gösterir.
-- **Kasayı geri yükleyin.** Yalnızca kasanın oluşturulduğu **aynı arka uçta** çalışır. Arka uç değiştiyse VDBackup reddeder ve size söyler, çünkü anahtarların artık şifresi çözülemezdi. Geri yükleme **bir sonraki yeniden başlatmada uygulanır** (sistem keystore'u açmadan önce yerine takılır, böylece canlı veritabanı asla altından üzerine yazılmaz) ve mevcut keystore'un **önce anlık görüntüsü alınır**, böylece geri yükleme geri alınabilir.
+- **Kasayı geri yükleyin.** Yalnızca kasanın oluşturulduğu **aynı arka uçta** çalışır. Arka uç değiştiyse VDBackup reddeder ve size söyler, çünkü anahtarların artık şifresi çözülemezdi. Geri yükleme **bir sonraki yeniden başlatmada uygulanır** (sistem keystore'u açmadan önce yerine takılır, böylece canlı veritabanı asla altından üzerine yazılmaz) ve mevcut keystore'un **önce anlık görüntüsü alınır**, böylece geri yükleme geri alınabilir. Arka ucun anahtar materyali de onunla birlikte geri döner. Arka ucun ayarları ve keybox'ınız şu anki gibi kalır.
+- **Farklı bir ekran kilidi.** Cihazın keystore'u, ekran kilidinizin arkasındaki anahtarı da barındırır. O zamandan beri PIN'i, deseni veya parolayı değiştirdiyseniz ya da cihazı biçimlendirdiyseniz, her şeyi değiştirmek **sizi cihazın dışında bırakabilir**. VDBackup bunu iki kez denetler, siz istediğinizde ve önyüklemede yeniden. Bu durumda yalnızca yüklü uygulamaların anahtarlarını, hemen ve yeniden başlatma olmadan geri koyar. v1.31'den önce oluşturulan bir kasa hangi anahtarın hangi uygulamaya ait olduğunu belirtmez, bu yüzden reddedilir.
 - **Otomatik koruma kopyaları.** Manuel bir kasa yedeği olmadan bile korunmanız için VDBackup, keystore'un önyüklemede otomatik olarak alınan (yalnızca değiştiğinde yenisi) küçük bir **bilinen-iyi anlık görüntü** halkası tutar. VDBackup dışında bir hata, örneğin KeyMint arka ucunu değiştirmek, uygulamalarınızın oturumunu kapatırsa, hatadan **önceki** koruma kopyasını tarihe göre geri yükleyin. Hafiftir (tekilleştirilmiş, son-N-tut). Kapatmak için `/data/adb/vdbackup/config.json` içinde `keystore_safeguard` değerini `false` yapın.
 
 Bu, VDBackup'ın düzenlediği diğer hassas sistem dosyalarına zaten uyguladığı aynı güvenlik doktrinidir: `settings_ssaid.xml` ve `packages.xml`'in bayt-tam bir yedek kopyası herhangi bir değişiklikten **önce** yazılır ve saklanır, böylece o düzenlemeler de geri alınabilir.
@@ -595,13 +605,21 @@ Wi-Fi politikası asla mobil veri harcamaz. Yerel yedekler asla etkilenmez.
 
 **Yerel bir kopya tutun ya da yalnızca uzağa gidin.** Bir yedek, VDBackup'ın kendi başına listeleyip geri çekebileceği bir uzak birime (Telegram ya da bir rclone uzak birimi) gittiğinde, **varsayılan olarak yalnızca uzaktır**: yedek yüklenir ve bu cihazda hiçbir şey tutulmaz, bu da yerden tasarruf sağlar ve yerel bir iz bırakmaz. SD kart gibi başka bir yerel klasöre gönderilen bir yedek de yalnızca orada tutulur. Eşlikçi üzerinden Google Drive da her zaman yerel bir kopya tutar. Kopyayı anında yerel geri yükleme için cihazda da tutmak üzere Ayarlar'da **"Bir yedek bir hedefe giderken yerel bir kopya tut"** seçeneğini açın. Her iki durumda da bir uzak yedeği, **Yedekler** sekmesindeki **Bulut uzak biriminden geri yükle** ile geri alabilirsiniz, bu, uzak yedeklerinizi listeler ve seçtiğinizi geri çeker.
 
+**Birden fazlası ve düzenleme.** **Bulut uzak biriminden geri yükle** ve **Telegram'dan geri
+yükle** içinde birkaç yedeği işaretleyip birlikte geri yükleyebilir veya silebilirsiniz. Klasör
+ve `/data/adb` yedekleri de orada listelenir: birini indirin, sonra kendi bölümünden geri
+yükleyin. Anlık görüntüler boyutlarını gösterir ve silinebilir, bu da depodaki alanlarını boşaltır.
+Hedeflerin, bulut uzaklarının ve zamanlamaların bir **Düzenle** düğmesi vardır. Boş bırakılan
+parola olduğu gibi kalır.
+
 **Google Drive.** Google Drive'a ulaşmanın iki yolu vardır:
 
-1. **rclone aracılığıyla**: Drive'ı başka herhangi bir hedef gibi bir rclone uzak birimi
-   olarak ekleyin, ekstra bir uygulama ve **Google Cloud hesabı olmadan**. Herhangi bir
-   bilgisayarda bir kez `rclone authorize "drive"` çalıştırın, tarayıcıda Google
-   hesabınıza giriş yapın ve yazdırdığı token'ı Drive uzak biriminin token alanına
-   yapıştırın.
+1. **rclone aracılığıyla**: Drive'ı başka herhangi bir hedef gibi bir rclone uzak birimi olarak
+   ekleyin, ekstra uygulama gerekmez. rclone, tüm kullanıcılarının paylaştığı Google erişimini
+   sonlandırıyor, bu yüzden kendi **istemci kimliğinizi** oluşturun (ücretsiz, [adımlar burada](https://rclone.org/drive/#making-your-own-client-id)) ve
+   gizli anahtarıyla birlikte uzak birim formuna girin. Ardından **Tarayıcıda yetkilendir** düğmesine dokunun
+   ya da bir bilgisayarda `rclone authorize "drive" ID SECRET` çalıştırıp yazdırdığı token'ı yapıştırın. İstemci
+   kimliği olmadan, hâlâ çalıştığı sürece paylaşılan erişim kullanılır.
 2. **İsteğe bağlı eşlik eden uygulama aracılığıyla**: Google oturum açmasını ve Drive
    yüklemesini ele alan küçük, katılımlı bir eşlik eden uygulama. **Yalnızca açıkça
    Google Drive eşlik eden hedefi seçtiğinizde** kurulur, asla varsayılan olarak değil ve
@@ -615,7 +633,7 @@ Wi-Fi politikası asla mobil veri harcamaz. Yerel yedekler asla etkilenmez.
 VDBackup kurulumunuzun kendisi, yani hedefler, zamanlamalar, hazır ayarlar ve kayıtlı kimlik bilgileri, tek bir dosyaya yazılabilir ve başka bir cihaza taşınabilir veya temiz kurulumdan sonra geri yüklenebilir. **Ayarlar**'da, **Ayar yedeği** altında:
 
 - **Ayarları dışa aktar**, `VDBackup/.export` içine veya orada seçtiğiniz, SD kart gibi bir yerel hedefe şifreli bir dosya yazar. Dosya uzak birim parolalarınızı içerdiği için her zaman bir parola ifadesi ister.
-- **Ayarları içe aktar**, böyle bir dosyayı geri okur ve bu cihazla birleştirir. Aynı ada sahip girdiler içe aktarılanlarla değiştirilir, geri kalan her şey korunur.
+- **Ayarları içe aktar**, böyle bir dosyayı geri okur ve bu cihazla birleştirir. Aynı ada sahip girdiler içe aktarılanlarla değiştirilir, geri kalan her şey korunur: diğer bulut uzak birimleriniz, hazır ayarlarınız ve hariç tutulan uygulamalarınız ile bu cihazda alınan yedekleri açan anahtar.
 - **Kayıtlı kimlik bilgilerini sil**, kayıtlı tüm oturum bilgilerini tek adımda kaldırır: uzak birim parolaları, varsayılan parola ifadeleri, bulut uzak birimleri, Telegram oturumu ve cihaz şifreleme anahtarı. Hedefleriniz, zamanlamalarınız ve yedekleriniz yerinde kalır.
 
 Telegram oturumu dosyaya dahil değildir, bu yüzden yeni cihazda yeniden oturum açın.
@@ -628,8 +646,7 @@ yedeklerini veya ikisini birden siler. Geri alınamaz. Ayarları sıfırlamak, b
 VDBackup, yedekleri, ve geri yüklemeleri, bir zamanlamaya göre otomatik olarak
 çalıştırabilir. Zamanlayıcıda şu şekilde bir iş tanımlarsınız:
 
-- bir **hedef**: tek bir uygulama, bir uygulama kümesi veya **tüm uygulamalar** (hariç
-  tutulan uygulamalar listesi çıkarılarak), ve kullanılacak öğeler/mod,
+- bir **hedef**: tek bir uygulama, bir uygulama kümesi veya yüklediğiniz **tüm uygulamalar** (sistem uygulamaları dahil değildir, hariç tutulan uygulamalar atlanır) ve kullanılacak öğeler/mod,
 - **yedeklenecek kullanıcılar**: birden fazla kullanıcısı olan bir cihazda, belirli kullanıcıları veya **Tüm kullanıcılar** seçeneğini seçin (bu, sonradan eklenen bir kullanıcıyı da kapsar, örneğin bir iş profili) ve iş o zaman kullanıcı başına bir yedek çalıştırır,
 - bir **eylem**: **Yedekle** (varsayılan) veya **En sonu geri yükle**, bu, her hedef
   uygulamanın dahili depolamadaki en son yedeğini geri yükler,
@@ -646,11 +663,18 @@ geldiğinde çalışır, iki kez tetiklenmemesi için son çalıştırma zamanı
 yedekleri budamak için saklamayı uygular. Her şey arka planda root olarak çalıştığından,
 zamanlanmış yedekler WebUI'nin açık olmasına ihtiyaç duymaz.
 
-**Saklama neyi kapsar.** Son-N-tut kuralı `/sdcard/VDBackup` içindeki yedeklerde çalışır. Yalnızca bir SD
-kartta, bir bulut uzak biriminde veya Telegram'da bulunan yedekler budanmaz, bu yüzden oradaki eskileri
-WebUI'den kendiniz silin. Sabitlenmiş yedekler ve bir Diferansiyelin hâlâ ihtiyaç duyduğu Tam yedek her
-zaman korunur. Elle başlattığınız yedekler yalnızca **"Son N tanesini tut" kuralını manuel yedeklere de
-uygula** seçeneğini açarsanız budanır.
+**Saklama neyi kapsar.** Son-N-tut kuralı `/sdcard/VDBackup` içindeki yedeklerde çalışır. Yalnızca
+bir SD kartta, bir bulut uzak biriminde veya Telegram'da bulunan yedekler budanmaz, bu yüzden
+oradaki eskileri WebUI'den kendiniz silin ya da Ayarlar'da **"Son N tanesini tut" kuralını
+bulutlara ve anlık görüntülere de uygula** seçeneğini açın. O zaman eskiler orada da silinir ve
+yalnızca bu cihazın v1.31'den itibaren gönderdikleri sayılır. Sabitlenmiş yedekler ve bir
+Diferansiyelin hâlâ ihtiyaç duyduğu Tam yedek her zaman korunur. Elle başlattığınız yedekler
+yalnızca **"Son N tanesini tut" kuralını manuel yedeklere de uygula** seçeneğini açarsanız
+budanır.
+
+**Klasörler ve `/data/adb`.** Bir görev, uygulamalar yerine bir veya daha fazla klasörü ya da
+`/data/adb` dizinini yedekleyebilir. Keep-N o zaman her klasörün veya `/data/adb` dizininin
+kopyalarını sayar. Elle başlattığınız klasör yedeği de aynı anda birkaç klasör alabilir.
 
 **Çalıştırma koşulları (kapılar).** Zamanlanmış bir iş, çalışması için sağlanması gereken
 koşullar taşıyabilir: yalnızca Wi-Fi, yalnızca şarj, bir minimum pil düzeyi ve belirli hafta
@@ -714,6 +738,7 @@ tanımlayıcı. VDBackup onu yedekleyip geri yükleyebilir, ancak bu, dokunduğu
 - **Geri yüklemede yalnızca yeniden başlatmadan sonra uygulanır.** Android ayarlar
   sağlayıcısı bu değerleri önbelleğe alır, bu nedenle geri yüklenen bir SSAID yalnızca
   cihazı yeniden başlattıktan sonra etkili olur.
+  Geri yüklenen uygulamayı açmadan önce yeniden başlatın: daha önce açılırsa yeni bir kimlikle kaydolur.
 - **Önceki değer her zaman önce yedeklenir.** Herhangi bir SSAID'nin üzerine yazmadan
   önce, VDBackup canlı `settings_ssaid.xml`'i bayt bayt zaman damgalı bir yedeğe kopyalar
   (bu asla otomatik silinmez). O güvenlik kopyası yapılamazsa, üzerine yazma gerçekleşmez.
@@ -790,9 +815,21 @@ herhangi bir işleme yeniden eklenir ve mevcut ilerlemeyi gösterir.
   veya `..` yolları). Bu sizi kurcalanmış bir yedekten korur, hiçbir şey yazılmadı.
 - `ERR_QUOTA`, bir bulut uzak biriminde bir Tam yükleme için yeterli boş alan yoktu, yedek,
   hiçbir şey yüklenmeden önce durduruldu.
-- `ERR_CRYPTO_PASS`, şifreleme açık ama parola ifadesi verilmemiş veya kayıtlı değil ya da verilen parola ifadesi
-  yanlış.
-- `ERR_DEST_AUTH`, hedef yanıt vermedi. SD kart veya USB sürücüsü için takılı olduğunu kontrol edin.
+- `ERR_CRYPTO_PASS`, şifreleme açık ama parola ifadesi verilmemiş veya kayıtlı değil ya da verilen
+  parola ifadesi yanlış.
+- `ERR_DEST_AUTH`, hedef oturum açmayı reddetti. SD kart veya USB sürücüsü için takılı olduğunu
+  kontrol edin.
+- `ERR_DEST_UNREACH` veya `ERR_DEST_TIMEOUT`, hedefe ulaşılamadı ya da yanıt vermesi çok uzun sürdü.
+  Ağı ve adresi kontrol edin.
+- `ERR_DEST_DENIED` veya `ERR_DEST_PATH`, oturum açılabiliyor ama o klasör kullanılamıyor: izin yok
+  veya klasör mevcut değil.
+- `ERR_RESTORE_SPACE`, geri yüklemek için yeterli boş alan yok. Bu en başta denetlenir, bu yüzden
+  hiçbir şey değiştirilmedi.
+- `ERR_NO_ITEMS`, yedekte seçtiğiniz öğelerin hiçbiri yok.
+- `ERR_MIRROR_ENC`, bir Ayna şifrelenemez. Şifreli bir yedek için Tam veya Anlık görüntü kullanın.
+- `ERR_DEST_EXISTS` veya `ERR_REMOTE_EXISTS`, bu ad zaten başka bir hedef veya uzak birim tarafından
+  kullanılıyor.
+- `WARN_SNAPSHOT_PARTIAL`, anlık görüntü, okunamayan bazı dosyalar olmadan kaydedildi.
 - `ERR_CANCELLED`, işlemi iptal ettiniz.
 - `ERR_WORKER_DIED`, işlem bitemeden durdu, çoğunlukla cihazın belleği azaldığı için. Yeniden
   çalıştırın.

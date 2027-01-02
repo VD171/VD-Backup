@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, namn, version (v1.29, v1.29.1...), versionCode, författare
 │   ├── customize.sh                # installation: skydd, seed-config, sätt behörigheter
 │   ├── service.sh                  # boot-hook: väntar på boot, startar schemaläggaren
-│   ├── post-fs-data.sh             # tidig boot-hook: tillämpar en förberedd återställning av KeyStore-valvet
+│   ├── post-fs-data.sh             # tidig boot-hook: tillämpar en förberedd återställning av KeyStore-valvet (+ SSAID)
 │   ├── uninstall.sh                # behåller användardata, tar bara bort tillfälligt tillstånd
 │   ├── sepolicy.rule               # SELinux-regler (inga behövs än)
 │   ├── update.json                 # manifest för uppdatering i appen
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # shell-backend (dispatcher + frånkopplad motor)
 │   │   ├── common.sh               # delad backend-SSOT, inkluderas av helper + worker
 │   │   ├── helper.sh               # WebUI-kommandodispatcher (verb -> JSON)
+│   │   ├── login.sh                # KeyStore-nycklar och konton för en app, kontroll av skärmlåset för valvet
 │   │   └── worker.sh               # frånkopplad backup-/återställningsmotor (överlever stängd UI)
 │   ├── META-INF/.../update-binary  # standardinstallerar-stub (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # statiska binärer per ABI (tar, zstd, rclone, ...)

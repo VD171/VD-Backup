@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id، الاسم، الإصدار (v1.29، v1.29.1...)، versionCode، المؤلف",
   "install: guards, seed config, set permissions": "التثبيت: الحُرّاس، بذر الإعدادات، ضبط الأذونات",
   "boot hook: waits for boot, starts the scheduler": "خطاف الإقلاع: ينتظر الإقلاع، يبدأ المجدول",
-  "early boot hook: applies a staged KeyStore vault restore": "خطاف الإقلاع المبكر: يطبّق استعادة مُحضَّرة لخزنة KeyStore",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "خطاف الإقلاع المبكر: يطبّق استعادة مُحضَّرة لخزنة KeyStore (+ SSAID)",
   "keeps user data, removes only transient state": "يحتفظ ببيانات المستخدم، ويزيل الحالة المؤقتة فقط",
   "SELinux rules (none needed yet)": "قواعد SELinux (لا حاجة لأي منها بعد)",
   "in-app updater manifest": "بيان المُحدِّث داخل التطبيق",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "ملاحظات لوكلاء الذكاء الاصطناعي العاملين على الـ repo",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 ترجمة (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "تعليقات هذه الشجرة مترجمة، لكل لغة",
-  "generated WebUI screenshots, per language": "لقطات شاشة WebUI مُولَّدة، لكل لغة"
+  "generated WebUI screenshots, per language": "لقطات شاشة WebUI مُولَّدة، لكل لغة",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "مفاتيح KeyStore وحسابات التطبيق، وفحص قفل الشاشة للخزنة"
 }

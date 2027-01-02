@@ -63,7 +63,8 @@ Asisten dan agen AI adalah kontributor kelas satu di sini, bukan sekadar pelengk
 ## Penyiapan dev
 
 - Anda butuh perangkat/emulator yang di-root (KernelSU, APatch atau Magisk) untuk menguji.
-- Build zip yang dapat di-flash: jalankan `.github/scripts/build_bin.sh` (alat native) dan
+- Build zip yang dapat di-flash: jalankan `.github/scripts/build_bin.sh` (alat native,
+  memerlukan Android NDK 29.0.14206865 dan `NDK` yang diatur ke foldernya) dan
   `dex/build.sh` (pembantu framework) sekali, lalu `cd module && zip -r9 ../VD-Backup-dev.zip .`
   dan flash hasilnya.
 - WebUI ada di `module/webroot/` (buka dari root manager). Backend ada di

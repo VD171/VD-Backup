@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id、名称、版本（v1.29, v1.29.1...）、versionCode、作者",
   "install: guards, seed config, set permissions": "安装：守卫检查、初始化配置、设置权限",
   "boot hook: waits for boot, starts the scheduler": "启动钩子：等待启动，然后启动调度器",
-  "early boot hook: applies a staged KeyStore vault restore": "早期启动钩子：应用已暂存的 KeyStore 保险库恢复",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "早期启动钩子：应用已暂存的 KeyStore 保险库恢复 (+ SSAID)",
   "keeps user data, removes only transient state": "保留用户数据，仅移除临时状态",
   "SELinux rules (none needed yet)": "SELinux 规则（目前尚不需要）",
   "in-app updater manifest": "应用内更新器清单",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "给在该 repo 上工作的 AI 代理的说明",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 种翻译（ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh）",
   "translated comments of this tree, per language": "此目录树注释的翻译，按语言",
-  "generated WebUI screenshots, per language": "生成的 WebUI 截图，按语言"
+  "generated WebUI screenshots, per language": "生成的 WebUI 截图，按语言",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "应用的 KeyStore 密钥和账户，保险库的屏幕锁检查"
 }

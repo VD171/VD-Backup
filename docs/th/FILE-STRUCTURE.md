@@ -37,7 +37,7 @@ VD-Backup/
 │   ├── module.prop                 # id, ชื่อ, เวอร์ชัน (v1.29, v1.29.1...), versionCode, ผู้เขียน
 │   ├── customize.sh                # ติดตั้ง: การ์ด, สร้างคอนฟิกเริ่มต้น, ตั้งค่าสิทธิ์
 │   ├── service.sh                  # บูตฮุก: รอการบูต แล้วเริ่มตัวจัดกำหนดการ
-│   ├── post-fs-data.sh             # ฮุกช่วงต้นของการบูต: ใช้การกู้คืนวอลต์ KeyStore ที่เตรียมไว้
+│   ├── post-fs-data.sh             # ฮุกช่วงต้นของการบูต: ใช้การกู้คืนวอลต์ KeyStore ที่เตรียมไว้ (+ SSAID)
 │   ├── uninstall.sh                # เก็บข้อมูลผู้ใช้ไว้ ลบเฉพาะสถานะชั่วคราว
 │   ├── sepolicy.rule               # กฎ SELinux (ยังไม่จำเป็นต้องมี)
 │   ├── update.json                 # มานิเฟสต์ตัวอัปเดตในแอป
@@ -47,6 +47,7 @@ VD-Backup/
 │   ├── scripts/                    # แบ็กเอนด์ shell (ตัวจัดส่ง + เอนจินที่แยกออก)
 │   │   ├── common.sh               # SSOT ของแบ็กเอนด์ที่ใช้ร่วมกัน, source โดย helper + worker
 │   │   ├── helper.sh               # ตัวจัดส่งคำสั่ง WebUI (verb -> JSON)
+│   │   ├── login.sh                # คีย์ KeyStore และบัญชีของแอป การตรวจสอบล็อกหน้าจอของวอลต์
 │   │   └── worker.sh               # เอนจินสำรอง/กู้คืนที่แยกออก (ทำงานต่อแม้ปิด UI)
 │   ├── META-INF/.../update-binary  # สตับตัวติดตั้งมาตรฐาน (Magisk/KernelSU/APatch)
 │   ├── bin/<abi>/                  # ไบนารีสแตติกต่อ ABI (tar, zstd, rclone, ...)

@@ -42,6 +42,7 @@ och hur du verifierar att inget ogenomskinligt har smugits in.
 - **Hämtas från uppströms, aldrig från en enhet.** Nativa verktyg kommer från Termux officiella
   paketförråd (de signerade `.deb`-filerna på `packages.termux.dev/apt`), aldrig kopierade ur en
   Termux installerad på någon telefon. Om ett av de verktygen saknas stoppas bygget.
+  Undantaget är programmet `lz4`, som kompileras från sin officiella källkod.
 - **Verifierbart.** Varje bygge tar de aktuella uppströmspaketen och registrerar exakt vilken
   version, adress och SHA-256 det använde. Hämta de registrerade källorna igen så stämmer värdena,
   så länge uppströms håller den versionen tillgänglig.
@@ -55,11 +56,13 @@ och hur du verifierar att inget ogenomskinligt har smugits in.
 | nativa verktyg i `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + deras `lib/`-slutenhet | **Termux** officiella apt-förråd (`packages.termux.dev/apt`), officiella `.deb`-paket | `.github/scripts/build_bin.sh` laddar ner `.deb`-filerna + deras transitiva beroenden, extraherar dem och kopierar binärerna plus endast de delade bibliotek som var och en behöver |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (ABX-konverterare, reserv) | **rhythmcache/android-xml-converter** GitHub-utgåva (`ABX_RELEASE`, statisk ELF) | laddas ner från den fastnålade utgåvan av `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (Telegram-objektlager-CLI) | **VictorGabriel7Dev/mtproto-store** GitHub-utgåva (statisk Go-binär, resurs per ABI) | laddas ner från den senaste utgåvan (fastnålad reserv `MTPROTO_FALLBACK` när API:et inte går att nå) av `build_bin.sh`, med en egen post i `PROVENANCE.json` |
+| `bin/<abi>/lz4` (komprimeringsverktyget lz4) | Officiellt källkodsarkiv för **lz4/lz4** (<https://github.com/lz4/lz4>), utgåva 1.12.0, låst med SHA-256. Programmet har licensen GPL-2.0-or-later, dess bibliotek BSD-2-Clause | kompileras från den officiella källkoden med Android NDK i arbetsflödet för utgåvor, en körbar fil per ABI med det egna biblioteket statiskt länkat, med källans URL och arkivets SHA-256 registrerade i `PROVENANCE.json` |
 | `companion.apk` (valfri Google Drive-companion) | **Detta repository**, `companion/` (Gradle/Kotlin) | byggd från källkod av CI och signerad med projektnyckeln, inte en förbyggd blob |
 | `vdbackup_helper.dex` (framework-hjälpare) | **Detta repository**, `dex/src/` (Java) | kompilerad från källkod av CI med `javac` + `d8` |
 
 De tre första raderna är förbyggda tredjepartsbinärer, de två sista byggs från
 källkod som finns i detta repository och kan läsas och byggas om.
+Raden `lz4` är tredjepartskod som kompileras från sin officiella källkod, inte en förbyggd binär.
 
 > **Full- kontra lite-utgåvor.** Lite-utgåvorna utelämnar endast `rclone` och `restic` (de två
 > största binärerna) för att hålla sig små och hämtar dem vid behov (verifierat med SHA-256)
@@ -76,6 +79,7 @@ endast din enhets ABI, så att filen stannar på enheten på
 
 - `sources`: varje uppströms `.deb` (paket, version, fullständig URL, SHA-256 för `.deb`-filen) och
    ABX-utgåvan (URL, SHA-256 för arkivet).
+   Även källkodsarkivet för `lz4` registreras (URL, SHA-256 för arkivet).
 - `files`: varje fil som faktiskt levereras under `bin/<abi>/` (sökväg, storlek, SHA-256).
 
 Du kan läsa den i WebUI (fliken **Om** länkar till den) eller via agent-API:et:
@@ -96,8 +100,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    `.deb`-filen från dess URL, bekräfta att dess SHA-256 matchar `deb_sha256`, extrahera den och
    bekräfta att binärerna/biblioteken den innehåller hashas till samma värden som levererades.
    `.deb`-filerna i Termux-förrådet serveras själva från Termux signerade apt-förråd.
+   För `lz4` pekar posten på källkodsarkivet, så kontrollera arkivets SHA-256 och kompilera det som i steg 3.
 3. **Bygg om från grunden.** Kör `.github/scripts/build_bin.sh` själv (behöver bara `curl`, `ar`,
-   `tar`, `xz`, `zstd`, `readelf`) och jämför utdata med det som levererades. Filer vars uppström
+   `tar`, `xz`, `zstd`, `readelf`, samt Android NDK för att kompilera `lz4`) och jämför utdata med det som levererades. Filer vars uppström
    har gått vidare till en nyare version sedan den releasen kommer att skilja sig.
 4. **Companion och dex.** Bygg om `companion/` och `dex/` från källkod, companionens
    signatur är projektnyckeln (SHA-256

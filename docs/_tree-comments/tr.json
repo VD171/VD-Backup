@@ -3,7 +3,7 @@
   "id, name, version (v1.29, v1.29.1...), versionCode, author": "id, ad, sürüm (v1.29, v1.29.1...), versionCode, yazar",
   "install: guards, seed config, set permissions": "kurulum: korumalar, başlangıç config, izinleri ayarla",
   "boot hook: waits for boot, starts the scheduler": "boot kancası: boot'u bekler, zamanlayıcıyı başlatır",
-  "early boot hook: applies a staged KeyStore vault restore": "erken önyükleme hook'u: hazırlanmış KeyStore kasası geri yüklemesini uygular",
+  "early boot hook: applies a staged KeyStore vault restore (+ SSAID)": "erken önyükleme hook'u: hazırlanmış KeyStore kasası geri yüklemesini uygular (+ SSAID)",
   "keeps user data, removes only transient state": "kullanıcı verisini korur, yalnızca geçici durumu kaldırır",
   "SELinux rules (none needed yet)": "SELinux kuralları (henüz gerekmiyor)",
   "in-app updater manifest": "uygulama içi güncelleyici manifestosu",
@@ -70,5 +70,6 @@
   "notes for AI agents working on the repo": "repoda çalışan yapay zeka ajanları için notlar",
   "21 translations (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)": "21 çeviri (ar cs de es fa fr hi id it ja ko nl pl pt ru sv th tr uk vi zh)",
   "translated comments of this tree, per language": "bu ağacın çevrilmiş yorumları, dil başına",
-  "generated WebUI screenshots, per language": "oluşturulan WebUI ekran görüntüleri, dile göre"
+  "generated WebUI screenshots, per language": "oluşturulan WebUI ekran görüntüleri, dile göre",
+  "KeyStore keys and accounts of an app, screen lock check of the vault": "bir uygulamanın KeyStore anahtarları ve hesapları, kasa için ekran kilidi denetimi"
 }

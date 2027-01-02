@@ -125,22 +125,23 @@ pobierasz tylko to, czego potrzebujesz. Wybierz jedną:
   (zdeduplikowane migawki). W pełni offline, nic nigdy nie jest pobierane. Działa na każdym
   urządzeniu. Największy plik do pobrania.
 - **`VD-Backup-<ver>-universal-lite.zip`**: każda architektura, ale **bez** dwóch największych
-  plików binarnych (`rclone` i `restic`). Najmniejszy plik do pobrania, nadal wykonuje kopie
-  lokalne i lokalną **Kopię lustrzaną** bez pobierania, z przenośnym szyfrowaniem `age`. Przy
-  pierwszym użyciu miejsca docelowego w chmurze (`rclone`) lub trybu migawek (`restic`) WebUI
-  proponuje jednorazowe pobranie tego małego dodatku dla danej architektury (zweryfikowanego przez
-  SHA-256) i zapisuje go w pamięci podręcznej. Potem te funkcje też działają.
+  plików binarnych (`rclone` i `restic`). Najmniejszy zip działający na każdym urządzeniu, nadal
+  wykonuje kopie lokalne i lokalną **Kopię lustrzaną** bez pobierania, z przenośnym szyfrowaniem
+  `age`. Przy pierwszym użyciu miejsca docelowego w chmurze (`rclone`) lub trybu migawek (`restic`)
+  WebUI proponuje jednorazowe pobranie tego małego dodatku dla danej architektury (zweryfikowanego
+  przez SHA-256) i zapisuje go w pamięci podręcznej. Potem te funkcje też działają.
 - **`VD-Backup-<ver>-<abi>-full.zip`** (jedna z `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`),
-  pojedyncza architektura z każdym plikiem binarnym wbudowanym (te same funkcje co `universal-full`, ale
-  tylko dla architektury twojego urządzenia, więc mniejszy niż `universal-full`).
+  pojedyncza architektura z każdym plikiem binarnym wbudowanym (te same funkcje co `universal-full`,
+  ale tylko dla architektury twojego urządzenia, więc znacznie mniejszy). Na telefonie z procesorem
+  ARM to najmniejszy plik do pobrania ze wszystkich.
 
 Jeśli znasz architekturę swojego urządzenia i chcesz wszystko wbudowane, wybierz pasującą
-**`<abi>-full`** (większość telefonów to **`arm64-v8a`**). Jeśli chcesz najmniejszy plik do
-pobrania i nie przeszkadza ci jednorazowe, zweryfikowane przez SHA-256 pobranie przy pierwszym
-użyciu dostawców chmury (`rclone`) lub migawek (`restic`), wybierz **`universal-lite`**. Jeśli
-chcesz wszystko wbudowane bez pobierania (offline / odzyskiwanie) i nie masz pewności co do
-architektury, wybierz edycję **full**. Podczas instalacji moduł zachowuje
-tylko architekturę twojego urządzenia, niezależnie od tego, którą edycję flashujesz.
+**`<abi>-full`** (większość telefonów to **`arm64-v8a`**). Jeśli chcesz jeden zip działający na
+każdym urządzeniu i nie przeszkadza ci jednorazowe, zweryfikowane przez SHA-256 pobranie przy
+pierwszym użyciu dostawców chmury (`rclone`) lub migawek (`restic`), wybierz **`universal-lite`**.
+Jeśli chcesz wszystko wbudowane bez pobierania (offline / odzyskiwanie) i nie masz pewności co do
+architektury, wybierz edycję **full**. Podczas instalacji moduł zachowuje tylko architekturę twojego
+urządzenia, niezależnie od tego, którą edycję flashujesz.
 
 Przy pierwszym uruchomieniu moduł zasiewa domyślną konfigurację (tylko jeśli żadna jeszcze nie istnieje), więc
 twoje ustawienia są zachowane przez aktualizacje modułu.
@@ -285,11 +286,12 @@ dla większości osób.
   snapshot w punkcie czasu do repozytorium, przechowując tylko to, co się zmieniło, i
   deduplikując między snapshotami. Najlepsze dla: utrzymywania bieżącej historii aplikacji
   bez płacenia pełnym rozmiarem przy każdym uruchomieniu.
-- **Kopia lustrzana**: synchronizacja 1:1 żywych danych do celu, oparta na
-  `rclone`/`rsync`. Utrzymuje cel identyczny z tym, co jest na urządzeniu teraz
-  (zmienione pliki są kopiowane, usunięte pliki są kasowane w celu). Najlepsze
-  dla: szybkiej, zawsze aktualnej kopii, na przykład do zdalnego chmurowego. Zauważ, że APK
-  nadal jest przechowywane skompresowane nawet w mirrorze, nigdy surowe.
+- **Kopia lustrzana**: synchronizacja 1:1 żywych danych do celu, oparta na `rclone`/`rsync`.
+  Utrzymuje cel identyczny z tym, co jest na urządzeniu teraz (zmienione pliki są kopiowane,
+  usunięte pliki są kasowane w celu). Najlepsze dla: szybkiej, zawsze aktualnej kopii, na przykład
+  do zdalnego chmurowego. Zauważ, że APK nadal jest przechowywane skompresowane nawet w mirrorze,
+  nigdy surowe. Kopia lustrzana **nie jest szyfrowana**, jej pliki pozostają czytelne w miejscu
+  docelowym, więc przy włączonym szyfrowaniu jest odrzucana, a nie zapisywana.
 - **Różnicowa**: tylko to, co zmieniło się od ostatniej lokalnej kopii **Pełnej**, zapisane
   jako standardowy przyrostowy `tar`, skompresowany tak jak Pełna, który otwiera się na PC bez restic. Przywracanie najpierw kładzie bazową
   Pełną, a potem nakłada na wierzch kopię różnicową. Najlepsze dla: szybkiego, niewielkiego
@@ -328,12 +330,13 @@ pakietu aplikacji pozostaje widoczna w nazwie folderu, więc kopie pozostają pr
 zarządzaniu.
 
 Aby użyć szyfrowania, włącz **Szyfruj dane** w Ustawieniach i wpisz hasło przy tworzeniu kopii.
-Jeśli wolisz nie wpisywać go za każdym razem, zapisz **Domyślne hasło** w Ustawieniach, a
-aplikacja może mieć zamiast tego własne hasło (**Elementy i tagi dla aplikacji**). Jeśli
-szyfrowanie jest włączone, a żadne hasło nie jest dostępne, tworzenie kopii zatrzymuje się z
-błędem. Kopia nigdy nie jest zapisywana bez szyfrowania. Hasło jest tym, co chroni kopię, więc
-wybierz silne, nie ma klucza sprzętowego ani tylnej furtki do odzyskiwania.
-Przy tworzeniu kopii wpisuje się je dwa razy, aby literówka nie uniemożliwiła jej otwarcia.
+Jeśli wolisz nie wpisywać go za każdym razem, zapisz **Domyślne hasło szyfrowania** w Ustawieniach,
+a aplikacja może mieć zamiast tego własne hasło (**Elementy i tagi dla aplikacji**). Jeśli
+szyfrowanie jest włączone, a żadne hasło nie jest dostępne albo trybu nie da się zaszyfrować (Kopia
+lustrzana i Różnicowa), tworzenie kopii zatrzymuje się z błędem. Kopia nigdy nie jest zapisywana bez
+szyfrowania. Hasło jest tym, co chroni kopię, więc wybierz silne, nie ma klucza sprzętowego ani
+tylnej furtki do odzyskiwania. Przy tworzeniu kopii wpisuje się je dwa razy, aby literówka nie
+uniemożliwiła jej otwarcia.
 
 **Reguła APK (ważne):**
 
@@ -392,6 +395,7 @@ Tak jak SSAID (zobacz [sekcja 10](#10-ssaid-android_id-urządzenia)), kategoria 
 najwrażliwsza: jej przywrócenie nadpisuje ustawienia całego urządzenia, więc jest wyłączona,
 chyba że wybierzesz ją celowo, najpierw prosi cię o potwierdzenie i jest zapisywana w dzienniku
 aktywności.
+To, co należy do samego urządzenia, nigdy nie jest zapisywane: jego identyfikatory, debugowanie USB, weryfikacja aplikacji i stan wstępnej konfiguracji.
 
 Przywracanie kopii specjalnej nadpisuje żywe dane systemowe i wymaga restartu, więc jest
 zabezpieczone wyraźnym potwierdzeniem i jest niezawodne na tym samym urządzeniu i tej samej ROM.
@@ -411,7 +415,9 @@ folderem `.paths` w twoim katalogu kopii.
 
 - **Wybierz ścieżkę i wykonaj jej kopię.** Źródło musi być ścieżką bezwzględną pod jedną z
   dozwolonych lokalizacji (`/storage/emulated`, `/data/media`, `/sdcard`, `/data` albo zamontowana
-  karta SD lub dysk USB). Ścieżki, które próbują wyjść na zewnątrz za pomocą `..`, są odrzucane.
+  karta SD lub dysk USB). Ścieżki, które próbują wyjść na zewnątrz za pomocą `..`, są odrzucane. Tak
+  samo ścieżka, której nie dałoby się później przywrócić: cały katalog główny pamięci albo cokolwiek
+  pod `/data/adb` (do tego służą [Pliki systemowe](#58-pliki-systemowe-dataadb)).
 - **Przywracanie zapisuje z powrotem do oryginalnej lokalizacji**, więc, jak każde przywracanie,
   jest destrukcyjne i prosi cię o **potwierdzenie**, zanim cokolwiek nadpisze.
 - Jak kopie aplikacji, kopie i przywracania ścieżek działają **odłączone** z żywym postępem,
@@ -442,42 +448,55 @@ abyś mógł przenieść swoją konfigurację root przez wyczyszczenie lub zmian
 
 ### 5.9 Sekrety aplikacji powiązane z urządzeniem (KeyStore)
 
-Niektóre aplikacje trzymają swoje najbardziej wrażliwe dane, logowania, tokeny, klucze sesji, za kluczem
-**Android KeyStore**. Ten klucz żyje w bezpiecznym sprzęcie urządzenia (lub w module, który go dostarcza),
-**poza folderem danych aplikacji**, i nie da się go wyeksportować, więc **żadne narzędzie do kopii nie może
-go przenieść**, łącznie z VDBackup. Zaszyfrowane dane logowania są w kopii, ale klucz, który je odblokowuje,
-już nie.
+Niektóre aplikacje trzymają swoje najbardziej wrażliwe dane, logowania, tokeny, klucze sesji, za
+kluczem **Android KeyStore**, a niektóre mają **konto** na własnej liście Androida. Jedno i drugie
+znajduje się **poza folderem danych aplikacji**. **Zaszyfrowana kopia** i **Migawka** przenoszą
+także je, a przywracanie wgrywa je z powrotem bez ponownego uruchamiania. Każdy klucz jest potem
+raz wypróbowywany, tak jak użyłaby go sama aplikacja, więc wynik, który widzisz, jest sprawdzony,
+a nie założony.
 
-VDBackup wykrywa te aplikacje (rozpoznaje AndroidX EncryptedSharedPreferences, flutter_secure_storage oraz
-każdą aplikację, która posiada klucz KeyStore) i oznacza kopię plakietką **Sekrety KeyStore** w szczegółach
-kopii. Gdy przywracasz taką kopię, wszystko jest zapisywane z powrotem, ale te konkretne sekrety mogą się nie
-odszyfrować na przywróconej instalacji, więc **możesz musieć zalogować się do aplikacji ponownie**. To
-ograniczenie KeyStore Androida, nie błąd kopii.
+Czego przywracanie nie może odzyskać:
 
-Klucz jest tracony na dobre w dwóch przypadkach: jeśli aplikacja zostanie **zainstalowana ponownie**, albo
-jeśli **zmieni się backend KeyStore**. Na urządzeniu z rootem backendem może być moduł taki jak TEESimulator,
-TrickyStore lub OhMyKeymint. **Przełączanie się między nimi unieważnia każdy klucz utworzony pod poprzednim**,
-co wylogowuje każdą aplikację z sekretami opartymi na KeyStore, nie tylko tę, którą przywróciłeś. Jeśli to się
-stało od czasu kopii, przywracanie mówi o tym wprost. Aby zachować te logowania przez wyczyszczenie lub zmianę
-ROM-u, **ustal jeden backend i nie zmieniaj go**, oraz zrób kopię samej konfiguracji backendu i wygenerowanych
-kluczy razem z keystore urządzenia.
+- **Klucze na innym urządzeniu.** Klucz utworzony przez bezpieczny sprzęt urządzenia działa tylko
+  na urządzeniu, które go utworzyło. VDBackup usuwa te, które nie działają, aby aplikacja
+  utworzyła nowe, i informuje, że **możesz musieć zalogować się ponownie**.
+- **Klucze powiązane z blokadą ekranu**, po sformatowaniu urządzenia.
+- **Kopie bez szyfrowania i Kopie lustrzane.** Klucze i hasła kont nigdy nie są zapisywane jawnym
+  tekstem. Włącz szyfrowanie, aby je dołączyć.
+- **Własne usługi Google.** Ich klucze i konta należą do rejestracji urządzenia.
+
+VDBackup oznacza aplikację, która trzyma sekrety w KeyStore, plakietką **Sekrety KeyStore** w
+szczegółach kopii. Aby pominąć klucze i konta w każdej kopii i każdym przywracaniu, wyłącz
+**Zapisuj logowania aplikacji (klucze i konta)** w Ustawieniach.
+
+Na urządzeniu z rootem backendem KeyStore może być moduł taki jak TEESimulator, TrickyStore lub
+OhMyKeymint. **Przełączanie się między nimi unieważnia każdy klucz utworzony pod poprzednim**, co
+wylogowuje każdą aplikację z sekretami opartymi na KeyStore, nie tylko tę, którą przywróciłeś.
+Jeśli to się stało od czasu kopii, przywracanie mówi o tym wprost. Aby zachować te logowania przez
+wyczyszczenie lub zmianę ROM-u, **ustal jeden backend i nie zmieniaj go**.
 
 ### 5.10 Sejf KeyStore (zaawansowane)
 
-Sekcja 5.9 wyjaśnia, dlaczego loginy powiązane z KeyStore nie przeżywają zwykłego przywracania: klucz, który
-je odblokowuje, żyje w backendzie KeyMint urządzenia, nie w aplikacji. Na **programowym** backendzie KeyMint
-(moduł root taki jak TEESimulator, OhMyKeymint lub TrickyStore) ten materiał klucza jest na dysku, więc
-VDBackup może zrobić jego migawkę i wgrać ją z powrotem. To jest **sejf KeyStore**, w sekcji zaawansowanej razem z
-/data/adb.
+Klucze każdej aplikacji są już zawarte w jej zaszyfrowanej kopii, jak wyjaśnia sekcja 5.9. **Sejf
+KeyStore** zapisuje cały keystore urządzenia naraz. Jest przeznaczony dla **programowego**
+backendu KeyMint (moduł root taki jak TEESimulator, OhMyKeymint lub TrickyStore), w którym
+materiał klucza jest na dysku. Znajduje się w sekcji zaawansowanej razem z /data/adb.
 
 - **Zrób kopię sejfu.** Robi migawkę keystore urządzenia (`/data/misc/keystore`) razem z własną kryptografią
   aktywnego backendu. Ponieważ to surowy materiał klucza, sejf jest **zawsze szyfrowany** hasłem, które
   wybierasz. Panel pokazuje **aktywny backend**, więc wiesz, od czego sejf zależy.
-- **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał. Jeśli backend się
-  zmienił, VDBackup odmawia i ci to mówi, ponieważ klucze już by się nie odszyfrowały. Przywracanie
-  **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy keystore, więc baza
-  danych nigdy nie jest nadpisywana podczas używania), a bieżący keystore jest **najpierw zrzucany do migawki**, aby
-  przywracanie dało się cofnąć.
+- **Przywróć sejf.** Działa tylko na **tym samym backendzie**, pod którym sejf powstał. Jeśli
+  backend się zmienił, VDBackup odmawia i ci to mówi, ponieważ klucze już by się nie odszyfrowały.
+  Przywracanie **stosuje się przy następnym rozruchu** (jest podmieniane, zanim system otworzy
+  keystore, więc baza danych nigdy nie jest nadpisywana podczas używania), a bieżący keystore jest
+  **najpierw zrzucany do migawki**, aby przywracanie dało się cofnąć. Wraz z nim wraca materiał
+  klucza backendu. Jego ustawienia i twój keybox pozostają takie, jakie są teraz.
+- **Inna blokada ekranu.** Keystore urządzenia zawiera też klucz stojący za twoją blokadą ekranu.
+  Jeśli od tego czasu zmienił się PIN, wzór lub hasło albo urządzenie zostało sformatowane,
+  zastąpienie wszystkiego mogłoby **zablokować ci dostęp**. VDBackup sprawdza to dwa razy, przy
+  twoim żądaniu i ponownie przy rozruchu. W takim przypadku wgrywa z powrotem tylko klucze
+  zainstalowanych aplikacji, od razu i bez ponownego uruchamiania. Sejf utworzony przed v1.31 nie
+  zawiera informacji, do której aplikacji należy każdy klucz, więc jest odrzucany.
 - **Automatyczne kopie zabezpieczające.** Aby chronić cię nawet bez ręcznej kopii sejfu, VDBackup
   utrzymuje mały pierścień **znanych-dobrych migawek** keystore, robionych automatycznie przy
   rozruchu (nowa tylko, gdy się zmienił). Jeśli błąd poza VDBackup, taki jak zamiana backendu
@@ -652,12 +671,20 @@ kopię także na urządzeniu dla natychmiastowego lokalnego przywracania. Tak cz
 odzyskać zdalną kopię za pomocą **Przywróć ze zdalnego zasobu w chmurze** na zakładce Kopie, która
 wylistuje twoje zdalne kopie i pobierze tę, którą wybierzesz.
 
+**Kilka naraz i edycja.** W **Przywróć ze zdalnego zasobu w chmurze** i **Przywróć z
+Telegrama** możesz zaznaczyć kilka kopii i razem je przywrócić lub usunąć. Kopie folderów i
+`/data/adb` też są tam widoczne: pobierz jedną, a potem przywróć ją z jej własnej sekcji.
+Migawki pokazują swój rozmiar i można je usuwać, co zwalnia też ich miejsce w repozytorium.
+Miejsca docelowe, zdalne chmury i harmonogramy mają przycisk **Edytuj**. Hasło pozostawione
+puste się nie zmienia.
+
 **Google Drive.** Masz dwa sposoby, by dotrzeć do Google Drive:
 
-1. **Przez rclone**: dodaj Drive jako zdalny rclone jak każdy inny cel, bez
-   dodatkowej aplikacji i **bez konta Google Cloud**. Na dowolnym komputerze uruchom
-   `rclone authorize "drive"` raz, zaloguj się na swoje konto Google w przeglądarce, i
-   wklej token, który wypisze, do pola tokenu zdalnego Drive.
+1. **Przez rclone**: dodaj Drive jako zdalny rclone jak każdy inny cel, bez dodatkowej aplikacji.
+   rclone wycofuje dostęp do Google współdzielony przez wszystkich użytkowników, więc utwórz własny
+   **identyfikator klienta** (bezpłatnie, [instrukcja tutaj](https://rclone.org/drive/#making-your-own-client-id)) i wpisz go razem z tajnym kluczem
+   w formularzu zdalnego. Potem dotknij **Autoryzuj w przeglądarce** albo uruchom `rclone authorize "drive" ID SECRET` na komputerze i
+   wklej wypisany token. Bez identyfikatora klienta używany jest dostęp współdzielony, dopóki działa.
 2. **Przez opcjonalną aplikację towarzyszącą**: niewielka, opt-in aplikacja, która obsługuje
    logowanie Google i wysyłanie na Dysk. Instaluje się **tylko gdy jawnie wybierzesz cel Google
    Drive z aplikacją towarzyszącą**, nigdy domyślnie, i możesz ją odinstalować jak każdą inną
@@ -676,7 +703,9 @@ Samą konfigurację VDBackup, czyli miejsca docelowe, harmonogramy, ustawienia w
   celu, który tam wybierzesz, na przykład na kartę SD. Zawsze prosi o hasło, ponieważ plik zawiera
   twoje hasła zdalne.
 - **Importuj ustawienia** wczytuje taki plik z powrotem i scala go z tym urządzeniem. Wpisy o tej
-  samej nazwie są zastępowane importowanymi, wszystko inne zostaje.
+  samej nazwie są zastępowane importowanymi, wszystko inne zostaje: twoje pozostałe zdalne zasoby w
+  chmurze, ustawienia wstępne i wykluczone aplikacje oraz klucz, który otwiera kopie wykonane na tym
+  urządzeniu.
 - **Usuń zapisane dane logowania** usuwa każdy zapisany login w jednym kroku: hasła zdalne,
   domyślne hasła, zdalne zasoby w chmurze, sesję Telegrama i klucz szyfrowania urządzenia. Twoje
   miejsca docelowe, harmonogramy i kopie pozostają na miejscu.
@@ -692,8 +721,7 @@ Zresetowanie ustawień usuwa też loginy do chmury zapisane na tym urządzeniu. 
 VDBackup potrafi uruchamiać kopie, oraz przywracanie, automatycznie według harmonogramu. W planerze
 definiujesz zadanie z:
 
-- **celem**: pojedyncza aplikacja, zestaw aplikacji lub **wszystkie aplikacje** (minus lista
-  wykluczonych aplikacji), oraz elementami/trybem do użycia,
+- **celem**: pojedyncza aplikacja, zestaw aplikacji lub **wszystkie aplikacje** zainstalowane przez ciebie (bez aplikacji systemowych, a wykluczone aplikacje są pomijane), oraz elementami/trybem do użycia,
 - **użytkownikami do skopiowania**: na urządzeniu z więcej niż jednym użytkownikiem wybierz konkretnych
   użytkowników lub **Wszyscy użytkownicy** (co obejmuje też użytkownika dodanego później, na przykład profil
   służbowy), a zadanie wykonuje wtedy jedną kopię na użytkownika,
@@ -713,9 +741,15 @@ zaplanowane kopie nie potrzebują otwartego WebUI.
 
 **Co obejmuje retencja.** Keep-N działa na kopiach w `/sdcard/VDBackup`. Kopie, które istnieją
 tylko na karcie SD, w zdalnym zasobie w chmurze lub w Telegramie, nie są przycinane, więc stare
-usuwaj tam samodzielnie z WebUI. Przypięte kopie są zawsze zachowywane, podobnie jak kopia Pełna,
-której nadal potrzebuje Różnicowa. Kopie uruchamiane ręcznie są przycinane tylko wtedy, gdy
+usuwaj tam samodzielnie z WebUI albo włącz **Zastosuj "Zachowaj ostatnie N" także do chmur i
+migawek** w Ustawieniach. Wtedy starsze są usuwane także tam, a liczy się tylko to, co to
+urządzenie wysłało od wersji v1.31. Przypięte kopie są zawsze zachowywane, podobnie jak kopia
+Pełna, której nadal potrzebuje Różnicowa. Kopie uruchamiane ręcznie są przycinane tylko wtedy, gdy
 włączysz **Zastosuj "Zachowaj ostatnie N" także do ręcznych kopii**.
+
+**Foldery i `/data/adb`.** Zadanie może zamiast aplikacji kopiować jeden lub więcej folderów
+albo `/data/adb`. Keep-N liczy wtedy kopie każdego folderu albo `/data/adb`. Kopia folderu
+uruchomiona ręcznie też przyjmuje kilka folderów naraz.
 
 **Warunki uruchomienia (bramki).** Zaplanowane zadanie może nieść warunki, które muszą być
 spełnione, aby się uruchomiło: tylko Wi-Fi, tylko ładowanie, minimalny poziom baterii oraz
@@ -783,6 +817,7 @@ dotyka, więc jest obsługiwana z dodatkową ostrożnością:
   restore), i pozostaje wyłączone, dopóki się nie zapiszesz.
 - **Stosuje się dopiero po restarcie przy przywracaniu.** Dostawca ustawień Androida cachuje
   te wartości, więc przywrócone SSAID zaczyna działać dopiero po ponownym uruchomieniu urządzenia.
+  Uruchom urządzenie ponownie przed otwarciem przywróconej aplikacji: otwarta wcześniej zarejestruje się z nowym ID.
 - **Poprzednia wartość jest zawsze najpierw kopiowana.** Przed nadpisaniem jakiegokolwiek SSAID
   VDBackup kopiuje żywy `settings_ssaid.xml` bajt w bajt do kopii ze znacznikiem czasu
   (która nigdy nie jest automatycznie usuwana). Jeśli tej kopii bezpieczeństwa nie można wykonać, nadpisanie
@@ -862,7 +897,21 @@ działającej operacji i pokaże bieżący postęp.
   zatrzymana, zanim cokolwiek wysłano.
 - `ERR_CRYPTO_PASS`, szyfrowanie jest włączone, ale nie podano ani nie zapisano hasła, albo podane
   jest błędne.
-- `ERR_DEST_AUTH`, cel nie odpowiedział. W przypadku karty SD lub dysku USB sprawdź, czy są włożone.
+- `ERR_DEST_AUTH`, cel odmówił logowania. W przypadku karty SD lub dysku USB sprawdź, czy są
+  włożone.
+- `ERR_DEST_UNREACH` lub `ERR_DEST_TIMEOUT`, nie udało się połączyć z celem albo zbyt długo nie
+  odpowiadał. Sprawdź sieć i adres.
+- `ERR_DEST_DENIED` lub `ERR_DEST_PATH`, logowanie działa, ale tego folderu nie można użyć: brak
+  uprawnień albo folder nie istnieje.
+- `ERR_RESTORE_SPACE`, brakuje wolnego miejsca, aby przywrócić kopię. Jest to sprawdzane na
+  początku, więc nic nie zostało zmienione.
+- `ERR_NO_ITEMS`, kopia nie zawiera żadnego z wybranych przez ciebie elementów.
+- `ERR_MIRROR_ENC`, Kopii lustrzanej nie można zaszyfrować. Aby mieć zaszyfrowaną kopię, użyj trybu
+  Pełna lub Migawka.
+- `ERR_DEST_EXISTS` lub `ERR_REMOTE_EXISTS`, ta nazwa jest już używana przez inny cel lub zdalny
+  zasób.
+- `WARN_SNAPSHOT_PARTIAL`, migawka została zapisana bez niektórych plików, których nie udało się
+  odczytać.
 - `ERR_CANCELLED`, operacja została przez ciebie anulowana.
 - `ERR_WORKER_DIED`, operacja zatrzymała się przed ukończeniem, często dlatego, że urządzeniu
   zabrakło pamięci. Uruchom ją ponownie.

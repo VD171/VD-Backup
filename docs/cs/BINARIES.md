@@ -43,6 +43,7 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
   repozitáře balíčků Termux (podepsané soubory `.deb` na `packages.termux.dev/apt`), nikdy nejsou
   zkopírovány z Termuxu nainstalovaného na nějakém telefonu. Pokud některý z těchto nástrojů
   chybí, build se zastaví.
+  Výjimkou je program `lz4`, který se kompiluje z oficiálního zdrojového kódu.
 - **Ověřitelné.** Každý build vezme aktuální balíčky z upstreamu a zaznamená přesnou verzi, adresu
   a SHA-256, které použil. Stáhněte tyto zaznamenané zdroje znovu a hodnoty budou souhlasit, dokud
   upstream danou verzi nabízí.
@@ -56,11 +57,13 @@ a jak ověřit, že nebylo nic neprůhledného podstrčeno.
 | nativní nástroje v `bin/<abi>/` (`tar`, `zstd`, `gzip`, `jq`, `rclone`, `restic`, `rsync`, `ssh`/`sftp`, `age`, `age-keygen`, `script`, `sqlite3`, `curl`, `openssl`) + jejich uzávěr `lib/` | Oficiální apt repozitář **Termux** (`packages.termux.dev/apt`), oficiální balíčky `.deb` | `.github/scripts/build_bin.sh` stáhne soubory `.deb` + jejich tranzitivní závislosti, rozbalí je a zkopíruje binární soubory plus pouze ty sdílené knihovny, které každý z nich potřebuje |
 | `bin/<abi>/abx2xml`, `bin/<abi>/xml2abx` (záložní převodník ABX) | Vydání na GitHubu **rhythmcache/android-xml-converter** (`ABX_RELEASE`, statický ELF) | staženo z připnutého vydání skriptem `build_bin.sh` |
 | `bin/<abi>/mtproto-store` (CLI pro objektové úložiště Telegram) | Vydání na GitHubu **VictorGabriel7Dev/mtproto-store** (statická Go binárka, asset pro každou ABI) | staženo z nejnovějšího vydání (připnutá záloha `MTPROTO_FALLBACK`, když je API nedostupné) skriptem `build_bin.sh`, s vlastní položkou v `PROVENANCE.json` |
+| `bin/<abi>/lz4` (kompresní nástroj lz4) | Oficiální archiv zdrojového kódu **lz4/lz4** (<https://github.com/lz4/lz4>), vydání 1.12.0, připnutý pomocí SHA-256. Program je pod GPL-2.0-or-later, jeho knihovna pod BSD-2-Clause | kompilováno z oficiálního zdrojového kódu pomocí Android NDK v release workflow, jeden spustitelný soubor pro každou ABI se staticky přilinkovanou vlastní knihovnou, URL zdroje a SHA-256 archivu jsou zaznamenány v `PROVENANCE.json` |
 | `companion.apk` (volitelný companion pro Google Drive) | **Tento repozitář**, `companion/` (Gradle/Kotlin) | sestaven ze zdroje v CI a podepsán klíčem projektu, není to předkompilovaný blob |
 | `vdbackup_helper.dex` (framework helper) | **Tento repozitář**, `dex/src/` (Java) | zkompilován ze zdroje v CI pomocí `javac` + `d8` |
 
 První tři řádky jsou předkompilované binární soubory třetích stran, poslední dva jsou sestaveny ze
 zdroje, který se nachází v tomto repozitáři a lze jej číst a znovu sestavit.
+Řádek `lz4` je kód třetí strany kompilovaný z oficiálního zdroje, ne předkompilovaný binární soubor.
 
 > **Edice full vs lite.** Edice lite vynechávají pouze `rclone` a `restic` (dva největší binární
 > soubory), aby zůstaly malé, a stahují je na vyžádání (ověřené přes SHA-256) při prvním použití
@@ -76,6 +79,7 @@ ponechá pouze ABI vašeho zařízení, takže tento soubor zůstává na zaří
 
 - `sources`: každý upstreamový `.deb` (balíček, verze, úplná URL, SHA-256 souboru `.deb`) a
    vydání ABX (URL, SHA-256 archivu).
+   Zaznamenán je i archiv zdrojového kódu `lz4` (URL, SHA-256 archivu).
 - `files`: každý soubor skutečně dodaný pod `bin/<abi>/` (cesta, velikost, SHA-256).
 
 Můžete jej přečíst ve WebUI (karta **O aplikaci** na něj odkazuje) nebo přes API agenta:
@@ -96,8 +100,9 @@ sh /data/adb/modules/vdbackup/scripts/helper.sh provenance
    `.deb` z jeho URL, potvrďte, že jeho SHA-256 odpovídá `deb_sha256`, rozbalte jej a potvrďte, že
    binární soubory/knihovny, které obsahuje, mají stejné hodnoty hash jako dodané. Soubory `.deb`
    v repozitáři Termux jsou samy servírovány z podepsaného apt repozitáře Termuxu.
+   U `lz4` záznam odkazuje na archiv zdrojového kódu, takže ověřte SHA-256 tohoto archivu a zkompilujte jej podle kroku 3.
 3. **Sestavte od začátku.** Spusťte si sami `.github/scripts/build_bin.sh` (potřebuje pouze
-   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf`) a porovnejte výstup s tím, co bylo dodáno.
+   `curl`, `ar`, `tar`, `xz`, `zstd`, `readelf` a navíc Android NDK pro kompilaci `lz4`) a porovnejte výstup s tím, co bylo dodáno.
    Soubory, jejichž upstream od daného vydání přešel na novější verzi, se budou lišit.
 4. **Companion a dex.** Znovu sestavte `companion/` a `dex/` ze zdroje, podpisem
    companion je klíč projektu (SHA-256
